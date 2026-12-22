@@ -1,4 +1,5 @@
 import { reticle, lockMarker, speedSweep, flowSweep, keycap } from './art.js';
+import { CONTROLS } from './layout.js';
 import { timeParts, formatDelta, formatScore } from './format.js';
 
 const SOFT_CAP = 75;
@@ -28,6 +29,8 @@ const reveal = (outer) => {
   });
 };
 
+const readout = (id) => `data-control="${id}" style="--cw:${CONTROLS[id].width}px;--ch:${CONTROLS[id].height}px"`;
+
 // Hooks may arrive as booleans or as { active } objects.
 const isActive = (hook) => (hook && typeof hook === 'object' ? Boolean(hook.active) : Boolean(hook));
 
@@ -48,14 +51,14 @@ export class Hud {
       </div>
       <div class="reticle">${reticle()}<div class="charges"></div></div>
       <div class="lock">${lockMarker()}<span class="lock-range"></span></div>
-      <div class="flow">
+      <div class="flow" ${readout('flow')}>
         <div class="flow-label">Flow</div>
         <div class="sweep">
           ${flowSweep('sweep-back')}
           <div class="cover"><div>${flowSweep('sweep-fill')}</div></div>
         </div>
       </div>
-      <div class="speed">
+      <div class="speed" ${readout('speed')}>
         <div class="speed-read"><span class="speed-num"></span><span class="speed-unit">m/s</span></div>
         <div class="sweep">
           ${speedSweep('sweep-back')}

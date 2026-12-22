@@ -19,7 +19,8 @@ import { sideColor } from './world/markers.js';
 import baked from './world/baked.json';
 import { Run } from './game/run.js';
 import { Pilot, eyeFor } from './game/pilot.js';
-import { ChaseCamera, Director } from './game/camera.js';
+import { assist } from './game/assist.js';
+import { ChaseCamera, Director, fovFor } from './game/camera.js';
 import { Effects } from './game/effects.js';
 import { Ghost, Recorder, Save, medalFor, nextMedal } from './game/save.js';
 import { Avatar } from './actors/Avatar.js';
@@ -30,6 +31,8 @@ const params = new URLSearchParams(location.search);
 const GOLD = new THREE.Color(COLORS.GOLD), WHITE = new THREE.Color(1, 0.96, 0.88);
 const BIOMES = ['dawn', 'storm', 'night'];
 const BIOME_SPAN = 1800;
+const TOUCH_GAIN = 0.0075;
+const BUZZ = { hook: 10, sync: 18, burst: 30, crash: 45 };
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false, depth: false });
 renderer.debug.checkShaderErrors = import.meta.env.DEV;
@@ -60,6 +63,8 @@ avatar.object3D.traverse((o) => { if (o.isSkinnedMesh && !o.customDepthMaterial)
 const state = { mode: 'menu', level: null, view: null, run: null, pilot: null, ghost: null, time: 0, clock: new FixedClock(), slow: 1, burst: 0, veiled: false, hint: null, biome: null, thunder: 6, frozen: false, lockedAt: 0 };
 const keys = new Set();
 const mouse = { left: false, right: false, burst: false };
+const calm = { time: 0, goal: null };
+const handheld = matchMedia('(hover: none) and (pointer: coarse)').matches;
 const drawn = new THREE.Vector3(), ghostP = new THREE.Vector3(), ghostV = new THREE.Vector3(), _v = new THREE.Vector3();
 const input = { yaw: 0, pitch: 0, moveX: 0, moveZ: 0, left: false, right: false, burst: false, eye: new THREE.Vector3(), aim: new THREE.Vector3() };
 
@@ -77,7 +82,20 @@ const ui = new UI({
   onSettings: (s) => { save.settings = { ...s }; save.write(); applySettings(); },
   onHover: (id) => { audio.uiMove(); if (state.mode === 'menu' && Number.isFinite(id)) queuePreview(id); },
   onSelect: () => { audio.unlock(); audio.uiSelect(); },
+  onLook: (dx, dy) => {
+    if (state.mode !== 'playing' || state.pilot) return;
+    calm.time = 0;
+    chase.look(dx, dy, TOUCH_GAIN * save.settings.touchSensitivity);
+  },
+  onPress: (action) => press(action),
 });
+ui.setInput(handheld ? 'touch' : 'mouse');
+
+const PRESS = { burst: () => { mouse.burst = true; }, restart, gate: () => state.run.reset(), pause };
+const KEYS = { Space: 'burst', KeyR: 'restart', KeyF: 'gate', Escape: 'pause', KeyP: 'pause' };
+function press(action) {
+  if (state.mode === 'playing' || (state.mode === 'finishing' && action === 'restart')) PRESS[action]?.();
+}
 
 const fps = document.createElement('div');
 fps.className = 'fps';
@@ -113,6 +131,10 @@ function applySettings() {
     effects.particles = q.particles;
     const limit = q.lod === Infinity ? 6000 : q.distance;
     ATMOS.uRange.value.set([limit * 0.56, limit, 0]);
+  }
+  if (s.orientation !== state.orientation) {
+    state.orientation = s.orientation;
+    if (document.fullscreenElement) turnScreen();
   }
   fps.hidden = !s.fps;
   ui.settings.load(s);
@@ -219,7 +241,7 @@ async function play(id) {
   state.loading = true;
   clearTimeout(previewTimer);
   audio.unlock();
-  lockPointer();
+  takeOver();
   if (state.level?.course.id !== id) {
     state.veiled = true;
     await ui.veil(true);
@@ -248,6 +270,25 @@ function faceNext() {
     }
   }
   chase.face(yaw, pitch);
+  calm.time = 0;
+}
+
+function turnScreen() {
+  const { orientation } = save.settings;
+  if (orientation === 'auto') screen.orientation?.unlock?.();
+  else screen.orientation?.lock?.(orientation).catch(() => {});
+}
+
+async function fillScreen() {
+  try {
+    if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' });
+    turnScreen();
+  } catch { /* no permission: play inside the page */ }
+}
+
+function takeOver() {
+  if (ui.input === 'touch') fillScreen();
+  else lockPointer();
 }
 
 function lockPointer() {
@@ -272,7 +313,7 @@ function restart() {
   state.ghost = record?.ghost ? new Ghost(record.ghost) : null;
   if (state.pilot) state.pilot = new Pilot(run, { skill: Number(params.get('auto')) || 1, seed: 5 });
   faceNext();
-  chase.camera.fov = chase.settings.fov;
+  camera.fov = fovFor(chase.settings.fov, camera.aspect);
   drawn.copy(run.flight.position);
   avatar.reset(drawn, level.spawnYaw);
   avatar.setVisible(true);
@@ -281,13 +322,13 @@ function restart() {
   ui.showGame(level.course);
   ui.hint(null);
   cover(false);
-  lockPointer();
+  takeOver();
 }
 
 function pause() {
   if (state.mode !== 'playing') return;
   state.mode = 'paused';
-  mouse.left = mouse.right = false;
+  dropInput();
   if (document.pointerLockElement) document.exitPointerLock();
   ui.showPause();
 }
@@ -295,7 +336,12 @@ function pause() {
 function resume() {
   state.mode = 'playing';
   ui.showGame(state.level.course);
-  lockPointer();
+  takeOver();
+}
+
+function dropInput() {
+  mouse.left = mouse.right = false;
+  ui.touch.release();
 }
 
 function cover(on) {
@@ -310,10 +356,11 @@ function readInput() {
   input.yaw = chase.yaw;
   input.pitch = chase.pitch;
   const has = (...codes) => codes.some((c) => keys.has(c));
-  input.moveX = (has('KeyD', 'ArrowRight') ? 1 : 0) - (has('KeyA', 'ArrowLeft') ? 1 : 0);
-  input.moveZ = (has('KeyW', 'ArrowUp') ? 1 : 0) - (has('KeyS', 'ArrowDown') ? 1 : 0);
-  input.left = mouse.left || has('KeyQ');
-  input.right = mouse.right || has('KeyE');
+  const thumbs = ui.touch.state;
+  input.moveX = clamp((has('KeyD', 'ArrowRight') ? 1 : 0) - (has('KeyA', 'ArrowLeft') ? 1 : 0) + thumbs.moveX, -1, 1);
+  input.moveZ = clamp((has('KeyW', 'ArrowUp') ? 1 : 0) - (has('KeyS', 'ArrowDown') ? 1 : 0) + thumbs.moveZ, -1, 1);
+  input.left = mouse.left || thumbs.left || has('KeyQ');
+  input.right = mouse.right || thumbs.right || has('KeyE');
   input.burst = mouse.burst;
 }
 
@@ -341,6 +388,8 @@ const PRAISE = ['Sync', 'Sync', 'In rhythm', 'In rhythm', 'Flowing', 'Flowing', 
 
 function react(e) {
   const { run, view, level } = state, p = run.flight.position, live = state.mode === 'playing', v = run.flight.velocity;
+  const buzz = BUZZ[e.sync ? 'sync' : e.type];
+  if (buzz && live && ui.input === 'touch' && save.settings.haptics) navigator.vibrate?.(buzz);
   switch (e.type) {
     case 'fire': if (live) audio.hookFire(e.side); break;
     case 'hook': {
@@ -424,7 +473,7 @@ function hints() {
   const { run, level } = state;
   if (save.records[level.course.id] && !level.endless) return;
   let text = null;
-  for (const h of level.hints) if (run.s >= h.s && run.s < h.s + 190) text = h.text;
+  for (const h of level.hints) if (run.s >= h.s && run.s < h.s + 190) text = (ui.input === 'touch' && h.touch) || h.text;
   if (run.state === 'finished') text = null;
   if (text !== state.hint) ui.hint(state.hint = text);
 }
@@ -474,6 +523,10 @@ const ghostState = { position: ghostP, velocity: ghostV, yaw: 0, pitch: 0, hooks
 function frame(dt) {
   const { run, level, view } = state;
   state.time += dt;
+  if (state.mode === 'playing' && ui.input === 'touch' && !state.pilot && run.state !== 'dead') {
+    chaseEye();
+    assist(chase, run, input.eye, dt, save.settings.touchAssist, calm);
+  }
   if (state.mode !== 'paused') {
     simulate(dt);
     for (const e of run.drain()) react(e);
@@ -585,7 +638,16 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   pipeline.resize();
+  // Resizing clears the canvas, so a frame limit must not skip the next draw.
+  state.deadline = 0;
 });
+addEventListener('pointerdown', (e) => {
+  const device = e.pointerType === 'mouse' ? 'mouse' : 'touch';
+  if (device === ui.input) return;
+  dropInput();
+  ui.setInput(device);
+  if (device === 'touch' && document.pointerLockElement) document.exitPointerLock();
+}, true);
 addEventListener('contextmenu', (e) => e.preventDefault());
 // Chrome can report one huge jump as it grabs the pointer, which would spin the view at the start.
 addEventListener('mousemove', (e) => {
@@ -594,7 +656,7 @@ addEventListener('mousemove', (e) => {
 });
 addEventListener('mousedown', (e) => {
   audio.unlock();
-  if (state.mode !== 'playing' || state.pilot) return;
+  if (state.mode !== 'playing' || state.pilot || ui.input === 'touch') return;
   if (!document.pointerLockElement) return lockPointer();
   if (e.button === 0) mouse.left = true;
   if (e.button === 2) mouse.right = true;
@@ -607,22 +669,23 @@ addEventListener('mouseup', (e) => {
 addEventListener('keydown', (e) => {
   if (e.defaultPrevented) return;
   audio.unlock();
-  if (state.mode === 'finishing' && e.code === 'KeyR') return restart();
+  if (state.mode === 'finishing') return press(KEYS[e.code]);
   if (state.mode !== 'playing') return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'Tab'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
   keys.add(e.code);
-  if (e.code === 'Space') mouse.burst = true;
-  if (e.code === 'KeyR') restart();
-  if (e.code === 'KeyF') state.run.reset();
-  if (e.code === 'Escape' || e.code === 'KeyP') pause();
+  press(KEYS[e.code]);
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
-addEventListener('blur', () => { keys.clear(); mouse.left = mouse.right = false; });
+addEventListener('blur', () => { keys.clear(); dropInput(); });
 document.addEventListener('pointerlockchange', () => {
   state.lockedAt = performance.now();
-  if (!document.pointerLockElement && state.mode === 'playing' && !state.pilot) pause();
+  if (!document.pointerLockElement && ui.input === 'mouse' && !state.pilot) pause();
 });
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && ui.input === 'touch' && !state.pilot) pause();
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && !state.pilot) pause(); });
 
 // Runs the bot to a point on a course and holds the frame. Used by the screenshot tools.
 function seek(id, s, { skill = 1, look = null } = {}) {
@@ -732,7 +795,7 @@ if (softwareRenderer(gpu)) {
   ui.$('.menu').append(notice);
 }
 const remembered = save.settings.autoGPU === gpu ? save.settings.autoPreset : null;
-save.settings.autoPreset = startingPreset(gpu, 15, remembered);
+save.settings.autoPreset = startingPreset(gpu, 15, remembered, handheld);
 applySettings();
 // Learn the display rate, but never wait on a tab that is in the background.
 const hz = await new Promise((done) => {
@@ -744,7 +807,7 @@ const hz = await new Promise((done) => {
 load(Number(params.get('course')) || 1);
 await warmUp();
 const bootMs = !remembered && state.adaptive ? measureBoot() : 15;
-const initial = startingPreset(gpu, bootMs, remembered);
+const initial = startingPreset(gpu, bootMs, remembered, handheld);
 const previousScale = remembered === initial ? save.settings.autoScale : 1;
 state.auto = new AutoQuality(initial, hz, [0.84, 0.72].includes(previousScale) ? previousScale : 1);
 Object.assign(save.settings, { autoGPU: gpu, autoPreset: initial, autoScale: state.auto.scale });

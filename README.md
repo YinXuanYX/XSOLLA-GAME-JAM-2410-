@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000 in a desktop browser with a mouse.
+Open http://localhost:3000 in a desktop browser with a mouse, or on a phone or tablet.
 
 | Action | Input |
 | --- | --- |
@@ -19,6 +19,14 @@ Open http://localhost:3000 in a desktop browser with a mouse.
 | Back to the last gate | F |
 | Restart | R |
 | Pause | Esc |
+
+### On a phone or tablet
+
+Hold the red button for the left hook and the blue button for the right hook. Drag anywhere to look, even with a thumb that already holds a hook. The stick steers and Burst launches you where you look. When your thumb rests, aim assist turns the view a little toward the next lantern.
+
+Open **Customize layout** in Settings, or **Edit controls** in the pause menu, to move and resize every control. Settings also has touch sensitivity, aim assist, vibration and screen orientation. The game follows the last device you used, so a mouse click brings the desktop controls back.
+
+On Android the game goes full screen when you start a course. iPhone browsers do not allow that, so add the page to your Home Screen to play without the browser bars.
 
 ## How it plays
 
@@ -60,3 +68,12 @@ npm test
 ```
 
 `npm run bake` rewrites `src/world/baked.json`, which places gates, motes and medal times.
+
+## Checking the touch controls
+
+This opens the game on emulated phones and tablets, taps every control and flies a course with two thumbs. `docs/MOBILE.md` has the design.
+
+```bash
+npx vite --port 3105 --strictPort
+node tools/touch.mjs
+```

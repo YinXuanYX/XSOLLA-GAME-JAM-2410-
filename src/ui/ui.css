@@ -2,6 +2,9 @@
 html {
   font-size: clamp(12px, calc(3.5px + 1.6 * min(1vh, 0.5625vw)), 40px);
 }
+@media (orientation: portrait) {
+  html { font-size: clamp(12px, 3.5vw, 18px); }
+}
 
 .ah-ui {
   /* Shade colour. It leans towards the sky of each course so scrims never look like dirt. */
@@ -12,16 +15,33 @@ html {
   --ahead: #7cf0cf;
   --behind: #ffab90;
   --out: cubic-bezier(.12, .8, .2, 1);
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
   --edge: 5rem;
+  --edge-l: max(var(--edge), var(--safe-l) + 1.2rem);
+  --edge-r: max(var(--edge), var(--safe-r) + 1.2rem);
+  --logo: 52rem;
+  --logo-top: calc(var(--safe-t) + 2.6rem);
+  /* On the title: logo height, its top margin and the room left for the buttons below. */
+  --logo-rise: 21.5rem;
   --type-shadow: 0 .05em .1em rgb(var(--ink) / .45), 0 0 .7em rgb(var(--ink) / .4);
   /* For small type that floats with no scrim behind it. */
   --loose-shadow: 0 0 .12em rgb(var(--ink) / .85), 0 0 .4em rgb(var(--ink) / .6), 0 0 1em rgb(var(--ink) / .4);
   position: fixed;
   inset: 0;
   z-index: 10;
+  /* clip where it is known: hidden can still be scrolled by focus and scrollIntoView. */
   overflow: hidden;
+  overflow: clip;
+  overscroll-behavior: none;
+  touch-action: none;
   pointer-events: none;
+  -webkit-user-select: none;
   user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
   color: #fff;
   font: 500 1rem/1.35 Barlow, sans-serif;
   text-shadow: var(--type-shadow);
@@ -71,6 +91,9 @@ html {
 
 /* ---- keys and icons ---- */
 
+/* Markup that only one kind of player needs. */
+.ah-ui[data-input="mouse"] [data-on="touch"], .ah-ui[data-input="touch"] [data-on="mouse"] { display: none; }
+
 .ah-ui kbd {
   display: inline-grid;
   place-items: center;
@@ -97,7 +120,7 @@ html {
 .ah-ui .legend { display: flex; flex-wrap: wrap; gap: .6rem 2.1rem; font-size: .92rem; }
 .ah-ui .legend li { display: flex; align-items: center; gap: .6em; }
 .ah-ui .keys { display: flex; gap: .2em; }
-.ah-ui .foot { position: absolute; left: var(--edge); right: var(--edge); bottom: 2rem; display: flex; justify-content: space-between; align-items: center; }
+.ah-ui .foot { position: absolute; left: var(--edge-l); right: var(--edge-r); bottom: calc(var(--safe-b) + 2rem); display: flex; justify-content: space-between; align-items: center; }
 .ah-ui .go { display: flex; align-items: center; gap: .6em; font: italic 600 1.45rem/1 "Barlow Condensed", sans-serif; }
 .ah-ui .go kbd { font-style: normal; font-size: .72em; }
 
@@ -152,13 +175,13 @@ html {
 
 .ah-ui .logo {
   position: absolute;
-  left: var(--edge);
-  top: 2.6rem;
-  width: 52rem;
+  left: var(--edge-l);
+  top: var(--logo-top);
+  width: var(--logo);
   transform-origin: 0 0;
   transition: transform .6s var(--out);
 }
-.ah-ui .menu[data-view="title"] .logo { transform: translateY(calc(100vh - 21.5rem)); }
+.ah-ui .menu[data-view="title"] .logo { transform: translateY(calc(100dvh - var(--safe-t) - var(--safe-b) - var(--logo-rise))); }
 .ah-ui .menu[data-view="courses"] .logo { transform: scale(.36); }
 .ah-ui .logo-art { display: block; width: 100%; overflow: visible; filter: drop-shadow(0 .15rem .6rem rgb(var(--ink) / .38)); }
 .ah-ui .logo-type { fill: #fff; }
@@ -169,19 +192,20 @@ html {
 
 .ah-ui .menu .start {
   position: absolute;
-  left: var(--edge);
-  bottom: 3.6rem;
+  left: var(--edge-l);
+  bottom: calc(var(--safe-b) + 3.6rem);
   font-size: 1.7rem;
   transition: opacity .25s, transform .4s var(--out), visibility 0s;
 }
 .ah-ui .menu[data-view="courses"] .start { opacity: 0; visibility: hidden; transform: translateY(1rem); transition-delay: 0s, 0s, .25s; }
-.ah-ui .to-settings { position: absolute; right: var(--edge); top: 2.9rem; }
+.ah-ui .to-settings { position: absolute; right: var(--edge-r); top: calc(var(--safe-t) + 2.9rem); }
+.ah-ui .turn { display: none; }
 
 .ah-ui .courses {
   position: absolute;
-  left: var(--edge);
-  right: var(--edge);
-  bottom: 6.4rem;
+  left: var(--edge-l);
+  right: var(--edge-r);
+  bottom: calc(var(--safe-b) + 6.4rem);
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 2.6rem;
@@ -250,7 +274,7 @@ html {
 
 .ah-ui .hud-top {
   position: absolute;
-  top: 0;
+  top: var(--safe-t);
   left: 50%;
   width: 40rem;
   margin-left: -20rem;
@@ -389,7 +413,7 @@ html {
     linear-gradient(90deg, rgb(var(--ink) / .82), rgb(var(--ink) / .66) 28%, rgb(var(--ink) / .3) 55%, transparent 82%),
     rgb(var(--ink) / .28);
 }
-.ah-ui .pause-in { position: absolute; left: var(--edge); top: 47%; transform: translateY(-50%); }
+.ah-ui .pause-in { position: absolute; left: var(--edge-l); top: 47%; transform: translateY(-50%); }
 .ah-ui .pause h2 { font: italic 700 6.4rem/.9 "Barlow Condensed", sans-serif; }
 .ah-ui .pause-run { display: flex; gap: 1.2rem; margin-top: 1rem; font: italic 600 1.6rem/1 "Barlow Condensed", sans-serif; font-variant-numeric: tabular-nums; }
 .ah-ui .pause-run b { font-weight: 600; }
@@ -431,7 +455,9 @@ html {
 .ah-ui.sheet-open .sheet { transform: none; opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 0s; }
 /* The screen underneath clears so changes to the picture can be judged. */
 .ah-ui.sheet-open .screen.on { opacity: 0; }
-.ah-ui .sheet-in { position: absolute; right: var(--edge); top: 50%; width: min(38rem, 96vw); padding: 0.5rem 1.4rem; max-height: 100dvh; overflow: auto; scrollbar-width: thin; transform: translateY(-50%); }
+.ah-ui.editing :is(.screen.on, .sheet) { opacity: 0; visibility: hidden; }
+.ah-ui .sheet-in { position: absolute; right: var(--edge-r); top: 50%; width: min(38rem, 96vw); padding: 0.5rem 1.4rem; max-height: 100dvh; overflow: auto; scrollbar-width: thin; transform: translateY(-50%); }
+.ah-ui .sheet-rows { display: contents; }
 .ah-ui .sheet h2 { font: italic 700 2.8rem/1 "Barlow Condensed", sans-serif; margin-bottom: .3rem; }
 .ah-ui .sheet h3 { margin: .7rem 0 .2rem; color: var(--gold); padding-bottom: .35rem; border-bottom: 1px solid rgb(255 255 255 / .22); font: italic 600 1.25rem/1 "Barlow Condensed", sans-serif; }
 .ah-ui .row {
@@ -472,7 +498,7 @@ html {
 .ah-ui .row-toggle { grid-template-columns: 1fr auto auto; }
 .ah-ui .choices { display: flex; align-items: center; gap: .9rem; white-space: nowrap; font: 600 1.12rem/1 "Barlow Condensed", sans-serif; }
 .ah-ui .choices span { position: relative; padding: .35rem 0; opacity: .68; }
-.ah-ui .choices .on, .ah-ui .choices span:hover { opacity: 1; }
+.ah-ui .choices .on, .ah-ui[data-input="mouse"] .choices span:hover { opacity: 1; }
 .ah-ui .choices .on::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: .14rem; background: #fff; }
 .ah-ui .row-done { margin-top: .6rem; grid-template-columns: auto auto 1fr; font: italic 600 1.6rem/1 "Barlow Condensed", sans-serif; }
 .ah-ui .row-done kbd { font-style: normal; font-size: .95rem; }
@@ -481,7 +507,7 @@ html {
   position: absolute;
   pointer-events: auto;
   bottom: 3rem;
-  left: var(--edge);
+  left: var(--edge-l);
   max-width: min(29rem, 85vw);
   color: #fff;
   background: rgb(var(--ink) / .92);
@@ -514,7 +540,8 @@ html {
     linear-gradient(90deg, rgb(var(--ink) / .62), rgb(var(--ink) / .22) 52%, rgb(var(--ink) / .3) 60%, rgb(var(--ink) / .7) 82%),
     rgb(var(--ink) / .16);
 }
-.ah-ui .results .res-main { position: absolute; left: var(--edge); top: 50%; width: 46rem; transform: translateY(-54%); }
+.ah-ui .res-in { display: contents; }
+.ah-ui .results .res-main { position: absolute; left: var(--edge-l); top: 50%; width: 46rem; transform: translateY(-54%); }
 .ah-ui .res-course { font: italic 600 2.2rem/1 "Barlow Condensed", sans-serif; }
 .ah-ui .res-time { margin-top: 1rem; font: italic 700 13rem/.86 "Barlow Condensed", sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.01em; white-space: nowrap; }
 .ah-ui .res-time small { font-size: .56em; }
@@ -524,7 +551,7 @@ html {
 .ah-ui .stats dt { font-size: 1rem; }
 .ah-ui .stats dd { margin-top: .3rem; font: italic 700 2.7rem/1 "Barlow Condensed", sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ah-ui .stats small { font-size: .5em; font-weight: 600; }
-.ah-ui .res-side { position: absolute; right: var(--edge); top: 50%; width: 26rem; text-align: center; transform: translateY(-54%); }
+.ah-ui .res-side { position: absolute; right: var(--edge-r); top: 50%; width: 26rem; text-align: center; transform: translateY(-54%); }
 .ah-ui .res-medal { display: grid; place-items: center; }
 .ah-ui .res-medal .medal { width: 22rem; }
 .ah-ui .res-tier { margin-top: .6rem; font: italic 700 3.6rem/1 "Barlow Condensed", sans-serif; color: var(--gold); }
@@ -538,7 +565,7 @@ html {
 .ah-ui .splits b { font-weight: 600; }
 .ah-ui .splits i { font-weight: 700; }
 .ah-ui .splits.two { columns: 2; column-gap: 2.4rem; }
-.ah-ui .actions { position: absolute; left: var(--edge); bottom: 2.6rem; display: flex; gap: 3rem; }
+.ah-ui .actions { position: absolute; left: var(--edge-l); bottom: calc(var(--safe-b) + 2.6rem); display: flex; gap: 3rem; }
 .ah-ui .actions .link { font-size: 1.7rem; }
 
 /* ---- respawn wipe ---- */
@@ -599,6 +626,223 @@ html {
 .ah-ui .results.on .earned .medal-disc { animation: ah-disc .34s .45s cubic-bezier(.5, 0, .3, 1) both; }
 .ah-ui .results.on .earned .medal-feather { animation: ah-wing .55s calc(.76s + var(--i) * .1s) cubic-bezier(.2, 1.3, .4, 1) both; }
 .ah-ui .results.on .earned .medal-star { animation: ah-pop .5s 1.15s var(--out) both; }
+
+/* ---- portrait ---- */
+
+@media (orientation: portrait) {
+  .ah-ui {
+    --edge: 1.8rem;
+    --logo: calc(100vw - var(--edge-l) - var(--edge-r));
+    --logo-top: calc(var(--safe-t) + 1.5rem);
+    --logo-rise: calc(var(--logo) * .188 + 11.5rem);
+  }
+  .ah-ui .menu[data-view="courses"] .logo { transform: scale(.42); }
+  .ah-ui .menu .start { bottom: calc(var(--safe-b) + 4.4rem); font-size: 2.1rem; }
+  .ah-ui .to-settings { top: calc(var(--safe-t) + .9rem); }
+  .ah-ui .gpu-notice { top: calc(var(--safe-t) + 6rem); bottom: auto; }
+  .ah-ui .scrim-title { left: -60%; bottom: -14%; width: 220%; height: 60%; }
+  .ah-ui .scrim-menu { height: 100%; background: linear-gradient(to top, rgb(var(--ink) / .76), rgb(var(--ink) / .6) 45%, rgb(var(--ink) / .5) 75%, transparent); }
+
+  .ah-ui .courses {
+    bottom: calc(var(--safe-b) + 1.2rem);
+    max-height: calc(100dvh - var(--safe-t) - var(--safe-b) - 7.4rem);
+    grid-template-columns: 1fr;
+    gap: 1rem;
+    overflow: hidden auto;
+    scrollbar-width: none;
+  }
+  .ah-ui .menu .foot { display: none; }
+  .ah-ui .course { display: grid; grid-template-columns: 1.9rem 1fr auto; padding-bottom: .4rem; }
+  .ah-ui .course.is-focus { transform: none; }
+  .ah-ui .course-top { display: contents; }
+  .ah-ui .course-rule, .ah-ui .course-best { grid-column: 1 / -1; }
+  .ah-ui .course-rule { margin: 1px 0 .8rem; }
+  .ah-ui .course-id { grid-area: 2 / 1; align-self: end; margin-bottom: .15em; }
+  .ah-ui .course .medal { grid-area: 2 / 3; align-self: center; width: 5rem; }
+  .ah-ui .course-name { grid-area: 2 / 2; font-size: 2.6rem; }
+  .ah-ui .course.is-focus .course-name { transform: none; }
+  .ah-ui .course-line { grid-area: 3 / 2 / 4 / 4; min-height: 0; margin-top: .3rem; }
+  .ah-ui .course-best { margin: .35rem 0 0 1.9rem; }
+
+  .ah-ui .scrim-side { background: linear-gradient(90deg, rgb(var(--ink) / .84), rgb(var(--ink) / .5)); }
+  .ah-ui .list { margin-top: 2.4rem; }
+
+  .ah-ui .scrim-results { background: linear-gradient(to top, rgb(var(--ink) / .82), rgb(var(--ink) / .56)); }
+  .ah-ui .res-in {
+    position: absolute;
+    inset: calc(var(--safe-t) + 1.4rem) var(--edge-r) calc(var(--safe-b) + 5.6rem) var(--edge-l);
+    display: grid;
+    grid-template: "course course" "time time" "compare compare" "medal tier" "medal next" "stats stats" "splits splits" / auto 1fr;
+    align-content: safe center;
+    column-gap: 1.4rem;
+    overflow: hidden auto;
+    scrollbar-width: none;
+  }
+  .ah-ui .results :is(.res-main, .res-side) { display: contents; }
+  .ah-ui .res-course { grid-area: course; }
+  .ah-ui .res-time { grid-area: time; margin-top: 1rem; font-size: 7.8rem; }
+  .ah-ui .res-compare { grid-area: compare; margin-top: 1rem; }
+  .ah-ui .res-medal { grid-area: medal; margin-top: clamp(1.2rem, 3dvh, 3rem); }
+  .ah-ui .res-medal .medal { width: 9.6rem; }
+  .ah-ui .res-medal.earned::before { width: 5rem; height: 5rem; }
+  .ah-ui .res-tier { grid-area: tier; align-self: end; margin: clamp(1.2rem, 3dvh, 3rem) 0 0; font-size: 2.8rem; }
+  .ah-ui .res-next { grid-area: next; margin-top: .2rem; }
+  .ah-ui .res-next span { display: block; margin: 0; }
+  .ah-ui :is(.res-tier, .res-next) { text-align: left; }
+  .ah-ui .stats { grid-area: stats; justify-content: space-between; gap: 1rem; margin-top: clamp(1.4rem, 3dvh, 3rem); }
+  .ah-ui .stats dd { font-size: 2.3rem; }
+  .ah-ui .splits { grid-area: splits; margin-top: clamp(1rem, 2.6dvh, 3rem); line-height: 1.45; }
+  .ah-ui .actions { right: var(--edge-r); bottom: calc(var(--safe-b) + 1.2rem); gap: 1.6rem; }
+}
+@media (orientation: portrait) and (min-width: 601px) {
+  .ah-ui .menu[data-view="courses"] .logo { transform: scale(.28); }
+}
+@media (orientation: portrait) and (max-width: 600px) {
+  .ah-ui .turn { display: block; position: absolute; left: var(--edge-l); bottom: calc(var(--safe-b) + 1.8rem); }
+  .ah-ui .menu[data-view="courses"] .turn { display: none; }
+}
+
+/* ---- phone on its side ---- */
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .ah-ui {
+    --edge: 2.6rem;
+    --logo: min(48rem, 100vw - var(--edge-l) - var(--edge-r));
+    --logo-top: calc(var(--safe-t) + 1.2rem);
+    --logo-rise: calc(var(--logo) * .188 + 7.4rem);
+  }
+  .ah-ui .menu[data-view="courses"] .logo { transform: scale(.36); }
+  .ah-ui .menu .start { bottom: calc(var(--safe-b) + 1.6rem); }
+  .ah-ui .to-settings { top: calc(var(--safe-t) + .8rem); }
+  .ah-ui .gpu-notice { top: calc(var(--safe-t) + 1.2rem); bottom: auto; }
+  .ah-ui .courses { gap: 2rem; }
+  .ah-ui .course-top { height: 3rem; }
+  .ah-ui .course-name { font-size: 2.7rem; }
+  .ah-ui .course.is-focus .course-name { transform: scale(1.08); }
+  .ah-ui .course-best { flex-wrap: wrap; column-gap: .6rem; white-space: nowrap; }
+
+  .ah-ui .pause-in { top: calc(50% + (var(--safe-t) - var(--safe-b)) / 2); }
+  .ah-ui .pause h2 { font-size: 4.6rem; }
+  .ah-ui .pause-run { margin-top: .6rem; }
+  .ah-ui .list { display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, auto); column-gap: 5rem; margin-top: 1.6rem; }
+
+  .ah-ui .results :is(.res-main, .res-side) {
+    top: calc(var(--safe-t) + 1rem);
+    bottom: calc(var(--safe-b) + 1rem);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    transform: none;
+  }
+  .ah-ui .results .res-main { bottom: calc(var(--safe-b) + 4.6rem); width: auto; }
+  .ah-ui .res-side { width: 21rem; }
+  .ah-ui .res-course { font-size: 1.8rem; }
+  .ah-ui .res-time { margin-top: 1rem; font-size: 8.4rem; }
+  .ah-ui .res-compare { margin-top: 1rem; }
+  .ah-ui .res-compare b { font-size: 2rem; }
+  .ah-ui .stats { gap: 2.4rem; margin-top: 1.8rem; }
+  .ah-ui .stats dd { font-size: 2.1rem; }
+  .ah-ui .res-medal .medal { width: 9rem; }
+  .ah-ui .res-medal.earned::before { width: 5rem; height: 5rem; }
+  .ah-ui .res-tier { margin-top: .4rem; font-size: 2.4rem; }
+  .ah-ui .res-next { margin-top: .2rem; }
+  .ah-ui .splits { margin-top: .9rem; padding-top: .6rem; line-height: 1.5; }
+  .ah-ui .actions { bottom: calc(var(--safe-b) + 1rem); gap: 2.4rem; }
+}
+
+/* ---- touch ---- */
+
+.ah-ui[data-input="touch"] {
+  & .menu.on[data-view="title"] { pointer-events: auto; cursor: pointer; }
+  & :is(.link, .entry, .row-act, .row-done, .course):active { opacity: .6; }
+  & .link { min-height: 44px; }
+  & .course { opacity: 1; }
+  & .entry { min-height: 44px; opacity: 1; }
+  & .fps { left: 50%; top: auto; bottom: calc(var(--safe-b) + .5rem); transform: translateX(-50%); }
+  & :is(.courses, .res-in, .sheet-rows) { pointer-events: auto; touch-action: pan-y; overscroll-behavior: contain; }
+  & .touch-key { display: inline-block; vertical-align: middle; line-height: 0; }
+
+  & .hud-shade { background: radial-gradient(26rem 13rem at 50% 0, rgb(var(--ink) / .42), rgb(var(--ink) / .3) 45%, rgb(var(--ink) / .08) 80%, transparent); }
+  & .hud .is-hidden { display: none; }
+  & :is(.flow, .speed) {
+    inset: calc(var(--safe-t) + var(--cy)) auto auto calc(var(--safe-l) + var(--cx));
+    width: var(--cw);
+    height: var(--ch);
+    transform: translate(-50%, -50%) scale(var(--cs));
+  }
+  & :is(.flow, .speed)::before { content: ""; position: absolute; inset: -16px -30px; background: radial-gradient(closest-side, rgb(var(--ink) / .4), rgb(var(--ink) / .26) 50%, transparent); }
+  & .hud .sweep { position: absolute; inset: auto 0 0; height: 36px; transform: none; }
+  & .speed-read { position: absolute; left: 0; top: 3px; gap: 8px; }
+  & .speed-num { font-size: 36px; transform-origin: 0 100%; }
+  & .speed-unit { font-size: 14px; }
+  & .speed-mark { display: none; }
+  & .flow-label { left: 0; top: 0; bottom: auto; font-size: 21px; }
+  & .toasts { bottom: calc(var(--safe-b) + 25%); }
+  & .hint { top: calc(var(--safe-t) + 9rem); bottom: auto; padding: 0 var(--edge-r) 0 var(--edge-l); }
+  & .hint p { text-wrap: balance; }
+
+  & .sheet { width: min(100%, 56rem + var(--safe-r)); }
+  & .sheet-in {
+    inset: calc(var(--safe-t) + .4rem) var(--edge-r) var(--safe-b) auto;
+    display: grid;
+    grid-template: auto 1fr / 1fr auto;
+    align-items: center;
+    width: min(42rem, 100% - var(--edge-l) - var(--edge-r));
+    max-height: none;
+    padding: 0;
+    overflow: visible;
+    transform: none;
+  }
+  & .sheet h2 { margin: .3rem 0 .5rem; }
+  & .sheet-rows { display: block; grid-area: 2 / 1 / 3 / 3; align-self: stretch; margin: 0 -1.4rem; padding: 0 1.4rem 1rem; overflow: hidden auto; }
+  & .row { height: 46px; }
+  & .row-done { grid-area: 1 / 2; grid-template-columns: auto; width: auto; margin: 0; padding: 0 0 0 1.4rem; }
+  & .row-done::before { left: 0; }
+  & .row-act i { width: .8rem; height: .8rem; border: solid #fff; border-width: .16rem .16rem 0 0; transform: rotate(45deg); }
+  & .row-act { grid-template-columns: 1fr auto; padding-right: .3rem; }
+  /* The native thumb is a full finger wide and travels exactly the length of the drawn track. */
+  & .sheet .slider input { inset: 0 -22px; width: calc(100% + 44px); appearance: none; -webkit-appearance: none; background: none; touch-action: pan-y; }
+  & .sheet .slider input::-webkit-slider-thumb { appearance: none; -webkit-appearance: none; width: 44px; height: 46px; }
+  & .sheet .slider input::-moz-range-thumb { width: 44px; height: 46px; border: 0; }
+  /* The options fill the row, so a thumb that misses the words still picks one. The label does nothing. */
+  & .row-choice { gap: .6rem; pointer-events: none; }
+  & .choices { gap: 0; margin-right: -.55em; font-size: 1.2rem; }
+  & .choices span { min-width: 40px; padding: 0 .55em; line-height: 44px; text-align: center; pointer-events: auto; }
+  & .choices .on::after { left: .55em; right: .55em; bottom: calc(50% - .85em); }
+}
+@media (orientation: landscape) and (min-height: 501px) {
+  .ah-ui[data-input="touch"] :is(.res-time, .res-compare) { margin-top: 1.6rem; }
+}
+@media (orientation: portrait) {
+  .ah-ui[data-input="touch"] {
+    & .hud-top { padding-top: .9rem; }
+    & .clock-main { font-size: 3.4rem; }
+    & .clock-frac { font-size: 2.1rem; }
+    & :is(.gates, .threat) { width: 14rem; }
+    & .hint { top: calc(var(--safe-t) + 192px); }
+    & .toasts { top: calc(50% + 4.2rem); bottom: auto; }
+    & .toast { font-size: 1.4rem; }
+
+    & .sheet { background: linear-gradient(to top, rgb(var(--ink) / .92), rgb(var(--ink) / .8)); }
+    & .row-choice { grid-template-columns: 1fr; gap: 0; height: auto; padding-top: .8rem; }
+    & .choices { flex-wrap: wrap; margin: 0 -.4em; font-size: 1.1rem; }
+    & .choices span { padding: 0 .4em; }
+    & .choices .on::after { left: .4em; right: .4em; }
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .ah-ui[data-input="touch"] {
+    & .courses { bottom: calc(var(--safe-b) + 2rem); }
+    & .hud-top { padding-top: .8rem; }
+    & .clock-main { font-size: 3.4rem; }
+    & .clock-frac { font-size: 2.1rem; }
+    & :is(.gates, .threat) { width: 17rem; }
+    & .hint { top: calc(var(--safe-t) + 7.2rem); }
+    & .hint p { max-width: calc(100% - 200px); }
+    & .toasts { bottom: calc(var(--safe-b) + 8%); }
+    & .toast { font-size: 1.55rem; }
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .ah-ui *, .ah-ui *::before, .ah-ui *::after {

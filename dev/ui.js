@@ -1,5 +1,5 @@
 // Interface preview with mock data.
-// ui.html?screen=title|courses|hud|endless|pause|results|settings&bg=dawn|storm|night|cloud|busy
+// ui.html?screen=title|courses|hud|endless|pause|results|settings|editor&bg=dawn|storm|night|cloud|busy&input=touch
 import { UI } from '../src/ui/UI.js';
 
 const params = new URLSearchParams(location.search);
@@ -95,7 +95,10 @@ const ui = new UI({
   onSettings: (next) => { note('onSettings')(next); settings = next; },
   onHover: note('onHover'),
   onSelect: note('onSelect'),
+  onLook: note('onLook'),
+  onPress: (action) => { note('onPress')(action); if (action === 'pause') { running = false; ui.showPause(); } },
 });
+ui.setInput(params.get('input') || 'mouse');
 
 function mockHud(t) {
   const beat = t % 2.4;
@@ -179,6 +182,7 @@ const open = {
   pause: () => { ui.showGame(course); ui.showPause(); },
   results: () => ui.showResults(results()),
   settings: () => { menu(); document.querySelector('.to-settings').click(); },
+  editor: () => { open.pause(); document.querySelector('.pause [data-act="layout"]').click(); },
 };
 
 let bg = params.get('bg') || 'dawn';

@@ -30,7 +30,7 @@ const firstLight = {
   ],
   currents: [{ from: 1100, to: 1335, radius: 30, speed: 90 }],
   hints: [
-    { s: 0, text: 'Aim at the <b class="l">red lantern</b>. Hold <kbd>LMB</kbd> to fly to it.' },
+    { s: 0, text: 'Aim at the <b class="l">red lantern</b>. Hold <kbd>LMB</kbd> to fly to it.', touch: 'Drag anywhere to look at the <b class="l">red lantern</b>. Hold <kbd>LMB</kbd> to fly to it.' },
     { s: 48, text: 'Let go near it, then hold <kbd>RMB</kbd> on the <b class="r">blue</b> one.' },
     { s: 190, text: 'Matching colours is a <b>Sync</b>. Syncs, motes and rings fill your Flow.' },
     { s: 420, text: 'Flow earns <b>Burst</b>. Press <kbd>Space</kbd> to launch where you look.' },

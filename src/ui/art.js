@@ -1,3 +1,5 @@
+import { touchIcon } from './touch-art.js';
+
 // The logotype: the crossbars of A, E, R and H are the hook lines themselves.
 // Red slings in from off screen and catches the first O. Blue leaves that O,
 // becomes the hyphen and the H, and catches the next one.
@@ -108,17 +110,23 @@ export function medal(tier) {
 }
 
 const mouse = (side) => `
-<svg class="mouse" viewBox="0 0 26 36" role="img" aria-label="${side} mouse button">
+<svg class="mouse" data-on="mouse" viewBox="0 0 26 36" role="img" aria-label="${side} mouse button">
   <path class="mouse-body" d="M3 13a10 10 0 0 1 20 0v10a10 10 0 0 1-20 0z"/>
   <path class="mouse-${side}" d="${side === 'left' ? 'M13 3A10 10 0 0 0 3 13v2.5h10z' : 'M13 3A10 10 0 0 1 23 13v2.5H13z'}"/>
   <path class="mouse-line" d="M3 13a10 10 0 0 1 20 0v10a10 10 0 0 1-20 0zM3 15.5h20M13 3v12.5"/>
 </svg>`;
 
+const onTouch = (id) => `<span class="touch-key" data-on="touch">${touchIcon(id)}</span>`;
+
+// The key for a mouse player and the button for a touch player. CSS shows the one in use.
 export function keycap(label) {
   const name = label.trim();
   const button = /^(lmb|rmb|(left|right)[ -]?(click|mouse|button).*)$/i.exec(name);
-  if (button) return mouse(/^(r|right)/i.test(name) ? 'right' : 'left');
-  return `<kbd${name.length > 2 ? ' class="wide"' : ''}>${name}</kbd>`;
+  if (button) {
+    const side = /^(r|right)/i.test(name) ? 'right' : 'left';
+    return mouse(side) + onTouch(side);
+  }
+  return `<kbd data-on="mouse"${name.length > 2 ? ' class="wide"' : ''}>${name}</kbd>${/^space$/i.test(name) ? onTouch('burst') : ''}`;
 }
 
 export const slidersIcon = () => `

@@ -3,7 +3,15 @@ import { changeSetting, choices, OPTIONS, TIERS, tierName } from '../render/qual
 
 const percent = (v) => `${Math.round(v * 100)}%`;
 
+// on: the only input that uses the row. when: false drops it where the browser cannot do it.
 const ROWS = [
+  { group: 'Touch controls', on: 'touch' },
+  { act: 'layout', label: 'Customize layout', on: 'touch' },
+  { key: 'touchSensitivity', label: 'Look sensitivity', min: 0.3, max: 3, step: 0.05, show: (v) => v.toFixed(2), on: 'touch' },
+  { key: 'touchAssist', label: 'Aim assist', min: 0, max: 1, step: 0.05, show: percent, on: 'touch' },
+  { key: 'touchOpacity', label: 'Button opacity', min: 0.2, max: 1, step: 0.05, show: percent, on: 'touch' },
+  { key: 'haptics', label: 'Vibration', toggle: true, on: 'touch', when: 'vibrate' in navigator },
+  { key: 'orientation', label: 'Screen', choices: ['auto', 'landscape', 'portrait'], on: 'touch', when: Boolean(screen.orientation?.lock) },
   { group: 'Graphics' },
   { key: 'quality', label: 'Quality', choices: ['auto', ...TIERS, 'custom'] },
   // Low and Ultra Low share the same shadow and blur, so those rows offer one choice for both.
@@ -11,7 +19,7 @@ const ROWS = [
   { key: 'frameLimit', label: 'Frame limit', choices: ['off', '60', '30'] },
   { key: 'fps', label: 'FPS counter', toggle: true },
   { group: 'Controls and camera' },
-  { key: 'sensitivity', label: 'Mouse sensitivity', min: 0.2, max: 3, step: 0.05, show: (v) => v.toFixed(2) },
+  { key: 'sensitivity', label: 'Mouse sensitivity', min: 0.2, max: 3, step: 0.05, show: (v) => v.toFixed(2), on: 'mouse' },
   { key: 'invertY', label: 'Invert vertical look', toggle: true },
   { key: 'fov', label: 'Field of view', min: 60, max: 110, step: 1, show: (v) => `${Math.round(v)}\u00b0` },
   { key: 'shake', label: 'Screen shake', min: 0, max: 1, step: 0.05, show: percent },
@@ -19,7 +27,7 @@ const ROWS = [
   { key: 'master', label: 'Master', min: 0, max: 1, step: 0.05, show: percent },
   { key: 'music', label: 'Music', min: 0, max: 1, step: 0.05, show: percent },
   { key: 'sfx', label: 'Sound effects', min: 0, max: 1, step: 0.05, show: percent },
-];
+].filter((row) => row.when !== false);
 
 const LABELS = {
   scale: ['100% · 2×', '100% · 1.5×', '85%', '65%', '480p'],
@@ -28,17 +36,19 @@ const LABELS = {
 };
 
 function rowHtml(row) {
-  if (row.group) return `<h3>${row.group}</h3>`;
+  const on = row.on ? `data-on="${row.on}"` : '';
+  if (row.group) return `<h3 ${on}>${row.group}</h3>`;
+  if (row.act) return `<button class="row row-act" data-act="${row.act}" ${on}><span class="row-label">${row.label}</span><i></i></button>`;
   if (row.toggle) {
-    return `<button class="row row-toggle" data-key="${row.key}" role="switch">
+    return `<button class="row row-toggle" data-key="${row.key}" ${on} role="switch">
       <span class="row-label">${row.label}</span><span class="row-value"></span><span class="switch"><i></i></span></button>`;
   }
   if (row.choices) {
     const options = row.choices.map((c, i) => `<span data-choice="${c}">${LABELS[row.key]?.[i] ?? tierName(c)}</span>`).join('');
-    return `<button class="row row-choice" data-key="${row.key}"><span class="row-label">${row.label}</span>
+    return `<button class="row row-choice" data-key="${row.key}" ${on}><span class="row-label">${row.label}</span>
       <span class="choices">${options}</span></button>`;
   }
-  return `<label class="row row-range" data-key="${row.key}"><span class="row-label">${row.label}</span>
+  return `<label class="row row-range" data-key="${row.key}" ${on}><span class="row-label">${row.label}</span>
     <span class="row-value"></span>
     <span class="slider"><i></i><b></b><input type="range" min="${row.min}" max="${row.max}" step="${row.step}"></span></label>`;
 }
@@ -46,7 +56,9 @@ function rowHtml(row) {
 const shown = (row, active) => (active[row.key] === 'ultraLow' && !row.choices?.includes('ultraLow') ? 'low' : active[row.key]);
 
 export class Settings {
-  constructor({ onChange, onClose }) {
+  // onApply runs whenever the values load or change, onChange only when the player changed them.
+  constructor({ onApply, onChange }) {
+    this.onApply = onApply;
     this.onChange = onChange;
     this.values = { ...DEFAULT_SETTINGS };
     this.el = document.createElement('div');
@@ -54,17 +66,23 @@ export class Settings {
     this.el.inert = true;
     this.el.setAttribute('role', 'dialog');
     this.el.setAttribute('aria-label', 'Settings');
-    this.el.innerHTML = `<div class="sheet-in"><h2>Settings</h2>${ROWS.map(rowHtml).join('')}
-      <button class="row row-done" data-act="close"><span class="row-label">Done</span><kbd>Esc</kbd></button></div>`;
+    this.el.innerHTML = `<div class="sheet-in"><h2>Settings</h2><div class="sheet-rows">${ROWS.map(rowHtml).join('')}</div>
+      <button class="row row-done" data-act="close"><span class="row-label">Done</span><kbd data-on="mouse">Esc</kbd></button></div>`;
     this.rows = new Map(ROWS.filter((r) => r.key).map((r) => [r.key, r]));
     this.el.addEventListener('input', (e) => {
       const { key } = e.target.closest('.row').dataset;
       this.#change(key, Number(e.target.value));
     });
+    // A finger that lands on a slider moves it at once. When the drag turns out to be a scroll, put it back.
+    let held;
+    this.el.addEventListener('pointerdown', (e) => {
+      const { key } = e.target.closest('.row-range')?.dataset ?? {};
+      held = key && [key, this.values[key]];
+    });
+    this.el.addEventListener('pointercancel', () => { if (held) this.#change(...held); });
     this.el.addEventListener('click', (e) => {
       const row = e.target.closest('button.row');
-      if (!row) return;
-      if (row.dataset.act) return onClose();
+      if (!row || row.dataset.act) return;
       const choice = e.target.closest('[data-choice]')?.dataset.choice;
       if (choice) this.#change(row.dataset.key, choice);
       else this.step(row, 1, true);
@@ -81,6 +99,7 @@ export class Settings {
   load(values) {
     this.values = { ...DEFAULT_SETTINGS, ...values };
     this.#paint();
+    this.onApply(this.values);
   }
 
   // Left and right on the focused control. Returns false when the control does not use them.
@@ -102,8 +121,11 @@ export class Settings {
 
   #change(key, value) {
     if ((choices(this.values)[key] ?? this.values[key]) === value) return;
-    this.values = changeSetting(this.values, key, value);
-    this.#paint();
+    this.save(changeSetting(this.values, key, value));
+  }
+
+  save(values) {
+    this.load({ ...this.values, ...values });
     this.onChange({ ...this.values });
   }
 

@@ -5,8 +5,12 @@ import '@fontsource/barlow-condensed/700-italic.css';
 import '@fontsource/barlow/500.css';
 import '@fontsource/barlow/600.css';
 import './ui.css';
+import './touch.css';
 import { Hud } from './Hud.js';
 import { Settings } from './Settings.js';
+import { Touch } from './Touch.js';
+import { LayoutEditor } from './LayoutEditor.js';
+import { normalise } from './layout.js';
 import { logo, medal, keycap, slidersIcon, cloudBank } from './art.js';
 import { formatTime, formatScore, formatMetres, formatDelta, medalName, MEDALS, escapeHtml } from './format.js';
 
@@ -27,6 +31,9 @@ const RESULTS_GUARD_MS = 450;
 const WIPE_MS = 250;
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const portrait = matchMedia('(orientation: portrait)');
+
+const displayed = (node) => node.getClientRects().length > 0;
 
 function nextMedal(course, record) {
   const start = MEDALS.indexOf(record?.medal) + 1;
@@ -40,6 +47,7 @@ export class UI {
   #readyAt = 0;
   #current = null;
   #opener = null;
+  #editFrom = null;
   #courseId = null;
   #veil = { on: false, animation: null };
 
@@ -47,9 +55,17 @@ export class UI {
     this.handlers = handlers;
     this.course = null;
     this.hud = new Hud();
+    this.touch = new Touch({
+      onLook: (dx, dy) => handlers.onLook?.(dx, dy),
+      onPress: (action) => handlers.onPress?.(action),
+    });
     this.settings = new Settings({
+      onApply: (values) => this.touch.setLayout(normalise(values.touchLayout), values.touchOpacity),
       onChange: (values) => handlers.onSettings?.(values),
-      onClose: () => { handlers.onSelect?.(); this.#closeSettings(); },
+    });
+    this.editor = new LayoutEditor({
+      onSave: (values) => this.settings.save(values),
+      onClose: () => this.#closeEditor(),
     });
 
     this.root = document.createElement('div');
@@ -59,9 +75,10 @@ export class UI {
         <div class="scrim scrim-top"></div><div class="scrim scrim-menu"></div><div class="scrim scrim-title"></div>
         <h1 class="logo">${logo()}</h1>
         <button class="link start" data-act="courses">${keycap('Enter')}<span>Choose a course</span></button>
+        <p class="turn" data-on="touch">Turn your phone sideways for a wider view.</p>
         <button class="link to-settings" data-act="settings">${slidersIcon()}<span>Settings</span></button>
         <nav class="courses" aria-label="Courses"></nav>
-        <div class="foot">${legend()}<span class="go">${keycap('Enter')}Fly</span></div>
+        <div class="foot" data-on="mouse">${legend()}<span class="go">${keycap('Enter')}Fly</span></div>
       </section>
       <section class="screen pause">
         <div class="scrim scrim-side"></div>
@@ -72,24 +89,29 @@ export class UI {
             <button class="entry" data-act="resume">Resume</button>
             <button class="entry" data-act="restart">Restart</button>
             <button class="entry" data-act="settings">Settings</button>
+            <button class="entry" data-act="layout" data-on="touch">Edit controls</button>
             <button class="entry" data-act="to-courses">Course select</button>
             <button class="entry" data-act="to-title">Quit to title</button>
           </nav>
         </div>
-        <div class="foot">${legend()}</div>
+        <div class="foot" data-on="mouse">${legend()}</div>
       </section>
       <section class="screen results"></section>
       <div class="veil">${cloudBank()}</div>`;
-    this.root.prepend(this.hud.el);
-    this.root.querySelector('.veil').before(this.settings.el);
+    this.root.prepend(this.hud.el, this.touch.el);
+    this.root.querySelector('.veil').before(this.settings.el, this.editor.el);
     this.$ = (selector) => this.root.querySelector(selector);
+    this.setInput('mouse');
     document.body.append(this.root);
 
     this.root.addEventListener('click', (e) => {
       const button = e.target.closest('[data-act]');
-      if (button && !this.settings.el.contains(button)) this.#act(button);
+      if (!button || this.editor.el.contains(button)) return;
+      if (this.#items().includes(button)) this.#focus(button, true);
+      this.#act(button);
     });
     this.root.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch') return;
       const item = e.target.closest('button, label.row');
       if (!item) return;
       const target = item.matches('label') ? item.querySelector('input') : item;
@@ -98,13 +120,25 @@ export class UI {
     this.root.addEventListener('focusin', (e) => {
       if (this.#items().includes(e.target)) this.#focus(e.target);
     });
-    window.addEventListener('pointerdown', (e) => {
-      if (this.#screen === 'menu' && this.#menuView === 'title' && !this.#sheetOpen && !e.target.closest?.('button')) {
-        this.handlers.onSelect?.();
-        this.#showCourses();
-      }
-    });
+    // A finger opens the courses on its click. On landing, that same click would start whatever course came up under it.
+    for (const type of ['pointerdown', 'click']) {
+      window.addEventListener(type, (e) => {
+        if (type === 'pointerdown' && e.pointerType === 'touch') return;
+        if (this.#screen === 'menu' && this.#menuView === 'title' && !this.#sheetOpen && !this.#editing && !e.target.closest?.('button')) {
+          this.handlers.onSelect?.();
+          this.#showCourses();
+        }
+      });
+    }
     window.addEventListener('keydown', (e) => this.#key(e), true);
+  }
+
+  setInput(mode) {
+    if (mode === this.input) return;
+    this.input = mode;
+    this.root.dataset.input = mode;
+    this.touch.release();
+    if (this.#current && !displayed(this.#current)) this.#focus(this.#items()[0], true);
   }
 
   showMenu({ courses, records = {}, settings }) {
@@ -161,7 +195,9 @@ export class UI {
   }
 
   update(dt, hud) {
-    if (this.#screen === 'game') this.hud.update(dt, hud);
+    if (this.#screen !== 'game') return;
+    this.hud.update(dt, hud);
+    this.touch.update(hud);
   }
 
   split(info) { this.hud.split(info); }
@@ -189,19 +225,28 @@ export class UI {
   }
 
   get #sheetOpen() { return this.root.classList.contains('sheet-open'); }
+  get #editing() { return this.root.classList.contains('editing'); }
 
   #go(screen, guard = 0) {
+    if (this.#editing) this.editor.cancel();
     this.#closeSettings(false);
+    this.touch.release();
     this.#screen = screen;
     // A key press that caused this call must not also act on the new screen.
     this.#readyAt = performance.now() + guard;
     this.#setCurrent(null);
     this.root.dataset.screen = screen;
     for (const [name, selector] of [['menu', '.menu'], ['game', '.hud'], ['pause', '.pause'], ['results', '.results']]) {
-      const node = this.$(selector);
-      node.classList.toggle('on', name === screen);
-      node.inert = name !== screen;
+      this.$(selector).classList.toggle('on', name === screen);
     }
+    this.#setInert();
+  }
+
+  // Only the layer on top takes input: the editor, then the settings sheet, then the screen.
+  #setInert() {
+    const editing = this.#editing, sheet = this.#sheetOpen;
+    this.settings.el.inert = !sheet || editing;
+    for (const node of this.root.querySelectorAll('.screen')) node.inert = sheet || editing || !node.classList.contains('on');
   }
 
   #showTitle() {
@@ -219,17 +264,31 @@ export class UI {
   #openSettings() {
     this.#opener = this.#current;
     this.root.classList.add('sheet-open');
-    this.settings.el.inert = false;
-    for (const node of this.root.querySelectorAll('.screen.on')) node.inert = true;
-    this.#focus(this.settings.items[0], true);
+    this.#setInert();
+    this.#focus(this.#items()[0], true);
   }
 
   #closeSettings(restore = true) {
     if (!this.#sheetOpen) return;
     this.root.classList.remove('sheet-open');
-    this.settings.el.inert = true;
-    for (const node of this.root.querySelectorAll('.screen.on')) node.inert = false;
+    this.#setInert();
     if (restore && this.#opener) this.#focus(this.#opener, true);
+  }
+
+  #openEditor() {
+    const { touchLayout, touchOpacity } = this.settings.values;
+    this.#editFrom = this.#current;
+    this.root.classList.add('editing');
+    this.#setInert();
+    this.#setCurrent(null);
+    this.editor.open({ layouts: normalise(touchLayout), opacity: touchOpacity });
+  }
+
+  #closeEditor() {
+    if (!this.#editing) return;
+    this.root.classList.remove('editing');
+    this.#setInert();
+    this.#focus(this.#editFrom, true);
   }
 
   #act(button) {
@@ -238,6 +297,8 @@ export class UI {
     switch (button.dataset.act) {
       case 'courses': return this.#showCourses();
       case 'settings': return this.#openSettings();
+      case 'close': return this.#closeSettings();
+      case 'layout': return this.#openEditor();
       case 'start': return this.#start(Number(button.dataset.id));
       case 'resume': return handlers.onResume?.();
       case 'restart': return handlers.onRestart?.();
@@ -255,13 +316,14 @@ export class UI {
 
   // Everything the arrow keys can reach on the visible screen, in order.
   #items() {
-    if (this.#sheetOpen) return this.settings.items;
-    if (this.#screen === 'menu') {
-      return [...this.root.querySelectorAll(this.#menuView === 'title' ? '.start, .to-settings' : '.course, .to-settings')];
-    }
-    if (this.#screen === 'pause') return [...this.root.querySelectorAll('.entry')];
-    if (this.#screen === 'results') return [...this.root.querySelectorAll('.actions button')];
-    return [];
+    if (this.#editing) return [];
+    if (this.#sheetOpen) return this.settings.items.filter(displayed);
+    const selector = {
+      menu: this.#menuView === 'title' ? '.start, .to-settings' : '.course, .to-settings',
+      pause: '.entry',
+      results: '.actions button',
+    }[this.#screen];
+    return selector ? [...this.root.querySelectorAll(selector)].filter(displayed) : [];
   }
 
   #setCurrent(item) {
@@ -284,23 +346,30 @@ export class UI {
     const items = this.#items();
     const at = items.indexOf(this.#current);
     this.#focus(items[(at + step + items.length) % items.length]);
+    this.#current?.scrollIntoView({ block: 'nearest' });
   }
 
   #key(e) {
     if (this.#screen === 'game' || this.#screen === null || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (this.#editing) {
+      if (e.code === 'Escape') { e.preventDefault(); this.handlers.onSelect?.(); this.editor.cancel(); }
+      return;
+    }
     const sheet = this.#sheetOpen;
     const press = (selector) => { const button = this.$(selector); if (button) this.#act(button); return Boolean(button); };
     const inCourses = this.#screen === 'menu' && this.#menuView === 'courses';
+    // Courses sit in a row, except in portrait where they are a list.
+    const inRow = inCourses && !sheet && !portrait.matches;
     const inTitle = this.#screen === 'menu' && this.#menuView === 'title';
 
     const run = () => {
       switch (e.code) {
         case 'ArrowUp': case 'KeyW':
-          if (inCourses && !sheet) this.#focus(this.$('.to-settings'));
+          if (inRow) this.#focus(this.$('.to-settings'));
           else this.#move(-1);
           return true;
         case 'ArrowDown': case 'KeyS':
-          if (inCourses && !sheet) this.#focus(this.$(`.course[data-id="${this.#courseId}"]`));
+          if (inRow) this.#focus(this.$(`.course[data-id="${this.#courseId}"]`));
           else this.#move(1);
           return true;
         case 'ArrowLeft': case 'KeyA':
@@ -379,7 +448,7 @@ function resultsHtml(result) {
 
   return `
     <div class="scrim scrim-results"></div>
-    <div class="res-main">
+    <div class="res-in"><div class="res-main">
       <h2 class="res-course">${escapeHtml(course.name)}</h2>
       <p class="res-time">${big}</p>
       <p class="res-compare">${compare}</p>
@@ -390,7 +459,7 @@ function resultsHtml(result) {
       <p class="res-tier ${earned ? tier : 'none'}">${earned ? medalName(tier) : 'No medal'}</p>
       <p class="res-next">${target}</p>
       ${rows ? `<ol class="splits ${splits.length > 8 || !splits.some((s) => s.delta) ? 'two' : ''}">${rows}</ol>` : ''}
-    </div>
+    </div></div>
     <nav class="actions" aria-label="Results">${actions.map(([act, label, key]) =>
       `<button class="link" data-act="${act}">${keycap(key)}<span>${label}</span></button>`).join('')}</nav>`;
 }
