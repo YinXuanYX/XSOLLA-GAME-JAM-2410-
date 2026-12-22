@@ -270,6 +270,13 @@ export class Effects {
     mixer.duck(0.25, 0.1, 0.25);
   }
 
+  // Your own relic lands on somebody: dry and short, so it never sounds like being hit.
+  hit() {
+    const { mixer } = this;
+    mixer.play('clankC', { gain: 0.42, rate: 1.7 * this.vary(0.03), verb: 0.12 });
+    this.run('pluck', this.tones(76, 2), { every: 0.055, gain: 0.34, verb: 0.2, echo: 0.12 });
+  }
+
   place(better) {
     const [low, high] = this.tones(better ? 72 : 67, 2);
     this.run('marimba', better ? [low, high] : [high, low], { every: 0.085, gain: better ? 0.32 : 0.3, verb: 0.2 });

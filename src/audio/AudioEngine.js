@@ -227,6 +227,10 @@ export class AudioEngine {
     this.effects?.blocked();
   }
 
+  hit() {
+    this.effects?.hit();
+  }
+
   place(better) {
     this.effects?.place(better);
   }

@@ -12,6 +12,9 @@ const SEND_MS = 1000 / TICK_HZ;
 const ROLL_MS = 750;       // how long the item slot spins at least
 const BOLT_MS = 420;       // time a bolt takes to land, enough to raise a ward
 const CATCH_UP = 0.7;      // extra Flow in last place
+const LESSONS = 5;         // lanterns hooked, over all races, until we stop explaining how to fly
+const NEWS_MS = 1600;      // between two messages about who passed whom
+const PLATES = 3;          // name plates at once, the nearest ones
 const ORDINAL = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 const FIRST = ['Swift', 'Salty', 'Lucky', 'Quiet', 'Rowdy', 'Tiny', 'Brave', 'Sleepy', 'Stormy', 'Golden'];
 const LAST = ['Heron', 'Otter', 'Comet', 'Pilot', 'Gecko', 'Falcon', 'Kite', 'Mango', 'Fox', 'Lynx'];
@@ -24,7 +27,7 @@ const pick = (list) => list[Math.floor(Math.random() * list.length)];
 function readProfile() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(PROFILE)); } catch { /* private mode */ }
-  return { name: cleanName(saved?.name) || `${pick(FIRST)} ${pick(LAST)}`, color: Number.isInteger(saved?.color) ? saved.color : Math.floor(Math.random() * 8) };
+  return { hooked: saved?.hooked ?? 0, name: cleanName(saved?.name) || `${pick(FIRST)} ${pick(LAST)}`, color: Number.isInteger(saved?.color) ? saved.color : Math.floor(Math.random() * 8) };
 }
 
 // Everything between the race server and the game. The server's room decides the phase, and each
@@ -89,8 +92,8 @@ export class RaceMode {
         this.#out();
         return this.#home();
       case 'profile':
-        this.profile = { name: cleanName(data.name) || this.profile.name, color: data.color ?? this.profile.color };
-        try { localStorage.setItem(PROFILE, JSON.stringify(this.profile)); } catch { /* private mode */ }
+        this.profile = { ...this.profile, name: cleanName(data.name) || this.profile.name, color: data.color ?? this.profile.color };
+        this.#remember();
         return link.send('profile', this.profile);
       case 'quick': case 'create': case 'join':
         this.#fill();
@@ -104,6 +107,8 @@ export class RaceMode {
 
   // Phones only go full screen during a tap, and nobody taps as the race begins.
   #fill() { if (this.game.ui.input === 'touch') this.game.takeOver(); }
+
+  #remember() { try { localStorage.setItem(PROFILE, JSON.stringify(this.profile)); } catch { /* private mode */ } }
 
   #quit() {
     this.link.close();
@@ -156,7 +161,12 @@ export class RaceMode {
       case 'resume': return this.#resume(m);
       case 'strike': return this.#struck(m);
       case 'used': return this.#used(m);
-      case 'blocked': { const p = this.#at(m.id); if (p) this.game.effects.ring(p, GOLD, 7, 0.4); return; }
+      case 'blocked': {
+        const p = this.#at(m.id);
+        if (p) this.game.effects.ring(p, GOLD, 7, 0.4);
+        if (m.from === this.id) this.#say({ title: 'Blocked', line: `${this.#name(m.id)} had a ward`, tone: 'info' });
+        return;
+      }
       case 'gate': return this.#gate(m);
       case 'finish': return this.#arrived(m);
       case 'emote': if (EMOTES[m.index]) { ui.race.emote(m.id, m.index); if (m.id !== this.id) audio.uiMove(); } return;
@@ -220,6 +230,10 @@ export class RaceMode {
     this.homes = new Map();   // racer id -> the server's { t, place }
     this.rolls = [];
     this.strikes = [];
+    this.hits = null;        // { at, ids } while a relic of ours is landing
+    this.idle0 = null;
+    this.newsAt = 0;
+    this.pace = 60;
     this.order = [];
     this.sentAt = -Infinity;
     this.incoming = null;
@@ -227,7 +241,7 @@ export class RaceMode {
     this.waiting = false;
     const slot = room.grid.indexOf(this.id);
     this.racing = slot >= 0 && Boolean(this.me?.racing);
-    this.racer = new Racer(level, { slot: Math.max(0, slot), rivals: this.rivals.list });
+    this.racer = new Racer(level, { slot: Math.max(0, slot), rivals: this.rivals.list, human: true });
     this.ghost = new Racer(level);   // stands in for whoever we watch, so the world reacts to them
     const color = colorOf(this.me);
     game.avatar.setTeam(color);
@@ -324,6 +338,9 @@ export class RaceMode {
     if (this.stage === 'race') {
       if (!this.finished) this.racer.time = Math.max(0, now / 1000);
       this.racer.boon = 1 + CATCH_UP * (this.live.place - 1) / Math.max(1, this.order.length - 1);
+      this.racer.place = this.live.place;
+      this.racer.behind = this.#behind();
+      if (this.hits && performance.now() > this.hits.at) this.#boast();
       while (this.rolls.length && this.rolls[0].at <= performance.now()) this.#land(this.rolls.shift().kind);
       while (this.strikes.length && this.strikes[0].at <= performance.now()) this.#hit(this.strikes.shift());
     }
@@ -366,8 +383,15 @@ export class RaceMode {
         if (rival) effects.ring(rival.position, rival.color, 8, 0.4);
         return true;
       }
-      case 'slingshot': audio.slingshot(); chase.kick = 1; chase.shake(0.25); effects.ring(p, WHITE, 10, 0.4); ui.toast('Slingshot', 'near'); return true;
+      case 'slingshot': audio.slingshot(); chase.kick = 1; chase.shake(0.2 + e.power * 0.3); effects.ring(p, WHITE, 9 + e.power * 7, 0.4); ui.toast(e.power > 0.8 ? 'Full slingshot' : 'Slingshot', 'near'); return true;
       case 'draft': ui.toast('Slipstream', 'flow'); return true;
+      case 'tailwind': ui.toast('Tailwind', 'flow'); return true;
+      case 'near': return true; // the solo praise for a close call only gets in the way here
+      case 'surge': this.surged = true; return true;
+      case 'hook':
+        if (e.lantern && this.profile.hooked < LESSONS) { this.profile.hooked++; this.#remember(); }
+        this.idle0 = null;
+        return false;
       case 'skim': ui.toast('Skimming', 'flow'); return true;
       case 'pad':
         audio.burst();
@@ -400,7 +424,8 @@ export class RaceMode {
       case 'gate': {
         if (!e.gate.finish) this.link.send('gate', { index: e.index, t: e.time });
         this.#gate({ id: this.id, index: e.index, t: e.time });
-        if (e.index === e.total - 2) ui.race.callout({ title: 'Final stretch', tone: 'info' });
+        // The surge comes in the same step as the ring, one event later.
+        if (e.index === e.total - 2) setTimeout(() => { if (this.stage === 'race') ui.race.callout({ title: 'Final stretch', line: this.surged ? 'Full Burst. Go for it' : '', tone: 'info' }); this.surged = false; }, 60);
         return false;
       }
       case 'finish': this.#finish(e.time); return true;
@@ -436,9 +461,42 @@ export class RaceMode {
     const a = this.#at(from), b = this.#at(to);
     const delay = kind === 'bolt' ? BOLT_MS : 0;
     if (kind === 'bolt' && a && b && a.distanceTo(b) < BOLT_REACH * 1.5) setTimeout(() => this.active && this.itemFx.bolt(a, b), Math.max(0, delay - 90));
+    if (from === this.id && to !== this.id) (this.hits ??= { at: performance.now() + delay + 90, ids: [] }).ids.push(to);
     if (to !== this.id || this.stage !== 'race') return;
     this.strikes.push({ from, kind, at: performance.now() + delay });
     if (delay) this.incoming = { from, kind, until: performance.now() + delay };
+  }
+
+  // Tells you that your relic landed. A pulse can land on several at once.
+  #boast() {
+    const { ids } = this.hits;
+    this.hits = null;
+    this.game.audio.hit();
+    for (const id of ids) { const rival = this.rivals.byId.get(id); if (rival) rival.hitAt = performance.now(); }
+    this.#say({ title: ids.length > 1 ? `Hit ${ids.length} racers` : `Hit ${this.#name(ids[0])}`, tone: 'good' });
+  }
+
+  #say(words) { if (this.stage === 'race' && !this.finished) this.game.ui.race.callout(words); }
+
+  // Metres to the next racer ahead who is still flying.
+  #behind() {
+    let least = 0;
+    for (const r of this.rivals.list) if (!r.left && !(r.flags & FLAG.finished) && r.s > this.racer.s && (!least || r.s - this.racer.s < least)) least = r.s - this.racer.s;
+    return least;
+  }
+
+  // How to fly, for someone who has not hooked anything yet or has come to a stop. Null for everybody else.
+  hint() {
+    if (!this.flying || this.finished) return null;
+    const { racer } = this, { left, right } = racer.flight.hooks, touch = this.game.ui.input === 'touch', learning = this.profile.hooked < LESSONS;
+    if (left.active || right.active || racer.state === 'dead') this.idle0 = null;
+    else this.idle0 ??= racer.clock;
+    const stuck = this.stage === 'race' && this.idle0 !== null && racer.clock - this.idle0 > 3;
+    if (!learning && !stuck) return null;
+    const look = touch ? 'Drag to look at' : 'Aim at';
+    if (stuck || this.profile.hooked === 0) return `${look} a <b class="l">red</b> lantern and hold <kbd>LMB</kbd> to fly to it`;
+    if (this.profile.hooked === 1) return 'Let go near it, then hold <kbd>RMB</kbd> on the <b class="r">blue</b> one';
+    return this.profile.hooked < 4 ? 'Red, blue, red. Let go just before you reach each one' : 'A full bar gives you a <b>Burst</b>. Press <kbd>Space</kbd>';
   }
 
   #hit({ from, kind }) { this.racer.strike(kind, from); }
@@ -506,16 +564,40 @@ export class RaceMode {
       const old = this.order.indexOf(row.id);
       // Two racers side by side should not swap places on every frame.
       if (old >= 0 && !row.finished) row.key += (rows.length - old) * 0.35;
-      let last = -1;
-      for (const [index, times] of this.gates) if (index > last && times.has(row.id)) last = index;
-      row.gap = last < 0 ? null : this.gates.get(last).get(row.id) - Math.min(...this.gates.get(last).values());
     }
     rows.sort((a, b) => b.key - a.key);
+    this.#gaps(rows, total);
+    const before = this.order;
     this.order = rows.map((r) => r.id);
+    this.#news(before);
     live.standings = rows;
     const place = this.order.indexOf(this.id) + 1;
     if (place && this.stage === 'race' && !this.finished && this.#clock > 2500 && place !== live.place) this.game.audio.place(place < live.place);
     if (place) live.place = place;
+  }
+
+  // Seconds behind the leader: the way still to go to where they are, at the speed they have been flying.
+  #gaps(rows, total) {
+    const first = rows[0], home = this.homes.get(first?.id), now = this.#clock / 1000;
+    if (!first) return;
+    const rival = this.rivals.byId.get(first.id), speed = home ? 70 : (rival?.velocity ?? this.racer.flight.velocity).length();
+    this.pace += (Math.max(45, speed) - this.pace) * 0.01;
+    for (const row of rows) {
+      const theirs = this.homes.get(row.id);
+      if (now < 1.5) row.gap = null;
+      else if (theirs && home) row.gap = theirs.t - home.t;
+      else row.gap = home ? now - home.t + (total - row.s) / this.pace : Math.max(0, first.s - row.s) / this.pace;
+    }
+  }
+
+  // Who passed whom, when it concerns you.
+  #news(before) {
+    const was = before.indexOf(this.id), is = this.order.indexOf(this.id), at = performance.now();
+    if (was < 0 || was === is || this.stage !== 'race' || this.finished || this.#clock < 4000 || at - this.newsAt < NEWS_MS) return;
+    const other = is < was ? this.order[is + 1] : this.order[is - 1], rival = this.rivals.byId.get(other);
+    if (!rival || rival.flags & (FLAG.dead | FLAG.finished)) return;
+    this.newsAt = at;
+    this.game.ui.toast(is < was ? `Passed ${rival.player.name}` : `${rival.player.name} passed you`, is < was ? 'near' : 'warn');
   }
 
   // ---- watching ----
@@ -665,7 +747,7 @@ export class RaceMode {
       item: racer.item, ward: clamp(racer.ward / 12, 0, 1), gale: clamp(racer.gale / 2, 0, 1), jam: clamp(racer.jam / 0.9, 0, 1), draft: racer.draft,
       incoming: this.incoming, lastCall: ends !== null && ends < 31 ? Math.max(0, ends) : null,
       watching: this.stage === 'watch' ? live.watching : null, finished: Boolean(this.finished),
-      tags: this.rivals.tags(camera, innerWidth, innerHeight, this.stage === 'watch' ? live.watching : null),
+      tags: this.rivals.tags(camera, innerWidth, innerHeight, { skip: this.stage === 'watch' ? live.watching : null, most: PLATES }),
     });
     ui.race.frame(dt, live);
   }

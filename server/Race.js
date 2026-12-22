@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { FLIGHT } from '../src/core/constants.js';
 import { clamp } from '../src/core/noise.js';
-import { BOLT_REACH, FLAG, LAST_CALL_MS, POINTS, PULSE_REACH, rollItem } from '../src/net/protocol.js';
+import { BOLT_REACH, FLAG, GRACE_SECONDS, LAST_CALL_MS, POINTS, PULSE_REACH, rollItem } from '../src/net/protocol.js';
 import { Bot } from './bots.js';
 
 const DT = FLIGHT.STEP;
@@ -178,7 +178,13 @@ export class Race {
     e.taken.add(index);
     // By the furthest point reached, which nobody can talk down.
     const racing = this.list.filter((o) => !o.out).sort((a, b) => (b.time !== null) - (a.time !== null) || b.best - a.best);
-    return (e.item = rollItem(racing.indexOf(e), racing.length, this.random()));
+    return (e.item = rollItem(racing.indexOf(e), racing.length, this.random(), this.behind(e)));
+  }
+
+  // Metres to the next racer ahead who is still flying, 0 for the first of them.
+  behind(e) {
+    const ahead = this.list.filter((o) => o !== e && !o.out && o.time === null && o.best > e.best).map((o) => o.best - e.best);
+    return ahead.length ? Math.min(...ahead) : 0;
   }
 
   #fire(e, kind) {
@@ -195,7 +201,7 @@ export class Race {
   // Who a relic would hit right now. Someone who is down, or whose tab is hidden, is not worth a bolt.
   targets(e, kind) {
     const up = (o) => (o.bot ? o.bot.racer.state === 'running' : o.snap && !(o.snap.flags & FLAG.dead) && this.tick * DT - o.snap.t / 1000 <= STALE);
-    const others = this.list.filter((o) => o !== e && !o.out && o.time === null && o.here && up(o));
+    const others = this.list.filter((o) => o !== e && !o.out && o.time === null && o.here && up(o) && this.tick * DT - o.hitAt > GRACE_SECONDS);
     if (kind === 'pulse') return others.filter((o) => o.body.position.distanceTo(e.body.position) <= PULSE_REACH);
     if (kind !== 'bolt') return [];
     const ahead = others.filter((o) => o.s > e.s && o.s - e.s <= BOLT_REACH);
@@ -235,6 +241,7 @@ export class Race {
     const { bot, body } = e, { racer } = bot;
     if ((this.tick + e.slot * 4) % THINK_EVERY === 0) bot.think({ people: this.#people(), length: this.length, targets: (kind) => this.targets(e, kind).map((o) => ({ bot: Boolean(o.bot), struck: this.tick * DT - o.hitAt })) });
     bot.step(DT);
+    if ((this.tick + e.slot) % THINK_EVERY === 0) { racer.behind = this.behind(e); racer.place = 1 + this.list.filter((o) => o.time !== null || o.s > e.s).length; }
     body.position.copy(racer.flight.position);
     body.velocity.copy(racer.flight.velocity);
     body.s = e.s = racer.s;

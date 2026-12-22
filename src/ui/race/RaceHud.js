@@ -49,6 +49,7 @@ class Entry {
       along: onChange((permille) => { this.marker.style.transform = `translate3d(${permille / 10}%,0,0)`; }),
       tag: onChange((transform) => { this.plate.style.transform = transform; }),
       fade: onChange((percent) => { this.plate.style.opacity = percent / 100; }),
+      hit: onChange((on) => this.plate.classList.toggle('is-hit', on)),
     };
     this.slot = -1;
   }
@@ -185,6 +186,7 @@ export class RaceHud {
       const tag = tags[i], entry = this.#entries.get(tag.id);
       if (!entry?.plate) continue;
       entry.seen = round;
+      entry.set.hit(Boolean(tag.hit));
       entry.set.fade(tag.on ? Math.round(plateFade(tag.distance) * 20) * 5 : 0);
       if (tag.on) entry.set.tag(`translate3d(${tag.x.toFixed(1)}px,${tag.y.toFixed(1)}px,0) scale(${clamp(1.08 - tag.distance / 420, 0.74, 1).toFixed(2)})`);
     }

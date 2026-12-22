@@ -353,6 +353,8 @@ html {
 
 .ah-ui .lock { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; color: #fff; transition: opacity .1s; }
 .ah-ui .lock.on { opacity: 1; }
+.ah-ui .lock[data-side="rival"] { color: var(--rival); }
+.ah-ui .lock[data-side="rival"] .lock-range { font: italic 700 1.35rem/1 "Barlow Condensed", sans-serif; }
 .ah-ui .lock[data-side="left"] { color: var(--red); }
 .ah-ui .lock[data-side="right"] { color: var(--blue); }
 .ah-ui .lock-art { position: absolute; width: 5rem; height: 5rem; left: -2.5rem; top: -2.5rem; overflow: visible; }

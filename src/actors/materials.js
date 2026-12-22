@@ -41,7 +41,7 @@ export const TEAM_GLSL = /* glsl */ `
 
 /** Body material. aSurf carries roughness, metalness, glow and baked occlusion per vertex. */
 export function createBodyMaterial() {
-  const uniforms = { uGlow: { value: 1 }, uRim: { value: 0.5 }, uDetail: { value: 0 }, uTeam: { value: new THREE.Vector4(0, 0, 0, 0) } };
+  const uniforms = { uGlow: { value: 1 }, uRim: { value: 0.5 }, uDetail: { value: 0 }, uTeam: { value: new THREE.Vector4(0, 0, 0, 0) }, uAura: { value: 0 } };
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -49,7 +49,7 @@ export function createBodyMaterial() {
       .replace('#include <common>', '#include <common>\nattribute vec4 aSurf;\nvarying vec4 vSurf;\nvarying vec3 vRest;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf;\nvRest = position;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec4 vSurf;\nvarying vec3 vRest;\nuniform float uGlow;\nuniform float uRim, uDetail;\n' + TEAM_GLSL)
+      .replace('#include <common>', '#include <common>\nvarying vec4 vSurf;\nvarying vec3 vRest;\nuniform float uGlow;\nuniform float uRim, uDetail, uAura;\n' + TEAM_GLSL)
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = teamed(diffuseColor.rgb);')
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${AMBIENT}\n${WRINKLES}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -93,6 +93,8 @@ export function createBodyMaterial() {
         vec3 worldN = inverseTransformDirection(normal, viewMatrix);
         outgoingLight *= 1.0 - edge * 0.42 * smoothstep(0.35, 0.8, lum);
         outgoingLight += skyTint(worldN) * edge * uRim * ao * (1.0 - smoothstep(0.3, 0.75, lum)) * (0.65 + 0.35 * worldN.y);
+        // Rivals carry a lit outline in their colour, stronger the smaller they get, so they stay people and not name tags.
+        outgoingLight += uTeam.rgb * uAura * (pow(1.0 - facing, 1.6) * 1.5 + 0.10) * smoothstep(12.0, 70.0, length(vViewPosition));
         if (uDetail > 0.5) {
           vec3 ray = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
           float horizon = exp(-abs(ray.y - 0.08) * 14.0);

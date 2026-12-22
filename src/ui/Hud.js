@@ -93,7 +93,7 @@ export class Hud {
       frac: text('.clock-frac'),
       best: onChange((value) => { this.$best.textContent = value; }),
       speedText: text('.speed-num'),
-      range: onChange((metres) => { $('.lock-range').textContent = `${metres} m`; }),
+      range: text('.lock-range'),
       speed: reveal($('.speed .cover')),
       flow: reveal($('.flow .cover')),
       threat: onChange((permille) => { $('.threat-bar i').style.transform = `scaleX(${permille / 1000})`; }),
@@ -123,6 +123,7 @@ export class Hud {
       lockOn: toggle(lock, 'on'),
       lockSync: toggle(lock, 'sync'),
       lockSide: onChange((side) => { lock.dataset.side = side; }),
+      lockColour: onChange((colour) => { lock.style.setProperty('--rival', colour); }),
       lockAt: onChange((transform) => { lock.style.transform = transform; }),
     };
     this.start({ endless: false });
@@ -222,8 +223,9 @@ export class Hud {
       const x = (target.x + lock.dx).toFixed(1);
       const y = (target.y + lock.dy).toFixed(1);
       set.lockAt(`translate3d(${x}px,${y}px,0) scale(${(1 + lock.snap * 0.9).toFixed(3)})`);
-      set.range(Math.round(target.distance));
-      set.lockSide(target.side || 'none');
+      set.range(target.rival ? `Hook ${target.rival}` : `${Math.round(target.distance)} m`);
+      set.lockSide(target.rival ? 'rival' : target.side || 'none');
+      if (target.rival) set.lockColour(target.colour);
       set.lockSync(Boolean(target.sync));
       if (target.sync && (other || !lock.sync)) this.#flourish();
       lock.side = target.side;

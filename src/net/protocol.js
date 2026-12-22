@@ -24,7 +24,7 @@ export const PHASES = {
   load: { ms: 15000 },   // everyone builds the map, ends early once all have
   grid: { ms: 4200 },    // on the start line, 3 2 1
   race: { ms: 240000 },  // ends when everyone is home or the clock after the first finisher runs out
-  results: { ms: 14000 },
+  results: { ms: 11000 },
 };
 export const COUNT_FROM = 3;            // the last seconds of `grid` count 3, 2, 1
 export const LAST_CALL_MS = 30000;      // time left for the others after the first finisher
@@ -34,17 +34,20 @@ export const BOT_LEVELS = ['off', 'easy', 'mixed', 'hard'];
 
 // Relics hold one of these. `weight` is the odds by standing, from first place to last.
 export const ITEMS = {
-  gale: { name: 'Gale', line: 'Two seconds of wind at your back', weight: [0.6, 3.2] },
+  gale: { name: 'Gale', line: 'Wind at your back. Lasts longer when you are far behind', weight: [0.7, 3.2] },
   bolt: { name: 'Bolt', line: 'Cuts the hooks of the racer ahead', weight: [0, 3] },
-  pulse: { name: 'Pulse', line: 'Cuts the hooks of everyone near you', weight: [1.4, 1.2] },
-  ward: { name: 'Ward', line: 'Blocks the next hit', weight: [3, 0.6] },
+  pulse: { name: 'Pulse', line: 'Cuts the hooks of everyone near you', weight: [2.4, 1.2] },
+  ward: { name: 'Ward', line: 'Blocks the next hit', weight: [1.6, 0.3] },
 };
 export const BOLT_REACH = 420;   // metres along the course
 export const PULSE_REACH = 75;   // metres through the air
-export const JAM_SECONDS = 0.9;
+export const JAM_SECONDS = 1.3;
+export const GRACE_SECONDS = 4;  // after a hit nobody can hit you again
+export const ADRIFT = 150;       // metres behind the next racer from which relics only hold what helps to catch up
 
-// `rank` is 0 for the leader. `roll` is a number in 0..1.
-export function rollItem(rank, racers, roll) {
+// `rank` is 0 for the leader. `roll` is a number in 0..1. `behind` is the distance to the next racer ahead.
+export function rollItem(rank, racers, roll, behind = 0) {
+  if (behind > ADRIFT) return behind < BOLT_REACH && roll < 0.45 ? 'bolt' : 'gale';
   const t = racers > 1 ? rank / (racers - 1) : 0.5;
   const odds = Object.entries(ITEMS).map(([kind, { weight: [first, last] }]) => [kind, first + (last - first) * t]);
   let left = roll * odds.reduce((sum, [, w]) => sum + w, 0);

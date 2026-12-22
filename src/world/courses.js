@@ -5,7 +5,7 @@ import { MAPS } from './maps/courses.js';
 import { beat } from './maps/beat.js';
 
 const firstLight = {
-  id: 1, name: 'First Light', biome: 'dawn', endless: false,
+  id: 1, name: 'First Light', biome: 'dawn', endless: false, relics: [330, 610, 990, 1450, 1730],
   tagline: 'Learn the rhythm. Red, blue, release.',
   path: [
     [0, 3, 0], [0, 10, -95], [20, 14, -190], [62, 10, -290], [98, 14, -395], [92, 26, -500], [52, 30, -605],
@@ -63,7 +63,7 @@ const helix = (cx, cz, radius, y0, y1, turns, steps) => Array.from({ length: ste
 // The whole course runs along -Z: straight in, two laps of the tower, straight out.
 const SPIRE = [-84, -540];
 const stormcrown = {
-  id: 2, name: 'Stormcrown', biome: 'storm', endless: false, slot: '2b', sight: 330,
+  id: 2, name: 'Stormcrown', biome: 'storm', endless: false, slot: '2b', sight: 330, relics: [340, 640, 1000, 1390, 2060, 2320, 2530],
   tagline: 'Twice round the tower. Then fall off it.',
   path: [
     [0, 3, 0], [0, 9, -90], [3, 10, -180], [4, 11, -280], [2, 14, -380], [0, 18, -470], [0, 21, -505],
@@ -106,7 +106,7 @@ const stormcrown = {
 };
 
 const moonwake = {
-  id: 3, name: 'Moonwake', biome: 'night', endless: false,
+  id: 3, name: 'Moonwake', biome: 'night', endless: false, relics: [310, 850, 1080, 1480, 1700, 2290, 2500],
   tagline: 'Thread the crystal dark. Chase the whale.',
   path: [
     [0, 3, 0], [0, 10, -95], [-24, 16, -190], [-20, 12, -290], [24, 6, -380], [70, 8, -470], [86, 18, -565], [60, 26, -655], [16, 22, -745],

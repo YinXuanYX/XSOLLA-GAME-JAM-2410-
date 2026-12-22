@@ -407,8 +407,12 @@ test('bots are struck like anyone else, and a ward saves them once', () => {
   pulse();
   assert.ok(t.heard(1, 'blocked').some((m) => m.id === bot && m.from === 1));
   assert.equal(flags() & FLAG.jam, 0);
+  t.room.race.entries.get(bot).hitAt = -Infinity; // as if the four seconds of peace were over
   pulse();
   assert.ok(flags() & FLAG.jam);
+  const hits = t.heard(1, 'strike').filter((m) => m.to === bot).length;
+  pulse();
+  assert.equal(t.heard(1, 'strike').filter((m) => m.to === bot).length, hits, 'nobody is hit twice in a row');
 });
 
 test('a relic gives one item, once, and only to someone who is there', () => {

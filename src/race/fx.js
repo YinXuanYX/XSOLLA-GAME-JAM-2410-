@@ -34,7 +34,7 @@ export class Wakes {
           vec4 mv = viewMatrix * vec4(position, 1.0);
           vec3 side = cross(mat3(viewMatrix) * aAlong, mv.xyz);
           float l = length(side);
-          mv.xyz += l > 1e-4 ? side / l * uv.y * (mix(0.10, 0.95, pow(uv.x, 0.7)) + -mv.z * 0.0016) : vec3(0.0);
+          mv.xyz += l > 1e-4 ? side / l * uv.y * (mix(0.16, 1.35, pow(uv.x, 0.7)) + -mv.z * 0.0034) : vec3(0.0);
           vD = -mv.z;
           gl_Position = projectionMatrix * mv;
         }`,

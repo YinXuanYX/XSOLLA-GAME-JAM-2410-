@@ -42,6 +42,7 @@ export class Rivals {
       const body = this.#body(i), color = colorOf(player), now = blankSample();
       const rival = { id: player.id, player, track: i + 1, body, color, motion: new Motion(), now, position: now.position, velocity: now.velocity, s: 0, out: true, seen: false, gone: 0, flags: 0, skip: 0 };
       body.avatar.setTeam(color);
+      body.avatar.bodyMaterial.userData.uniforms.uAura.value = 1;
       this.wakes.reset(rival.track, color);
       for (const rope of Object.values(body.ropes)) { rope.state = 'idle'; this.fx.add(rope.mesh); this.scene.add(rope.claw); }
       this.scene.add(body.avatar.object3D, body.avatar.scarf.mesh);
@@ -134,13 +135,15 @@ export class Rivals {
   }
 
   // Name plate positions in CSS pixels.
-  tags(camera, width, height, skip = null) {
+  tags(camera, width, height, { skip = null, most = Infinity } = {}) {
+    const near = [...this.list].filter((r) => r.shown && r.id !== skip).sort((a, b) => a.position.distanceToSquared(camera.position) - b.position.distanceToSquared(camera.position)).slice(0, most);
     return this.list.map((r) => {
       const tag = r.tag ??= { id: r.id, x: 0, y: 0, distance: 0, on: false };
       tag.distance = r.position.distanceTo(camera.position);
       _v.copy(r.position).y += 1.9 + tag.distance * 0.012;
       _v.project(camera);
-      tag.on = Boolean(r.shown) && r.id !== skip && _v.z < 1 && Math.abs(_v.x) < 1.05 && Math.abs(_v.y) < 1.05 && tag.distance > 4 && tag.distance < 700;
+      tag.hit = performance.now() - (r.hitAt ?? -1e9) < 600;
+      tag.on = near.includes(r) && _v.z < 1 && Math.abs(_v.x) < 1.05 && Math.abs(_v.y) < 1.05 && tag.distance > 4 && tag.distance < 700;
       tag.x = (_v.x * 0.5 + 0.5) * width;
       tag.y = (0.5 - _v.y * 0.5) * height;
       return tag;

@@ -30,7 +30,7 @@ class Person {
     this.id = id;
     this.race = race;
     this.rivals = race.list.filter((e) => e.id !== id).map((e) => e.body);
-    this.racer = new Racer(level, { slot, rivals: this.rivals });
+    this.racer = new Racer(level, { slot, rivals: this.rivals, human: true });
     this.pilot = new Pilot(this.racer, { skill: this.skill, seed });
     this.random = rng(seed + 7);
     this.held = 0;
@@ -77,13 +77,13 @@ class Person {
     if (racer.state === 'grid' || racer.sinceGo < this.reflex) { input.left = input.right = false; }
     if (racer.item && racer.item !== 'rolling') this.held += dt; else this.held = 0;
     input.item = !noitems && this.held > 0.8 + (1 - this.skill) && (racer.item === 'ward' || racer.item === 'gale' || race.targets(race.entries.get(this.id), racer.item).length > 0);
-    if (tick % 12 === 0) { const order = race.standings(); racer.boon = 1 + CATCH_UP * order.findIndex((e) => e.id === this.id) / Math.max(1, order.length - 1); }
+    if (tick % 12 === 0) { const order = race.standings(); racer.place = 1 + order.findIndex((e) => e.id === this.id); racer.boon = 1 + CATCH_UP * (racer.place - 1) / Math.max(1, order.length - 1); racer.behind = race.behind(race.entries.get(this.id)); }
     racer.step(dt, input);
     for (const e of racer.drain()) {
       counts[e.type] = (counts[e.type] ?? 0) + 1;
       if (e.type === 'gate') race.gate(this.id, { index: e.index, t: e.time }, now);
       if (e.type === 'finish') race.finish(this.id, { t: e.time }, now);
-      if (e.type === 'relic') race.grab(this.id, { index: e.index });
+      if (e.type === 'relic') race.grab(this.id, { index: e.index }, now);
       if (e.type === 'use') { counts[`use ${e.kind}`] = (counts[`use ${e.kind}`] ?? 0) + 1; race.use(this.id, { kind: e.kind }); }
       if (e.type === 'blocked') race.blocked(this.id, { from: e.from, kind: e.kind });
     }
@@ -109,7 +109,7 @@ function play(map, seed) {
       log.hits.push({ t: now / 1000, from: m.from, to: m.to, kind: m.kind });
       if (m.to < people.length) mail.push({ at: now + 60, run: () => persons[m.to].racer.strike(m.kind, m.from) });
     },
-    tell: (id, m) => mail.push({ at: now + 90, run: () => persons[id].racer.give(m.kind) }),
+    tell: (id, m) => mail.push({ at: now + 90, run: () => { const { racer } = persons[id]; if (m.kind) racer.give(m.kind); else if (racer.item === 'rolling') racer.item = null; } }),
   });
   for (let i = 0; i < people.length; i++) persons.push(new Person(level, slots[i], race, i, people[i], seed * 31 + i));
   for (const p of persons) p.racer.begin();

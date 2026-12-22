@@ -19,7 +19,7 @@ export class Home {
       <div class="scrim race-home-scrim"></div>
       <section class="find" aria-label="Find a race">
         <button class="quick" data-act="race-quick">${keycap('Enter')}<span>Quick race</span></button>
-        <p class="find-line">Up to eight racers. Bots take the empty seats.</p>
+        <p class="find-line">Up to eight people. Bots fill the grid when there are fewer.</p>
         <p class="find-error" role="alert"></p>
         <div class="friends">
           <h3>With friends</h3>

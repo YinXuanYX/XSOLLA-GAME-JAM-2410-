@@ -1,15 +1,19 @@
 import { Vector3 } from 'three';
-import { FLIGHT, FLOW } from '../core/constants.js';
+import { BURST, FLIGHT, FLOW } from '../core/constants.js';
 import { SIDES } from '../core/flight.js';
-import { ITEMS, JAM_SECONDS } from '../net/protocol.js';
+import { ADRIFT, ITEMS, JAM_SECONDS } from '../net/protocol.js';
 import { Run } from '../game/run.js';
-import { smoothstep } from '../core/noise.js';
+import { clamp, lerp, smoothstep } from '../core/noise.js';
 
 const RIVAL_CONE = Math.cos((7 * Math.PI) / 180);
-const RIVAL_RANGE = 95, TOW_SECONDS = 1.5, TOW_REST = 3;
+const RIVAL_RANGE = 95, TOW_SECONDS = 1.6, TOW_REST = 2;
+// The longer you hang on to a rival, the harder you are slung when you let go.
+const SLING = { least: 0.35, full: 1.4, boost: [12, 28], over: 18, flow: 0.25 };
+const HIT = { keep: 0.75, floor: 45 };  // speed left after a strike
 const DRAFT = { near: 7, far: 55, wide: 7, warm: 0.35, flow: 0.10 };
 const RELIC_REACH = 8.5;
-const GALE = { seconds: 2, push: 42, over: 20 };
+const GALE = { seconds: 2, extra: 2, per: 200, push: 42, over: 20 };
+const TAILWIND = { most: 9, per: 22, push: 14 };  // for people far behind: a higher top speed and some help to reach it
 const WARD_SECONDS = 12;
 const RIDE = { range: 105, cone: Math.cos((10 * Math.PI) / 180), seconds: 2.6, boost: 20, over: 18 };
 const PAD_REST = 1.6;
@@ -23,10 +27,11 @@ const START = { early: -0.18, late: 0.22, boost: 26, over: 16 };
 // Flight itself is untouched. The game and the server's bots both drive this class.
 export class Racer extends Run {
   // rivals: [{ id, position: Vector3, velocity: Vector3, s, out }], kept up to date by the owner.
-  constructor(level, { rivals = [], slot = 0 } = {}) {
+  constructor(level, { rivals = [], slot = 0, human = false } = {}) {
     super(level);
     this.rivals = rivals;
     this.slot = slot;
+    this.human = human;
     this.restart();
   }
 
@@ -39,7 +44,11 @@ export class Racer extends Run {
     this.state = 'grid';
     this.pressed = { left: null, right: null };
     this.sinceGo = 0;
-    this.boon = 1;
+    this.boon = 1;       // how much more Flow the field's order earns us
+    this.place = 1;
+    this.behind = 0;     // metres to the next racer ahead. The owner keeps these three up to date
+    this.drafting = false;
+    this.tailwind = false;
     this.item = null;
     this.launched = this.primed = false;
     this.jam = this.gale = this.ward = this.draft = 0;
@@ -92,8 +101,10 @@ export class Racer extends Run {
     const jammed = this.jam > 0, { chain } = this;
     super.step(dt, jammed ? Object.assign(_jammed, input, { left: false, right: false, burst: false }) : input);
     this.#claim(chain);
+    this.#surge();
     if (this.state !== 'running') return;
     this.#blow(dt);
+    this.#help(dt);
     this.#draft(dt);
     this.#collect();
     this.#throw();
@@ -106,6 +117,14 @@ export class Racer extends Run {
     this.carry();
     for (const side of SIDES) this.pressed[side] = input[side] ? (this.pressed[side] ?? 0) - dt : null;
     this.flight.step(dt, _still);
+  }
+
+  // The last ring before the line fills the Burst of everyone but the leader, so it is never over early.
+  #surge() {
+    const last = this.level.gates.length - 2;
+    if (last < 1 || this.place < 2 || !this.events.some((e) => e.type === 'gate' && e.index === last && !e.seen && (e.seen = true))) return;
+    this.charges = BURST.MAX_CHARGES;
+    this.emit('surge');
   }
 
   // Past the line you sail on and slow down.
@@ -140,18 +159,19 @@ export class Racer extends Run {
   }
 
   #letGo(side, active) {
-    const { rival } = this.tow[side], { flight } = this;
+    const { rival } = this.tow[side], { flight } = this, held = flight.hooks[side].time;
     this.tow[side] = null;
     // With both hooks on the same rival only the first one slings.
     const spent = this.clock - (this.rested.get(rival.id) ?? -9) < TOW_REST;
     this.rested.set(rival.id, this.clock);
-    if (!active) return;
-    flight.release(side);
-    if (spent) return this.emit('release', { side, speed: flight.speed });
-    if (rival.plan) flight.boost(_dir.copy(rival.velocity).normalize(), RIDE.boost, RIDE.over);
-    else flight.boost(_dir.copy(flight.velocity).normalize(), 10, 9);
-    this.emit('release', { side, speed: flight.speed });
-    this.emit('slingshot', { rival: rival.id });
+    if (active) flight.release(side);
+    const power = clamp((held - SLING.least) / (SLING.full - SLING.least), 0, 1), paid = !spent && !(rival.out && !rival.plan) && held >= SLING.least;
+    if (paid && rival.plan) flight.boost(_dir.copy(rival.velocity).normalize(), RIDE.boost, RIDE.over);
+    else if (paid) flight.boost(_dir.copy(flight.velocity).normalize(), lerp(...SLING.boost, power), SLING.over);
+    if (active) this.emit('release', { side, speed: flight.speed });
+    if (!paid) return;
+    this.gain(SLING.flow);
+    this.emit('slingshot', { rival: rival.id, power });
   }
 
   aimAt(eye, aim) {
@@ -185,10 +205,21 @@ export class Racer extends Run {
     if (!(this.gale > 0)) return;
     this.gale -= dt;
     const { flight, level } = this;
-    level.track.tangent(this.s + 10, _dir).lerp(_to.copy(flight.velocity).normalize(), 0.6).normalize();
+    level.track.tangent(this.s + 10, _dir).lerp(_to.copy(flight.velocity).normalize(), 0.25).normalize();
     flight.velocity.addScaledVector(_dir, GALE.push * dt);
     flight.velocity.y += FLIGHT.GRAVITY * 0.6 * dt;
     flight.overdrive = Math.max(flight.overdrive, GALE.over);
+  }
+
+  // People who have lost touch with the field get a tailwind until they are back in it. Bots do without.
+  #help(dt) {
+    const { flight } = this, was = this.tailwind;
+    this.tailwind = this.human && this.behind > ADRIFT * (was ? 0.7 : 1);
+    if (!this.tailwind) return;
+    if (!was) this.emit('tailwind');
+    const over = Math.min(TAILWIND.most, 2 + (this.behind - ADRIFT * 0.7) / TAILWIND.per), speed = flight.speed;
+    flight.overdrive = Math.max(flight.overdrive, over);
+    if (speed > 30) flight.velocity.multiplyScalar(1 + (TAILWIND.push * dt) / speed);
   }
 
   // Flying in someone's wake fills Flow. It never changes your speed by itself.
@@ -206,10 +237,11 @@ export class Racer extends Run {
     }
     const before = this.draft;
     this.draft = inWake ? Math.min(1, before + dt / DRAFT.warm) : Math.max(0, before - dt * 2);
-    if (this.draft === 1) {
-      this.gain(DRAFT.flow * dt);
-      if (before < 1) this.emit('draft');
-    }
+    if (this.draft < 0.3) this.drafting = false;
+    if (this.draft < 1) return;
+    this.gain(DRAFT.flow * dt);
+    if (!this.drafting) this.emit('draft');
+    this.drafting = true;
   }
 
   #collect() {
@@ -262,7 +294,7 @@ export class Racer extends Run {
     const kind = this.item;
     if (!ITEMS[kind] || this.state !== 'running') return;
     this.item = null;
-    if (kind === 'gale') this.gale = GALE.seconds;
+    if (kind === 'gale') this.gale = GALE.seconds + clamp(this.behind / GALE.per, 0, GALE.extra);
     if (kind === 'ward') this.ward = WARD_SECONDS;
     this.emit('use', { kind });
   }
@@ -276,6 +308,8 @@ export class Racer extends Run {
       return false;
     }
     this.jam = JAM_SECONDS;
+    const { velocity: v } = this.flight, speed = v.length();
+    if (speed > HIT.floor) v.multiplyScalar(Math.max(HIT.floor, speed * HIT.keep) / speed);
     this.gale = 0;
     this.flow *= 0.5;
     this.chain = 0;

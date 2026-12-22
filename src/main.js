@@ -497,7 +497,12 @@ function complete(e) {
 
 function hints() {
   const { run, level } = state;
-  if (race.active || (save.records[slotOf(level.course)] && !level.endless)) return;
+  if (race.active) {
+    const text = race.hint();
+    if (text !== state.hint) ui.hint(state.hint = text);
+    return;
+  }
+  if (save.records[slotOf(level.course)] && !level.endless) return;
   let text = null;
   for (const h of level.hints) if (run.s >= h.s && run.s < h.s + 190) text = (ui.input === 'touch' && h.touch) || h.text;
   if (run.state === 'finished') text = null;
@@ -532,6 +537,9 @@ function updateHud(dt) {
     target.y = (-_v.y * 0.5 + 0.5) * innerHeight;
     target.side = t.lantern?.side ?? null;
     target.kind = t.kind;
+    // Only a race has rivals. A ride, like the train, has no name of its own.
+    target.rival = t.kind === 'rival' ? t.rival.player?.name ?? 'a ride' : null;
+    target.colour = t.kind === 'rival' ? `#${(t.rival.color ?? GOLD).getHexString()}` : null;
     target.distance = t.distance;
   }
   const attached = h.left.lantern ? 'left' : h.right.lantern ? 'right' : null;
@@ -599,7 +607,8 @@ function frame(dt) {
   weather(dt);
 
   const speed = flight.speed;
-  pipeline.rush = state.mode === 'playing' ? Math.min(1.25, Math.max(0, (speed - 42) / 46)) * 0.8 + state.burst * 0.5 : 0;
+  const wake = race.flying ? race.racer.draft * 0.35 : 0;
+  pipeline.rush = state.mode === 'playing' ? Math.min(1.25, Math.max(0, (speed - 42) / 46)) * 0.8 + state.burst * 0.5 + wake : 0;
   pipeline.vignette = 0.30 + (level.endless ? run.threat * 0.5 : 0);
   pipeline.render(state.time);
 

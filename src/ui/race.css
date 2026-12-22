@@ -184,7 +184,9 @@
     linear-gradient(205deg, rgb(var(--night) / .6), transparent 30%);
 }
 .ah-ui .map::after { content: ""; position: absolute; inset: 0; z-index: 3; border: 0 solid #fff; transition: border-width .12s; }
-.ah-ui .map.is-focus::after { border-width: .26rem; }
+/* Where the keys are is a thin line. A vote is the thick one with your colour. */
+.ah-ui .map.is-focus::after { border-width: .1rem; }
+.ah-ui .map.is-mine::after { border-width: .26rem; }
 .ah-ui .map.is-focus .pic { transform: skewX(8deg) scale(1.06); opacity: 1; }
 .ah-ui .map-in { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; padding: .9rem 1.3rem 1.2rem .5rem; transform: skewX(8deg); }
 .ah-ui .map-top { display: flex; align-items: flex-start; margin-bottom: auto; padding-left: 1.9rem; margin-right: -1.1rem; }
@@ -358,6 +360,8 @@
 .ah-ui .plate-name { padding: .18em .5em; text-shadow: none; position: relative; isolation: isolate; }
 .ah-ui .plate-name::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgb(var(--night) / .62); border-left: .32rem solid var(--c); transform: skewX(var(--slant)); }
 .ah-ui .plate-in > i { width: .55rem; height: .55rem; margin-top: -.05rem; background: var(--c); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.ah-ui .plate.is-hit .plate-name { color: rgb(var(--night)); }
+.ah-ui .plate.is-hit .plate-name::before { background: #fff; }
 .ah-ui .plate-emote { position: absolute; bottom: 100%; font-size: 2.6rem; opacity: 0; text-shadow: none; }
 
 .ah-ui .notices { position: absolute; left: 50%; top: calc(var(--safe-t) + 9.7rem); width: 0; display: flex; flex-direction: column; align-items: center; gap: .5rem; white-space: nowrap; text-shadow: var(--loose-shadow); }
