@@ -33,6 +33,7 @@ const RECIPES = {
   blade: () => solid('hotIron', S.blade({})),
   hammer: () => solid('forgeIron', S.hammer({}), { coarse: 1.4 }),
   anvilRock: () => solid('cinderRock', S.mesa({ seed: 5, radius: 104, depth: 70, squash: 0.62, segs: 110, rows: 28 }), { coarse: 3.4 }),
+  ridge: () => solid('cinderRock', S.mesa({ seed: 7, radius: 112, depth: 74, squash: 0.32, segs: 150, rows: 34, flare: 0.22 }), ROCK),
   shelf: () => solid('cinderRock', S.mesa({ seed: 2, radius: 46, depth: 74, squash: 0.8 }), ROCK),
   fang1: () => solid('cinderRock', S.spires({ seed: 1, radius: 15, height: 78, satellites: 5 }), ROCK),
   fang2: () => solid('cinderRock', S.spires({ seed: 2, radius: 19, height: 116, satellites: 5, lean: 0.12 }), ROCK),

@@ -6,80 +6,95 @@ const LAKE_Y = -34;
 
 const path = [
   [0, 42, 0], [0, 45, -90], [3, 42, -180], [16, 24, -276], [32, -4, -372], [32, -22, -472], [8, -27, -578], [-32, -26, -684],
-  [-60, -13, -790], [-60, 6, -896], [-36, 14, -1002], [-4, 17, -1108], [20, 18, -1214], [30, 18, -1322], [20, 12, -1430], [2, 1, -1530],
-  [-6, -7, -1622], [12, -9, -1714], [46, -9, -1802], [82, -7, -1886], [104, -4, -1978], [106, 6, -2070], [94, 38, -2150],
-  [72, 84, -2218], [46, 122, -2288], [20, 138, -2374], [2, 124, -2466], [-6, 82, -2544], [-10, 34, -2620], [-10, -2, -2704], [2, -20, -2806],
-  [18, -18, -2912], [16, 6, -3016], [4, 26, -3116], [0, 36, -3214],
+  [-60, -13, -790], [-56, 6, -896], [-28, 14, -1000], [8, 17, -1096], [28, 18, -1186], [31, 17, -1262], [25, 14, -1342], [-20, 9, -1408],
+  [-92, 4, -1452], [-156, 0, -1510], [-178, -3, -1592], [-156, -6, -1674], [-98, -8, -1732], [-28, -8, -1768], [36, -7, -1804], [82, -4, -1868],
+  [98, 2, -1950], [92, 32, -2036], [74, 76, -2106], [48, 116, -2176], [22, 134, -2260], [4, 122, -2350], [-4, 82, -2428], [-6, 36, -2504],
+  [-4, 6, -2584], [4, -7, -2676], [14, -6, -2766], [10, 6, -2850], [2, 26, -2938], [0, 36, -3020],
 ];
 
 // The tube follows the line a little above it, which is where people fly.
-const TUBE = [1650, 2065], track = new Track(path);
-registerTube('throat', Array.from({ length: 17 }, (_, i) => track.place(TUBE[0] + ((TUBE[1] - TUBE[0]) * i) / 16, 0, 6).clone()));
-const END = track.length;
+const TUBE = [1968, 2262], track = new Track(path);
+registerTube('throat', Array.from({ length: 14 }, (_, i) => track.place(TUBE[0] + ((TUBE[1] - TUBE[0]) * i) / 13, 0, 6).clone()));
+
+// The mountain breathes. Every vent blows on the same beat, and the breath runs down the course about
+// as fast as a good racer flies, so whoever catches one is in step for the next.
+const BREATH = 4.4;
+const vent = (s, r, o = {}) => ({ s, r, u: -46, column: 92, radius: 9, kick: 24, lift: 34, beat: { every: BREATH, on: 1.15, phase: -s / 78 }, ...o });
 
 export default {
   id: 6, name: 'Cinder Maw', biome: 'ember', endless: false, race: true, whale: false, birds: 0, mist: false,
-  tagline: 'The floor is lava. Literally.',
+  tagline: 'The mountain breathes. Ride it.',
   deathY: LAKE_Y + 2, path,
   lanterns: [
-    ...beat(62, 402, 68), ...beat(472, 844, 74, { start: 'left', r: 7.5, u: 15 }), ...beat(916, 1580, 66.4, { start: 'left' }),
-    ...beat(1644, 2090, 63.5, { start: 'right', u: 14 }), ...beat(2150, 2430, 60, { start: 'right' }), ...beat(2730, 3340, 67, { start: 'left', r: 8 }),
+    ...beat(62, 402, 68), ...beat(472, 842, 74, { start: 'left', r: 7.5, u: 15 }), ...beat(912, 1908, 66.4, { start: 'left' }),
+    ...beat(1972, 2230, 64, { start: 'right', u: 14 }), ...beat(2290, 2570, 56, { start: 'left' }), ...beat(2836, 3340, 66, { start: 'right', r: 8 }),
   ],
   gates: [
-    { s: 230 }, { s: 450 }, { s: 690 }, { s: 930 }, { s: 1165 }, { s: 1410 }, { s: 1625 }, { s: 1860 }, { s: 2095, radius: 16 }, { s: 2310, radius: 19 }, { s: 2540, radius: 18 }, { s: 2760, radius: 16 }, { s: 2960 }, { s: 3170 },
+    { s: 230 }, { s: 450 }, { s: 690 }, { s: 930 }, { s: 1140 }, { s: 1346 }, { s: 1580 }, { s: 1800 }, { s: 1990 }, { s: 2225, radius: 16 }, { s: 2470, radius: 19 }, { s: 2660, radius: 18 }, { s: 2880, radius: 16 }, { s: 3110 },
     { s: -14, finish: true, radius: 21 },
   ],
   currents: [
     { from: 380, to: 900, radius: 36, show: 0.01, speed: 60 },
-    { from: 2110, to: 2380, radius: 42, show: 0.01, speed: 88 }, { from: 2470, to: 2730, radius: 44, show: 0.01, speed: 92 },
-    { from: 2735, to: 3120, radius: 36, show: 0.01, speed: 60 },
+    { from: 2268, to: 2530, radius: 42, show: 0.01, speed: 88 }, { from: 2620, to: 2850, radius: 44, show: 0.01, speed: 92 },
+    { from: 2850, to: 3200, radius: 36, show: 0.01, speed: 60 },
   ],
-  relics: [340, 570, 820, 1280, 1740, 2220, 2850, 3070],
+  relics: [340, 570, 820, 1240, 1690, 2110, 2390, 2940, 3180],
+  skim: { y: LAKE_Y, high: 12 },
+  pads: [
+    vent(575, 25, { lift: 24, kick: 32 }), vent(748, -25, { lift: 24, kick: 32 }),
+    vent(1376, 15, { lift: 62, kick: 22 }),
+    vent(2310, 0, { lift: 26, kick: 14, radius: 15 }),
+    vent(2925, 23, { lift: 18, kick: 32 }), vent(3030, -23, { lift: 18, kick: 32 }), vent(3135, 22, { lift: 24, kick: 32 }),
+    vent(3252, 0, { lift: 24, kick: 26, radius: 11 }),
+  ],
+  rides: [{ from: 890, to: 1270, r: 4, u: 31, speed: 86, every: 8.8, phase: -2.2 }],
   hints: [
-    { s: 0, text: 'Through the gate. Then the floor drops away.' }, { s: 330, text: 'Stay above the lake. It is exactly as hot as it looks.' },
-    { s: 2080, text: 'Let the hot air carry you up.' }, { s: 2440, text: 'Now fall.' },
+    { s: 0, text: 'The vents blow on a steady beat. Be over one <b>as it blows</b>.' }, { s: 330, text: 'Fly <b>low and fast</b> over the lava to fill Flow. Do not touch it.' },
+    { s: 840, text: 'Hook the ore bucket.' }, { s: 1270, text: 'Catch the vent past the falls and go <b>over</b> the ridge.' }, { s: 2200, text: 'Let the hot air carry you up.' },
   ],
-  // s, metres right of the line, how high it throws.
-  geysers: [[560, 46, 52], [735, -50, 44], [900, 66, 60], [1120, -84, 50], [1475, 48, 58], [1590, -52, 46], [2150, 62, 88], [2790, -58, 62], [2905, 54, 50], [3040, -66, 70], [3180, 72, 76]],
+  podium: { ahead: 80, u: -20 },
   // s, right, up, spread, size, how many: smoke that hangs in one place.
-  smoke: [[2340, -34, 4, 26, 34, 7], [2350, 36, 0, 26, 34, 7], [2420, 0, 34, 34, 40, 7], [2470, -46, -30, 30, 38, 5], [2470, 46, -26, 30, 38, 5], [1645, 0, 30, 24, 26, 4], [2080, 0, 34, 24, 28, 4]],
+  smoke: [[2480, -34, 4, 26, 34, 7], [2490, 36, 0, 26, 34, 7], [2570, 0, 34, 34, 40, 7], [2620, -46, -30, 30, 38, 5], [2620, 46, -26, 30, 38, 5], [1964, 0, 30, 24, 26, 4], [2270, 0, 34, 24, 28, 4]],
   props: [
     ['cinderPad', 0, 0, -1.6, { fixed: true }],
     ['forgeGate', 48, 0, -16],
     // The drop.
     ['fang2', 150, -78, -56], ['fang1', 176, 74, -58], ['organ2', 246, -76, -48], ['shelf', 282, 112, -30], ['scree1', 282, 106, -28, { fixed: true }],
-    ['fang3', 338, -58, -34, { yaw: 2 }], ['rockArch1', 424, 0, -18], ['organ1', 452, 66, -22, { yaw: 1 }],
+    ['fang3', 338, -58, -34, { yaw: 2 }], ['rockArch1', 424, 0, -15], ['organ1', 452, 66, -20, { yaw: 1 }],
     // The Skillet, and the Fang with a way round either side.
-    ['raft1', 502, -34, -16, { yaw: 1 }], ['raft2', 548, 34, -15], ['organ3', 590, -62, -16], ['raft3', 634, 32, -15, { yaw: 2 }],
-    ['fang2', 700, -58, -16, { fixed: true, yaw: 1.4 }], ['fang3', 726, 62, -18, { yaw: 4 }], ['raft2', 782, 30, -20, { yaw: 3 }], ['organ2', 822, -86, -34, { yaw: 2 }], ['fang1', 838, 88, -40, { yaw: 1 }],
+    ['raft1', 506, -34, -9, { yaw: 1 }], ['raft2', 540, 46, -8], ['organ3', 590, -62, -12], ['raft3', 640, 44, -7, { yaw: 2 }],
+    ['fang2', 690, -60, -12, { fixed: true, yaw: 1.4 }], ['fang3', 726, 62, -14, { yaw: 4 }], ['raft2', 786, 34, -14, { yaw: 3 }], ['organ2', 822, -86, -30, { yaw: 2 }], ['fang1', 838, 88, -36, { yaw: 1 }],
     // The Chain Hall.
-    ...[[920, 1], [1002, 2], [1084, 1], [1166, 3], [1248, 1]].flatMap(([s, k], i) => [
+    ...[[916, 1], [998, 2], [1080, 3], [1162, 1]].flatMap(([s, k], i) => [
       [`pillar${k}`, s, -47, -8, { fixed: true, yaw: i }], [`pillar${(k % 3) + 1}`, s, 47, -8, { fixed: true, yaw: i + 2 }],
     ]),
-    ['chainSpan', 920, 0, 48], ['chainSlant', 961, 0, 34, { yaw: 0.8 }], ['chainSpan', 1084, 0, 50], ['chainSlant', 1125, 0, 40, { yaw: -0.9 }], ['chainSpan', 1248, 0, 46],
-    ['chainHang', 1040, -25, 62], ['chainHang', 1200, 25, 66, { yaw: 1 }],
-    ['gallows', 1040, 92, -20, { fixed: true }], ['crucible', 1040, 92, -20, { fixed: true }],
-    ['cog', 1130, -88, -14, { yaw: 1.2, tilt: 0.2, fixed: true }], ['cog', 1300, 84, -26, { yaw: -1.0, tilt: 0.35, scale: 0.8, fixed: true }],
-    // The Gap.
-    ['aqueduct', 1400, 0, 34, { frame: true }],
-    ['fang4', 1402, 196, -46, { fixed: true }], ['fang4', 1396, -200, -48, { fixed: true, yaw: 2.4 }],
-    ['raft3', 1470, -30, -40, { yaw: 1 }], ['organ1', 1500, 60, -36], ['fang1', 1545, -62, -44, { yaw: 3 }],
+    ['chainSpan', 916, 0, 52], ['chainSlant', 957, 0, 42, { yaw: 0.8 }], ['chainSpan', 1080, 0, 52], ['chainSlant', 1121, 0, 42, { yaw: -0.9 }], ['chainSpan', 1162, 0, 50],
+    ['chainHang', 1036, -27, 62], ['chainHang', 1200, 27, 66, { yaw: 1 }],
+    ['gallows', 1036, 92, -20, { fixed: true }], ['crucible', 1036, 92, -20, { fixed: true }],
+    ['cog', 1130, -88, -14, { yaw: 1.2, tilt: 0.2, fixed: true }], ['cog', 1240, 84, -26, { yaw: -1.0, tilt: 0.35, scale: 0.8, fixed: true }],
+    // The Gap, the vent behind it, and the ridge you go over or round.
+    ['aqueduct', 1326, 0, 36, { frame: true }],
+    ['fang4', 1326, 196, -46, { fixed: true }], ['fang4', 1322, -200, -48, { fixed: true, yaw: 2.4 }],
+    ['ridge', null, 0, 0, { world: [4, 33, -1546], fixed: true }],
+    // Something to hook on the far side, for whoever came over the top.
+    ['pillar2', null, 0, 0, { world: [-26, -18, -1694], yaw: 0.5, fixed: true }], ['fang1', null, 0, 0, { world: [52, -36, -1690], yaw: 1, fixed: true }],
+    ['organ1', 1450, -66, -40], ['organ2', 1590, -80, -34, { yaw: 1 }], ['fang1', 1716, -72, -36, { yaw: 3 }], ['fang2', 1840, -80, -34, { yaw: 1 }],
     // The Throat.
     ['throat', null, 0, 0, { world: [0, 0, 0] }],
     // The Bellows and the dive.
-    ['fang4', 2170, -84, -40, { yaw: 1 }], ['fang2', 2230, 92, -60, { yaw: 3 }], ['organ2', 2160, 66, -50, { yaw: 1 }],
-    ['fang4', 2420, 84, -96, { yaw: 3.6 }], ['fang4', 2520, -86, -100, { yaw: 5, scale: 1.1 }], ['fang2', 2600, 78, -40, { yaw: 2 }],
+    ['fang4', 2340, -88, -44, { yaw: 1 }], ['fang2', 2400, 96, -64, { yaw: 3 }], ['organ2', 2320, 74, -46, { yaw: 1 }],
+    ['fang4', 2570, 88, -96, { yaw: 3.6 }], ['fang4', 2670, -90, -96, { yaw: 5, scale: 1.1 }], ['fang2', 2740, 84, -40, { yaw: 2 }],
     // The Cinder Field.
-    ['rockArch2', 2796, 0, -14], ['raft1', 2830, 34, -14], ['fang1', 2850, -52, -21, { fixed: true, yaw: 2.2 }], ['organ3', 2868, 60, -22], ['raft2', 2920, -30, -22, { yaw: 1 }], ['organ1', 2946, 74, -26, { yaw: 3 }],
-    ['fang3', 3000, -60, -36, { yaw: 1 }], ['pillar2', 3070, -52, -30, { fixed: true, yaw: 1 }], ['pillar3', 3070, 52, -30, { fixed: true, yaw: 2 }], ['pillar1', 3180, -58, -34, { fixed: true, yaw: 1 }], ['pillar2', 3180, 58, -34, { fixed: true, yaw: 4 }],
-    ['chainSpan', 3180, 0, 46],
+    ['fang1', 2900, -54, -24, { fixed: true, yaw: 2.2 }], ['organ3', 2970, 60, -22], ['raft2', 2972, -36, -20, { yaw: 1 }], ['organ1', 3050, 74, -26, { yaw: 3 }],
+    ['fang3', 3070, -68, -24, { yaw: 1 }], ['pillar2', 3160, -56, -28, { fixed: true, yaw: 1 }], ['pillar3', 3160, 56, -28, { fixed: true, yaw: 2 }], ['pillar1', 3256, -62, -38, { fixed: true, yaw: 1 }], ['pillar2', 3256, 62, -38, { fixed: true, yaw: 4 }],
+    ['chainSpan', 3256, 0, 60],
     // The Anvil.
-    ['anvil', 9999, 0, -20, { ahead: 92 }], ['blade', 9999, 0, -20, { ahead: 98, yaw: 0.10 }], ['anvilRock', 9999, 0, -65, { ahead: 104 }], ['hammer', 9999, 96, -52, { ahead: 96, yaw: 0.7, tilt: 0.5, fixed: true }],
+    ['anvil', 9999, 0, -20, { ahead: 92 }], ['blade', 9999, 0, -20, { ahead: 108, yaw: 0.06 }], ['anvilRock', 9999, 0, -65, { ahead: 104 }], ['hammer', 9999, 96, -52, { ahead: 96, yaw: 0.7, tilt: 0.5, fixed: true }],
     ['pillar1', 9999, -118, -40, { ahead: 60, fixed: true }], ['pillar3', 9999, 122, -40, { ahead: 150, fixed: true }],
   ],
   vistas: [
     ['fang4', 300, 330, -60, 1.5], ['fang4', 620, -380, -50, 1.7], ['organ2', 900, 360, -30, 2.4], ['fang2', 1250, -340, -60, 2], ['fang4', 1700, -300, -40, 1.6],
-    ['organ2', 1900, 420, -20, 2.6], ['fang4', 2350, 330, -120, 1.7], ['fang2', 2500, -330, -120, 2.2], ['fang4', 3100, 330, -60, 1.6], ['organ2', 3300, -340, -60, 2.2],
+    ['organ2', 1900, 420, -20, 2.6], ['fang4', 2450, 330, -120, 1.7], ['fang2', 2600, -330, -120, 2.2], ['fang4', 3200, 330, -60, 1.6], ['organ2', 3400, -340, -60, 2.2],
   ],
   medals: { author: 50, gold: 58, silver: 74, bronze: 105 },
 };
