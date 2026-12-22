@@ -10,7 +10,7 @@ const rock = (build, extra) => () => {
 for (const [name, recipe] of Object.entries(TEETH)) registerPrefab(name, rock(() => tooth(recipe)));
 registerPrefab('needle', rock(needle));
 registerPrefab('gateArch', rock(arch));
-registerPrefab('startRock', rock(startRock));
+registerPrefab('startRock', rock(startRock, { bare: (p) => Math.hypot(p.x, p.z + 3) < 22 && p.y < 26 }));
 
 export const MOUNTAIN_PARTS = 6;
 for (let i = 0; i < MOUNTAIN_PARTS; i++) registerPrefab(`mountain${i}`, rock(() => mountainParts()[i], { coarse: 4.4 }));
