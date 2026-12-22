@@ -151,7 +151,7 @@ export function createDecor(level) {
   const root = new THREE.Group(), fx = new THREE.Group(), r = rng(31), stock = new Map(), built = {};
   const add = (name, matrix, near, s, off = 0) => {
     if (!stock.has(name)) stock.set(name, []);
-    stock.get(name).push({ matrix, near, s, off, flat: new THREE.Vector3().setFromMatrixPosition(matrix).setY(20), inst: [r(), r.range(0.75, 1.3), r(), 0] });
+    stock.get(name).push({ matrix, near, s, off, flat: new THREE.Vector3().setFromMatrixPosition(matrix).setY(20), inst: PIECES[name] ? [r(), 1.1, 0.1, 0] : [r(), r.range(0.75, 1.3), r(), 0] });
   };
   level.placements.forEach((p, i) => { const name = p.name.slice(3); add(name, p.matrix, true, PIECES[name] ? null : level.course.props[i][1]); });
   for (const t of CITY.far) add(t.name, new THREE.Matrix4().compose(new THREE.Vector3(t.x, t.y, t.z), new THREE.Quaternion().setFromAxisAngle(_y, t.yaw), new THREE.Vector3().setScalar(t.scale)), false, t.s, t.off);

@@ -99,11 +99,12 @@ vec4 puddle(vec2 uv, vec3 ray, float dist) {
 }
 
 void main() {
-  vec2 uv = gl_FragCoord.xy / uScreen, g = uv * uHalf - 0.5, f = fract(g), base = (floor(g) + 0.5) / uHalf;
+  vec2 uv = gl_FragCoord.xy / uScreen;
   float d = min(texture2D(tDepth, uv).r, 4000.0), w = 0.0; vec4 s = vec4(0.0);
+  // Four soft taps, wide enough to wash the marching noise out.
   for (int i = 0; i < 4; i++) {
-    vec2 o = vec2(i & 1, i >> 1), q = base + o / uHalf; float e = min(texture2D(tDepth, q).r, 4000.0);
-    float k = (mix(1.0 - f.x, f.x, o.x) * mix(1.0 - f.y, f.y, o.y) + 0.002) / (0.02 + abs(e - d) / min(e, d));
+    vec2 o = vec2(i & 1, i >> 1) * 2.0 - 1.0, q = uv + o * 0.95 / uHalf; float e = min(texture2D(tDepth, q).r, 4000.0);
+    float k = 1.0 / (0.03 + abs(e - d) / min(e, d));
     s += texture2D(tThick, q) * k; w += k;
   }
   s /= w;

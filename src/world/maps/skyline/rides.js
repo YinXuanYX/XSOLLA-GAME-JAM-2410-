@@ -129,7 +129,8 @@ export class Rides {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aKind', new THREE.Float32BufferAttribute(kind, 2)); g.setIndex(idx);
     const glass = new THREE.CircleGeometry(0.9, 6), matrices = level.pads.map((p) => {
-      level.track.tangent(p.s + 20, _t).multiplyScalar(p.kick).setY(_t.y * p.kick + p.lift).normalize();
+      (p.way ? _t.fromArray(p.way) : level.track.tangent(p.s + 20, _t)).multiplyScalar(p.kick);
+      _t.setY(_t.y + p.lift * 0.6).normalize();
       return tilt.lookAt(new THREE.Vector3(), _t, new THREE.Vector3(0, 1, 0)).scale(new THREE.Vector3(p.radius, p.radius, p.radius)).setPosition(p.position).clone();
     });
     const place = (m) => { matrices.forEach((x, i) => m.setMatrixAt(i, x)); m.geometry.setAttribute('aPad', new THREE.InstancedBufferAttribute(Float32Array.from({ length: n }, (_, i) => i), 1)); m.frustumCulled = false; return m; };

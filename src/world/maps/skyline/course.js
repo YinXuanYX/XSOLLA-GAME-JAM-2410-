@@ -1,7 +1,7 @@
 import { registerPrefab } from '../../prefabs.js';
 import { Track } from '../../track.js';
 import { beat } from '../beat.js';
-import { PIECES, buildPiece, rooms } from './pieces.js';
+import { ALLEY, PIECES, buildPiece, rooms } from './pieces.js';
 import { layout } from './plan.js';
 import { TOWERS, buildTower } from './towers.js';
 
@@ -21,6 +21,9 @@ for (const name of Object.keys(PIECES)) registerPrefab(`sk_${name}`, () => ({ me
 const air = (s, side) => (s > 1020 && s < 1510 && side > 0 ? 40 : s > 1610 && s < 1815 ? 76 : s > 505 && s < 620 && side > 0 ? 60 : s > 1960 && s < 2420 ? 34 : 26);
 const needle = track.place(562, 25, 0).toArray();
 export const CITY = layout(track, air, [...rooms(track), [needle[0], needle[2], 0, 26, 26]]);
+
+// Rings in the Cut throw along the alley, because the course itself bends away round the block.
+const cut = [ALLEY[1][0] - ALLEY[0][0], ALLEY[1][2] - ALLEY[0][2]], CUT = [cut[0] / Math.hypot(...cut), 0, cut[1] / Math.hypot(...cut)];
 
 export default {
   id: 5, name: 'Neon Meridian', biome: 'neon', endless: false, race: true, whale: false, birds: 0, mist: false,
@@ -49,7 +52,7 @@ export default {
     { s: 862, r: 8, u: -17, radius: 6.5, kick: 18 }, { s: 892, r: 14, u: -18, radius: 6.5, kick: 18 }, { s: 922, r: 13, u: -17, radius: 6.5, kick: 18, lift: 14 },
     { s: 1690, r: 48, u: -6, radius: 8, kick: 22 }, { s: 1738, r: 46, u: -6, radius: 8, kick: 22, lift: 8 },
     { s: 2030, r: 0, u: -13, radius: 7, kick: 10, lift: 20, beat: { every: 2.4, on: 1.5 } }, { s: 2110, r: 0, u: -9, radius: 7, kick: 10, lift: 20, beat: { every: 2.4, on: 1.5, phase: 0.8 } }, { s: 2190, r: 0, u: -9, radius: 7, kick: 10, lift: 20, beat: { every: 2.4, on: 1.5, phase: 1.6 } },
-    { s: 2875, r: -36, u: -10, radius: 8, kick: 22, lift: 13 }, { s: 3052, r: -114, u: -11, radius: 8, kick: 22, lift: 15 }, { s: 3228, r: -67, u: -17, radius: 8, kick: 22, lift: 20 },
+    { s: 2875, r: -36, u: -10, radius: 8, kick: 22, lift: 13, way: CUT }, { s: 3052, r: -114, u: -11, radius: 8, kick: 22, lift: 15, way: CUT }, { s: 3228, r: -67, u: -17, radius: 8, kick: 22, lift: 20, way: CUT },
   ],
   props: [
     ...Object.keys(PIECES).map((name) => [`sk_${name}`, 0, 0, 0, { world: [0, 0, 0] }]),

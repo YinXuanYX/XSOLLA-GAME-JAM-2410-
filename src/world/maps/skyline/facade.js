@@ -108,8 +108,8 @@ vec3 room(vec2 f, vec2 size, vec3 d, vec4 k, vec3 tone) {
     c = paint * (d.y > 0.0 ? 0.62 : 0.26);
     if (d.y > 0.0) lamp = smoothstep(0.30, 0.22, abs(h.z - deep * 0.42)) * smoothstep(size.x * 0.36, size.x * 0.33, abs(h.x - size.x * 0.5));
   } else if (t == tz) {
-    vec2 s = floor(h.xy * vec2(1.6, 1.9)); float box = step(0.58, hash2(s + k.a * 90.0)) * step(h.y, size.y * 0.72);
-    c = paint * mix(1.0, 0.30 + 0.5 * hash2(s + 3.0), box);
+    vec2 s = floor(h.xy * vec2(1.6, 1.9)); float box = step(0.74, hash2(s + k.a * 90.0)) * step(h.y, size.y * 0.72);
+    c = paint * (0.90 + 0.10 * step(0.5, fract(h.x * 0.9))) * mix(1.0, 0.45 + 0.4 * hash2(s + 3.0), box);
   } else c = paint * 0.72 * (0.85 + 0.15 * step(0.5, fract(h.z * 0.7)));
   vec3 l = h - vec3(size.x * 0.5, size.y - 0.2, deep * 0.42);
   c *= 0.24 + 1.25 / (1.0 + 0.16 * dot(l, l));
