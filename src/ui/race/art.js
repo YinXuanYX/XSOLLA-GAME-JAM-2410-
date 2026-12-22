@@ -1,0 +1,95 @@
+import { COLORS, ITEMS } from '../../net/protocol.js';
+import { escapeHtml } from '../format.js';
+
+export const KINDS = Object.keys(ITEMS);
+
+const css = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
+export const colourOf = (id) => css((COLORS[id] ?? COLORS[7]).hex);
+
+// A racer everywhere: their colour, slanted like the course ticks, with their initial so colour is never the only sign.
+export const initial = (name) => ([...String(name ?? '')][0] ?? '?').toUpperCase();
+export const chip = ({ color, name }) => `<i class="chip" style="--c:${colourOf(color)}"><span>${escapeHtml(initial(name))}</span></i>`;
+
+// Two tones per icon, light over shade, like the medals.
+const ICONS = {
+  gale: '<path class="i-line" d="M5 18H28a6 6 0 1 0-5.6-8.2"/><path class="i-line" d="M9 26H36.5a5.6 5.6 0 1 1-5.2 7.6"/><path class="i-line i-dim" d="M13 34H23.5a4.6 4.6 0 1 1-4.2 6.4"/>',
+  bolt: '<path class="i-dim-fill" d="M31 4 24.5 20H37L16 45l5.5-18z"/><path class="i-fill" d="M31 4 11 27h10.5L16 45l9.5-18L24.5 20z"/>',
+  pulse: '<path class="i-fill" d="M24 17l7 7-7 7-7-7z"/><path class="i-line" d="M15 12.5a14.6 14.6 0 0 0 0 23M33 12.5a14.6 14.6 0 0 1 0 23"/><path class="i-line i-dim" d="M9 6.5a23 23 0 0 0 0 35M39 6.5a23 23 0 0 1 0 35"/>',
+  ward: '<path class="i-dim-fill" d="M24 4l16 6v13c0 10-6.5 17-16 21z"/><path class="i-fill" d="M24 4 8 10v13c0 10 6.5 17 16 21z"/><path class="i-cut" d="M16 23l6.5 6.5L33 18"/>',
+  jam: '<path class="i-line" d="M8 40 20 28M28 20 40 8"/><path class="i-line i-dim" d="M15 17l8 3M17 11l5 6M33 31l-8-3M31 37l-5-6"/>',
+  draft: '<path class="i-line" d="M10 8l14 16L10 40"/><path class="i-line i-dim" d="M24 8l14 16-14 16"/>',
+};
+const icon = (cls, box, inner) => `<svg class="${cls}" viewBox="${box}" aria-hidden="true">${inner}</svg>`;
+export const itemIcon = (kind) => icon(`i-icon i-${kind}`, '0 0 48 48', ICONS[kind]);
+
+// The window items spin past. `data-item` is '', 'rolling' or a kind, and only a transform follows it.
+export const itemSlot = () => `<div class="slot" data-item=""><div class="slot-window"><div class="slot-strip">${[...KINDS, KINDS[0]].map(itemIcon).join('')}</div></div></div>`;
+
+export const tick = () => icon('mark mark-tick', '0 0 24 24', '<path d="M3 13l6 6L21 5"/>');
+export const crown = () => icon('mark mark-crown', '0 0 48 32', '<path d="M3 5l10 10L24 1l11 14L45 5l-4 24H7z"/>');
+export const arrow = (way) => icon(`mark mark-${way}`, '0 0 24 24', `<path d="${way === 'back' ? 'M16 3 6 12l10 9' : 'M8 3l10 9-10 9'}"/>`);
+
+// ---- map pictures ----
+
+// Drawn places for a map whose picture is missing or still loading. The sky is a CSS gradient on `.pic`.
+let seed = 1;
+const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const n = (v) => v.toFixed(0);
+
+function towers(count, base, low, high, tone, lit) {
+  let blocks = '', lights = '';
+  for (let i = 0; i < count; i++) {
+    const w = 640 / count * (0.7 + rand() * 0.8), x = 640 * i / count - 10, h = low + rand() * (high - low);
+    blocks += `M${n(x)} 360V${n(base - h)}h${n(w * 0.6)}l${n(w * 0.4)} ${n(8 + rand() * 14)}V360z`;
+    if (lit) for (let k = 0; k < 7; k++) lights += `M${n(x + 5 + rand() * (w - 14))} ${n(base - h + 26 + rand() * h * 0.7)}h${n(4 + rand() * 9)}v2.5h-9z`;
+  }
+  return `<path fill="${tone}" d="${blocks}"/>${lit ? `<path fill="${lit}" d="${lights}"/>` : ''}`;
+}
+function teeth(count, base, low, high, tone) {
+  let d = '';
+  for (let i = 0; i < count; i++) {
+    const w = 640 / count * (0.55 + rand() * 0.6), x = 640 * (i + 0.2 + rand() * 0.5) / count, h = low + rand() * (high - low);
+    d += `M${n(x - w / 2)} 360C${n(x - w * 0.42)} ${n(base - h * 0.5)} ${n(x - w * 0.4)} ${n(base - h)} ${n(x)} ${n(base - h)}S${n(x + w * 0.36)} ${n(base - h * 0.6)} ${n(x + w * 0.55)} 360z`;
+  }
+  return `<path fill="${tone}" d="${d}"/>`;
+}
+function islands(list, top, rock) {
+  return list.map(([x, y, r]) => `<path fill="${rock}" d="M${x - r} ${y}L${n(x - r * 0.3)} ${n(y + r * 0.9)} ${n(x + r * 0.1)} ${n(y + r * 1.5)} ${n(x + r * 0.5)} ${n(y + r * 0.7)} ${x + r} ${y}z"/>
+    <path fill="${top}" d="M${x - r} ${y}Q${x} ${n(y - r * 0.5)} ${x + r} ${y}Q${x} ${n(y + r * 0.24)} ${x - r} ${y}z"/>`).join('');
+}
+function shards(count, base, high, light, dark) {
+  let a = '', b = '';
+  for (let i = 0; i < count; i++) {
+    const x = 640 * (i + rand()) / count, h = high * (0.4 + rand() * 0.6), w = 14 + rand() * 26, lean = (rand() - 0.5) * 60;
+    a += `M${n(x - w)} ${base}L${n(x + lean)} ${n(base - h)} ${n(x)} ${base}z`;
+    b += `M${n(x)} ${base}L${n(x + lean)} ${n(base - h)} ${n(x + w)} ${base}z`;
+  }
+  return `<path fill="${light}" d="${a}"/><path fill="${dark}" d="${b}"/>`;
+}
+const disc = (x, y, r, tone, halo) => `<circle cx="${x}" cy="${y}" r="${r * 1.7}" fill="${tone}" opacity="${halo}"/><circle cx="${x}" cy="${y}" r="${r}" fill="${tone}"/>`;
+
+const PLACES = {
+  dawn: () => disc(440, 170, 34, '#fff3cf', 0.35) + islands([[130, 150, 62], [330, 120, 30], [560, 210, 74]], '#79a86a', '#7a5a63') + islands([[240, 262, 96], [470, 330, 120]], '#5b8f5a', '#53405a'),
+  storm: () => `<path fill="#4a3a74" d="M0 250Q160 190 320 230T640 200V360H0z"/><path fill="#241b45" d="M292 360l16-250 14-34 14 34 18 250z"/><path fill="#171030" d="M270 220h100l-12 16h-76zM278 150h84l-10 13h-64z"/><path fill="none" stroke="#efe4ff" stroke-width="4" d="M470 0l-26 74 30 6-44 92"/><path fill="#171030" d="M0 320Q180 270 330 316T640 290V360H0z"/>`,
+  night: () => disc(470, 96, 40, '#e8f4ff', 0.18) + shards(9, 330, 200, '#4d86b8', '#24507f') + shards(7, 372, 170, '#9fd0ec', '#3b76a6'),
+  neon: () => disc(330, 210, 70, '#ff5fae', 0.2) + towers(15, 330, 60, 170, '#33296a') + towers(10, 350, 90, 230, '#1b1645', '#ff7ac0') + towers(6, 372, 60, 170, '#0d0b28', '#5fe3ff'),
+  ember: () => `<path fill="#7b2f2c" d="M0 260 150 190 250 96q70 26 140 0l110 104 140 50V360H0z"/><path fill="#ffb347" d="M250 96q70 26 140 0l-24 22-14 60-18-44-16 96-22-104-20 22z"/><path fill="#3a1722" d="M0 300l120-46 90 40 120-30 130 36 180-50V360H0z"/><path fill="#ff6a2b" d="M0 344l170-12 130 10 150-14 190 10v22H0z"/>`,
+  tide: () => teeth(9, 260, 40, 110, '#7cc4c0') + teeth(6, 300, 80, 190, '#3f8f86') + `<path fill="#25b3b0" d="M0 292H640V360H0z"/><path fill="#8ff0dc" opacity=".6" d="M40 312h180l-30 5H20zM330 330h210l-30 5H310z"/>` + teeth(3, 350, 90, 230, '#1c5b58'),
+};
+const drawn = new Map();
+function place(biome) {
+  if (!drawn.has(biome)) {
+    seed = 41;
+    drawn.set(biome, `<svg viewBox="0 0 640 360" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${(PLACES[biome] ?? PLACES.dawn)()}</svg>`);
+  }
+  return drawn.get(biome);
+}
+
+const FILES = import.meta.env?.BASE_URL ?? './';
+export const mapPicture = (course) => `<span class="pic" data-biome="${escapeHtml(course?.biome ?? 'dawn')}">${place(course?.biome)}${course ? `<img alt="" decoding="async" src="${FILES}maps/${Number(course.id)}.webp">` : ''}</span>`;
+
+// The picture shows once it has loaded and leaves for good when there is none.
+export function watchPictures(root) {
+  root.addEventListener('load', ({ target }) => { if (target.matches('.pic img')) target.classList.add('on'); }, true);
+  root.addEventListener('error', ({ target }) => { if (target.matches?.('.pic img')) target.remove(); }, true);
+}

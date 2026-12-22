@@ -10,6 +10,7 @@ import { Hud } from './Hud.js';
 import { Settings } from './Settings.js';
 import { Touch } from './Touch.js';
 import { LayoutEditor } from './LayoutEditor.js';
+import { RaceUI } from './RaceUI.js';
 import { normalise } from './layout.js';
 import { slotOf } from '../game/save.js';
 import { logo, medal, keycap, slidersIcon, cloudBank } from './art.js';
@@ -20,16 +21,20 @@ const CONTROLS = [
   [['RMB'], 'Right hook'],
   [['W', 'A', 'S', 'D'], 'Steer'],
   [['Space'], 'Burst'],
-  [['R'], 'Restart'],
+  [['R'], 'Restart', 'solo'],
+  [['C'], 'Use item', 'race'],
+  [['1', '6'], 'Emotes', 'race'],
   [['Esc'], 'Pause'],
 ];
 
 const legend = () => `<ul class="legend">${CONTROLS
-  .map(([keys, label]) => `<li><span class="keys">${keys.map(keycap).join('')}</span>${label}</li>`).join('')}</ul>`;
+  .map(([keys, label, only]) => `<li${only ? ` data-only="${only}"` : ''}><span class="keys">${keys.map(keycap).join('')}</span>${label}</li>`).join('')}</ul>`;
 
 // Keys still held from flight must not press a button on the results screen.
 const RESULTS_GUARD_MS = 450;
 const WIPE_MS = 250;
+
+const SCREENS = { menu: '.menu', game: '.hud', pause: '.pause', results: '.results', lobby: '.lobby', stage: '.stage', table: '.table' };
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const portrait = matchMedia('(orientation: portrait)');
@@ -58,7 +63,8 @@ export class UI {
     this.hud = new Hud();
     this.touch = new Touch({
       onLook: (dx, dy) => handlers.onLook?.(dx, dy),
-      onPress: (action) => handlers.onPress?.(action),
+      // A race cannot restart, so there that button opens the emotes.
+      onPress: (action) => (action === 'restart' && this.race.on ? this.race.openTray() : handlers.onPress?.(action)),
     });
     this.settings = new Settings({
       onApply: (values) => this.touch.setLayout(normalise(values.touchLayout), values.touchOpacity),
@@ -71,11 +77,15 @@ export class UI {
 
     this.root = document.createElement('div');
     this.root.className = 'ah-ui';
+    this.race = new RaceUI(this.#raceHost());
     this.root.innerHTML = `
       <section class="screen menu" data-view="title">
         <div class="scrim scrim-top"></div><div class="scrim scrim-menu"></div><div class="scrim scrim-title"></div>
         <h1 class="logo">${logo()}</h1>
-        <button class="link start" data-act="courses">${keycap('Enter')}<span>Choose a course</span></button>
+        <nav class="ways" aria-label="Play">
+          <button class="link start" data-act="courses">${keycap('Enter')}<span>Choose a course</span></button>
+          <button class="link to-race" data-act="race-open">${keycap('R')}<span>Race online</span></button>
+        </nav>
         <p class="turn" data-on="touch">Turn your phone sideways for a wider view.</p>
         <button class="link to-settings" data-act="settings">${slidersIcon()}<span>Settings</span></button>
         <nav class="courses" aria-label="Courses"></nav>
@@ -88,18 +98,20 @@ export class UI {
           <p class="pause-run"></p>
           <nav class="list" aria-label="Pause menu">
             <button class="entry" data-act="resume">Resume</button>
-            <button class="entry" data-act="restart">Restart</button>
+            <button class="entry" data-act="restart" data-only="solo">Restart</button>
             <button class="entry" data-act="settings">Settings</button>
             <button class="entry" data-act="layout" data-on="touch">Edit controls</button>
-            <button class="entry" data-act="to-courses">Course select</button>
-            <button class="entry" data-act="to-title">Quit to title</button>
+            <button class="entry" data-act="to-courses" data-only="solo">Course select</button>
+            <button class="entry" data-act="to-title" data-only="solo">Quit to title</button>
+            <button class="entry" data-act="race-leave" data-only="race"><span>Leave race</span></button>
           </nav>
         </div>
         <div class="foot" data-on="mouse">${legend()}</div>
       </section>
       <section class="screen results"></section>
       <div class="veil">${cloudBank()}</div>`;
-    this.root.prepend(this.hud.el, this.touch.el);
+    this.root.prepend(this.hud.el, this.race.hud.el, this.touch.el, this.race.hud.top);
+    this.race.mount(this.root);
     this.root.querySelector('.veil').before(this.settings.el, this.editor.el);
     this.$ = (selector) => this.root.querySelector(selector);
     this.setInput('mouse');
@@ -112,7 +124,8 @@ export class UI {
       this.#act(button);
     });
     this.root.addEventListener('pointermove', (e) => {
-      if (e.pointerType === 'touch') return;
+      // The mouse drifting over a button must not take the focus from someone typing.
+      if (e.pointerType === 'touch' || document.activeElement?.matches('input[type="text"]')) return;
       const item = e.target.closest('button, label.row');
       if (!item) return;
       const target = item.matches('label') ? item.querySelector('input') : item;
@@ -163,8 +176,8 @@ export class UI {
     }
     this.root.dataset.biome = '';
     this.#go('menu');
-    if (this.#menuView === 'title') this.#showTitle();
-    else this.#showCourses();
+    if (this.#menuView === 'courses') this.#showCourses();
+    else this.#showTitle();
   }
 
   showGame(course) {
@@ -177,11 +190,15 @@ export class UI {
     this.#go('game');
   }
 
-  showPause() {
+  showPause({ race = false } = {}) {
     this.#go('pause');
-    this.$('.pause-run').innerHTML = this.course
-      ? `${escapeHtml(this.course.name)}<b>${this.hud.score}</b>` : '';
+    this.$('.pause').classList.toggle('is-race', race);
+    this.#pauseLine(race ? this.race.placeText(this.race.hud.placeNow) : this.hud?.score);
     this.#focus(this.$('[data-act="resume"]'), true);
+  }
+
+  #pauseLine(score) {
+    this.$('.pause-run').innerHTML = this.course ? `${escapeHtml(this.course.name)}<b>${score}</b>` : '';
   }
 
   showResults(result) {
@@ -237,9 +254,7 @@ export class UI {
     this.#readyAt = performance.now() + guard;
     this.#setCurrent(null);
     this.root.dataset.screen = screen;
-    for (const [name, selector] of [['menu', '.menu'], ['game', '.hud'], ['pause', '.pause'], ['results', '.results']]) {
-      this.$(selector).classList.toggle('on', name === screen);
-    }
+    for (const [name, selector] of Object.entries(SCREENS)) this.$(selector).classList.toggle('on', name === screen);
     this.#setInert();
   }
 
@@ -260,6 +275,38 @@ export class UI {
     this.#menuView = 'courses';
     this.$('.menu').dataset.view = 'courses';
     this.#focus(this.$(`.course[data-id="${this.#courseId}"]`), true);
+  }
+
+  #showRace() {
+    if (this.#menuView === 'race' && this.#current) return;
+    this.#menuView = 'race';
+    this.$('.menu').dataset.view = 'race';
+    this.#focus(this.race.homeFirst, true);
+  }
+
+  // What the race screens may ask of the rest of the interface.
+  #raceHost() {
+    const ui = this;
+    return {
+      root: this.root,
+      touch: this.touch,
+      get screen() { return ui.#screen; },
+      get view() { return ui.#menuView; },
+      get current() { return ui.#current; },
+      get sheet() { return ui.#sheetOpen; },
+      emit: (action, data) => this.handlers.onRace?.(action, data),
+      select: () => this.handlers.onSelect?.(),
+      items: () => this.#items(),
+      focus: (item, silent) => this.#focus(item, silent),
+      go: (screen) => this.#go(screen),
+      fly: (course) => { if (course) this.showGame(course); },
+      biome: (name) => { this.root.dataset.biome = name ?? ''; },
+      pauseLine: (text) => this.#pauseLine(text),
+      menu: (view) => {
+        if (this.#screen !== 'menu') { this.root.dataset.biome = ''; this.#go('menu'); }
+        if (view === 'race') this.#showRace(); else this.#showTitle();
+      },
+    };
   }
 
   #openSettings() {
@@ -306,6 +353,7 @@ export class UI {
       case 'next': return this.#start(this.result.nextCourseId);
       case 'to-courses': this.#menuView = 'courses'; return handlers.onMenu?.();
       case 'to-title': this.#menuView = 'title'; return handlers.onMenu?.();
+      default: this.race.act(button.dataset.act, button);
     }
   }
 
@@ -319,8 +367,10 @@ export class UI {
   #items() {
     if (this.#editing) return [];
     if (this.#sheetOpen) return this.settings.items.filter(displayed);
+    const race = this.race.items(this.#screen, this.#menuView);
+    if (race) return race.filter(displayed);
     const selector = {
-      menu: this.#menuView === 'title' ? '.start, .to-settings' : '.course, .to-settings',
+      menu: this.#menuView === 'title' ? '.start, .to-race, .to-settings' : '.course, .to-settings',
       pause: '.entry',
       results: '.actions button',
     }[this.#screen];
@@ -328,9 +378,9 @@ export class UI {
   }
 
   #setCurrent(item) {
-    this.#current?.closest('.row, button')?.classList.remove('is-focus');
+    this.#current?.closest('.row, .field, button')?.classList.remove('is-focus');
     this.#current = item;
-    item?.closest('.row, button')?.classList.add('is-focus');
+    item?.closest('.row, .field, button')?.classList.add('is-focus');
   }
 
   #focus(item, silent = false) {
@@ -351,12 +401,17 @@ export class UI {
   }
 
   #key(e) {
-    if (this.#screen === 'game' || this.#screen === null || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (this.#screen === null || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (this.#screen === 'game') { if (this.race.flightKey(e)) e.preventDefault(); return; }
     if (this.#editing) {
       if (e.code === 'Escape') { e.preventDefault(); this.handlers.onSelect?.(); this.editor.cancel(); }
       return;
     }
     const sheet = this.#sheetOpen;
+    if (!sheet && this.race.items(this.#screen, this.#menuView)) {
+      if (this.race.key(e, this.#current)) return e.preventDefault();
+      if (e.target.matches?.('input')) return;
+    }
     const press = (selector) => { const button = this.$(selector); if (button) this.#act(button); return Boolean(button); };
     const inCourses = this.#screen === 'menu' && this.#menuView === 'courses';
     // Courses sit in a row, except in portrait where they are a list.
@@ -395,6 +450,7 @@ export class UI {
       if (sheet) return false;
       const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1];
       if (digit && (inCourses || inTitle)) return press(`.course[data-id="${digit}"]`);
+      if (e.code === 'KeyR' && inTitle) return press('.to-race');
       if (e.code === 'KeyR' && this.#screen === 'results') return press('.actions [data-act="restart"]');
       return false;
     };

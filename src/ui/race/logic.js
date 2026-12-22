@@ -1,0 +1,85 @@
+// The parts of the race screens that are plain sums. No DOM, so node can test them.
+import { SEATS } from '../../net/protocol.js';
+
+const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+
+export const ordinal = (n) => (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+
+export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+export const secondsLeft = (endsAt, now) => (endsAt === null ? null : Math.max(0, Math.ceil((endsAt - now) / 1000)));
+
+// Who voted for what. More than one leader means they are level.
+export function tally(players, maps) {
+  const votes = new Map(maps.map((id) => [id, []]));
+  for (const p of players) votes.get(p.vote)?.push(p.id);
+  const top = Math.max(0, ...[...votes.values()].map((v) => v.length));
+  return { votes, top, leaders: top ? maps.filter((id) => votes.get(id).length === top) : [] };
+}
+
+// Where the reel stands, counted in cards from the first one. It slows evenly and stops dead on the winner at progress 1.
+const REEL_CARDS = 12;
+export const reelLength = (count, winner) => Math.ceil(REEL_CARDS / count) * count + winner;
+export function reelAt(progress, count, winner) {
+  const left = 1 - clamp(progress, 0, 1);
+  return reelLength(count, winner) * (1 - left * left);
+}
+
+// Places in the race, with everyone's cup points before and after it.
+export function raceRows({ players, results }) {
+  const byId = new Map(players.map((p) => [p.id, p])), best = Math.min(...results.map((r) => r.time ?? Infinity));
+  return [...results].sort((a, b) => a.place - b.place).map(({ id, place, time, gained }) => {
+    const after = byId.get(id)?.points ?? gained;
+    return { id, place, time, gained, gap: time === null ? null : time - best, before: Math.max(0, after - gained), after, wins: byId.get(id)?.wins ?? 0 };
+  });
+}
+
+// The same rows by cup points. Level racers are split by wins, then by who was ahead just now.
+export const cupRows = (rows) => [...rows].sort((a, b) => b.after - a.after || b.wins - a.wins || a.place - b.place);
+
+export function gapText(row, leads) {
+  if (row.finished) return 'Home';
+  if (row.out) return 'Out';
+  if (leads) return 'Leader';
+  return row.gap === null || row.gap === undefined ? '' : `+${row.gap < 100 ? row.gap.toFixed(1) : Math.round(row.gap)}`;
+}
+
+// A short list shows `size` rows with you in it.
+export const firstShown = (count, mine, size) => clamp(mine - Math.floor(size / 2), 0, Math.max(0, count - size));
+
+// Rivals close by read clearly. Far ones fade but never vanish, and one right in your face lets you see past.
+export function plateFade(distance) {
+  if (distance < 12) return 0.35 + 0.65 * clamp((distance - 3) / 9, 0, 1);
+  return 1 - 0.65 * clamp((distance - 70) / 230, 0, 1);
+}
+
+// The box an arrow key goes to: the nearest one that way, with a strong liking for the same row or column.
+const AXES = { left: ['left', 'right', 'top', 'bottom', -1], right: ['left', 'right', 'top', 'bottom', 1], up: ['top', 'bottom', 'left', 'right', -1], down: ['top', 'bottom', 'left', 'right', 1] };
+export function boxToward(boxes, from, way) {
+  const [near, far, start, end, sign] = AXES[way], here = boxes[from], mid = (b, p, q) => (b[p] + b[q]) / 2;
+  let best = -1, least = Infinity;
+  boxes.forEach((box, i) => {
+    const ahead = (mid(box, near, far) - mid(here, near, far)) * sign;
+    const gap = sign > 0 ? box[near] - here[far] : here[near] - box[far];
+    if (i === from || ahead < 2 || gap < -Math.min(box[far] - box[near], here[far] - here[near]) / 2) return;
+    const aside = Math.max(0, box[start] - here[end], here[start] - box[end]);
+    const cost = Math.max(0, gap) + aside * 3 + Math.abs(mid(box, start, end) - mid(here, start, end)) * 0.1;
+    if (cost < least) { least = cost; best = i; }
+  });
+  return best;
+}
+
+export function lobbyStatus(room, me) {
+  if (room.endsAt !== null) return 'Race starts in';
+  if (room.open) return 'Waiting for players';
+  if (room.host === me) return 'Start when your friends are in';
+  const host = room.players.find((p) => p.id === room.host);
+  return host ? `${host.name} starts the race` : 'Starts when everyone is ready';
+}
+
+export function seatsNote(room) {
+  const free = SEATS - room.players.length;
+  if (!free) return 'The room is full';
+  if (room.bots === 'off') return `${plural(free, 'open seat')}. No bots`;
+  return `Bots take the ${free === 1 ? 'open seat' : `${free} open seats`}`;
+}
