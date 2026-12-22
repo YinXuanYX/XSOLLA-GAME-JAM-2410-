@@ -9,9 +9,9 @@ varying vec3 vDir;
 uniform sampler2D tDetail; uniform sampler3D tVolume;
 uniform vec3 uEye, uVent, uHole; uniform vec4 uBolt; uniform float uSteps;
 ${SKY_GLSL}${EMBER_GLSL}
-const float TALL = 2300.0;
+const float TALL = 2700.0;
 vec2 spine(float h) { float k = h / 1000.0; return vec2(95.0, 60.0) * k * k; }
-float girth(float h) { return 95.0 + h * 0.13 + 330.0 * smoothstep(900.0, 2000.0, h) + 45.0 * exp(-h / 130.0); }
+float girth(float h) { return 118.0 + h * 0.20 + 360.0 * smoothstep(800.0, 1900.0, h) + 40.0 * exp(-h / 130.0); }
 
 float puff(vec3 q, float lod) {
   float h = q.y, r = girth(h), t = uClock.x;
@@ -21,7 +21,8 @@ float puff(vec3 q, float lod) {
   float big = textureLod(tVolume, s, lod).r;
   float mid = textureLod(tVolume, q * 0.0052 + vec3(0.2, -t * 0.014, 0.6), lod).r;
   float tiny = textureLod(tVolume, q * 0.0165 + vec3(0.0, -t * 0.030, 0.0), lod).g;
-  return -skin + (big - 0.62) * r * 1.9 + (mid - 0.6) * r * 0.62 + (tiny - 0.6) * r * 0.17;
+  float lump = min(r, 330.0);
+  return -skin + (big - 0.58) * lump * 1.5 + (mid - 0.58) * lump * 0.62 + (tiny - 0.58) * lump * 0.15 - smoothstep(1500.0, 2600.0, h) * 460.0;
 }
 float boltAt(float h, float seed) {
   return (texture2D(tDetail, vec2(h * 0.0011 + seed, seed * 3.1)).r - 0.5) * 230.0 + (texture2D(tDetail, vec2(h * 0.0062, seed * 1.7)).r - 0.5) * 54.0;
@@ -51,10 +52,12 @@ void main() {
     float relief = (n2 * 0.5 + n3 * 0.3) - lee;
     float cover = 1.0 - smoothstep(0.80, 0.90, gap + (n3 - 0.5) * 0.09);
     vec3 ash = mix(vec3(0.016, 0.017, 0.023), vec3(0.082, 0.083, 0.098), smoothstep(0.36, 0.64, body));
-    float silver = smoothstep(0.52, 0.84, gap);
+    float silver = smoothstep(0.50, 0.86, gap);
     ash += vec3(0.30, 0.38, 0.52) * (silver * silver * 0.55 + 0.045) * clamp(0.45 + relief * 5.0, 0.0, 1.6);
     ash += vec3(1.0, 0.22, 0.045) * smoothstep(0.62, 0.36, body) * (exp(-up * 4.6) * (0.16 + 0.75 * pow(side, 3.0)) + 0.028);
     ash += uClock.y * vec3(0.55, 0.60, 0.95) * pow(side, 6.0) * (0.3 + body) * exp(-abs(up - 0.35) * 3.0);
+    float wisp = smoothstep(0.50, 0.70, n2 * 0.35 + n3 * 0.40 + n4 * 0.25) * (1.0 - cover);
+    c = mix(c, vec3(0.15, 0.165, 0.20) + vec3(0.26, 0.31, 0.40) * clamp(0.4 + relief * 5.0, 0.0, 1.2), wisp * 0.75);
     c = mix(c, ash, cover * smoothstep(-0.01, 0.085, d.y + (n2 - 0.5) * 0.05));
   #endif
   c += vec3(0.95, 0.24, 0.05) * exp(-abs(d.y) * 13.0) * (0.10 + 0.50 * pow(side, 5.0));
@@ -63,7 +66,7 @@ void main() {
   vec3 o = uEye - uVent;
   vec2 q = d.xz; float a = dot(q, q);
   vec2 axis = spine(700.0);
-  float b = dot(o.xz - axis, q), far = b * b - a * (dot(o.xz - axis, o.xz - axis) - 760.0 * 760.0);
+  float b = dot(o.xz - axis, q), far = b * b - a * (dot(o.xz - axis, o.xz - axis) - 980.0 * 980.0);
   if (far > 0.0 && b < 0.0) {
     float s = sqrt(far), t0 = max((-b - s) / a, 0.0), t1 = (-b + s) / a;
     if (abs(d.y) > 0.0001) { float y0 = -o.y / d.y, y1 = (TALL - o.y) / d.y; t0 = max(t0, min(y0, y1)); t1 = min(t1, max(y0, y1)); }
@@ -96,7 +99,6 @@ void main() {
             x += small * 0.8;
           } else x += max(-dn * 0.55, small);
         }
-        alpha *= smoothstep(TALL, TALL * 0.62, o.y + d.y * t0);
       #endif
       float haze = 0.30;
       vec3 air = skyBase(normalize(vec3(d.x, up * 0.45, d.z)));

@@ -25,7 +25,7 @@ export class Haze {
           float raw = texture2D(tDepth, vUv).r, dist = min(raw, 2600.0), h = uEye.y - ${LAKE.toFixed(1)}, t = uClock.x;
           vec3 mid = uEye + d * min(dist, 260.0) * 0.6;
           float drift = texture2D(tDetail, mid.xz * 0.0021 + vec2(0.0, mid.y * 0.004) - t * 0.004).r;
-          float low = layer(h, d.y, dist, 17.0, 0.00135 * (0.35 + 1.3 * drift)), high = layer(h, d.y, dist, 105.0, 0.00017);
+          float low = layer(h, d.y, dist, 17.0, 0.00135 * (0.35 + 1.3 * drift)), high = layer(h, d.y, dist, 95.0, 0.00010);
           float a = 1.0 - exp(-low), b = 1.0 - exp(-high);
           float side = 0.75 + 0.25 * texture2D(tDetail, d.xz * 0.35 + 0.2).r;
           vec3 glow = vec3(1.05, 0.355, 0.075) * a * side, veil = vec3(0.50, 0.135, 0.045) * b * (1.0 - a);

@@ -1,6 +1,6 @@
 import { LAVA, LIT_GLSL } from './lava.js';
 
-const own = { uniforms: () => LAVA, pars: LIT_GLSL };
+const own = { uniforms: () => LAVA, pars: LIT_GLSL, shade: true, flat: 0 };
 
 // On Low a surface is one colour per corner, so the light from below is worked out there too.
 const low = (albedo, { reach = 48, power = 9 } = {}) => ({
@@ -9,111 +9,145 @@ const low = (albedo, { reach = 48, power = 9 } = {}) => ({
     + (${albedo}) * vec3(1.0,0.36,0.07) * ${power.toFixed(1)} * pow(0.5 - 0.5 * n.y, 1.2) * exp(-max(p.y + 34.0, 0.0) / ${reach.toFixed(1)})
     + vec3(1.0,0.30,0.03) * exp(-max(p.y + 34.0, 0.0) * 0.35)`,
 });
+const mask = (from, to, value) => `smoothstep(${from.toFixed(2)}, ${to.toFixed(2)}, ${value})`;
 
+// Three sizes of broken rock: the cliff, the ledge you could stand on, the edge you could cut a hand on.
 const ROCK = (size) => /* glsl */ `
-  const float Z = ${size.toFixed(3)};
-  float h = vW.y - LAKE, eye = distance(cameraPosition, vW);
-  vec4 a = tri(vW, n, 0.0115 * Z);
-  vec3 q = vW + (a.rrb - 0.5) * vec3(9.0, 4.0, 9.0) / Z;
-  vec4 b = tri(q * vec3(1.0, 0.62, 1.0), n, 0.046 * Z), d = tri(vW, n, 0.21 * Z);
-  float crack = smoothstep(0.0, 0.15, b.g), close = 1.0 - smoothstep(26.0, 130.0, eye);
-  float strata = 0.5 + 0.5 * sin(vW.y * 0.47 * Z + a.r * 9.0 + b.a * 2.4);
-  vec3 rock = mix(uRockA, uRockB, smoothstep(0.30, 0.78, a.r * 0.45 + strata * 0.30 + d.b * 0.25));
-  rock = mix(rock, uRockC, smoothstep(0.56, 0.74, a.a * 0.6 + b.r * 0.4) * 0.6);
-  rock *= mix(0.42, 1.0, crack) * mix(0.66, 1.24, d.r) * mix(0.82, 1.12, b.r);
-  bump = crack * 0.42 + b.r * 1.7 + d.r * 0.46 + d.b * 0.12;
-  if (close > 0.0) {
-    vec4 grain = tri(q + d.g * 0.2, n, 0.83 * Z);
-    rock *= 1.0 + (grain.r - 0.5) * 0.7 * close;
-    bump += (grain.r * 0.10 + grain.g * 0.05) * close;
-  }
-  float glass = smoothstep(0.50, 0.64, b.r + (a.a - 0.5) * 0.4) * (1.0 - smoothstep(0.35, 0.7, n.y));
-  rock = mix(rock, vec3(0.007, 0.008, 0.011), glass * 0.75);
+  float h = vW.y - LAKE, eye = distance(cameraPosition, vW), close = 1.0 - smoothstep(35.0, 150.0, eye);
+  vec4 a = tri(vW, n, ${(0.0105 * size).toFixed(5)}), b = tri(vW, n, ${(0.052 * size).toFixed(5)});
+  vec3 push = vec3(0.0);
+  vec4 r1 = relief(tRock, vW, n, ${(0.021 * size).toFixed(5)}, push, 1.55);
+  vec4 r2 = relief(tRock, vW, n, ${(0.083 * size).toFixed(5)}, push, 1.25), r3 = r2;
+  if (close > 0.0) r3 = relief(tRock, vW, n, ${(0.31 * size).toFixed(5)}, push, 0.85 * close);
+  float cavity = r1.b * 0.45 + r2.b * 0.38 + r3.b * 0.17;
+  float band = 0.5 + 0.5 * sin(vW.y * ${(0.33 * size).toFixed(3)} + a.r * 10.0 + r1.b * 2.0);
+  vec3 rock = mix(uRockA, uRockB, smoothstep(0.25, 0.80, b.r * 0.40 + band * 0.26 + cavity * 0.34));
+  rock = mix(rock, uRockC, ${mask(0.55, 0.72, 'a.a * 0.62 + b.a * 0.38')} * 0.65);
+  rock *= mix(0.30, 1.35, smoothstep(0.28, 0.70, cavity));
+  shade = normalize(n + push);
+  float glass = smoothstep(0.35, 0.8, r2.a * 0.65 + r1.a * 0.45) * smoothstep(0.42, 0.58, a.a) * smoothstep(0.42, 0.52, cavity);
+  rock = mix(rock, vec3(0.008, 0.009, 0.012), glass * 0.85);
 `;
 const ASH = (from, to) => /* glsl */ `
-  float ash = smoothstep(${from.toFixed(2)}, ${to.toFixed(2)}, n.y + (d.r - 0.5) * 0.55 + (b.r - 0.5) * 0.35);
-  rock = mix(rock, uDirt * (0.74 + 0.5 * d.b), ash);
-  rough = mix(mix(0.84, 0.20, glass), 0.96, ash);
-  bump *= 1.0 - ash * 0.55;
+  float ash = smoothstep(${from.toFixed(2)}, ${to.toFixed(2)}, shade.y * 0.55 + n.y * 0.45 + (b.r - 0.5) * 0.45 - (cavity - 0.5) * 0.35);
+  rock = mix(rock, uDirt * (0.62 + 0.5 * b.r + 0.35 * (cavity - 0.5)), ash);
+  rough = mix(mix(0.80, 0.27, glass), 0.97, ash);
+  shade = normalize(mix(shade, n + push * 0.35, ash));
 `;
+// Cracks that reach the heat, and the bright line where the rock stands in the lake.
 const FISSURES = /* glsl */ `
-  float seam = tri(vW + (a.rrb - 0.5) * 11.0, n, 0.0125).g + (d.r - 0.5) * 0.10;
-  float alive = smoothstep(0.52, 0.70, a.a * 0.55 + a.r * 0.35 + 0.42 * exp(-h / 24.0)) * exp(-h / 46.0);
-  float hot = smoothstep(0.075, 0.0, seam) * alive;
-  glow += ember(hot * (0.72 + 0.1 * sin(uClock.x * 1.1 + vW.x * 0.2))) + vec3(0.9, 0.10, 0.012) * smoothstep(0.34, 0.0, seam) * alive * 0.22;
-  glow += ember(0.86 * exp(-h * 0.55 - b.r * 1.6 + 0.4)) * smoothstep(9.0, 0.0, h);
+  float seam = tri(vW + (a.rrb - 0.5) * 11.0, n, 0.0125).g + (0.5 - cavity) * 0.10;
+  float alive = smoothstep(0.55, 0.72, a.a * 0.55 + a.r * 0.35 + 0.36 * exp(-h / 20.0)) * exp(-h / 38.0);
+  float hot = smoothstep(0.060, 0.0, seam) * alive;
+  glow += ember(hot * (0.72 + 0.1 * sin(uClock.x * 1.1 + vW.x * 0.2))) + vec3(0.9, 0.10, 0.012) * smoothstep(0.26, 0.0, seam) * alive * 0.16;
+  glow += ember((0.90 - cavity * 0.75) * exp(-h * 0.95 + 0.30)) * smoothstep(5.0, 0.0, h);
 `;
 
 export default {
-  cinderRock: { ...own, ...low('mix(vec3(0.055,0.052,0.060), vec3(0.17,0.165,0.17), smoothstep(0.35,0.85,n.y) * 0.8 + t * 0.2)'), flat: 0.42, body: /* glsl */ `${ROCK(1)}${ASH(0.52, 0.80)}
-    vec3 N = bumped(vW, n, bump, smoothstep(300.0, 60.0, eye) * 0.85 + 0.15);
-    col = rock; glow = molten(vW, N, rock, 1.0 - rough);
+  cinderRock: { ...own, ...low('mix(vec3(0.050,0.047,0.055), vec3(0.15,0.145,0.15), smoothstep(0.35,0.85,n.y) * 0.8 + t * 0.2)'), body: /* glsl */ `${ROCK(1)}${ASH(0.54, 0.80)}
+    col = rock; glow = molten(vW, shade, rock, 1.0 - rough);
     ${FISSURES}` },
-  craterWall: { ...own, ...low('mix(vec3(0.050,0.048,0.058), vec3(0.15,0.15,0.16), smoothstep(0.3,0.8,n.y) * 0.8 + t * 0.2)', { reach: 80 }), flat: 0.55, body: /* glsl */ `${ROCK(0.22)}${ASH(0.42, 0.74)}
-    col = rock; glow = molten(vW, n, rock, (1.0 - rough) * 0.4);
-    float drain = texture2D(tDetail, vec2((abs(n.x) > abs(n.z) ? vW.z : vW.x) * 0.0043, vW.y * 0.0006)).r;
-    col *= mix(1.0, 0.5, smoothstep(0.5, 0.75, drain));` },
-  lavaTube: { ...own, ...low('mix(vec3(0.075,0.062,0.062), vec3(0.12,0.10,0.10), t)', { reach: 30, power: 13 }), flat: 0.3, body: /* glsl */ `${ROCK(1)}
-    vec4 drip = tri(vW * vec3(1.0, 0.16, 1.0), n, 0.16);
-    glass = max(glass, smoothstep(0.42, 0.66, drip.r) * 0.8);
-    rock *= mix(0.7, 1.15, drip.r); bump += drip.r * 0.7;
-    rough = mix(0.72, 0.16, glass);
-    vec3 N = bumped(vW, n, bump, 0.8);
-    col = rock; glow = molten(vW, N, rock * 1.5, 1.2 - rough);
-    ${FISSURES}` },
-  cinderColumns: { ...own, ...low('mix(vec3(0.060,0.060,0.072), vec3(0.18,0.18,0.19), smoothstep(0.5,0.9,n.y) * 0.8 + t * 0.2)'), flat: 0, body: /* glsl */ `
-    float h = vW.y - LAKE, eye = distance(cameraPosition, vW);
-    vec4 a = tri(vW, n, 0.017), b = tri(vW, n, 0.083), d = tri(vW, n, 0.33);
-    vec3 rock = mix(uRockA, uRockB, smoothstep(0.3, 0.75, a.r * 0.6 + d.b * 0.4)) * mix(0.62, 1.15, d.r) * mix(0.6, 1.0, smoothstep(0.0, 0.22, b.g));
-    float joint = smoothstep(0.455, 0.5, abs(fract(vW.y * 0.155 + floor(vW.x * 0.24) * 0.37 + floor(vW.z * 0.27) * 0.61 + a.r * 0.3) - 0.5));
-    rock *= 1.0 - joint * 0.6;
-    float glass = smoothstep(0.44, 0.66, tri(vW * vec3(1.0, 0.14, 1.0), n, 0.21).r);
-    bump = b.r * 0.55 + d.r * 0.2 + d.b * 0.05 - joint * 0.3;
-    float cap = smoothstep(0.62, 0.9, n.y + (d.r - 0.5) * 0.3);
-    rock = mix(rock, uDirt * (0.75 + 0.5 * d.b), cap);
-    rough = mix(mix(0.62, 0.20, glass), 0.95, cap);
-    vec3 N = bumped(vW, n, bump, 0.9);
-    col = rock; glow = molten(vW, N, rock, 1.0 - rough);
-    glow += ember(0.85 * exp(-h * 0.5 - b.r * 1.4 + 0.3)) * smoothstep(9.0, 0.0, h);` },
-  forgeStone: { ...own, ...low('mix(vec3(0.088,0.078,0.078), vec3(0.20,0.19,0.19), smoothstep(0.5,0.9,n.y) * 0.7 + t * 0.3)'), flat: 0, body: /* glsl */ `
-    float eye = distance(cameraPosition, vW);
-    vec4 a = tri(vW, n, 0.018), b = tri(vW, n, 0.088), d = tri(vW, n, 0.37);
-    vec2 g = vec2(vS.x / 5.2, vS.y / 2.7); g.x += floor(g.y) * 0.5 + 0.13;
-    vec2 id = floor(g), f = abs(fract(g) - 0.5);
-    float joint = max(smoothstep(0.470, 0.496, f.x), smoothstep(0.445, 0.492, f.y)) * (1.0 - smoothstep(140.0, 420.0, eye)) * step(abs(n.y), 0.7);
-    float tone = fract(sin(dot(id, vec2(12.98, 78.23))) * 43758.5);
-    vec3 rock = mix(uMarbleDark, uMarble, clamp(a.r * 0.5 + tone * 0.34 + d.b * 0.2 - 0.12, 0.0, 1.0)) * mix(0.68, 1.12, d.r) * mix(0.62, 1.0, smoothstep(0.0, 0.18, b.g));
-    float soot = texture2D(tDetail, vec2((abs(n.x) > abs(n.z) ? vW.z : vW.x) * 0.045, vW.y * 0.006)).r;
-    rock *= mix(1.0, 0.36, smoothstep(0.46, 0.74, soot * 0.7 + a.a * 0.35)) * (1.0 - joint * 0.72);
-    float ash = smoothstep(0.62, 0.88, n.y + (d.r - 0.5) * 0.45);
-    rock = mix(rock, uDirt * (0.8 + 0.4 * d.b), ash * 0.85);
-    rough = 0.80 - smoothstep(0.5, 0.7, b.r) * 0.25;
-    bump = b.r * 0.42 + d.r * 0.20 + d.b * 0.05 - joint * 0.42;
-    vec3 N = bumped(vW, n, bump, 0.9);
-    col = rock; glow = molten(vW, N, rock, 1.0 - rough);
-    float h = vW.y - LAKE, vein = smoothstep(0.60, 0.80, a.r * 0.6 + a.a * 0.5) * exp(-h / 60.0);
-    glow += ember(joint * vein * 0.62);
-    glow += ember(0.85 * exp(-h * 0.5 - b.r * 1.4 + 0.3)) * smoothstep(9.0, 0.0, h);` },
-  forgeIron: { ...own, ...low('mix(vec3(0.052,0.050,0.056), vec3(0.12,0.078,0.060), t * t)', { power: 11 }), flat: 0, body: /* glsl */ `
+  craterWall: { ...own, ...low('mix(vec3(0.036,0.036,0.046), vec3(0.085,0.085,0.10), smoothstep(0.3,0.8,n.y) * 0.8 + t * 0.2)', { reach: 80 }), body: /* glsl */ `
     float h = vW.y - LAKE;
-    vec4 a = tri(vW, n, 0.03), b = tri(vW, n, 0.15), d = tri(vW, n, 0.62);
-    float rust = smoothstep(0.46, 0.72, a.r * 0.45 + b.r * 0.35 + d.r * 0.25);
-    float dent = tri(vW, n, 0.24).g;
-    vec3 rock = mix(vec3(0.050, 0.052, 0.058) * (0.7 + 0.6 * d.b), mix(vec3(0.060, 0.026, 0.016), vec3(0.135, 0.060, 0.030), d.r), rust * 0.85);
-    float worn = smoothstep(0.58, 0.74, b.r * 0.7 + d.b * 0.3) * (1.0 - rust);
-    rock = mix(rock, vec3(0.20, 0.205, 0.22), worn * 0.5);
-    float ash = smoothstep(0.70, 0.95, n.y + (d.r - 0.5) * 0.4) * smoothstep(0.35, 0.6, a.r + d.r * 0.2);
-    rock = mix(rock, uDirt * 0.8, ash * 0.7);
-    metal = mix(0.75, 0.1, max(rust, ash)); rough = mix(mix(0.30, 0.78, rust), 0.95, ash) + (d.b - 0.5) * 0.12;
-    bump = smoothstep(0.0, 0.5, dent) * 0.085 + d.r * 0.03 + rust * d.b * 0.05;
-    vec3 N = bumped(vW, n, bump, 1.0);
-    col = rock; glow = molten(vW, N, rock, 1.5 - rough);
-    glow += ember(0.62 * exp(-max(h - 2.0, 0.0) / 5.0) * (0.75 + 0.5 * d.r));` },
-  lavaRun: { ...own, light: 'vec3(1.25,0.52,0.08)', bright: true, textured: true, flat: 0, body: /* glsl */ `
+    vec4 a = tri(vW, n, 0.0021), b = tri(vW, n, 0.011);
+    vec3 push = vec3(0.0);
+    vec4 r1 = relief(tRock, vW, n, 0.0036, push, 1.6), r2 = relief(tRock, vW, n, 0.0170, push, 1.3);
+    float cavity = r1.b * 0.55 + r2.b * 0.45, band = 0.5 + 0.5 * sin(vW.y * 0.085 + a.r * 9.0 + r1.b);
+    vec3 rock = mix(uRockA, uRockB, smoothstep(0.3, 0.8, b.r * 0.4 + band * 0.4 + cavity * 0.2)) * mix(0.18, 1.15, smoothstep(0.28, 0.72, cavity));
+    rock = mix(rock, uRockC, ${mask(0.54, 0.70, 'a.a * 0.6 + band * 0.4')} * 0.6);
+    shade = normalize(n + push);
+    float ash = smoothstep(0.60, 0.92, n.y * 0.6 + shade.y * 0.4 + (b.r - 0.5) * 0.5);
+    rock = mix(rock, uDirt * (0.22 + 0.3 * b.r), ash * 0.8); rough = 0.93;
+    col = rock; glow = molten(vW, shade, rock, 0.1);` },
+  lavaTube: { ...own, ...low('mix(vec3(0.050,0.044,0.048), vec3(0.085,0.074,0.076), t)', { reach: 26, power: 11 }), body: /* glsl */ `
+    float h = vW.y - LAKE, eye = distance(cameraPosition, vW), close = 1.0 - smoothstep(30.0, 120.0, eye);
+    vec4 a = tri(vW, n, 0.0105), b = tri(vW, n, 0.052), drip = tri(vW * vec3(1.0, 0.10, 1.0) + b.r * 0.6, n, 0.19);
+    vec3 push = vec3(0.0);
+    vec4 r1 = relief(tRock, vW, n, 0.024, push, 1.35), r2 = relief(tCrust, vW, n, 0.072, push, 1.05);
+    if (close > 0.0) relief(tCrust, vW, n, 0.24, push, 0.7 * close);
+    float cavity = r1.b * 0.5 + r2.b * 0.5;
+    float ledge = smoothstep(0.80, 0.98, sin(vW.y * 1.15 + a.r * 5.0) * 0.5 + 0.5);
+    vec3 rock = mix(uRockA, uRockB, smoothstep(0.3, 0.75, b.r * 0.5 + cavity * 0.5)) * mix(0.20, 1.30, smoothstep(0.26, 0.74, cavity));
+    rock = mix(rock, uRockC, smoothstep(0.50, 0.70, a.a) * 0.75);
+    float glass = smoothstep(0.46, 0.62, drip.r + (r2.a - 0.5) * 0.3);
+    rock = mix(rock, vec3(0.012, 0.010, 0.011), glass * 0.8) * (1.0 + ledge * 0.5);
+    shade = normalize(n + push); rough = mix(0.85, 0.24, glass);
+    col = rock; glow = molten(vW, shade, rock * 0.85, 1.05 - rough);
+    ${FISSURES}` },
+  cinderColumns: { ...own, ...low('mix(vec3(0.052,0.052,0.063), vec3(0.15,0.15,0.16), smoothstep(0.5,0.9,n.y) * 0.8 + t * 0.2)'), body: /* glsl */ `
+    float h = vW.y - LAKE, eye = distance(cameraPosition, vW);
+    vec4 a = tri(vW, n, 0.017), b = tri(vW, n, 0.083);
+    vec3 push = vec3(0.0);
+    vec4 r1 = relief(tRock, vW, n, 0.060, push, 0.80), r2 = relief(tRock, vW, n, 0.27, push, 0.60 * smoothstep(150.0, 40.0, eye));
+    float cavity = r1.b * 0.6 + r2.b * 0.4;
+    float lift = floor(vW.x * 0.24) * 0.37 + floor(vW.z * 0.27) * 0.61, y = abs(fract(vW.y * 0.155 + lift) - 0.5);
+    float joint = smoothstep(0.462, 0.494, y + (b.b - 0.5) * 0.02), chipped = smoothstep(0.40, 0.49, y + (r1.b - 0.5) * 0.12);
+    vec3 rock = mix(uRockA, uRockB, smoothstep(0.3, 0.75, a.r * 0.5 + cavity * 0.5)) * mix(0.35, 1.30, smoothstep(0.3, 0.7, cavity)) * mix(0.86, 1.2, fract(lift * 5.7));
+    rock *= (1.0 - joint * 0.55) * (1.0 + chipped * (1.0 - joint) * 0.35);
+    push.y += (fract(vW.y * 0.155 + lift) > 0.5 ? 1.0 : -1.0) * chipped * 0.7;
+    float glass = smoothstep(0.46, 0.62, tri(vW * vec3(1.0, 0.14, 1.0), n, 0.21).r) * (1.0 - chipped);
+    shade = normalize(n + push);
+    float cap = smoothstep(0.55, 0.86, shade.y * 0.5 + n.y * 0.5 + (b.r - 0.5) * 0.3);
+    rock = mix(rock, uDirt * (0.66 + 0.5 * b.r), cap);
+    rough = mix(mix(0.70, 0.30, glass), 0.96, cap);
+    col = rock; glow = molten(vW, shade, rock, 1.0 - rough);
+    glow += ember((0.95 - cavity * 0.8) * exp(-h * 0.55 + 0.35)) * smoothstep(8.0, 0.0, h);` },
+  // Masonry. Blocks are drawn on the face in metres, then worn, chipped, shifted and stained.
+  forgeStone: { ...own, ...low('uv.x > 9000.0 ? vec3(5.0,2.2,0.45) : mix(vec3(0.075,0.066,0.066), vec3(0.17,0.16,0.16), smoothstep(0.5,0.9,n.y) * 0.7 + t * 0.3)'), body: /* glsl */ `
+    float h = vW.y - LAKE, eye = distance(cameraPosition, vW), sharp = 1.0 - smoothstep(170.0, 420.0, eye);
+    vec4 a = tri(vW, n, 0.018), b = tri(vW, n, 0.088);
+    vec3 push = vec3(0.0);
+    vec4 r1 = relief(tRock, vW, n, 0.055, push, 0.42), r2 = relief(tRock, vW, n, 0.21, push, 0.62 * smoothstep(170.0, 50.0, eye));
+    vec2 g = vec2(vS.x / 4.6, vS.y / 2.3 + 0.17 * sin(vS.y * 1.37) + (b.b - 0.5) * 0.05); float row = floor(g.y);
+    g.x = g.x * mix(0.62, 1.25, fract(sin(row * 3.9) * 91.7)) + fract(sin(row * 12.7) * 437.5) + 0.22 * sin(g.x * 2.1 + row);
+    vec2 id = floor(g), c = fract(g) - 0.5, f = (0.5 - abs(c)) * vec2(4.6, 2.3);
+    float tone = fract(sin(dot(id, vec2(12.98, 78.23))) * 43758.5), side = step(abs(n.y), 0.7) * sharp;
+    float chip = (r2.b - 0.5) * 0.30 + (r1.b - 0.5) * 0.42 * step(0.55, tone), d = min(f.x, f.y) + chip;
+    float mortar = (1.0 - smoothstep(0.05, 0.15, d)) * side, worn = (1.0 - smoothstep(0.12, 0.62, d)) * side;
+    float gone = step(0.978, fract(tone * 17.3)) * side * smoothstep(0.0, 0.2, d);
+    vec3 across = normalize(cross(vec3(0.0, 1.0, 0.0), n) + 0.0001);
+    vec2 bevel = f.x < f.y ? vec2(sign(c.x), 0.0) : vec2(0.0, sign(c.y));
+    float turn = dot(across, dFdx(vW)) * dFdx(vS.x) + dot(across, dFdy(vW)) * dFdy(vS.x);
+    push += (across * bevel.x * sign(turn) + vec3(0.0, bevel.y, 0.0)) * worn * 0.8 * (1.0 - mortar);
+    push += (across * (fract(tone * 9.1) - 0.5) + vec3(0.0, fract(tone * 5.3) - 0.5, 0.0)) * 0.13 * side;
+    float cavity = r1.b * 0.5 + r2.b * 0.5;
+    vec3 rock = mix(uMarbleDark, uMarble, clamp(a.r * 0.45 + tone * 0.42 + b.b * 0.2 - 0.14, 0.0, 1.0)) * mix(0.45, 1.25, smoothstep(0.3, 0.7, cavity));
+    rock = mix(rock, uRockC * 1.2, ${mask(0.5, 0.68, 'a.a * 0.7 + b.a * 0.3')} * 0.45);
+    rock *= 1.0 + worn * 0.35 * (1.0 - mortar);
+    float soot = texture2D(tDetail, vec2((abs(n.x) > abs(n.z) ? vW.z : vW.x) * 0.045, vW.y * 0.006)).r;
+    rock *= mix(1.0, 0.30, smoothstep(0.44, 0.72, soot * 0.7 + a.a * 0.35)) * (1.0 - mortar * 0.80) * (1.0 - gone * 0.72);
+    shade = normalize(n + push * (1.0 - gone));
+    float ash = smoothstep(0.62, 0.86, shade.y * 0.4 + n.y * 0.6 + (b.r - 0.5) * 0.4);
+    rock = mix(rock, uDirt * (0.70 + 0.4 * b.r), ash * 0.9);
+    rough = mix(0.86, 0.55, smoothstep(0.52, 0.7, b.r) * (1.0 - ash));
+    col = rock; glow = molten(vW, shade, rock, 1.0 - rough);
+    float vein = smoothstep(0.62, 0.78, a.r * 0.6 + a.a * 0.5) * exp(-h / 42.0);
+    glow += ember(mortar * vein * 0.60);
+    glow += ember((0.95 - cavity * 0.8) * exp(-h * 0.5 + 0.35)) * smoothstep(8.0, 0.0, h);
+    if (vS.x > 9000.0) { col = vec3(0.02); glow = ember(0.62 + 0.10 * sin(uClock.x * 5.1 + vW.y + vW.x) * sin(uClock.x * 2.3 + vW.z)) * 1.1; }` },
+  forgeIron: { ...own, ...low('mix(vec3(0.045,0.043,0.050), vec3(0.11,0.066,0.048), t * t)', { power: 11 }), body: /* glsl */ `
+    float h = vW.y - LAKE, eye = distance(cameraPosition, vW);
+    vec4 a = tri(vW, n, 0.03), b = tri(vW, n, 0.15);
+    vec3 push = vec3(0.0);
+    vec4 r1 = relief(tIron, vW, n, 0.105, push, 0.85), r2 = relief(tIron, vW, n, 0.41, push, 0.55 * smoothstep(110.0, 25.0, eye));
+    float drip = texture2D(tDetail, vec2((abs(n.x) > abs(n.z) ? vW.z : vW.x) * 0.19, vW.y * 0.015)).r * (1.0 - abs(n.y));
+    float rust = smoothstep(0.34, 0.66, a.r * 0.34 + r1.a * 0.30 + drip * 0.36 + (r2.a - 0.5) * 0.14);
+    float cavity = r1.b * 0.6 + r2.b * 0.4;
+    vec3 rock = mix(vec3(0.036, 0.038, 0.044), vec3(0.075, 0.078, 0.086), b.r);
+    rock = mix(rock, mix(vec3(0.052, 0.020, 0.012), vec3(0.165, 0.070, 0.030), r2.a * 0.6 + b.r * 0.5), rust * 0.92);
+    float edge = smoothstep(0.58, 0.74, cavity) * (1.0 - rust);
+    rock = mix(rock, vec3(0.26, 0.27, 0.29), edge * 0.6) * mix(0.40, 1.2, smoothstep(0.3, 0.62, cavity));
+    shade = normalize(n + push);
+    float ash = smoothstep(0.72, 0.95, n.y * 0.7 + shade.y * 0.3 + (b.r - 0.5) * 0.4) * smoothstep(0.35, 0.6, a.r + b.r * 0.2);
+    rock = mix(rock, uDirt * 0.7, ash * 0.75);
+    metal = mix(0.72, 0.08, max(rust, ash)); rough = mix(mix(0.38, 0.86, rust), 0.96, ash);
+    col = rock; glow = molten(vW, shade, rock * 1.1, 1.35 - rough);
+    glow += ember(0.60 * exp(-max(h - 1.5, 0.0) / 4.0) * (0.55 + 0.9 * (1.0 - cavity)));` },
+  lavaRun: { uniforms: () => LAVA, pars: LIT_GLSL, light: 'vec3(1.25,0.52,0.08)', bright: true, textured: true, flat: 0, body: /* glsl */ `
     float t = uClock.x;
     vec2 q = vec2(vS.x * 0.030, vS.y * 0.011 - t * 0.055);
     float a = texture2D(tDetail, q).a, b = texture2D(tDetail, q * vec2(2.1, 2.6) + a * 0.12 - vec2(0.0, t * 0.05)).r;
-    float skin = smoothstep(0.50, 0.68, a * 0.6 + b * 0.5);
+    float skin = smoothstep(0.48, 0.62, a * 0.6 + b * 0.5);
     col = vec3(0.02); rough = 0.8;
-    glow = ember(mix(0.98, 0.42, skin) - 0.12 * smoothstep(0.55, 0.7, b));` },
+    glow = ember(mix(0.86, 0.30, skin) - 0.12 * smoothstep(0.55, 0.7, b));` },
 };

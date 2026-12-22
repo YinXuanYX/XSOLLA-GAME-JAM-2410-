@@ -4,7 +4,7 @@ import { Bombs, Fountains, Sparks, SITES } from './fire.js';
 import { Falls } from './falls.js';
 import { Lake } from './lake.js';
 import { EmberSky } from './sky.js';
-import { FIRES, LAKE, LAVA, bakeCrust } from './lava.js';
+import { FIRES, LAKE, LAVA, bakeTextures } from './lava.js';
 import { Haze, Smoke } from './smoke.js';
 import { Crater, VENT, runs } from './wall.js';
 
@@ -18,7 +18,7 @@ export class Decor {
     this.fx = new THREE.Group();
     this.falls = new Falls(level.placements.flatMap(({ prefab, matrix, scale }) => (prefab.falls ?? []).map((f) => ({
       at: new THREE.Vector3(...f.at).applyMatrix4(matrix), dir: new THREE.Vector3(...f.dir).transformDirection(matrix).setY(0).normalize(),
-      width: f.width * scale, speed: f.speed, lift: f.lift ?? 0,
+      width: f.width * scale, thick: f.thick, speed: f.speed, lift: f.lift ?? 0,
     }))), runs());
     this.geysers = (level.course.geysers ?? []).map(([s, r, height]) => ({ s, height, spot: level.track.place(s, r, 0).clone().setY(LAKE - 1), last: -99, slot: 0 }));
     this.lake = new Lake(level, [
@@ -35,7 +35,7 @@ export class Decor {
     this.root.add(this.lake.mesh, this.falls.mesh, this.crater.root, this.sky.mesh);
     this.fx.add(this.haze.mesh, this.bombs.mesh, this.fountains.mesh, this.smoke.mesh, this.sparks.mesh);
     // Every column of light in the place: falls first, then the geyser slots.
-    this.lights = this.falls.list.map((f) => ({ x: f.foot.x * 0.4 + f.at.x * 0.6, y0: LAKE, y1: f.at.y, z: f.foot.z * 0.4 + f.at.z * 0.6, power: 620 * f.width ** 0.7, d: 0 }));
+    this.lights = this.falls.list.map((f) => ({ x: f.foot.x * 0.4 + f.at.x * 0.6, y0: LAKE, y1: f.at.y, z: f.foot.z * 0.4 + f.at.z * 0.6, power: 430 * f.width ** 0.7, d: 0 }));
     this.jets = GEYSER.slots.map(() => ({ x: 0, y0: LAKE, y1: 0, z: 0, power: 0, d: 0, start: -99, peak: 0 }));
     this.lights.push(...this.jets);
     this.fountains.set(0, VENT.x, VENT.y, VENT.z, 300, { spread: 0.24, size: 13 });
@@ -59,16 +59,14 @@ export class Decor {
     this.fountains.mesh.visible = this.sparks.mesh.visible = !q.flat;
     this.smoke.mesh.geometry.instanceCount = q.particles < 1 ? Math.round(this.smoke.count * 0.7) : this.smoke.count;
     this.sparks.mesh.geometry.instanceCount = Math.round(this.sparks.count * (q.light ? 0.12 : q.particles));
-    const size = q.light ? 1024 : 2048;
-    if (this.size !== size) { this.size = size; this.stale = true; }
+    if (this.light !== !!q.light) { this.light = !!q.light; this.stale = true; }
   }
 
   update(dt, time, run, camera, pipeline) {
     if (this.stale) {
       this.stale = false;
-      this.crust?.dispose();
-      this.crust = bakeCrust(pipeline.renderer, this.size);
-      LAVA.tLava.value = this.crust.texture;
+      this.unbake?.();
+      this.unbake = bakeTextures(pipeline.renderer, this.light);
     }
     this.sky.update(dt, camera);
     this.sparks.uniforms.uVel.value.copy(run.flight.velocity);
@@ -111,8 +109,7 @@ export class Decor {
 
   dispose() {
     for (const part of [this.lake, this.falls, this.sky, this.crater]) part.dispose();
-    this.crust?.dispose();
-    LAVA.tLava.value = null;
+    this.unbake?.();
     LAVA.uFirePower.value.fill(0);
   }
 }

@@ -16,7 +16,7 @@ function rope({ path, side, width, thick, until, rows, spread = 0.35, reach = 1 
     v.subVectors(q, p).normalize();
     out.crossVectors(side, v).normalize();
     if (out.y < 0) out.negate();
-    const w = (width / 2) * (1 + spread * f), h = thick * (1 - 0.35 * f);
+    const w = (width / 2) * (1 + spread * f), h = thick * (1 - 0.2 * f);
     for (let i = 0; i <= AROUND; i++) {
       const a = (i / AROUND) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
       position.push(p.x + side.x * c * w + out.x * s * h, p.y + side.y * c * w + out.y * s * h, p.z + side.z * c * w + out.z * s * h);
@@ -44,7 +44,7 @@ export class Falls {
     this.list = falls.map((f) => {
       const until = (Math.sqrt(f.lift ** 2 + 2 * G * (f.at.y - LAKE + 1.5)) + f.lift) / G, side = new THREE.Vector3(-f.dir.z, 0, f.dir.x);
       const path = (t, out) => out.copy(f.at).addScaledVector(f.dir, f.speed * t).setY(f.at.y + f.lift * t - 0.5 * G * t * t);
-      parts.push(rope({ path, side, width: f.width, thick: 0.85 + f.width * 0.07, until, rows: 46 }));
+      parts.push(rope({ path, side, width: f.width, thick: f.thick ?? 0.85 + f.width * 0.07, until, rows: 46 }));
       const foot = path(until, new THREE.Vector3());
       return { ...f, until, foot, path };
     });
@@ -66,7 +66,7 @@ export class Falls {
           float clot = texture2D(tDetail, vec2(aFlow.x * 0.021 / aFlow.w + position.x * 0.0013, age * 0.31)).r - 0.42;
           float clot2 = texture2D(tDetail, vec2(aFlow.x * 0.055 / aFlow.w + 0.3, age * 0.83 + position.z * 0.002)).r - 0.45;
           vClot = clot + clot2 * 0.5;
-          p += normal * (clot * 5.2 + clot2 * 2.4) * free * mix(1.0, 1.7, aFlow.z) * aFlow.w;
+          p += normal * (clot * 2.6 + clot2 * 2.0) * free * mix(1.0, 1.6, aFlow.z) * min(aFlow.w, 2.5);
           vW = p; vN = normal;
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
@@ -75,15 +75,15 @@ export class Falls {
         ${SKY_GLSL}${EMBER_GLSL}
         void main() {
           float age = (vF.y - uClock.x) / vF.w, x = vF.x / vF.w;
-          float a = texture2D(tDetail, vec2(x * 0.10, age * 0.23)).r, b = texture2D(tDetail, vec2(x * 0.27 + a * 0.1, age * 0.71)).a;
-          float c = texture2D(tLava, vec2(x * 0.16 + b * 0.04, age * 0.52)).b;
-          float body = a * 0.55 + b * 0.35 + c * 0.3 + vClot * 0.4;
-          if (vF.w < 2.0 && body < mix(0.10, 0.50, smoothstep(0.25, 1.0, vF.z))) discard;
+          float a = texture2D(tDetail, vec2(x * 0.115, age * 0.16)).r, b = texture2D(tDetail, vec2(age * 0.045, x * 0.31 + a * 0.05)).a;
+          float c = texture2D(tLava, vec2(x * 0.11 + b * 0.05, age * 0.36)).b, e = texture2D(tDetail, vec2(age * 0.11 + a * 0.2, x * 0.74)).a;
+          float strand = b * 0.5 + e * 0.28 + c * 0.22;
+          if (vF.w < 2.0 && strand + a * 0.35 + vClot * 0.3 < mix(0.36, 0.68, smoothstep(0.12, 1.0, vF.z))) discard;
           vec3 v = normalize(cameraPosition - vW);
           float rim = 1.0 - abs(dot(normalize(vN), v));
-          float cool = mix(0.04, 0.30, vF.z);
-          float T = 1.06 - cool - smoothstep(0.52, 0.74, a * 0.5 + c * 0.5) * mix(0.34, 0.5, vF.z) - rim * rim * 0.20 + vClot * 0.35;
-          if (vF.w > 2.0) T = mix(0.92, 0.55, vF.z) - smoothstep(0.42, 0.62, a) * 0.45 - rim * 0.3;
+          float skin = smoothstep(0.44, 0.62, strand + (a - 0.5) * 0.5);
+          float T = mix(0.88, 0.64, vF.z) - skin * mix(0.34, 0.40, vF.z) - rim * rim * 0.16 + vClot * 0.22 + smoothstep(0.42, 0.30, strand) * 0.14;
+          if (vF.w > 2.0) T = mix(0.86, 0.56, vF.z) - smoothstep(0.42, 0.60, a * 0.6 + b * 0.4) * 0.42 - rim * 0.3;
           vec3 col = ember(max(T, 0.22));
           #ifdef LIGHT
             col *= 0.6;

@@ -56,7 +56,7 @@ function sheet(n) {
 
 const FRAG = /* glsl */ `
 varying vec3 vP;
-uniform sampler2D tDetail, tLava, tShore; uniform vec4 uShore;
+uniform sampler2D tDetail, tLava, tCrust, tShore; uniform vec4 uShore;
 ${SKY_GLSL}${EMBER_GLSL}${HEAT_GLSL}
 float seam(float d, float w, float f) { return (1.0 - smoothstep(w * 0.35, w + f, d)) * w / (w + f * 0.6); }
 void main() {
@@ -66,7 +66,7 @@ void main() {
   vec2 s = (p - uShore.xy) * uShore.zw, k = step(abs(s - 0.5), vec2(0.5));
   vec2 shore = texture2D(tShore, s).rg * k.x * k.y;
   float edge = (1.0 - shore.r) * ${RING.toFixed(1)} * step(0.003, shore.r) + 99.0 * step(shore.r, 0.003);
-  float heat = lakeHeat(p);
+  float heat = lakeHeat(p, t);
   vec2 warp = vec2(texture2D(tDetail, p * 0.0036 + t * 0.0010).r, texture2D(tDetail, p * 0.0036 + vec2(0.41, 0.77) - t * 0.0008).r) - 0.5;
   vec2 drift = vec2(-0.25, 1.05) * t;
   float px = dist * 0.0011, foot = sqrt(px * px / max(v.y, 0.04));
@@ -92,7 +92,7 @@ void main() {
   vec4 B = texture2D(tLava, (p + warp * 22.0 - drift) / 640.0);
   vec4 M = texture2D(tLava, (p + warp * 9.0 - drift * 1.05).yx / 168.0 + 0.37);
   float dB = B.r * B.r * 53.0 + (M.b - 0.5) * 3.4, dM = M.r * M.r * 14.0;
-  float T, relief;
+  float T;
   #ifdef LIGHT
     float wide = mix(0.8, 4.2, heat);
     T = max(seam(dB, wide, foot) * mix(0.74, 0.98, heat), exp(-max(dB, 0.0) / mix(4.0, 13.0, heat)) * 0.42);
@@ -122,26 +122,25 @@ void main() {
     T = max(T, seam(dS, 0.13 * slim + 0.004, foot * 0.7) * slim * 0.70);
     T = max(T, seam(dN, 0.045 * slim, foot * 0.5) * slim * open * 0.8);
     float glowB = exp(-max(dB, 0.0) / mix(1.0, 6.5, heat)), glowM = exp(-dM / mix(0.35, 2.4, heat)) * heat;
-    T = max(T, (0.40 * glowB + 0.34 * glowM) * (0.62 + 0.6 * N.b));
+    T = max(T, (0.40 * glowB + 0.32 * glowM) * (0.45 + 0.8 * N.b));
     float skin = smoothstep(0.36, 0.70, texture2D(tLava, p / 23.0 + warp * 1.6 + vec2(-t * 0.011, t * 0.016)).b * 0.6 + churn * 0.45);
     T = mix(T, max(T, mix(0.98, 0.46, skin)), open);
     T = max(T, smoothstep(2.6, 0.2, edge + jag) * 0.92);
     T += ripple * 0.10 * smoothstep(0.1, 0.4, T);
-    relief = smoothstep(0.0, 2.2, dB) * 0.9 + smoothstep(0.0, 0.8, dM) * 0.55 + smoothstep(0.0, 0.3, dS) * 0.12 + N.b * 0.75 + R.b * 0.17 + ripple * 0.25;
-    relief *= 1.0 - open * 0.7;
 
-    vec3 gx = dFdx(vP), gy = dFdy(vP), n = vec3(0.0, 1.0, 0.0), r1 = cross(gy, n), r2 = cross(n, gx);
-    float det = dot(gx, r1);
-    n = normalize(abs(det) * n - sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2) * smoothstep(260.0, 40.0, dist) * 0.8);
-    float ashy = smoothstep(0.35, 0.8, B.a * 0.6 + N.b * 0.5);
-    vec3 crust = mix(vec3(0.0085, 0.0085, 0.0105), vec3(0.046, 0.046, 0.052), ashy * 0.7 + (R.b - 0.5) * 0.4) * mix(0.75, 1.2, M.a);
+    vec4 S1 = texture2D(tCrust, fine / 58.0 + 0.1), S2 = texture2D(tCrust, fine.yx / 13.7 + 0.6), S3 = texture2D(tCrust, fine / 3.9);
+    vec2 tilt = (S1.xy - 0.5) * 1.05 + (S2.yx - 0.5) * 0.95 * smoothstep(420.0, 60.0, dist) + (S3.xy - 0.5) * 0.7 * smoothstep(70.0, 12.0, dist);
+    vec3 n = normalize(vec3(tilt.x, 1.0, tilt.y) * vec3(1.0 - open * 0.6, 1.0, 1.0 - open * 0.6));
+    float cavity = S1.b * 0.4 + S2.b * 0.4 + S3.b * 0.2, sheen = smoothstep(0.35, 0.8, S1.a * 0.5 + S2.a * 0.5) * (1.0 - open);
+    float ashy = smoothstep(0.35, 0.8, B.a * 0.55 + M.a * 0.25 + N.b * 0.4);
+    vec3 crust = mix(vec3(0.0105, 0.0100, 0.0115), vec3(0.052, 0.050, 0.053), ashy * 0.75) * mix(0.28, 1.45, smoothstep(0.28, 0.72, cavity));
     vec3 r = reflect(-v, n); r.y = abs(r.y) + 0.02;
     float fres = 0.05 + 0.95 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 5.0), sun = max(dot(n, uSunDir), 0.0);
-    vec3 col = crust * ((uZenith + uMid) * 1.6 + uSunCol * sun * 0.34 + uClock.y * 2.0);
-    col += skyBase(normalize(r)) * fres * mix(0.10, 0.62, M.a * 0.6 + (1.0 - ashy) * 0.4) * (1.0 - open);
-    col += uSunCol * pow(max(dot(r, uSunDir), 0.0), 26.0) * fres * 0.9;
+    vec3 col = crust * ((uZenith + uMid) * 1.7 * (0.4 + cavity) + uSunCol * sun * 0.36 + uClock.y * 2.0);
+    col += skyBase(normalize(r)) * fres * mix(0.05, 0.42, sheen);
+    col += uSunCol * pow(max(dot(r, uSunDir), 0.0), 14.0) * fres * 0.22 * sheen;
     // Light from bright cracks catches the broken lips beside them.
-    col += crust * vec3(1.0, 0.33, 0.06) * (glowB * 5.0 + glowM * 3.0) * (0.4 + max(1.0 - n.y, 0.0) * 9.0);
+    col += crust * vec3(1.0, 0.33, 0.06) * (glowB * 5.0 + glowM * 3.0) * (0.35 + max(1.0 - n.y, 0.0) * 7.0);
     // Cracks thinner than a pixel still add up to light.
     float far = smoothstep(140.0, 900.0, dist);
     T = mix(T, max(T, 0.20 + 0.40 * heat), far * 0.55);
@@ -154,7 +153,7 @@ export class Lake {
   constructor(level, hot) {
     this.shore = shoreMap(level, hot);
     const material = new THREE.ShaderMaterial({
-      uniforms: { ...ATMOS, tDetail: { value: detailTexture() }, tLava: LAVA.tLava, tShore: { value: this.shore.map }, uShore: { value: this.shore.rect } },
+      uniforms: { ...ATMOS, tDetail: { value: detailTexture() }, tLava: LAVA.tLava, tCrust: LAVA.tCrust, tShore: { value: this.shore.map }, uShore: { value: this.shore.rect } },
       vertexShader: /* glsl */ `
         varying vec3 vP; uniform vec3 uClock;
         void main() {

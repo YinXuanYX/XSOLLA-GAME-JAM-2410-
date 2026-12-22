@@ -6,7 +6,7 @@ export const FIRES = 6;
 
 // Shared by the lake, the falls and every rock, so one write lights them all.
 export const LAVA = {
-  tLava: { value: null },
+  tLava: { value: null }, tCrust: { value: null }, tRock: { value: null }, tIron: { value: null },
   uFire: { value: Array.from({ length: FIRES }, () => new THREE.Vector4()) }, // x, bottom, top, z of a column of light
   uFirePower: { value: new Float32Array(FIRES) },
 };
@@ -21,33 +21,35 @@ vec3 ember(float t) {
 
 // Where the lake runs hot. Slow and broad, so it also lights the rock above it.
 export const HEAT_GLSL = /* glsl */ `
-float lakeHeat(vec2 p) {
-  float t = uClock.x;
+float lakeHeat(vec2 p, float t) {
   float a = texture2D(tDetail, p * 0.00083 + t * 0.00035).r, b = texture2D(tDetail, p.yx * 0.0024 - t * 0.0009).r;
   return smoothstep(0.42, 0.70, a * 0.60 + b * 0.44);
 }
 `;
 
 export const LIT_GLSL = /* glsl */ `
-uniform sampler2D tLava;
+uniform sampler2D tRock, tIron, tCrust;
 uniform vec4 uFire[${FIRES}]; uniform float uFirePower[${FIRES}];
 const float LAKE = ${LAKE.toFixed(1)};
 ${EMBER_GLSL}${HEAT_GLSL}
-vec3 bumped(vec3 p, vec3 n, float h, float k) {
-  vec3 px = dFdx(p), py = dFdy(p), r1 = cross(py, n), r2 = cross(n, px);
-  float det = dot(px, r1);
-  return normalize(abs(det) * n - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2) * k);
+// Relief from a baked map (slope, height, wear), laid on from three sides. push collects the slopes.
+vec4 relief(sampler2D map, vec3 p, vec3 n, float s, inout vec3 push, float k) {
+  vec3 w = pow(abs(n), vec3(5.0)); w /= w.x + w.y + w.z;
+  vec4 x = texture2D(map, p.zy * s), y = texture2D(map, p.xz * s + 0.37), z = texture2D(map, p.xy * s + 0.71);
+  vec3 a = vec3(0.0, x.y - 0.5, x.x - 0.5) * w.x + vec3(y.x - 0.5, 0.0, y.y - 0.5) * w.y + vec3(z.xy - 0.5, 0.0) * w.z;
+  push += a * k;
+  return x * w.x + y * w.y + z * w.z;
 }
 // Light from the lake below and from the nearest falls and fountains.
-vec3 molten(vec3 p, vec3 n, vec3 albedo, float gloss) {
-  float h = max(p.y - LAKE, 0.0), warm = lakeHeat(p.xz);
+vec3 moltenAt(vec3 p, vec3 n, vec3 albedo, float gloss, float t) {
+  float h = max(p.y - LAKE, 0.0), warm = lakeHeat(p.xz, t);
   float reach = exp(-h / 34.0) * 0.86 + exp(-h / 150.0) * 0.14;
   vec3 tint = mix(vec3(1.0, 0.40, 0.085), vec3(1.0, 0.24, 0.05), smoothstep(5.0, 110.0, h));
   vec3 from = tint * reach * mix(0.55, 1.5, warm);
   float under = 0.5 - 0.5 * n.y;
   vec3 v = normalize(cameraPosition - p), r = reflect(-v, n);
   float fres = 0.045 + 0.955 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 5.0);
-  vec3 lit = albedo * from * pow(under, 1.25) * 13.0 + from * smoothstep(0.12, -0.55, r.y) * fres * gloss * 2.6;
+  vec3 lit = albedo * from * pow(under, 1.35) * 11.0 + from * smoothstep(0.12, -0.55, r.y) * fres * gloss * 2.6;
   for (int i = 0; i < ${FIRES}; i++) {
     float power = uFirePower[i];
     if (power <= 0.0) continue;
@@ -61,28 +63,31 @@ vec3 molten(vec3 p, vec3 n, vec3 albedo, float gloss) {
   }
   return lit;
 }
+#define molten(p, n, albedo, gloss) moltenAt(p, n, albedo, gloss, uClock.x)
 `;
 
-// One tiling texture holds the crust: R distance to a plate edge, G to a small crack (both square rooted),
-// B relief, A a number per plate.
-const BAKE = /* glsl */ `
+const NOISE = /* glsl */ `
 varying vec2 vUv;
-vec2 hash(vec2 p, float P, float s) {
+vec2 hash(vec2 p, vec2 P, float s) {
   p = mod(p, P);
   vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973) + s * 0.1371);
   q += dot(q, q.yzx + 33.33);
   return fract((q.xx + q.yz) * q.zy);
 }
-float value(vec2 x, float P, float s) {
+float value(vec2 x, vec2 P, float s) {
   vec2 i = floor(x), f = fract(x); f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-  return mix(mix(hash(i, P, s).x, hash(i + vec2(1, 0), P, s).x, f.x), mix(hash(i + vec2(0, 1), P, s).x, hash(i + vec2(1, 1), P, s).x, f.x), f.y);
+  #define H(o) hash(i + o, P, s).x
+  return mix(mix(H(vec2(0, 0)), H(vec2(1, 0)), f.x), mix(H(vec2(0, 1)), H(vec2(1, 1)), f.x), f.y);
 }
-float fbm(vec2 x, float P, float s) {
+float fbm(vec2 uv, vec2 P, float s) {
   float v = 0.0, a = 0.5;
-  for (int i = 0; i < 5; i++) { v += a * value(x, P, s); x *= 2.0; P *= 2.0; a *= 0.5; }
+  for (int i = 0; i < 5; i++) { v += a * value(uv * P, P, s + float(i)); P *= 2.0; a *= 0.5; }
   return v / 0.97;
 }
-vec3 plates(vec2 x, float P, float s) {
+float fbm(vec2 uv, float P, float s) { return fbm(uv, vec2(P), s); }
+// Edge distance, centre distance, a number per cell, and the way to the cell's centre.
+struct Cell { float edge, mid, id; vec2 to; };
+Cell cells(vec2 x, vec2 P, float s) {
   vec2 n = floor(x), f = fract(x), mg, mr; float md = 8.0, bd = 8.0;
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
     vec2 g = vec2(i, j), r = g + hash(n + g, P, s) - f; float d = dot(r, r);
@@ -92,33 +97,105 @@ vec3 plates(vec2 x, float P, float s) {
     vec2 g = mg + vec2(i, j), r = g + hash(n + g, P, s) - f, e = r - mr;
     if (dot(e, e) > 0.00001) bd = min(bd, dot(0.5 * (mr + r), normalize(e)));
   }
-  return vec3(bd, sqrt(md), hash(n + mg, P, s + 3.0).y);
+  return Cell(bd, sqrt(md), hash(n + mg, P, s + 3.0).y, mr);
 }
+Cell cells(vec2 x, float P, float s) { return cells(x, vec2(P), s); }
+vec2 swirl(vec2 uv, float P, float s) { return vec2(fbm(uv, P, s), fbm(uv, P, s + 21.0)) - 0.5; }
+`;
+
+// The crust in plan. R distance to a plate edge, G to a small crack (both square rooted), B relief, A a number per plate.
+const PLATES = /* glsl */ `${NOISE}
 void main() {
-  vec2 uv = vUv;
-  vec2 w1 = vec2(fbm(uv * 5.0, 5.0, 1.0), fbm(uv * 5.0, 5.0, 2.0)) - 0.5;
-  vec2 w2 = vec2(fbm(uv * 26.0, 26.0, 3.0), fbm(uv * 26.0, 26.0, 4.0)) - 0.5;
-  vec3 big = plates((uv + w1 * 0.13 + w2 * 0.022) * 6.0, 6.0, 5.0);
-  vec3 small = plates((uv + w1 * 0.03 + w2 * 0.018) * 22.0, 22.0, 9.0);
-  float shut = smoothstep(0.50, 0.70, fbm(uv * 9.0, 9.0, 6.0));
-  float edge = big.x * 2.0 + shut * 0.10, crack = small.x * 2.0 + smoothstep(0.42, 0.60, fbm(uv * 13.0, 13.0, 7.0)) * 0.35;
-  float a = big.z * 6.2831853;
-  vec2 k = floor(vec2(cos(a), sin(a)) * 34.0 + 0.5);
-  float fold = sin(6.2831853 * dot(k, uv) + (fbm(uv * 7.0, 7.0, 8.0) - 0.5) * 34.0 + w2.x * 16.0);
-  float rope = pow(1.0 - abs(fold), 0.7) * smoothstep(0.35, 0.65, fbm(uv * 11.0, 11.0, 10.0));
-  float grain = fbm(uv * 60.0, 60.0, 11.0);
-  float lift = smoothstep(0.0, 0.10, edge) * 0.20 + smoothstep(0.0, 0.22, crack) * 0.22 + rope * 0.24 + grain * 0.42 - 0.06;
-  gl_FragColor = vec4(sqrt(clamp(edge, 0.0, 1.0)), sqrt(clamp(crack, 0.0, 1.0)), clamp(lift, 0.0, 1.0), big.z);
+  vec2 uv = vUv, w1 = swirl(uv, 5.0, 1.0), w2 = swirl(uv, 26.0, 3.0);
+  Cell big = cells((uv + w1 * 0.13 + w2 * 0.022) * 6.0, 6.0, 5.0), small = cells((uv + w1 * 0.03 + w2 * 0.018) * 22.0, 22.0, 9.0);
+  float edge = big.edge * 2.0 + smoothstep(0.50, 0.70, fbm(uv, 9.0, 6.0)) * 0.10;
+  float crack = small.edge * 2.0 + smoothstep(0.42, 0.60, fbm(uv, 13.0, 7.0)) * 0.35;
+  float lift = smoothstep(0.0, 0.10, edge) * 0.25 + smoothstep(0.0, 0.22, crack) * 0.25 + fbm(uv, 40.0, 11.0) * 0.5;
+  gl_FragColor = vec4(sqrt(clamp(edge, 0.0, 1.0)), sqrt(clamp(crack, 0.0, 1.0)), clamp(lift, 0.0, 1.0), big.id);
 }`;
 
-export function bakeCrust(renderer, size) {
-  const map = target(size, size, {
-    type: THREE.UnsignedByteType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
-    wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: size > 1024 ? 12 : 4,
-  });
-  const pass = new Pass(BAKE), before = renderer.getRenderTarget();
-  pass.render(renderer, map);
+// Cooled skin seen close: ropes dragged into arcs, slabs, blisters. Height in R, how glassy in G.
+const SKIN = /* glsl */ `${NOISE}
+void main() {
+  vec2 uv = vUv, w1 = swirl(uv, 3.0, 1.0), w2 = swirl(uv, 12.0, 4.0);
+  Cell slab = cells((uv + w1 * 0.10 + w2 * 0.02) * 5.0, 5.0, 2.0), chip = cells((uv + w2 * 0.03) * 17.0, 17.0, 8.0);
+  float a = slab.id * 6.2831853;
+  vec2 k = floor(vec2(cos(a), sin(a)) * 21.0 + 0.5);
+  float pull = fbm(uv, 4.0, 6.0) - 0.5, fold = sin(6.2831853 * dot(k, uv) + pull * 52.0 + w2.x * 9.0);
+  float rope = pow(0.5 + 0.5 * fold, 0.6) * smoothstep(0.30, 0.55, fbm(uv, 6.0, 9.0) + slab.id * 0.25 - 0.1);
+  float tooth = fbm(uv, 42.0, 12.0), blister = smoothstep(0.42, 0.1, chip.mid) * step(0.72, chip.id);
+  float edge = smoothstep(0.0, 0.05, slab.edge), split = smoothstep(0.0, 0.05, chip.edge + smoothstep(0.42, 0.52, fbm(uv, 10.0, 15.0)) * 0.3);
+  float h = slab.id * 0.30 + dot(slab.to, vec2(cos(a), sin(a))) * 0.20 + rope * 0.20 * edge + blister * 0.10 + tooth * 0.13;
+  h -= (1.0 - edge) * 0.34 + (1.0 - split) * 0.13;
+  gl_FragColor = vec4(h, clamp(rope * 0.6 + blister + slab.id * 0.5 - tooth * 0.5, 0.0, 1.0), 0.0, 1.0);
+}`;
+
+// Broken rock: flat breaks meeting at hard edges, three sizes of them, with beds along v and pits. Height in R, fresh glassy breaks in G.
+const ROCK = /* glsl */ `${NOISE}
+float breaks(Cell c, float turn) { float a = c.id * turn; return c.id * 0.55 + dot(c.to, vec2(cos(a), sin(a) * 1.3)) * 0.85; }
+void main() {
+  vec2 uv = vUv, w1 = swirl(uv, 5.0, 1.0), w2 = swirl(uv, 27.0, 4.0);
+  Cell a = cells((uv + w1 * 0.022 + w2 * 0.004) * vec2(7.0, 5.0), vec2(7.0, 5.0), 2.0);
+  Cell b = cells((uv + w1 * 0.010 + w2 * 0.005) * vec2(18.0, 13.0), vec2(18.0, 13.0), 7.0), c = cells((uv + w2 * 0.004) * vec2(45.0, 38.0), vec2(45.0, 38.0), 5.0);
+  float ragged = smoothstep(0.38, 0.60, fbm(uv, 6.0, 3.0)), smoothed = smoothstep(0.62, 0.42, fbm(uv, 3.0, 33.0));
+  float h = breaks(a, 41.0) * 0.95 + breaks(b, 37.0) * mix(0.16, 0.62, ragged) + breaks(c, 29.0) * mix(0.03, 0.17, ragged);
+  float bed = uv.y * 11.0 + (fbm(uv, 4.0, 13.0) - 0.5) * 1.4, rise = fract(bed);
+  h += (smoothstep(0.0, 0.85, rise) - smoothstep(0.90, 1.0, rise)) * 0.28 * smoothstep(0.42, 0.60, fbm(uv, 5.0, 17.0));
+  h -= (1.0 - smoothstep(0.0, 0.020, a.edge)) * 0.30 * step(0.35, a.id) + (1.0 - smoothstep(0.0, 0.028, b.edge)) * 0.10 * ragged;
+  float pit = cells(uv * 96.0, 96.0, 11.0).mid, pits = smoothstep(0.47, 0.62, fbm(uv, 8.0, 19.0));
+  h -= smoothstep(0.32, 0.10, pit) * 0.05 * pits;
+  h += (fbm(uv, 64.0, 23.0) - 0.5) * mix(0.05, 0.14, pits) + (fbm(uv, 12.0, 27.0) - 0.5) * 0.22 * smoothed;
+  float fresh = step(0.58, fract(b.id * 7.3)) * smoothstep(0.01, 0.06, b.edge) * (1.0 - pits);
+  gl_FragColor = vec4(h, fresh, 0.0, 1.0);
+}`;
+
+// Forged iron: hammer dents, lifting scale, pits of rust. Height in R, rust in G.
+const IRON = /* glsl */ `${NOISE}
+void main() {
+  vec2 uv = vUv, w = swirl(uv, 14.0, 2.0);
+  Cell dent = cells((uv + w * 0.012) * 19.0, 19.0, 3.0), pit = cells((uv + w * 0.01) * 66.0, 66.0, 9.0);
+  float scaly = fbm(uv + w * 0.03, 5.0, 5.0), flake = smoothstep(0.52, 0.535, scaly), flake2 = smoothstep(0.60, 0.612, scaly + (fbm(uv, 24.0, 8.0) - 0.5) * 0.10);
+  float rust = smoothstep(0.42, 0.64, fbm(uv, 7.0, 15.0) * 0.7 + fbm(uv, 31.0, 18.0) * 0.36);
+  float h = dent.mid * dent.mid * 0.85 + flake * 0.13 + flake2 * 0.11 - smoothstep(0.34, 0.08, pit.mid) * step(0.45, pit.id) * 0.13 * rust;
+  h += (fbm(uv, 80.0, 22.0) - 0.5) * mix(0.03, 0.20, rust);
+  gl_FragColor = vec4(h, rust, 0.0, 1.0);
+}`;
+
+const SLOPE = /* glsl */ `
+varying vec2 vUv; uniform sampler2D tMap; uniform float uTexel, uDeep;
+float at(vec2 o) { return texture2D(tMap, vUv + o * uTexel).r; }
+void main() {
+  vec2 g = vec2(at(vec2(1, 0)) - at(vec2(-1, 0)), at(vec2(0, 1)) - at(vec2(0, -1))) * 0.5 / uTexel * uDeep;
+  float around = (at(vec2(5, 0)) + at(vec2(-5, 0)) + at(vec2(0, 5)) + at(vec2(0, -5)) + at(vec2(11, 11)) + at(vec2(-11, 11)) + at(vec2(11, -11)) + at(vec2(-11, -11))) / 8.0;
+  vec4 m = texture2D(tMap, vUv);
+  gl_FragColor = vec4(0.5 - g / (1.0 + length(g) * 0.55) * 0.5, clamp(0.5 + (m.r - around) * 2.6, 0.0, 1.0), m.g);
+}`;
+
+const TILE = { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping };
+const MIPS = { ...TILE, type: THREE.UnsignedByteType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter };
+
+// Draws every texture the place needs once, on the graphics card. RG hold the slope, B how proud a spot
+// stands of what is round it, A the second channel of the drawing.
+export function bakeTextures(renderer, light) {
+  const before = renderer.getRenderTarget(), made = [], size = light ? 1024 : 2048;
+  const draw = (source, size, options, uniforms) => {
+    const map = target(size, size, options), pass = new Pass(source, uniforms);
+    pass.render(renderer, map);
+    pass.material.dispose();
+    return map;
+  };
+  const plates = draw(PLATES, size, { ...MIPS, anisotropy: light ? 4 : 12 });
+  made.push(plates);
+  LAVA.tLava.value = plates.texture;
+  if (!light) for (const [name, source, px, deep] of [['tCrust', SKIN, 1024, 0.055], ['tRock', ROCK, 2048, 0.060], ['tIron', IRON, 1024, 0.030]]) {
+    const height = draw(source, px, TILE), map = draw(SLOPE, px, { ...MIPS, anisotropy: 8 }, { tMap: height.texture, uTexel: 1 / px, uDeep: deep });
+    height.dispose();
+    made.push(map);
+    LAVA[name].value = map.texture;
+  }
   renderer.setRenderTarget(before);
-  pass.material.dispose();
-  return map;
+  return () => {
+    for (const map of made) map.dispose();
+    for (const name of ['tLava', 'tCrust', 'tRock', 'tIron']) LAVA[name].value = null;
+  };
 }

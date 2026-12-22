@@ -70,7 +70,8 @@ const VERT_BODY = /* glsl */ `
   vW = (modelMatrix * wp).xyz; vWN = normalize(mat3(modelMatrix) * wn);
 }`;
 
-// Each recipe sets `col`, `rough`, `metal`, `bump` (height, metres-ish) and `glow`.
+// Each recipe sets `col`, `rough`, `metal`, `bump` (height, metres-ish) and `glow`. With `shade: true`
+// it sets `shade` instead of `bump`: the finished normal in world space.
 const ROCK = /* glsl */ `
   vec4 a = tri(vW, n, 0.013);
   vec3 warped = vW + (a.rrb - 0.5) * vec3(9.0, 4.0, 9.0);
@@ -211,7 +212,7 @@ export function surface(kind, instanced = false) {
       .replace('#include <common>', `#include <common>\n${COMMON}${pars}${recipe.pars ?? ''}`)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', /* glsl */ `
         vec4 diffuseColor = vec4(1.0);
-        vec3 n = normalize(vWN), col = vec3(0.5), glow = vec3(0.0); float rough = 0.9, metal = 0.0, bump = 0.0;
+        vec3 n = normalize(vWN), col = vec3(0.5), glow = vec3(0.0); float rough = 0.9, metal = 0.0, bump = 0.0; ${recipe.shade ? 'vec3 shade = n;' : ''}
         #ifdef DOUBLE_SIDED
           if (!gl_FrontFacing) n = -n;
         #endif
@@ -228,6 +229,7 @@ export function surface(kind, instanced = false) {
           float det = dot(px, r1);
           vec3 g = sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2);
           normal = normalize(abs(det) * normal - g * near);
+          ${recipe.shade ? 'normal = normalize(mat3(viewMatrix) * shade);' : ''}
         }`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = glow;')
       .replace('#include <opaque_fragment>', /* glsl */ `

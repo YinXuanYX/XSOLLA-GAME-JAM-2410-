@@ -37,39 +37,87 @@ export function faceUV(source) {
 const stone = (parts, angle = 0.5) => faceUV(crease(join(parts), angle));
 const iron = (parts, angle = 0.7) => crease(join(parts), angle);
 
-// One jagged finger of rock. Local y = 0 is where its body starts to narrow.
-function finger({ seed, radius, height, below, segs = 40, rows = 34, taper = 0.8, tip = 0.08, lean = 0, dir = 0, blade = 0.5, crown = 0.26 }) {
-  const o = seed * 11.3, out = [];
-  for (let k = 0; k <= rows; k++) {
-    const t = k / rows, y = lerp(-below, height, t), up = clamp(y / height, 0, 1), down = clamp(-y / below, 0, 1);
-    const body = y > 0 ? lerp(1, tip, Math.pow(up, taper)) : 1 + 0.42 * down * down;
-    const bend = lean * height * Math.pow(up, 1.6);
+// One tower of broken rock: a many-sided block that steps in at every bed, with joints and rubble edges.
+// Local y = 0 is where its body starts to narrow.
+function finger({ seed, radius, height, below, segs = 46, tiers = 6, taper = 0.8, tip = 0.3, lean = 0, dir = 0, crown = 0.12, fine = 4.2 }) {
+  const o = seed * 11.3, r = rng(seed * 131), out = [], sides = r.int(5, 7), turn = r() * TAU;
+  const cuts = Array.from({ length: sides }, (_, i) => ({ a: turn + ((i + r.range(-0.28, 0.28)) / sides) * TAU, d: r.range(0.72, 1.02) }));
+  const levels = [-below, ...Array.from({ length: tiers }, (_, i) => height * Math.pow((i + r.range(0.55, 1)) / tiers, 1.05)).sort((p, q) => p - q)];
+  levels[tiers] = height;
+  let shift = [0, 0], jut = cuts.map(() => 0), grow = 1.24;
+  const ring = (y, size, loose) => {
+    const up = clamp(y / height, 0, 1), bend = lean * height * up ** 1.5;
     out.push(Array.from({ length: segs }, (_, i) => {
-      const a = (i / segs) * TAU, cx = Math.cos(a), cz = -Math.sin(a), q = radius * 0.062;
-      const fin = ridged3(cx * 1.9 + o, y * 0.012, cz * 1.9, 3) - 0.46;
-      const crag = ridged3(cx * q + o, y * 0.042, cz * q + 7, 4) - 0.42;
-      const [d1, d2] = worley3(cx * radius * 0.13 + o, y * 0.075, cz * radius * 0.13);
-      const chunk = clamp((d2 - d1) * 1.6, 0, 1) - 0.42;
-      const step = Math.sin(y * 0.19 + fin * 5) * 0.05;
-      const r = radius * body * (1 + fin * blade + crag * 0.62 + chunk * 0.24 + step);
-      const rise = height * crown * up * up * (noise3(cx * 1.7 + o, 3.1, cz * 1.7) + 0.2);
-      return [cx * r + Math.cos(dir) * bend, y + rise, cz * r + Math.sin(dir) * bend];
+      const a = (i / segs) * TAU, cx = Math.cos(a), cz = -Math.sin(a);
+      let d = 1.16;
+      cuts.forEach((c, k) => { const f = Math.cos(a - c.a); if (f > 0.05) d = Math.min(d, (c.d + jut[k]) / f); });
+      const q = radius * size;
+      const crag = ridged3(cx * q * 0.075 + o, y * 0.030, cz * q * 0.075 + 7, 3) - 0.44;
+      const [d1, d2] = worley3(cx * q * 0.15 + o, y * 0.075, cz * q * 0.15);
+      const joint = clamp((d2 - d1) * 3.2, 0, 1), id = noise3(Math.round(cx * q * 0.2) * 3.1 + o, Math.round(y * 0.11) * 2.7, Math.round(cz * q * 0.2) * 3.3);
+      const w = q * d * (1 + crag * 0.34) + (joint - 0.8) * radius * 0.13 + id * radius * 0.11;
+      const rise = height * crown * up ** 3 * noise3(cx * 2.6 + o, 3.1, cz * 2.6) * 1.8 + loose * id * 1.6;
+      return [cx * w + shift[0] + Math.cos(dir) * bend, y + rise, cz * w + shift[1] + Math.sin(dir) * bend];
     }));
+  };
+  for (let t = 0; t <= tiers; t++) {
+    const from = levels[t], to = t < tiers ? levels[t + 1] : null;
+    if (to === null) break;
+    const end = lerp(1, tip, Math.pow(clamp((to + from) / 2 / height, 0, 1), taper)), steps = Math.max(2, Math.round((to - from) / fine));
+    for (let k = 0; k < steps; k++) ring(lerp(from + 0.5, to - 0.8, k / (steps - 1)), lerp(grow * 1.03, grow * 0.965, k / (steps - 1)), 0);
+    if (t < tiers - 1) {
+      shift = [shift[0] + r.range(-0.06, 0.06) * radius, shift[1] + r.range(-0.06, 0.06) * radius];
+      jut = jut.map(() => r.range(-0.14, 0.12));
+      grow = Math.min(grow * 0.97, end * r.range(0.9, 1.06));
+    }
   }
   const mean = (row) => row.reduce((m, p) => [m[0] + p[0] / segs, m[1] + p[1] / segs, m[2] + p[2] / segs], [0, 0, 0]);
-  const top = mean(out.at(-1)), foot = mean(out[0]);
-  return loft(out, { capStart: foot, capEnd: [top[0], top[1] + radius * tip, top[2]] });
+  const last = out.at(-1), top = mean(last);
+  for (const f of [0.82, 0.45]) out.push(last.map((p) => [lerp(top[0], p[0], f), lerp(top[1], p[1], f) + 0.5 + noise3(p[0] * 0.3, o, p[2] * 0.3) * radius * 0.10, lerp(top[2], p[2], f)]));
+  return loft(out, { capStart: mean(out[0]), capEnd: [top[0], top[1] + 0.9, top[2]] });
 }
 
 // A main finger with smaller ones crowding its foot.
-export function spires({ seed = 1, radius = 16, height = 90, below = 60, satellites = 4, taper = 0.8, tip = 0.08, lean = 0.06, spread = 1, segs = 44, rows = 38 }) {
-  const r = rng(seed * 71), parts = [finger({ seed, radius, height, below, segs, rows, taper, tip, lean, dir: r() * TAU })];
+export function spires({ seed = 1, radius = 16, height = 90, below = 60, satellites = 4, taper = 0.8, tip = 0.3, lean = 0.04, spread = 1, segs = 50, tiers = 6 }) {
+  const r = rng(seed * 71), parts = [finger({ seed, radius, height, below, segs, tiers, taper, tip, lean, dir: r() * TAU })], turn = r() * TAU;
   for (let i = 0; i < satellites; i++) {
-    const a = (i / satellites) * TAU + r() * 0.9, k = r.range(0.3, 0.62), h = height * r.range(0.22, 0.66);
-    const g = finger({ seed: seed * 7 + i, radius: radius * k, height: h, below, segs: 26, rows: 22, taper: r.range(0.7, 1.1), tip: 0.1, lean: r.range(0.02, 0.2), dir: a });
-    parts.push(move(g, Math.cos(a) * radius * r.range(0.75, 1.2) * spread, 0, Math.sin(a) * radius * r.range(0.75, 1.2) * spread));
+    const a = turn + (i / satellites) * TAU + r.range(-0.4, 0.4), k = r.range(0.28, 0.6), h = height * r.range(0.16, 0.62), d = radius * r.range(0.8, 1.15) * spread;
+    parts.push(move(finger({ seed: seed * 7 + i, radius: radius * k, height: h, below, segs: 26, tiers: 3, fine: 6, taper: r.range(0.7, 1.1), tip: r.range(0.3, 0.55), lean: r.range(0, 0.07), dir: a }), Math.cos(a) * d, 0, Math.sin(a) * d));
   }
   return pack(parts);
+}
+
+// Plates of old crust shoved up on end and frozen where they stuck.
+export function slabs({ seed = 1, count = 7, size = 9, spread = 9, tilt = 0.55, below = 12 }) {
+  const r = rng(seed * 43), parts = [];
+  for (let i = 0; i < count; i++) {
+    const n = r.int(6, 9), q = size * (i ? r.range(0.35, 0.8) : 1), thick = q * r.range(0.22, 0.34), turn = r() * TAU, segs = n * 5;
+    const reach = Array.from({ length: n }, () => r.range(0.72, 1.12));
+    const outline = Array.from({ length: segs }, (_, k) => {
+      const t = (k / segs) * n, j = Math.floor(t), f = t - j, a0 = (j / n) * TAU, a1 = ((j + 1) / n) * TAU;
+      return [lerp(Math.cos(a0) * reach[j], Math.cos(a1) * reach[(j + 1) % n], f) * q, lerp(Math.sin(a0) * reach[j], Math.sin(a1) * reach[(j + 1) % n], f) * q];
+    });
+    const layer = (y, inset, rough) => outline.map(([x, z], k) => {
+      const w = 1 - inset + noise3(x * 0.4 + seed, y * 0.9, z * 0.4 + i) * rough;
+      return [x * w, y + noise3(x * 0.22 + i, 5, z * 0.22) * thick * 0.35, -z * w];
+    });
+    const rows = [layer(-thick, 0.16, 0.1), layer(-thick * 0.7, 0.03, 0.12), layer(-thick * 0.38, 0.05, 0.12), layer(-thick * 0.32, -0.02, 0.1), layer(-0.3, 0, 0.08), layer(0, 0.05, 0.05)];
+    for (const f of [0.7, 0.38]) rows.push(layer(0, 1 - f, 0.03));
+    const g = loft(rows, { capStart: [0, -thick, 0], capEnd: [0, 0, 0] }), a = r() * TAU, d = i ? r.range(0.35, 1) * spread : 0, lean = i ? r.range(0.15, 1) * tilt : tilt * 0.5;
+    parts.push(move(g, Math.cos(a) * d, i ? r.range(-0.2, 0.55) * thick + Math.sin(lean) * q * 0.45 : thick * 0.8, Math.sin(a) * d, Math.sin(turn) * lean, turn, Math.cos(turn) * lean));
+  }
+  parts.push(finger({ seed: seed + 60, radius: size * 0.8, height: 2, below, segs: 24, tiers: 2, tip: 0.8 }));
+  return pack(parts);
+}
+
+// Blocks fallen from above, thick at the middle and thin at the edge.
+export function scree({ seed = 1, count = 46, radius = 16, size = 2.6 }) {
+  const r = rng(seed * 59), parts = [];
+  for (let i = 0; i < count; i++) {
+    const a = r() * TAU, d = radius * Math.sqrt(r()), s = size * r.range(0.25, 1) * (1.1 - (d / radius) * 0.6);
+    parts.push(move(block(s * r.range(0.8, 1.5), s * r.range(0.6, 1), s * r.range(0.8, 1.3), s * 0.16, s * 0.22, r() * 99), Math.cos(a) * d, s * 0.22, Math.sin(a) * d, r.range(-0.6, 0.6), r() * TAU, r.range(-0.6, 0.6)));
+  }
+  return crease(join(parts), 0.45);
 }
 
 // Broad table rock with a flat top at y = 0.
@@ -254,7 +302,7 @@ export function aqueduct({ spans = 4, span = 38, depth = 12, below = 84 }) {
     stones.push(...blocks.splice(0).map((g) => (side < 0 ? g.rotateY(Math.PI) : g)), body);
     channel.push(lava);
   }
-  const falls = [-1, 1].map((s) => ({ at: [s * (GAP + 0.4), 0.7, 0], dir: [-s, 0, 0], width: depth - 3.4, speed: 1.9 }));
+  const falls = [-1, 1].map((s) => ({ at: [s * (GAP + 0.4), 0.7, 0], dir: [-s, 0, 0], width: depth - 3.4, thick: 2.3, speed: 1.9 }));
   return { stone: stone(stones, 0.45), lava: mergeGeometries(channel), falls };
 }
 
