@@ -86,7 +86,7 @@ void main() {
             float r = girth(w.y), open = clamp((dn - puff(w + sun * r * 0.34, 1.0)) / (r * 0.34) * 0.9 + 0.35, 0.0, 1.3);
             float under = clamp((dn - puff(w - vec3(0.0, r * 0.30, 0.0), 1.0)) / (r * 0.30) * 0.9 + 0.30, 0.0, 1.2);
             float near = exp(-w.y / 210.0), k = (1.0 - exp(-dn * 0.055)) * (1.0 - smoothstep(1050.0, 2500.0, w.y) * 0.93);
-            vec3 lit = vec3(0.030, 0.029, 0.034) + vec3(0.20, 0.235, 0.30) * open * open * 0.95;
+            vec3 lit = vec3(0.024, 0.023, 0.027) + vec3(0.21, 0.245, 0.31) * open * open * 1.05;
             lit += vec3(1.0, 0.27, 0.055) * under * (near * 2.4 + exp(-w.y / 900.0) * 0.16);
             lit += ember(0.95 * near * near) * 0.5;
             vec3 z = w - vec3(uBolt.x, uBolt.y, uBolt.z);
@@ -161,7 +161,7 @@ export class EmberSky {
   }
 
   setQuality(q) {
-    this.uniforms.uSteps.value = q.steps >= 80 ? 46 : q.steps >= 56 ? 34 : 24;
+    this.uniforms.uSteps.value = q.steps >= 80 ? 60 : q.steps >= 56 ? 44 : 26;
     this.mesh.material = q.light ? this.plain : this.full;
     this.mesh.renderOrder = q.light ? 899 : 901;
     this.card.visible = q.light;

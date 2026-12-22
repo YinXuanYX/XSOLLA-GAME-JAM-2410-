@@ -139,7 +139,9 @@ export class OreLine {
   constructor(level) {
     this.root = new THREE.Group();
     this.plans = level.rides;
-    const parts = this.plans.map(({ from, to, r, u }) => {
+    // Buckets on the same line share one cable.
+    const lines = [...new Map(this.plans.map((p) => [`${p.from} ${p.r} ${p.u}`, p])).values()];
+    const parts = lines.map(({ from, to, r, u }) => {
       const points = Array.from({ length: 40 }, (_, i) => { const s = from - 24 + ((to - from + 48) * i) / 39; return level.track.place(s, r, u + 9.4 + 0.8 * Math.sin(i * 0.9)).clone(); });
       return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 160, 0.34, 6);
     });
@@ -154,7 +156,7 @@ export class OreLine {
     });
     this.root.add(this.cable, ...this.buckets);
     this.glow = billboards(Math.max(1, this.plans.length), BEACON);
-    this.glow.geometry.attributes.aTint.array.set([1.0, 0.66, 0.24, 0]);
+    this.plans.forEach((_, i) => this.glow.geometry.attributes.aTint.setXYZW(i, 1.0, 0.66, 0.24, 0));
   }
 
   update(time, run) {

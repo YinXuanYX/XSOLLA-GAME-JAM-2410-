@@ -105,7 +105,7 @@ function finger({ seed, radius, height, below, segs = 46, tiers = 6, taper = 0.8
       const crag = ridged3(cx * q * 0.075 + o, y * 0.030, cz * q * 0.075 + 7, 3) - 0.44;
       const [d1, d2] = worley3(cx * q * 0.15 + o, y * 0.075, cz * q * 0.15);
       const joint = clamp((d2 - d1) * 3.2, 0, 1), id = noise3(Math.round(cx * q * 0.2) * 3.1 + o, Math.round(y * 0.11) * 2.7, Math.round(cz * q * 0.2) * 3.3);
-      const w = q * d * (1 + crag * 0.34) + (joint - 0.8) * radius * 0.13 + id * radius * 0.11;
+      const w = q * d * (1 + crag * 0.34) + (joint - 0.8) * radius * 0.15 + id * radius * 0.13 + (Math.abs(noise3(cx * q * 0.42, y * 0.05 + o, cz * q * 0.42)) - 0.25) * 1.5;
       const rise = height * crown * up ** 3 * noise3(cx * 2.6 + o, 3.1, cz * 2.6) * 1.8 + loose * id * 1.6;
       return [cx * w + shift[0] + Math.cos(dir) * bend, y + rise, cz * w + shift[1] + Math.sin(dir) * bend];
     }));
@@ -128,11 +128,11 @@ function finger({ seed, radius, height, below, segs = 46, tiers = 6, taper = 0.8
 }
 
 // A main finger with smaller ones crowding its foot.
-export function spires({ seed = 1, radius = 16, height = 90, below = 60, satellites = 4, taper = 0.8, tip = 0.3, lean = 0.04, spread = 1, segs = 50, tiers = 6 }) {
-  const r = rng(seed * 71), parts = [finger({ seed, radius, height, below, segs, tiers, taper, tip, lean, dir: r() * TAU })], turn = r() * TAU;
+export function spires({ seed = 1, radius = 16, height = 90, below = 60, satellites = 4, taper = 0.8, tip = 0.3, lean = 0.04, spread = 1, segs = 66, tiers = 6 }) {
+  const r = rng(seed * 71), parts = [finger({ seed, radius, height, below, segs, tiers, taper, tip, lean, fine: 3.2, dir: r() * TAU })], turn = r() * TAU;
   for (let i = 0; i < satellites; i++) {
     const a = turn + (i / satellites) * TAU + r.range(-0.4, 0.4), k = r.range(0.28, 0.6), h = height * r.range(0.16, 0.62), d = radius * r.range(0.8, 1.15) * spread;
-    parts.push(move(finger({ seed: seed * 7 + i, radius: radius * k, height: h, below, segs: 26, tiers: 3, fine: 6, taper: r.range(0.7, 1.1), tip: r.range(0.3, 0.55), lean: r.range(0, 0.07), dir: a }), Math.cos(a) * d, 0, Math.sin(a) * d));
+    parts.push(move(finger({ seed: seed * 7 + i, radius: radius * k, height: h, below, segs: 32, tiers: 3, fine: 5, taper: r.range(0.7, 1.1), tip: r.range(0.3, 0.55), lean: r.range(0, 0.07), dir: a }), Math.cos(a) * d, 0, Math.sin(a) * d));
   }
   return pack(parts);
 }

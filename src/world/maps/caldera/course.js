@@ -48,7 +48,8 @@ export default {
     vent(2925, 23, { lift: 18, kick: 32 }), vent(3030, -23, { lift: 18, kick: 32 }), vent(3135, 22, { lift: 24, kick: 32 }),
     vent(3252, 0, { lift: 24, kick: 26, radius: 11 }),
   ],
-  rides: [{ from: 890, to: 1270, r: 4, u: 31, speed: 86, every: 8.8, phase: -2.2 }],
+  // Two buckets half a turn apart, slower than you, so there is always one ahead to catch.
+  rides: [0, 4.4].map((phase) => ({ from: 890, to: 1270, r: 4, u: 31, speed: 52, every: BREATH * 2, phase })),
   hints: [
     { s: 0, text: 'The vents blow on a steady beat. Be over one <b>as it blows</b>.' }, { s: 330, text: 'Fly <b>low and fast</b> over the lava to fill Flow. Do not touch it.' },
     { s: 840, text: 'Hook the ore bucket.' }, { s: 1270, text: 'Catch the vent past the falls and go <b>over</b> the ridge.' }, { s: 2200, text: 'Let the hot air carry you up.' },
@@ -78,7 +79,7 @@ export default {
     ['fang4', 1326, 196, -46, { fixed: true }], ['fang4', 1322, -200, -48, { fixed: true, yaw: 2.4 }],
     ['ridge', null, 0, 0, { world: [4, 33, -1546], fixed: true }],
     // Something to hook on the far side, for whoever came over the top.
-    ['pillar2', null, 0, 0, { world: [-26, -18, -1694], yaw: 0.5, fixed: true }], ['fang1', null, 0, 0, { world: [52, -36, -1690], yaw: 1, fixed: true }],
+    ['pillar2', null, 0, 0, { world: [-46, -18, -1690], yaw: 0.5, fixed: true }], ['fang1', null, 0, 0, { world: [52, -36, -1690], yaw: 1, fixed: true }],
     ['organ1', 1450, -66, -40], ['organ2', 1590, -80, -34, { yaw: 1 }], ['fang1', 1716, -72, -36, { yaw: 3 }], ['fang2', 1840, -80, -34, { yaw: 1 }],
     // The Throat.
     ['throat', null, 0, 0, { world: [0, 0, 0] }],

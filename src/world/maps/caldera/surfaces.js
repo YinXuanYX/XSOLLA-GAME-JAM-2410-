@@ -30,23 +30,23 @@ const ROCK = (size) => /* glsl */ `${FACET(0.55)}
   float band = 0.5 + 0.5 * sin(vW.y * ${(0.33 * size).toFixed(3)} + a.r * 10.0 + r1.b * 2.0);
   vec3 rock = mix(uRockA, uRockB, smoothstep(0.25, 0.80, b.r * 0.40 + band * 0.26 + cavity * 0.34));
   rock = mix(rock, uRockC, ${mask(0.55, 0.72, 'a.a * 0.62 + b.a * 0.38')} * 0.65);
-  rock *= mix(0.30, 1.35, smoothstep(0.28, 0.70, cavity));
+  rock *= mix(0.22, 1.30, smoothstep(0.28, 0.70, cavity));
   shade = normalize(n + push);
-  float glass = smoothstep(0.35, 0.8, r2.a * 0.65 + r1.a * 0.45) * smoothstep(0.42, 0.58, a.a) * smoothstep(0.42, 0.52, cavity);
+  float glass = smoothstep(0.35, 0.8, r2.a * 0.65 + r1.a * 0.45) * smoothstep(0.36, 0.52, a.a) * smoothstep(0.40, 0.50, cavity);
   rock = mix(rock, vec3(0.008, 0.009, 0.012), glass * 0.85);
 `;
 const ASH = (from, to) => /* glsl */ `
   float ash = smoothstep(${from.toFixed(2)}, ${to.toFixed(2)}, shade.y * 0.55 + n.y * 0.45 + (b.r - 0.5) * 0.45 - (cavity - 0.5) * 0.35);
   rock = mix(rock, uDirt * (0.62 + 0.5 * b.r + 0.35 * (cavity - 0.5)), ash);
-  rough = mix(mix(0.80, 0.27, glass), 0.97, ash);
+  rough = mix(mix(0.74, 0.25, glass), 0.97, ash);
   shade = normalize(mix(shade, n + push * 0.35, ash));
 `;
 // Cracks that reach the heat, and the bright line where the rock stands in the lake.
 const FISSURES = /* glsl */ `
-  float seam = tri(vW + (a.rrb - 0.5) * 11.0, n, 0.0125).g + (0.5 - cavity) * 0.10;
-  float alive = smoothstep(0.55, 0.72, a.a * 0.55 + a.r * 0.35 + 0.36 * exp(-h / 20.0)) * exp(-h / 38.0);
-  float hot = smoothstep(0.060, 0.0, seam) * alive;
-  glow += ember(hot * (0.72 + 0.1 * sin(uClock.x * 1.1 + vW.x * 0.2))) + vec3(0.9, 0.10, 0.012) * smoothstep(0.26, 0.0, seam) * alive * 0.16;
+  float seam = cracked(vW, n, 0.0135) + (0.5 - cavity) * 0.05;
+  float alive = smoothstep(0.50, 0.68, a.a * 0.55 + a.r * 0.35 + 0.40 * exp(-h / 20.0)) * exp(-h / 34.0);
+  float hot = smoothstep(0.125, 0.035, seam) * alive;
+  glow += ember(hot * (0.72 + 0.1 * sin(uClock.x * 1.1 + vW.x * 0.2))) + vec3(0.9, 0.10, 0.012) * smoothstep(0.36, 0.05, seam) * alive * 0.13;
   glow += ember((0.90 - cavity * 0.75) * exp(-h * 0.95 + 0.30)) * smoothstep(5.0, 0.0, h);
 `;
 

@@ -28,7 +28,7 @@ float lakeHeat(vec2 p, float t) {
 `;
 
 export const LIT_GLSL = /* glsl */ `
-uniform sampler2D tRock, tIron, tCrust;
+uniform sampler2D tRock, tIron, tCrust, tLava;
 uniform vec4 uFire[${FIRES}]; uniform float uFirePower[${FIRES}];
 const float LAKE = ${LAKE.toFixed(1)};
 ${EMBER_GLSL}${HEAT_GLSL}
@@ -49,7 +49,7 @@ vec3 moltenAt(vec3 p, vec3 n, vec3 albedo, float gloss, float t) {
   float under = 0.5 - 0.5 * n.y;
   vec3 v = normalize(cameraPosition - p), r = reflect(-v, n);
   float fres = 0.045 + 0.955 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 5.0);
-  vec3 lit = albedo * from * pow(under, 1.35) * 11.0 + from * smoothstep(0.12, -0.55, r.y) * fres * gloss * 2.6;
+  vec3 lit = albedo * from * pow(under, 2.3) * 17.0 + from * smoothstep(0.15, -0.5, r.y) * fres * gloss * 3.4;
   for (int i = 0; i < ${FIRES}; i++) {
     float power = uFirePower[i];
     if (power <= 0.0) continue;
@@ -62,6 +62,11 @@ vec3 moltenAt(vec3 p, vec3 n, vec3 albedo, float gloss, float t) {
     lit += vec3(1.0, 0.42, 0.10) * fall * (albedo * max(dot(n, l) * 0.85 + 0.15, 0.0) + pow(max(dot(r, l), 0.0), 9.0) * fres * gloss * 1.4);
   }
   return lit;
+}
+// Distance to the nearest of a net of jagged cracks, 0 on the crack. The same net the lake breaks along.
+float cracked(vec3 p, vec3 n, float s) {
+  vec3 w = pow(abs(n), vec3(5.0)); w /= w.x + w.y + w.z;
+  return texture2D(tLava, p.zy * s).r * w.x + texture2D(tLava, p.xz * s + 0.37).r * w.y + texture2D(tLava, p.xy * s + 0.71).r * w.z;
 }
 #define molten(p, n, albedo, gloss) moltenAt(p, n, albedo, gloss, uClock.x)
 `;

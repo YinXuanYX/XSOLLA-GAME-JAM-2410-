@@ -44,7 +44,7 @@ export class Haze {
             }
           }
           vec2 rim = vUv - vec2(0.5, 0.62);
-          col += vec3(1.0, 0.33, 0.06) * uSkim * smoothstep(0.25, 0.85, length(rim)) * (0.10 + 0.22 * texture2D(tDetail, rim * 1.3 + vec2(0.0, -t * 1.4)).r) * smoothstep(0.9, 0.2, vUv.y);
+          col += vec3(1.0, 0.33, 0.06) * uSkim * smoothstep(0.32, 0.9, length(rim)) * (0.05 + 0.15 * texture2D(tDetail, rim * 1.3 + vec2(0.0, -t * 1.4)).r) * smoothstep(0.9, 0.2, vUv.y);
           gl_FragColor = vec4(col, alpha);
         }`,
     }));
