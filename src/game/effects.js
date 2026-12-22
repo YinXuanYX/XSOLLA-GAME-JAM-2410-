@@ -13,7 +13,9 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3
 Drift.KINDS.rush = { count: 420, box: [46, 34, 90], size: [0.022, 1.1], fall: [0, 0, 0], tint: [1.6, 1.6, 1.6], streak: 1, spin: 0, alpha: 0 };
 
 export class Rope {
-  constructor(side, color = sideColor(side)) {
+  // `shy` ropes belong to others and fade before they cross the lens.
+  constructor(side, { shy = false } = {}) {
+    const color = sideColor(side);
     this.side = side;
     this.out = 0;
     this.state = 'idle';
@@ -27,14 +29,14 @@ export class Rope {
     for (let i = 0; i < SEGMENTS; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     g.setIndex(idx);
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { ...ATMOS, uColor: { value: color }, uLen: { value: 1 }, uFade: { value: 1 } },
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
-      fragmentShader: /* glsl */ `varying vec2 vUv; uniform vec3 uColor, uClock; uniform float uLen, uFade;
+      uniforms: { ...ATMOS, uColor: { value: color }, uLen: { value: 1 }, uFade: { value: 1 }, uShy: { value: Number(shy) } },
+      vertexShader: 'varying vec2 vUv; varying float vD; void main(){ vUv = uv; vec4 mv = viewMatrix * vec4(position, 1.0); vD = length(mv.xyz); gl_Position = projectionMatrix * mv; }',
+      fragmentShader: /* glsl */ `varying vec2 vUv; varying float vD; uniform vec3 uColor, uClock; uniform float uLen, uFade, uShy;
         void main() {
           float y = abs(vUv.y * 2.0 - 1.0), core = smoothstep(0.34, 0.16, y), halo = pow(1.0 - y, 2.4);
           float pulse = smoothstep(0.86, 1.0, fract(vUv.x * uLen * 0.045 + uClock.x * 3.2));
           vec3 c = uColor * (halo * 0.9 + core * 1.5) + core * (0.75 + pulse * 1.6);
-          gl_FragColor = vec4(c, clamp(core + halo * 0.55, 0.0, 1.0) * uFade);
+          gl_FragColor = vec4(c, clamp(core + halo * 0.55, 0.0, 1.0) * uFade * mix(1.0, smoothstep(5.0, 13.0, vD), uShy));
         }`,
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
     }));

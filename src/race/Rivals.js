@@ -27,7 +27,7 @@ export class Rivals {
 
   #body(i) {
     if (this.bodies[i]) return this.bodies[i];
-    const avatar = new Avatar(), ropes = { left: new Rope('left'), right: new Rope('right') };
+    const avatar = new Avatar(), ropes = { left: new Rope('left', { shy: true }), right: new Rope('right', { shy: true }) };
     avatar.body.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     avatar.trails.mesh.visible = false;
     const body = this.bodies[i] = { avatar, ropes, hooks: { left: { active: false, anchor: new THREE.Vector3() }, right: { active: false, anchor: new THREE.Vector3() } } };
