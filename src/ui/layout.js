@@ -1,10 +1,12 @@
 // Where the touch controls sit. A place counts from the nearest safe edge, so a corner stays a corner on every screen.
 // touch: hold = down while a finger is on it, press = fires on landing, tap = fires on lifting inside.
+// race: only there in a race.
 export const CONTROLS = {
   left: { label: 'Left hook', width: 104, height: 104, touch: 'hold' },
   right: { label: 'Right hook', width: 104, height: 104, touch: 'hold' },
   stick: { label: 'Steering stick', width: 116, height: 116, touch: 'stick', optional: true },
   burst: { label: 'Burst', width: 78, height: 78, touch: 'press' },
+  item: { label: 'Race item', width: 68, height: 68, touch: 'press', race: true },
   pause: { label: 'Pause', width: 46, height: 46, touch: 'tap' },
   restart: { label: 'Restart', width: 46, height: 46, touch: 'tap', optional: true },
   gate: { label: 'Last gate', width: 46, height: 46, touch: 'tap', optional: true },
@@ -21,9 +23,9 @@ const wide = { pause: at(-34, 32), restart: at(-88, 32), gate: at(-142, 32), spe
 const tall = { pause: at(-30, 30), restart: at(-30, 84), gate: at(-30, 138), speed: at(83, 112), flow: at(83, 160) };
 const corners = { left: at(68, -66), right: at(-68, -66) };
 
-const standard = { ...corners, stick: at(72, -180), burst: at(-68, -170) };
-const lefty = { ...corners, stick: at(-72, -180), burst: at(68, -170) };
-const low = { right: corners.right, burst: standard.burst, stick: at(74, -72) };
+const standard = { ...corners, stick: at(72, -180), burst: at(-68, -170), item: at(-157, -152) };
+const lefty = { ...corners, stick: at(-72, -180), burst: at(68, -170), item: at(157, -152) };
+const low = { right: corners.right, burst: standard.burst, item: standard.item, stick: at(74, -72) };
 export const PRESETS = {
   standard: { landscape: { ...standard, ...wide }, portrait: { ...standard, ...tall } },
   stick: { landscape: { ...low, left: at(190, -112), ...wide }, portrait: { ...low, left: at(92, -192), ...tall } },
@@ -69,5 +71,12 @@ export function nearest(ids, layout, w, h, x, y) {
   return best;
 }
 
+// mode: 'solo', 'race' or 'watch'. A race cannot restart, so there Restart holds the emotes and stays even when hidden.
+export function usable(id, { hidden }, mode = 'solo') {
+  if (mode === 'watch') return id === 'pause' || id === 'restart';
+  if (mode === 'race') return id === 'restart' || !hidden;
+  return !hidden && !CONTROLS[id].race;
+}
+
 const TOUCHABLE = Object.keys(CONTROLS).filter((id) => !CONTROLS[id].readout);
-export const hit = (layout, w, h, x, y) => nearest(TOUCHABLE.filter((id) => !layout[id].hidden), layout, w, h, x, y);
+export const hit = (layout, w, h, x, y, mode) => nearest(TOUCHABLE.filter((id) => usable(id, layout[id], mode)), layout, w, h, x, y);

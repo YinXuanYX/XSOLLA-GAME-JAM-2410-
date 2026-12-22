@@ -1,5 +1,6 @@
 import { CONTROLS } from './layout.js';
 import { speedSweep, flowSweep } from './art.js';
+import { itemSlot } from './race/art.js';
 
 // Every line is drawn twice, dark under light, so it reads over snow and over storm.
 const inked = (lines) => `<g class="t-shade">${lines}</g><g class="t-line">${lines}</g>`;
@@ -28,6 +29,7 @@ const FACES = {
     <g transform="translate(0 17) skewX(-20)">${[-14, 0, 14].map((x) => `<rect class="t-pip" x="${x - 5.5}" y="-4" width="11" height="8"/>`).join('')}</g>`,
   pause: plate('<path class="t-bars" d="M-10-16V16M10-16V16"/>'),
   restart: plate('<path d="M13-15A20 20 0 1 0 20 0"/><path class="t-solid" d="M8-27 24-14 6-4z"/>'),
+  emote: plate('<path d="M0-24C15-24 25-16 25-3S15 18 0 18L-13 28V15C-21 11-25 5-25-3-25-16-15-24 0-24z"/><path class="t-solid" d="M-13-10h7v8h-7zM6-10h7v8H6z"/><path d="M-11 5C-6 11 6 11 11 5"/>'),
   gate: plate('<path d="M4-13A12 25 0 1 0 4 13M28 0H2"/><path class="t-solid" d="M-9 0 6-10V10z"/>'),
 };
 
@@ -43,7 +45,8 @@ const READOUTS = {
 
 // One control as the live layer and the editor both show it. The knob is its own layer so steering repaints nothing.
 export const controlHtml = (id) => {
-  const face = id === 'stick' ? svg('t-icon t-stick', ring) + svg('t-icon t-stick t-top', knob) : FACES[id] ? touchIcon(id) : READOUTS[id]();
+  const face = id === 'stick' ? svg('t-icon t-stick', ring) + svg('t-icon t-stick t-top', knob)
+    : id === 'restart' ? touchIcon(id) + touchIcon('emote') : id === 'item' ? itemSlot() : FACES[id] ? touchIcon(id) : READOUTS[id]();
   return `<div class="ctl ctl-${id}" data-control="${id}" style="--u:${(100 / CONTROLS[id].width).toFixed(3)}"><div class="face">${face}</div></div>`;
 };
 

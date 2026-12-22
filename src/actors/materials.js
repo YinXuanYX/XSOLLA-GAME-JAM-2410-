@@ -41,7 +41,7 @@ export const TEAM_GLSL = /* glsl */ `
 
 /** Body material. aSurf carries roughness, metalness, glow and baked occlusion per vertex. */
 export function createBodyMaterial() {
-  const uniforms = { uGlow: { value: 1 }, uRim: { value: 0.5 }, uDetail: { value: 0 }, uTeam: { value: new THREE.Vector4() } };
+  const uniforms = { uGlow: { value: 1 }, uRim: { value: 0.5 }, uDetail: { value: 0 }, uTeam: { value: new THREE.Vector4(0, 0, 0, 0) } };
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -111,7 +111,7 @@ export function createBodyMaterial() {
 
 /** Scarf cloth. Light passes through it, and it glows from within as flow rises. */
 export function createClothMaterial() {
-  const uniforms = { uGlow: { value: 0 }, uTeam: { value: new THREE.Vector4() } };
+  const uniforms = { uGlow: { value: 0 }, uTeam: { value: new THREE.Vector4(0, 0, 0, 0) } };
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0, side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);

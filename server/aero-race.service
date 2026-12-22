@@ -1,0 +1,47 @@
+[Unit]
+Description=AERO-HOOK race server
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/aero-race
+Environment=NODE_ENV=production HOST=127.0.0.1 PORT=8787
+# Needed only when the page is on another host than /race:
+# Environment=RACE_ORIGINS=https://play.example.com
+ExecStart=/usr/bin/node --max-semi-space-size=4 --max-old-space-size=160 server/index.js
+Restart=always
+RestartSec=2
+
+# A user that exists only while this runs and owns nothing.
+DynamicUser=yes
+MemoryHigh=300M
+MemoryMax=400M
+CPUWeight=50
+TasksMax=64
+LimitNOFILE=4096
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+# Refused calls fail instead of killing the process, because V8 tries a few it can do without.
+SystemCallErrorNumber=EPERM
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
