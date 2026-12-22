@@ -17,18 +17,19 @@ function paint() {
   if (tiles) return tiles;
   const data = new Uint8Array(N * N * 4 * TILES), grain = detailTexture().image.data, letters = glyphTexture().image.data, r = rng(99);
   // rgb is light the tile gives off, a is how much of the wall's own light it returns.
-  const put = (layer, x, y, c, a) => { const i = ((layer * N + y) * N + x) * 4; data[i] = clamp(c[0], 0, 1) * 255; data[i + 1] = clamp(c[1], 0, 1) * 255; data[i + 2] = clamp(c[2], 0, 1) * 255; data[i + 3] = clamp(a, 0, 1) * 255; };
-  const noise = (x, y, k) => grain[(((y & 511) * 512) + (x & 511)) * 4 + k] / 255;
-  const OFF = [0, 0, 0], out = [0, 0, 0];
+  const byte = (v) => (v <= 0 ? 0 : v >= 1 ? 255 : v * 255);
+  const put = (layer, x, y, c, a, k = 1) => { const i = ((layer * N + y) * N + x) * 4; data[i] = byte(c[0] * k); data[i + 1] = byte(c[1] * k); data[i + 2] = byte(c[2] * k); data[i + 3] = byte(a); };
+  const noise = (x, y, k) => grain[((y & 511) << 11) + ((x & 511) << 2) + k] * 0.00392157;
+  const OFF = [0, 0, 0], WET = [0.030, 0.036, 0.062], WHITE = [1, 1, 1], out = [0, 0, 0];
   for (const [layer, cols, rows, box] of [[HOMES, 16, 16, [0.20, 0.27, 0.80, 0.84]], [RIBBON, 16, 16, [0.07, 0.34, 0.93, 0.82]], [OFFICE, 24, 12, [0.07, 0.24, 0.94, 0.96]], [PODS, 8, 8, [0, 0, 1, 1]]]) {
     const cells = Array.from({ length: cols * rows }, () => null), office = layer === OFFICE;
     for (let y = 0; y < rows; y++) { const busy = office ? (r() < 0.15 ? 0.95 : 0.22) : 0; for (let x = 0; x < cols; x++) cells[y * cols + x] = office && x % 3 ? cells[y * cols + x - 1] : { lit: r() < (office ? busy : 0.34) ? 0.30 + 0.70 * r() : 0, tone: tone(r()), blind: r() < 0.35 ? r() * 0.8 : 0, cloth: r() < 0.4 ? 0.1 + r() * 0.2 : 0, cooler: !office && r() < 0.18, desk: r() * 0.35, rail: !office && x % 5 === 2 }; }
     for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) {
       const u = (px / N) * cols, v = (py / N) * rows, cx = u | 0, cy = v | 0, f = u - cx, g = v - cy, c = cells[cy * cols + cx], w = (f - box[0]) / (box[2] - box[0]), h = (g - box[1]) / (box[3] - box[1]);
-      const dirt = 0.62 + 0.55 * noise(px, py, 0) - 0.22 * noise(px * 3, py >> 2, 3) + 0.12 * noise(px * 2, py * 2, 2);
       let inside = w > 0 && w < 1 && h > 0 && h < 1;
-      if (layer === PODS) inside = Math.hypot(f - 0.5, g - 0.5) < 0.40;
+      if (layer === PODS) inside = (f - 0.5) ** 2 + (g - 0.5) ** 2 < 0.16;
       if (!inside) {
+        const dirt = 0.62 + 0.55 * noise(px, py, 0) - 0.22 * noise(px * 3, py >> 2, 3) + 0.12 * noise(px * 2, py * 2, 2);
         let a = dirt * 0.72;
         if (layer === PODS) a *= f < 0.03 || g < 0.03 ? 0.25 : Math.hypot(f - 0.5, g - 0.5) < 0.44 ? 1.3 : 1;
         else if (office) a = g < 0.05 ? 0.9 : f < 0.07 ? 0.75 : 0.30;
@@ -39,7 +40,7 @@ function paint() {
           if (c.cooler && f > 0.3 && f < 0.72 && g < 0.21 && g > 0.02) a = Math.hypot(f - 0.46, g - 0.115) < 0.075 ? 0.10 : 1.0;
           if (c.rail && g < 0.24 && (g > 0.19 || (f * 14) % 1 < 0.28)) a = 0.95;
         }
-        put(layer, px, py, c.lit ? c.tone.map((k) => k * c.lit * 0.05 * (h > 0 && h < 1 ? 1 : 0.3)) : OFF, a);
+        put(layer, px, py, c.tone, a, c.lit * (h > 0 && h < 1 ? 0.05 : 0.015));
         continue;
       }
       const ww = layer === PODS ? f : w, hh = layer === PODS ? g : h, frame = !office && layer !== PODS && (Math.abs(ww - 0.5) < 0.03 || ww < 0.05 || ww > 0.95 || hh < 0.05 || hh > 0.95);
@@ -54,9 +55,9 @@ function paint() {
     const dirt = 0.42 + 0.50 * noise(x, y, 0) + 0.22 * noise(x * 2, y * 2, 2) - 0.25 * noise(x * 2, y >> 2, 3), seam = x % 128 < 2 || y % 85 < 2;
     put(WALL, x, y, OFF, seam ? 0.22 : dirt);
     const pool = smoothstep(0.50, 0.60, noise(x, y, 0) * 0.75 + noise(x * 2, y * 2, 0) * 0.25), shine = 0.4 + 0.6 * noise(x, y * 3, 3);
-    put(ROOF, x, y, [0.030 * pool * shine, 0.036 * pool * shine, 0.062 * pool * shine], (x % 128 < 2 || y % 128 < 2 ? 0.3 : 0.75) * (0.6 + 0.6 * noise(x * 2, y * 2, 2)) * (1 - 0.65 * pool));
+    put(ROOF, x, y, WET, (x % 128 < 2 || y % 128 < 2 ? 0.3 : 0.75) * (0.6 + 0.6 * noise(x * 2, y * 2, 2)) * (1 - 0.65 * pool), pool * shine);
     const i = (y * N + x) * 4, core = smoothstep(116, 138, letters[i + 1]), glow = letters[i] / 255;
-    put(LETTERS, x, y, [core * 0.35, core * 0.35, core * 0.35], 0.035 + core * 0.85 + glow * glow * 0.30);
+    put(LETTERS, x, y, WHITE, 0.035 + core * 0.85 + glow * glow * 0.30, core * 0.35);
     put(SOLID, x, y, OFF, 1);
     // Four pictures: a setting sun, an eye, rows of letters and one big mark.
     const q = (x >> 8) + (y >> 8) * 2, a = ((x & 255) + 0.5) / 256 - 0.5, b = ((y & 255) + 0.5) / 256 - 0.5, d = Math.hypot(a, b);
@@ -156,7 +157,7 @@ export function bake(bin, kit, matrix, inst, lampAt, facing = null) {
     else if (kind === K.PORT) { tile = PODS; su = 1 / (w * 8); sv = 1 / (h * 8); }
     else if (kind === K.ROOF || kind === K.DECK) { tile = ROOF; su = sv = 1 / 24; }
     else if (kind === K.SIGN) { tile = LETTERS; su = sv = 1 / 8; ou = Math.floor(seed * 8) / 8; ov = Math.floor((seed * 50) % 8) / 8; gain = w; }
-    else if (kind === K.SCREEN) { const q = Math.floor(((seed + mat[i * 4 + 1] * 0.173) * 16) % 4); tile = SCREENS; su = 0.5 / w; sv = 0.5 / h; ou = (q & 1) * 0.5; ov = (q >> 1) * 0.5; }
+    else if (kind === K.SCREEN) { const q = [1, 0, 2, 3, 0, 2][Math.floor(((seed * 5.3 + mat[i * 4 + 1] * 7.1) % 1) * 6)]; tile = SCREENS; su = 0.5 / w; sv = 0.5 / h; ou = (q & 1) * 0.5; ov = (q >> 1) * 0.5; }
     else if (kind === K.NEON || kind === K.LIT) { tile = SOLID; gain = Math.min(1.5, w) * (kind === K.LIT ? 0.8 : 1); }
     if (gain) { const c = slot === 0 ? [tr, tg, tb] : slot > 3 ? NEON[4] : NEON[1 + ((slot - 1 + turn) % 3)]; tr = c[0] * gain; tg = c[1] * gain; tb = c[2] * gain; }
     else { const k = 1.15 + hue * 0.35; tr *= k * (0.78 + 0.40 * hue); tg *= k * (0.86 + 0.16 * hue); tb *= k * (1.05 - 0.20 * hue); }

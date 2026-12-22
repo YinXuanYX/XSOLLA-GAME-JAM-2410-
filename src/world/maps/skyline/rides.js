@@ -183,7 +183,7 @@ export class Rides {
     // Race time, so what you see is where the rules say it is. After the finish the city goes on.
     this.clock = !run.rides ? time : run.state === 'finished' ? this.clock + dt : run.time;
     rides.forEach((plan, i) => {
-      const { from, to, r, u, speed, every, phase = 0, kind } = plan, mesh = this.rigs[i], mid = track.at((from + to) / 2, _t).distanceTo(eye) < 900;
+      const { from, to, r, u, speed, every, phase = 0, kind } = plan, mesh = this.rigs[i], mid = track.at((from + to) / 2, _t).distanceTo(eye) < (this.light ? 560 : 900);
       mesh.visible = mid;
       if (kind === 'maglev') this.wagons[0].visible = this.wagons[1].visible = mid;
       const now = ((((this.clock + phase) % every) + every) % every) * speed;

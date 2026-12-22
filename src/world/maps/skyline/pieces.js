@@ -276,7 +276,7 @@ export const PIECES = {
             for (let y = h - 14; y > -70; y -= 17) { lit(k, { slot: WARM, w: 1.5 }).box(cx, y, f + 0.7, w - 3, 0.28, 0.2, { bottom: true }); if (k.detail && (y | 0) % 2) k.lamp(cx, y, f + 1, 14, WARM, 0.12); }
             if (k.detail) { plain(k, PALE); for (let y = -60; y < h - 6; y += FLOOR * 3) k.box(cx, y, f - 0.2, w - 6, 0.4, 1.8, { bottom: true }); k.at(cx, 0, f - 0.2, 0, () => dressWall(k, r, w, -40, h - 8, 0, { cell: 2.2, balconies: i % 2 ? 4 : 0, coolers: i % 2 ? 50 : 8, pipes: 2, signs: 2 })); }
           });
-          blade(k, -31, 40, 15, 0, 74, 7, AMBER, 0.31); blade(k, 9, 10, 13, 0, 60, 6, MAGENTA, 0.83); screen(k, 28, 40, 15.2, 0, 30, 52, e > 0 ? 0.02 : 0.2);
+          blade(k, -31, 40 + e * 7, 15, 0, 74 + e * 6, 7, e > 0 ? AMBER : CYAN, 0.31 + e * 0.17); blade(k, 9, 10 - e * 9, 13, 0, 60 - e * 8, 6, e > 0 ? MAGENTA : AMBER, 0.83 + e * 0.09); screen(k, 28, 40, 15.2, 0, 30, 52, e > 0 ? 0.02 : 0.2);
           mast(k, -12, 188, 0, 40, 0.8); mast(k, -52, 150, 0, 24, 0.6);
         });
       });
@@ -395,7 +395,7 @@ export const PIECES = {
           metal(k, PALE).bar([s * 48, 62, Z], [s * 37, 62, Z], 0.8).bar([s * 42, 88, Z], [s * 32, 80, Z], 0.5).bar([s * 53, 30, Z], [s * 30, 41, Z], 0.5);
         }
         const [a, b, c, d] = [ring(R, Z + 2.2), ring(R, Z - 2.2), ring(R + 3, Z + 2.2), ring(R + 3, Z - 2.2)];
-        for (let i = 0; i < 60; i++) { const j = (i + 1) % 60, u = [[0, 0], [1, 0], [1, 1], [0, 1]]; k.use(K.SIGN, { slot: CYAN, w: 1.5, seed: 0.1 }).quad([a[j], a[i], c[i], c[j]].reverse(), [[i, 1], [i + 1, 1], [i + 1, 0], [i, 0]].map(([p, q]) => [-p, q])); metal(k, DARK).quad([c[i], d[i], d[j], c[j]], u).quad([b[i], a[i], a[j], b[j]], u).quad([b[i], b[j], d[j], d[i]], u); }
+        for (let i = 0; i < 60; i++) { const j = (i + 1) % 60, u = [[0, 0], [1, 0], [1, 1], [0, 1]]; k.use(K.SIGN, { slot: CYAN, w: 1.5, seed: 0.1 }).quad([a[j], a[i], c[i], c[j]], [[-i - 1, 0], [-i, 0], [-i, 1], [-i - 1, 1]]); metal(k, DARK).quad([c[i], d[i], d[j], c[j]], u).quad([b[i], a[i], a[j], b[j]], u).quad([b[i], b[j], d[j], d[i]], u); }
         tubeAt(k, 0, C, Z + 2.4, R, 60, MAGENTA, 0.2); tubeAt(k, 0, C, Z + 2.4, R + 3, 60, WARM, 0.2);
         for (let i = 0; i < 12; i++) k.lamp(Math.cos((i / 12) * 6.283) * R, C + Math.sin((i / 12) * 6.283) * R, Z + 5, 14, i % 3 ? CYAN : MAGENTA, 0.35);
         crowd(k, rng(9), 40, (q) => { const t = q() * 6.3, e = q.range(41, 47); return [Math.cos(t) * e, 0, Math.sin(t) * e]; });
