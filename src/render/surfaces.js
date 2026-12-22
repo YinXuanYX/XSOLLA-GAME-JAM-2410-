@@ -29,7 +29,8 @@ const U = {
   uRockA: { value: new THREE.Color() }, uRockB: { value: new THREE.Color() }, uRockC: { value: new THREE.Color() },
   uDirt: { value: new THREE.Color() }, uMarble: { value: new THREE.Color() }, uMarbleDark: { value: new THREE.Color() },
   uLeafA: { value: new THREE.Color() }, uLeafB: { value: new THREE.Color() }, uGlowCol: { value: new THREE.Color() },
-  uSnow: { value: 0 },
+  uLamps: { value: new Float32Array(16) },
+  uSnow: { value: 0 }, uBlades: { value: 200 }, uDetail: { value: 0 },
 };
 const LINKS = { uGrassA: 'grassA', uGrassB: 'grassB', uRockA: 'rockA', uRockB: 'rockB', uRockC: 'rockC', uDirt: 'dirt', uMarble: 'marble', uMarbleDark: 'marbleDark', uGlowCol: 'glow' };
 
@@ -44,7 +45,8 @@ export function applyPalette(p, other = p, t = 0) {
 const COMMON = /* glsl */ `
 uniform sampler2D tDetail;
 uniform vec3 uGrassA, uGrassB, uRockA, uRockB, uRockC, uDirt, uMarble, uMarbleDark, uLeafA, uLeafB, uGlowCol;
-uniform float uSnow;
+uniform float uSnow, uDetail, uBlades;
+uniform vec4 uLamps[4];
 varying vec3 vW, vWN;
 vec4 tri(vec3 p, vec3 n, float s) {
   vec3 w = pow(abs(n), vec3(5.0)); w /= w.x + w.y + w.z;
@@ -79,6 +81,14 @@ const ROCK = /* glsl */ `
   rock *= mix(0.62, 1.0, crack) * mix(0.80, 1.18, d.b) * mix(0.78, 1.14, d.r) * mix(0.88, 1.06, b.r);
   rock *= mix(0.50, 1.0, smoothstep(-0.95, 0.15, n.y));
   bump = crack * 0.40 + b.r * 1.5 + d.r * 0.42 + d.b * 0.10;
+  if (uDetail > 0.5) {
+    vec4 grain = tri(warped + vec3(b.a, a.r, d.g) * 0.18, n, 0.74);
+    float closeUp = 1.0 - smoothstep(32.0, 155.0, distance(cameraPosition, vW));
+    float mineral = smoothstep(0.64, 0.82, grain.a) * smoothstep(0.44, 0.60, b.r);
+    rock *= 1.0 + (grain.r - 0.5) * 0.55 * closeUp;
+    rock += uRockB * mineral * 0.45 * closeUp;
+    bump += (grain.r * 0.07 + mineral * 0.025) * closeUp;
+  }
 `;
 const SURFACES = {
   terrain: { flat: 0.45, body: /* glsl */ `${ROCK}
@@ -111,7 +121,14 @@ const SURFACES = {
     col = mix(col, uMarbleDark * 0.55, streak * 0.55);
     float moss = smoothstep(0.35, 0.85, n.y) * smoothstep(0.45, 0.62, a.r) + smoothstep(0.62, 0.8, a.r) * 0.35;
     col = mix(col, mix(uGrassA * 0.7, vec3(0.82, 0.9, 1.0), uSnow), clamp(moss, 0.0, 1.0) * 0.75);
-    rough = 0.58 + grime * 0.28; bump = b.r * 0.30 + d.r * 0.07 + d.b * 0.018;` },
+    rough = 0.58 + grime * 0.28; bump = b.r * 0.30 + d.r * 0.07 + d.b * 0.018;
+    if (uDetail > 0.5) {
+      float veins = tri(vW * vec3(0.55, 1.7, 0.8) + d.r * 0.16, n, 0.14).g;
+      float quartz = (1.0 - smoothstep(0.0, 0.055, veins)) * (1.0 - smoothstep(20.0, 90.0, distance(cameraPosition, vW)));
+      col = mix(col, uMarbleDark, quartz * 0.6);
+      rough -= 0.2 * (1.0 - grime);
+      bump = bump * 0.72 - quartz * 0.006;
+    }` },
   statue: { flat: 0, body: /* glsl */ `
     vec4 a = tri(vW, n, 0.012), b = tri(vW, n, 0.055), d = tri(vW, n, 0.24);
     float grime = smoothstep(0.35, 0.7, a.r * 0.6 + b.r * 0.4);
@@ -129,7 +146,14 @@ const SURFACES = {
     col = mix(col, uRockC, smoothstep(0.56, 0.75, b.r) * 0.35);
     float cap = smoothstep(0.7, 0.92, n.y);
     col = mix(col, uGrassB * 0.55, cap * smoothstep(0.42, 0.6, b.r) * 0.85);
-    rough = mix(0.46, 0.8, cap) + d.b * 0.12; bump = b.r * 0.5 + d.r * 0.16 + d.b * 0.04;` },
+    rough = mix(0.46, 0.8, cap) + d.b * 0.12; bump = b.r * 0.5 + d.r * 0.16 + d.b * 0.04;
+    if (uDetail > 0.5) {
+      vec4 rain = tri(vW * vec3(1.0, 0.18, 1.0) + d.b * 0.12, n, 0.68);
+      float wet = smoothstep(0.38, 0.68, rain.r) * (1.0 - cap) * (1.0 - smoothstep(75.0, 220.0, distance(cameraPosition, vW)));
+      rough = mix(rough, 0.21, wet);
+      col *= 1.0 - 0.18 * wet;
+      bump += rain.r * 0.038 * wet;
+    }` },
   gold: { flat: 0, body: `vec4 b = tri(vW, n, 0.16), d = tri(vW, n, 0.6); float worn = smoothstep(0.52, 0.72, b.r); col = mix(vec3(1.0, 0.62, 0.22), vec3(0.42, 0.30, 0.18), worn); metal = 1.0 - worn * 0.5; rough = 0.24 + worn * 0.4 + d.b * 0.14; bump = d.b * 0.05 + b.g * 0.08; glow = vec3(1.0, 0.58, 0.22) * (1.0 - worn * 0.8) * (0.035 + 0.045 * uSnow);` },
   copper: { flat: 0, body: `vec4 b = tri(vW, n, 0.1), d = tri(vW, n, 0.5); float worn = smoothstep(0.38, 0.62, b.r + (1.0 - n.y) * 0.05); col = mix(vec3(0.86, 0.42, 0.22), vec3(0.20, 0.48, 0.42), worn); metal = 1.0 - worn * 0.75; rough = 0.3 + worn * 0.45; bump = d.b * 0.07;` },
   glow: { flat: 0, body: `col = uGlowCol * 0.3; glow = uGlowCol * uGlowCol * 3.4 * (0.75 + 0.25 * sin(uClock.x * 1.7 + vW.y)); rough = 0.4;` },
@@ -160,6 +184,7 @@ export function surface(kind, instanced = false) {
   if (!recipe) throw new Error(`Unknown surface "${kind}"`);
   U.tDetail.value = detailTexture();
   const m = new THREE.MeshStandardMaterial({ vertexColors: kind === 'statue' });
+  m.userData.kind = kind;
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, U, ATMOS);
     shader.vertexShader = VERT_PARS + shader.vertexShader.replace('#include <project_vertex>', VERT_BODY);
@@ -185,7 +210,25 @@ export function surface(kind, instanced = false) {
           vec3 g = sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2);
           normal = normalize(abs(det) * normal - g * near);
         }`)
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = glow;');
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = glow;')
+      .replace('#include <opaque_fragment>', /* glsl */ `
+        if (uDetail > 0.5 && length(vViewPosition) < 165.0) {
+          vec3 worldNormal = inverseTransformDirection(normal, viewMatrix);
+          for (int i = 0; i < 4; i++) {
+            vec4 lamp = uLamps[i];
+            vec3 ray = lamp.xyz - vW;
+            float d2 = dot(ray, ray);
+            if (d2 >= 900.0 || lamp.w == 0.0) continue;
+            vec3 L = ray * inversesqrt(max(0.01, d2));
+            float diffuse = max(dot(worldNormal, L), 0.0);
+            vec3 H = normalize(L + normalize(cameraPosition - vW));
+            float spec = pow(max(dot(worldNormal, H), 0.0), 20.0) * (1.0 - rough);
+            vec3 tint = lamp.w < 0.0 ? vec3(1.0, 0.07, 0.10) : vec3(0.06, 0.46, 1.0);
+            float strength = (1.0 - smoothstep(144.0, 900.0, d2)) * abs(lamp.w) / (1.0 + 0.033 * d2);
+            outgoingLight += tint * (col * diffuse * 3.2 + spec * 0.65) * strength;
+          }
+        }
+        #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => `surface-${kind}`;
   cache.set(key, m);

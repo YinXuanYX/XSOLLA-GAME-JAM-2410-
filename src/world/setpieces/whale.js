@@ -586,6 +586,7 @@ whaleDeform(swum, objectNormal, uTime);`)
   object3D.add(mesh, wake, createSpores(uTime));
   return {
     object3D,
+    dispose() { uSkin.value.dispose(); },
     update(dt, time) {
       uTime.value = time;
     },

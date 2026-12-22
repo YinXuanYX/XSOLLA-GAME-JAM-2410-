@@ -7,7 +7,7 @@ import { tree, boulder } from './shapes.js';
 
 export const PLAYER_UNIFORM = { value: new Float32Array(3) };
 
-function tuftGeometry() {
+function tuftGeometry(simple = false) {
   const pos = [], bend = [], idx = [], r = rng(5);
   for (let b = 0; b < 5; b++) {
     const a = (b / 5) * Math.PI * 2 + r() * 0.9, h = r.range(0.62, 1.15), w = r.range(0.035, 0.055), lean = r.range(0.15, 0.5);
@@ -19,7 +19,8 @@ function tuftGeometry() {
         bend.push(t, b / 5);
       }
     }
-    idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2, base + 2, base + 3, base + 4, base + 3, base + 5, base + 4, base + 4, base + 5, base + 6);
+    if (simple) idx.push(base, base + 1, base + 6);
+    else idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2, base + 2, base + 3, base + 4, base + 3, base + 5, base + 4, base + 4, base + 5, base + 6);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -45,7 +46,7 @@ function grassMaterial() {
       ${SWAY}
       ${s.vertexShader.replace('#include <begin_vertex>', /* glsl */ `
         vec4 root = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-        float gap = distance(root.xyz, cameraPosition), fade = (1.0 - smoothstep(130.0, 205.0, gap)) * smoothstep(1.2, 5.0, gap);
+        float gap = distance(root.xyz, cameraPosition), fade = (1.0 - smoothstep(uBlades * 0.65, uBlades + 5.0, gap)) * smoothstep(1.2, 5.0, gap);
         float id = fract(sin(dot(root.xz, vec2(12.9898, 78.233))) * 43758.5453);
         vec3 transformed = position * (0.7 + 0.75 * id) * fade;
         vec4 tone = texture2D(tDetail, root.xz * 0.011 + 0.37);
@@ -146,10 +147,11 @@ function shared() {
   const leaf = leafMaterial(false), needle = leafMaterial(true);
   const depth = (mat) => new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: mat.map, alphaTest: 0.42, side: THREE.DoubleSide });
   kit = {
-    tuft: tuftGeometry(), grass: grassMaterial(), leaf, needle, leafDepth: depth(leaf), needleDepth: depth(needle),
+    tuft: tuftGeometry(), simpleTuft: tuftGeometry(true), grass: grassMaterial(), leaf, needle, leafDepth: depth(leaf), needleDepth: depth(needle),
     // three's stock shadow material flips programs between plain and instanced meshes on every draw.
     solidDepth: new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }),
     trees: { round: [1, 2, 3].map((seed) => tree({ seed, height: 9 + seed * 1.6 })), pine: [4, 5].map((seed) => tree({ seed, height: 12 + seed, style: 'pine' })) },
+    small: { round: tree({ seed: 2, height: 12, simple: true }), pine: tree({ seed: 4, height: 16, style: 'pine', simple: true }) },
     rock: boulder({ seed: 5, size: 1 }),
   };
   return kit;
@@ -163,7 +165,9 @@ function instances(p, name, make) {
   if (!buffers.has(key)) {
     const list = make(), array = new Float32Array(list.length * 16);
     list.forEach((m, i) => m.toArray(array, i * 16));
-    buffers.set(key, new THREE.InstancedBufferAttribute(array, 16));
+    const buffer = new THREE.InstancedBufferAttribute(array, 16);
+    buffer.full = list.full ?? list.length;
+    buffers.set(key, buffer);
   }
   return buffers.get(key);
 }
@@ -187,6 +191,7 @@ function shell(geometry, attribute) {
 function instanced(source, material, attribute, bounds) {
   const geometry = shell(source, attribute);
   const mesh = new THREE.InstancedMesh(geometry, material, 0);
+  mesh.userData.source = source;
   mesh.instanceMatrix = attribute;
   mesh.count = attribute.count;
   mesh.boundingSphere = bounds;
@@ -195,7 +200,7 @@ function instanced(source, material, attribute, bounds) {
 
 const UP = new THREE.Vector3(0, 1, 0);
 
-export function dress(placement, palette, density) {
+export function dress(placement, palette) {
   const p = placement.prefab, k = shared(), group = new THREE.Group();
   const bounds = p.geometry.boundingSphere.clone();
   bounds.radius += 12;
@@ -208,25 +213,28 @@ export function dress(placement, palette, density) {
 
   const grassAttr = instances(p, 'grass', () => {
     const { area } = scatterPoints(p, 0, 1), n = Math.min(17000, Math.round(area * 3.4)), r = rng(21);
-    return scatterPoints(p, n, 11, { minUp: 0.76 }).points.map((pt) => place(pt, r.range(0.75, 1.25), r() * 6.3));
+    return scatterPoints(p, Math.ceil(n * 1.4), 11, { minUp: 0.76 }).points.map((pt) => place(pt, r.range(0.75, 1.25), r() * 6.3));
   });
   const grass = instanced(k.tuft, k.grass, grassAttr, bounds);
   grass.receiveShadow = true;
-  grass.userData.full = Math.round(grassAttr.count * density * palette.grass);
+  grass.userData.full = Math.round(Math.floor(grassAttr.count / 1.4) * palette.grass);
+  grass.userData.simple = shell(k.simpleTuft, grassAttr);
   group.add(grass);
 
   const style = palette.foliage, variants = k.trees[style];
   variants.forEach((t, i) => {
-    const attr = instances(p, `${style}${i}`, () => {
+    const attr = instances(p, `${style}${i}-${palette.treeDensity}`, () => {
       const { area } = scatterPoints(p, 0, 1), r = rng(40 + i), n = Math.round((area / 330) * palette.treeDensity);
-      const inner = scatterPoints(p, n * 3, 60 + i * 7, { minUp: 0.86 }).points;
+      const inner = scatterPoints(p, Math.ceil(n * 1.4) * 3, 60 + i * 7, { minUp: 0.86 }).points;
       const kept = [];
       for (const pt of inner) {
         const edge = Math.hypot(pt.position.x, pt.position.z);
         if (p.name === 'plateau' && (edge < 15 || (pt.position.z < 0 && Math.abs(pt.position.x) < 13))) continue;
-        if (kept.length < n && kept.every((o) => o.position.distanceTo(pt.position) > 5.5)) kept.push(pt);
+        if (kept.length < Math.ceil(n * 1.4) && kept.every((o) => o.position.distanceTo(pt.position) > 5.5)) kept.push(pt);
       }
-      return kept.map((pt) => place(pt, r.range(0.62, 1.25), r() * 6.3, true));
+      const list = kept.map((pt) => place(pt, r.range(0.62, 1.25), r() * 6.3, true));
+      list.full = Math.min(n, list.length);
+      return list;
     });
     if (!attr.count) return;
     const trunk = instanced(t.trunk, surface('bark', true), attr, bounds);
@@ -235,6 +243,8 @@ export function dress(placement, palette, density) {
     trunk.customDepthMaterial = k.solidDepth;
     trunk.castShadow = leaves.castShadow = true;
     trunk.receiveShadow = leaves.receiveShadow = true;
+    trunk.userData.simple = k.small[style].trunk;
+    leaves.userData.simple = k.small[style].leaves;
     group.add(trunk, leaves);
   });
 

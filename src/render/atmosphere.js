@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { detailTexture } from './textures.js';
 import { SEA_Y } from '../core/constants.js';
 import { lerp } from '../core/noise.js';
 
@@ -54,12 +55,13 @@ export const ATMOS = {
   uMid: { value: v3(0, 0, 0) },
   uHorizon: { value: v3(0, 0, 0) },
   uAirGlow: { value: v3(0, 0, 0) },
+  uRange: { value: v3(6000, 6500, 0) },
   uFogParams: { value: v3(0.001, 0.008, SEA_Y) },
   uClock: { value: v3(0, 0, 0) }, // time, lightning flash, flash heading
 };
 
 export const SKY_GLSL = /* glsl */ `
-uniform vec3 uSunDir, uSunCol, uZenith, uMid, uHorizon, uAirGlow, uFogParams, uClock;
+uniform vec3 uSunDir, uSunCol, uZenith, uMid, uHorizon, uAirGlow, uFogParams, uClock, uRange;
 vec3 skyBase(vec3 d) {
   float h = max(d.y, 0.0);
   float sunSide = max(dot(normalize(vec3(d.x, 0.0001, d.z)), normalize(vec3(uSunDir.x, 0.0, uSunDir.z))), 0.0);
@@ -76,7 +78,7 @@ float airAmount(vec3 origin, vec3 ray) {
   float a = exp(-max(origin.y - uFogParams.z, -20.0) * k);
   float t = ray.y * k;
   float integral = abs(t) > 0.001 ? (1.0 - exp(-t)) / t : 1.0;
-  return 1.0 - exp(-uFogParams.x * dist * clamp(a * integral, 0.05, 6.0) * smoothstep(0.0, 90.0, dist));
+  return 1.0 - (1.0 - smoothstep(uRange.x, uRange.y, dist)) * exp(-uFogParams.x * dist * clamp(a * integral, 0.05, 6.0) * smoothstep(0.0, 90.0, dist));
 }
 vec3 applyAir(vec3 color, vec3 origin, vec3 ray) {
   float f = airAmount(origin, ray);
@@ -150,6 +152,7 @@ export class Atmosphere {
       depthWrite: false,
       fog: false,
     }));
+    this.fullSky = this.sky.material;
     this.sky.frustumCulled = false;
     this.sky.renderOrder = 900;
     scene.add(this.sky);
@@ -165,8 +168,26 @@ export class Atmosphere {
           gl_FragColor = vec4(min(c, vec3(4.0)), 1.0); }`,
     }));
     this.envScene.add(this.envDome);
-    this.pmrem = new THREE.PMREMGenerator(renderer);
+
     this.env = null;
+  }
+
+  setLight(q) {
+    this.light = q.light;
+    if (q.light) {
+      this.skyUniforms.tSky ??= { value: bakeSky() };
+      this.simpleSky ??= new THREE.ShaderMaterial({
+        uniforms: this.skyUniforms, vertexShader: SKY_VERT, fragmentShader: SIMPLE_SKY,
+        depthWrite: false, fog: false,
+      });
+      this.sky.material = this.simpleSky;
+      this.scene.environment = null;
+      this.env?.dispose();
+      this.env = null;
+    } else {
+      this.sky.material = this.fullSky;
+      if (this.mood && !this.env) this.refreshEnvironment();
+    }
   }
 
   setShadowQuality(size, radius) {
@@ -202,6 +223,8 @@ export class Atmosphere {
   }
 
   refreshEnvironment() {
+    if (this.light) return;
+    this.pmrem ??= new THREE.PMREMGenerator(this.renderer);
     const next = this.pmrem.fromScene(this.envScene, 0.02);
     this.scene.environment = next.texture;
     this.env?.dispose();
@@ -226,6 +249,7 @@ export class Atmosphere {
   #aimShadow(focus) {
     const { sun, shadowRadius: r } = this;
     const [sx, sy, sz] = this.mood.sunDir;
+    if (!sun.shadow.mapSize.x) return;
     const texel = (r * 2) / sun.shadow.mapSize.x;
     const side = _a.set(sz, 0, -sx).normalize();
     const up = _b.set(sx, sy, sz).cross(side).normalize();
@@ -326,4 +350,52 @@ void main() {
     c = mix(c, deck, cover * 0.97);
   }
   gl_FragColor = vec4(min(c, vec3(24.0)), 1.0);
+}`;
+
+// Longitude wraps, elevation is linear in the vertical component of the view ray.
+// Store independent masks so the endless course can blend weather without rebaking.
+function bakeSky() {
+  const w = 1024, h = 256, pixels = new Uint8Array(w*h*4);
+  const source = detailTexture().image.data;
+  let seed = 5;
+  for (let x = 0; x < w; x++) {
+    const a = x * Math.PI * 2 / w;
+    const offset = 0.36 + 0.13 * Math.sin(a*4 + Math.sin(a*7)) + 0.08 * Math.cos(a*13);
+    for (let y = 0; y < h; y++) {
+      const i = (y*w+x)*4, k = ((y*2)*512 + (x >> 1))*4;
+      const v = y / h;
+      seed = (Math.imul(seed,1664525) + 1013904223) >>> 0;
+      pixels[i] = source[k];
+      pixels[i+1] = v > 0.08 && seed > 4280000000 ? 255 : 0;
+      pixels[i+2] = Math.min(255, (130 + source[(x >> 1)*4+2]) * Math.exp(-Math.abs(v-offset)*12));
+      pixels[i+3] = source[k+3];
+    }
+  }
+  const map = new THREE.DataTexture(pixels,w,h);
+  map.wrapS = THREE.RepeatWrapping;
+  map.minFilter = map.magFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  return map;
+}
+
+const SIMPLE_SKY = /* glsl */ `
+varying vec3 vDir;
+uniform sampler2D tSky;
+uniform vec3 uHorizon, uMid, uZenith, uSunDir, uAirGlow, uClock, uCloudLit;
+uniform float uOvercast;
+uniform vec4 uFeatures;
+void main() {
+  vec3 d = normalize(vDir);
+  float h = max(0.0,d.y);
+  vec4 mask = texture2D(tSky,vec2(0.5 + atan(d.x,d.z)*0.15915494,h));
+  vec3 c = mix(uHorizon,uMid,smoothstep(0.0,0.24,h));
+  c = mix(c,uZenith,smoothstep(0.14,0.8,h));
+  c += uFeatures.x * mask.g + mask.b * uFeatures.y * mix(vec3(0.04,0.58,0.45),vec3(0.35,0.12,0.9),h);
+  c = mix(c,uCloudLit,smoothstep(0.49,0.84,mask.r)*0.5*uFeatures.z*smoothstep(0.0,0.24,h));
+  c = mix(c,vec3(0.04,0.04,0.11) + mask.r*vec3(0.14,0.13,0.19),uOvercast*smoothstep(0.0,0.32,h));
+  float mu = max(0.0,dot(d,uSunDir));
+  float disc = smoothstep(mix(0.99945,0.9962,uFeatures.w),mix(0.9998,0.9967,uFeatures.w),mu);
+  c += uAirGlow * (0.44*pow(mu,7.0) + 0.66*pow(mu,78.0));
+  c += disc*mix(vec3(1.0),vec3(0.69,0.79,0.94)+mask.a*0.2,uFeatures.w);
+  gl_FragColor = vec4(c+uClock.y*vec3(0.4,0.4,0.7),1.0);
 }`;

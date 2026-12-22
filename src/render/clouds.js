@@ -11,7 +11,7 @@ uniform sampler3D tVolume;
 uniform mat4 uInvViewProj;
 uniform vec3 uEye, uLit, uShade;
 uniform vec4 uCourseRect; // minX, minZ, 1/width, 1/depth
-uniform float uFrame, uCover;
+uniform float uFrame, uCover, uSteps;
 ${SKY_GLSL}
 const float BOTTOM = -105.0;
 const float CEIL = 96.0;
@@ -37,6 +37,10 @@ float density(vec3 p, float lod) {
   if (d <= 0.0) return 0.0;
   float wisps = textureLod(tVolume, q * 3.7 + 0.2, lod).g;
   d -= (1.0 - wisps) * 7.5;
+  if (uSteps > 56.0) {
+    float curls = textureLod(tVolume, q * 8.5 + wisps * 0.35, lod + 0.25).r;
+    d += (curls - 0.5) * 6.5 + (wisps - 0.5) * 9.0;
+  }
   return clamp(d / 15.0, 0.0, 1.0);
 }
 void main() {
@@ -55,26 +59,33 @@ void main() {
   float silver = 0.30 + 0.9 * pow(max(mu, 0.0), 6.0) + 1.6 * pow(max(mu, 0.0), 48.0);
   float light = 0.0, trans = 1.0, amb = 0.0, meanT = 0.0, weight = 0.0;
   float t = t0;
-  float stepLen = max(3.0, t0 * 0.03);
+  float stride = 56.0 / uSteps;
+  float stepLen = max(3.0, t0 * 0.03) * stride;
   t += stepLen * jitter;
-  for (int i = 0; i < STEPS; i++) {
+  for (int i = 0; i < 80; i++) {
+    if (float(i) >= uSteps) break;
     if (t > t1 || trans < 0.012) break;
     vec3 p = uEye + dir * t;
     float lod = clamp(t * 0.0016, 0.0, 3.0);
     float dn = density(p, lod);
     if (dn > 0.001) {
       float shade = density(p + uSunDir * 9.0, lod) * 9.0 + density(p + uSunDir * 26.0, lod + 0.5) * 20.0;
+      if (uSteps > 56.0) {
+        shade += density(p + uSunDir * 49.0, lod + 0.8) * 12.0;
+        shade *= 0.78 + 0.28 * density(p + uSunDir * 4.0, lod);
+      }
       float sunT = exp(-shade * 0.11) * 0.88 + 0.12 * exp(-shade * 0.018);
       float powder = 1.0 - 0.55 * exp(-dn * 5.0);
       float a = 1.0 - exp(-dn * stepLen * 0.16);
       float w = trans * a;
+      if (uSteps > 56.0) sunT += 0.18 * exp(-shade * 0.35) * (1.0 - dn);
       light += w * sunT * powder;
       amb += w * smoothstep(-96.0, -18.0 + 60.0 * smoothstep(0.0, 60.0, p.y), p.y);
       meanT += w * t; weight += w;
       trans *= 1.0 - a;
-      stepLen = max(3.2, t * 0.022);
+      stepLen = max(3.2, t * 0.022) * stride;
     } else {
-      stepLen = max(5.0, t * 0.045);
+      stepLen = max(5.0, t * 0.045) * stride;
     }
     t += stepLen;
   }
@@ -121,8 +132,8 @@ export class CloudSea {
       ...ATMOS, ...this.shared,
       tDepth: null, tCourse: null, tVolume: cloudVolume(),
       uLit: new THREE.Vector3(1, 1, 1), uShade: new THREE.Vector3(0.4, 0.4, 0.6),
-      uCourseRect: new THREE.Vector4(0, 0, 0.001, 0.001), uFrame: 0, uCover: 0.5,
-    }, { defines: { STEPS: 52 } });
+      uCourseRect: new THREE.Vector4(0, 0, 0.001, 0.001), uFrame: 0, uCover: 0.5, uSteps: 56,
+    });
     this.resolve = new Pass(RESOLVE, {
       ...this.shared, tNow: null, tPast: null, uPrevViewProj: new THREE.Matrix4(), uTexel: new THREE.Vector2(), uKeep: 0.86,
     });
@@ -130,6 +141,13 @@ export class CloudSea {
     this.frame = 0;
     this.history = [];
     this.setCourse([[0, 0, 0]]);
+  }
+
+  dispose() {
+    for (const target of [this.now, ...this.history]) target?.dispose();
+    this.march.uniforms.tCourse.value.dispose();
+    this.march.material.dispose();
+    this.resolve.material.dispose();
   }
 
   setSize(w, h) {
@@ -140,8 +158,7 @@ export class CloudSea {
   }
 
   setQuality(steps) {
-    this.march.material.defines.STEPS = steps;
-    this.march.material.needsUpdate = true;
+    this.march.uniforms.uSteps.value = steps;
   }
 
   setMood(mood) {

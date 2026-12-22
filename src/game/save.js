@@ -1,5 +1,5 @@
 const KEY = 'aerohook.v5';
-export const DEFAULT_SETTINGS = { sensitivity: 1, master: 0.8, music: 0.7, sfx: 0.9, fov: 68, invertY: false, shake: 1, quality: 'auto' };
+export const DEFAULT_SETTINGS = { sensitivity: 1, master: 0.8, music: 0.7, sfx: 0.9, fov: 68, invertY: false, shake: 1, quality: 'auto', fps: false, frameLimit: 'off' };
 const RANK = ['none', 'bronze', 'silver', 'gold', 'author'];
 
 function read() {

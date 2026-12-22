@@ -1,21 +1,30 @@
+import { DEFAULT_SETTINGS } from '../game/save.js';
+import { changeSetting, choices, OPTIONS, TIERS, tierName } from '../render/quality.js';
+
 const percent = (v) => `${Math.round(v * 100)}%`;
 
 const ROWS = [
-  { group: 'Controls' },
+  { group: 'Graphics' },
+  { key: 'quality', label: 'Quality', choices: ['auto', ...TIERS, 'custom'] },
+  // Low and Ultra Low share the same shadow and blur, so those rows offer one choice for both.
+  ...Object.entries(OPTIONS).map(([key, label]) => ({ key, label, choices: ['shadows', 'blur'].includes(key) ? TIERS.slice(0, 4) : TIERS })),
+  { key: 'frameLimit', label: 'Frame limit', choices: ['off', '60', '30'] },
+  { key: 'fps', label: 'FPS counter', toggle: true },
+  { group: 'Controls and camera' },
   { key: 'sensitivity', label: 'Mouse sensitivity', min: 0.2, max: 3, step: 0.05, show: (v) => v.toFixed(2) },
   { key: 'invertY', label: 'Invert vertical look', toggle: true },
+  { key: 'fov', label: 'Field of view', min: 60, max: 110, step: 1, show: (v) => `${Math.round(v)}\u00b0` },
+  { key: 'shake', label: 'Screen shake', min: 0, max: 1, step: 0.05, show: percent },
   { group: 'Sound' },
   { key: 'master', label: 'Master', min: 0, max: 1, step: 0.05, show: percent },
   { key: 'music', label: 'Music', min: 0, max: 1, step: 0.05, show: percent },
-  { key: 'sfx', label: 'Effects', min: 0, max: 1, step: 0.05, show: percent },
-  { group: 'Picture' },
-  { key: 'fov', label: 'Field of view', min: 60, max: 110, step: 1, show: (v) => `${Math.round(v)}\u00b0` },
-  { key: 'shake', label: 'Screen shake', min: 0, max: 1, step: 0.05, show: percent },
-  { key: 'quality', label: 'Quality', choices: ['auto', 'high', 'medium', 'low'] },
+  { key: 'sfx', label: 'Sound effects', min: 0, max: 1, step: 0.05, show: percent },
 ];
 
-export const DEFAULT_SETTINGS = {
-  sensitivity: 1, master: 0.8, music: 0.7, sfx: 0.9, fov: 75, invertY: false, shake: 1, quality: 'auto',
+const LABELS = {
+  scale: ['100% · 2×', '100% · 1.5×', '85%', '65%', '480p'],
+  shadows: ['Ultra', 'High', 'Medium', 'Simple'],
+  blur: ['Ultra', 'Full', 'Reduced', 'Off'],
 };
 
 function rowHtml(row) {
@@ -25,7 +34,7 @@ function rowHtml(row) {
       <span class="row-label">${row.label}</span><span class="row-value"></span><span class="switch"><i></i></span></button>`;
   }
   if (row.choices) {
-    const options = row.choices.map((c) => `<span data-choice="${c}">${c[0].toUpperCase()}${c.slice(1)}</span>`).join('');
+    const options = row.choices.map((c, i) => `<span data-choice="${c}">${LABELS[row.key]?.[i] ?? tierName(c)}</span>`).join('');
     return `<button class="row row-choice" data-key="${row.key}"><span class="row-label">${row.label}</span>
       <span class="choices">${options}</span></button>`;
   }
@@ -33,6 +42,8 @@ function rowHtml(row) {
     <span class="row-value"></span>
     <span class="slider"><i></i><b></b><input type="range" min="${row.min}" max="${row.max}" step="${row.step}"></span></label>`;
 }
+
+const shown = (row, active) => (active[row.key] === 'ultraLow' && !row.choices?.includes('ultraLow') ? 'low' : active[row.key]);
 
 export class Settings {
   constructor({ onChange, onClose }) {
@@ -58,6 +69,7 @@ export class Settings {
       if (choice) this.#change(row.dataset.key, choice);
       else this.step(row, 1, true);
     });
+    this.el.addEventListener('focusin', (e) => e.target.closest('.row')?.scrollIntoView({ block: 'nearest' }));
     this.#paint();
   }
 
@@ -75,7 +87,7 @@ export class Settings {
   step(control, direction, wrap = false) {
     const row = this.rows.get(control.closest('.row').dataset.key);
     if (!row) return false;
-    const value = this.values[row.key];
+    const value = shown(row, choices(this.values)) ?? this.values[row.key];
     if (row.toggle) this.#change(row.key, wrap ? !value : direction > 0);
     else if (row.choices) {
       const { length } = row.choices;
@@ -89,21 +101,23 @@ export class Settings {
   }
 
   #change(key, value) {
-    if (this.values[key] === value) return;
-    this.values = { ...this.values, [key]: value };
+    if ((choices(this.values)[key] ?? this.values[key]) === value) return;
+    this.values = changeSetting(this.values, key, value);
     this.#paint();
     this.onChange({ ...this.values });
   }
 
   #paint() {
+    const active = choices(this.values);
     for (const node of this.el.querySelectorAll('[data-key]')) {
       const row = this.rows.get(node.dataset.key);
-      const value = this.values[row.key];
+      const value = shown(row, active) ?? this.values[row.key];
       if (row.toggle) {
         node.setAttribute('aria-checked', value);
         node.querySelector('.row-value').textContent = value ? 'On' : 'Off';
       } else if (row.choices) {
-        node.setAttribute('aria-label', `${row.label}: ${value}`);
+        const label = LABELS[row.key]?.[row.choices.indexOf(value)] ?? tierName(value);
+        node.setAttribute('aria-label', `${row.label}: ${label}`);
         for (const option of node.querySelectorAll('[data-choice]')) {
           option.classList.toggle('on', option.dataset.choice === value);
         }

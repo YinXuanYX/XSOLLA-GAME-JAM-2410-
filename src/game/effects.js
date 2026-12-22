@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { SIDES } from '../core/flight.js';
 import { ATMOS } from '../render/atmosphere.js';
-import { routeLayers } from '../render/pipeline.js';
 import { billboards, sideColor } from '../world/markers.js';
 import { surface } from '../render/surfaces.js';
 import { crease, join } from '../world/shapes.js';
@@ -106,9 +105,10 @@ const RING = `void main() { float r = length(vQ); if (r > 1.0) discard; float w 
 
 export class Effects {
   constructor() {
+    this.particles = 1;
     this.root = new THREE.Group();
     this.ropes = { left: new Rope('left'), right: new Rope('right') };
-    for (const r of Object.values(this.ropes)) this.root.add(r.mesh, r.claw);
+    for (const r of Object.values(this.ropes)) this.root.add(r.claw);
     this.sparks = billboards(320, SPARK);
     this.pool = Array.from({ length: 320 }, () => ({ life: 0, max: 1, size: 0.1, p: new THREE.Vector3(), v: new THREE.Vector3(), color: new THREE.Color(), drag: 1, g: 0 }));
     this.cursor = 0;
@@ -116,8 +116,8 @@ export class Effects {
     this.ringPool = Array.from({ length: 24 }, () => ({ life: 0, max: 1, size: 1, p: new THREE.Vector3(), color: new THREE.Color() }));
     this.ringCursor = 0;
     this.rush = new Drift('rush');
-    this.root.add(this.sparks, this.rings, this.rush.mesh);
-    routeLayers(this.root);
+    this.fx = new THREE.Group();
+    this.fx.add(this.sparks, this.rings, this.rush.mesh, this.ropes.left.mesh, this.ropes.right.mesh);
   }
 
   // Drops ropes at once, for restarts and course changes.
@@ -126,8 +126,9 @@ export class Effects {
   }
 
   spray(point, color, { count = 20, speed = 12, size = 0.16, life = 0.5, gravity = 14, normal = null, carry = null, drag = 2 } = {}) {
+    count = Math.ceil(count * this.particles);
     for (let i = 0; i < count; i++) {
-      const s = this.pool[this.cursor = (this.cursor + 1) % this.pool.length];
+      const s = this.pool[this.cursor = (this.cursor + 1) % Math.ceil(this.pool.length * this.particles)];
       s.v.randomDirection().multiplyScalar(speed * (0.35 + Math.random() * 0.8));
       if (normal && s.v.dot(normal) < 0) s.v.addScaledVector(normal, -2 * s.v.dot(normal));
       if (carry) s.v.add(carry);
@@ -151,7 +152,10 @@ export class Effects {
   update(dt, { muzzle, hooks, eye, velocity }) {
     for (const side of SIDES) this.ropes[side].update(dt, muzzle(side, _m), hooks[side], eye);
     const S = this.sparks.geometry.attributes;
-    this.pool.forEach((s, i) => {
+    const count = Math.ceil(this.pool.length * this.particles);
+    this.sparks.geometry.instanceCount = count;
+    for (let i = 0; i < count; i++) {
+      const s = this.pool[i];
       if (s.life > 0) {
         s.life -= dt;
         s.v.y -= s.g * dt;
@@ -162,7 +166,7 @@ export class Effects {
       S.aPos.setXYZ(i, s.p.x, s.p.y, s.p.z);
       S.aTint.setXYZW(i, s.color.r, s.color.g, s.color.b, k * 2);
       S.aSize.setXY(i, s.size * k, k > 0 ? 0.0016 : 0);
-    });
+    }
     const R = this.rings.geometry.attributes;
     this.ringPool.forEach((r, i) => {
       r.life = Math.max(0, r.life - dt);
@@ -172,6 +176,8 @@ export class Effects {
       R.aSize.setXY(i, k > 0 ? r.size * (0.15 + grow) : 0, 0);
     });
     for (const attrs of [S, R]) for (const name of ['aPos', 'aTint', 'aSize']) attrs[name].needsUpdate = true;
+    this.rush.mesh.visible = this.particles >= 0.1;
+    this.rush.mesh.geometry.instanceCount = Math.round(Drift.KINDS.rush.count * this.particles);
     this.rush.uniforms.uVel.value.copy(velocity);
     this.rush.uniforms.uK.value.z = smoothstep(34, 90, velocity.length()) * 0.30;
   }

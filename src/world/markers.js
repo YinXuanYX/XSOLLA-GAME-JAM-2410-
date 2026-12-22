@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ATMOS } from '../render/atmosphere.js';
 import { COLORS } from '../core/constants.js';
-import { surface } from '../render/surfaces.js';
+import { surface, surfaceUniforms } from '../render/surfaces.js';
 import { join, crease } from './shapes.js';
 import { damp } from '../core/noise.js';
 
@@ -40,16 +40,16 @@ const HALO = `void main() { float r = length(vQ); if (r > 1.0) discard;
   float core = exp(-r * r * 26.0), halo = pow(1.0 - r, 2.6);
   gl_FragColor = vec4(vTint.rgb * (halo * 0.55 + core * 0.8) * vTint.a, 1.0); }`;
 
-function lanternFrame() {
+function lanternFrame(simple = false) {
   const parts = [];
-  const ring = (R, r, rx, ry) => { const g = new THREE.TorusGeometry(R, r, 8, 40); g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, 0))); parts.push(g); };
+  const ring = (R, r, rx, ry) => { const g = new THREE.TorusGeometry(R, r, simple ? 4 : 8, simple ? 22 : 40); g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, 0))); parts.push(g); };
   ring(1.75, 0.075, 0, 0);
   ring(1.75, 0.075, 0, Math.PI / 2);
   ring(1.42, 0.11, Math.PI / 2, 0);
   for (const s of [-1, 1]) {
     parts.push(new THREE.CylinderGeometry(s > 0 ? 0.12 : 0.5, s > 0 ? 0.5 : 0.12, 0.42, 12).translate(0, s * 1.82, 0));
     parts.push(new THREE.ConeGeometry(0.13, s > 0 ? 1.0 : 1.7, 10).rotateX(s > 0 ? 0 : Math.PI).translate(0, s * (s > 0 ? 2.5 : 2.85), 0));
-    parts.push(new THREE.SphereGeometry(0.2, 12, 8).translate(0, s * 2.05, 0));
+    parts.push(new THREE.SphereGeometry(0.2, simple ? 6 : 12, simple ? 4 : 8).translate(0, s * 2.05, 0));
   }
   return crease(join(parts), 0.8);
 }
@@ -59,7 +59,9 @@ export class Lanterns {
     this.level = level;
     const n = level.lanterns.length;
     this.group = new THREE.Group();
-    this.frames = new THREE.InstancedMesh(lanternFrame(), surface('gold', true), n);
+    this.full = lanternFrame();
+    this.simple = lanternFrame(true);
+    this.frames = new THREE.InstancedMesh(this.full, surface('gold', true), n);
     this.frames.castShadow = true;
     this.cores = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.98, 3), new THREE.MeshBasicMaterial({ fog: false }), n);
     this.cores.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
@@ -72,38 +74,52 @@ export class Lanterns {
     }));
     this.beam.scale.set(1.5, 110, 1.5);
     for (const m of [this.frames, this.cores]) m.frustumCulled = false;
-    this.group.add(this.frames, this.cores, this.halos, this.beam);
+    this.group.add(this.frames, this.cores);
     this.heat = new Float32Array(n);
-    this.shown = new Uint8Array(n).fill(1);
   }
 
   flare(lantern) { this.heat[lantern.index] = 1; }
 
-  update(dt, time, run, camera) {
+  update(dt, time, run, camera, quality) {
     const { level, heat } = this, { aPos, aTint, aSize } = this.halos.geometry.attributes;
-    let next = null;
+    let next = null, count = 0, lamp = 0;
+    const lamps = surfaceUniforms.uLamps.value;
+    if (quality.detail) lamps.fill(0);
+    const reachLimit = Math.min(900, quality.distance);
     for (const l of level.lanterns) {
-      const i = l.index, near = l.s > run.s - 120 && l.s < run.s + 900;
-      if (!near && !this.shown[i]) continue;
-      this.shown[i] = near ? 1 : 0;
-      const p = level.lanternAt(l, run.clock);
-      const used = run.clock - (run.used.get(l) ?? -99) < 1.4;
       const ahead = l.s - run.s;
+      if (Math.abs(ahead) > reachLimit && l.home.distanceToSquared(camera.position) > 380 ** 2) continue;
+      const i = count++, p = level.lanternAt(l, run.clock);
+      const used = run.clock - (run.used.get(l) ?? -99) < 1.4;
       if (!next && !used && ahead > 6) next = l;
       const isNext = next === l;
-      heat[i] *= Math.exp(-dt * 3.2);
-      const size = near ? (1 + heat[i] * 0.55) * (isNext ? 1.12 + 0.06 * Math.sin(time * 6) : 1) : 0.0001;
-      _q.setFromEuler(_e.set(Math.sin(time * 0.7 + i) * 0.12, time * (isNext ? 1.5 : 0.5) + i, Math.cos(time * 0.6 + i) * 0.12));
-      _m.compose(_v.set(p.x, p.y + Math.sin(time * 1.1 + i) * 0.25, p.z), _q, _s.setScalar(size));
+      heat[l.index] *= Math.exp(-dt * 3.2);
+      // A signed intensity carries the hook colour without adding lights to the scene.
+      if (quality.detail && lamp < lamps.length) {
+        const distance = p.distanceTo(camera.position);
+        if (distance < 120) {
+          p.toArray(lamps, lamp);
+          const fade = 1 - THREE.MathUtils.smoothstep(distance, 78, 120);
+          lamps[lamp + 3] = (l.side === 'left' ? -1 : 1) * fade * (1 + heat[l.index]);
+          lamp += 4;
+        }
+      }
+      const size = (1 + heat[l.index] * 0.55) * (isNext ? 1.12 + 0.06 * Math.sin(time * 6) : 1);
+      _q.setFromEuler(_e.set(Math.sin(time * 0.7 + l.index) * 0.12, time * (isNext ? 1.5 : 0.5) + l.index, Math.cos(time * 0.6 + l.index) * 0.12));
+      _m.compose(_v.set(p.x, p.y + Math.sin(time * 1.1 + l.index) * 0.25, p.z), _q, _s.setScalar(size));
       this.frames.setMatrixAt(i, _m);
       this.cores.setMatrixAt(i, _m);
-      const color = sideColor(l.side), dim = ahead < 0 ? 0.45 : 1, power = (isNext ? 1.9 : 1.35) * dim + heat[i] * 4;
-      this.cores.instanceColor.setXYZ(i, color.r * power + heat[i], color.g * power + heat[i], color.b * power + heat[i]);
+      const color = sideColor(l.side), dim = ahead < 0 ? 0.45 : 1, power = (isNext ? 1.9 : 1.35) * dim + heat[l.index] * 4;
+      this.cores.instanceColor.setXYZ(i, color.r * power + heat[l.index], color.g * power + heat[l.index], color.b * power + heat[l.index]);
       aPos.setXYZ(i, p.x, p.y, p.z);
-      const reach = near ? Math.min(1, Math.max(0, (900 - Math.abs(ahead)) / 400)) : 0;
-      aTint.setXYZW(i, color.r, color.g, color.b, (isNext ? 1.0 : 0.62) * dim * reach + heat[i]);
-      aSize.setXY(i, near ? 6.2 + heat[i] * 9 : 0, near ? (isNext ? 0.026 : 0.012) : 0);
+      const reach = Math.min(1, Math.max(0, (reachLimit - Math.abs(ahead)) / Math.min(400, reachLimit - 350)));
+      aTint.setXYZW(i, color.r, color.g, color.b, (isNext ? 1.0 : 0.62) * dim * reach + heat[l.index]);
+      const sizeK = quality.light ? 0.67 : 1;
+      aSize.setXY(i, (6.2 + heat[l.index] * 9) * sizeK, (isNext ? 0.026 : 0.012) * sizeK);
     }
+    this.frames.geometry = quality.lod < Infinity ? this.simple : this.full;
+    this.frames.count = this.cores.count = this.halos.geometry.instanceCount = count;
+    this.frames.castShadow = quality.shadow > 1024;
     this.frames.instanceMatrix.needsUpdate = this.cores.instanceMatrix.needsUpdate = this.cores.instanceColor.needsUpdate = true;
     aPos.needsUpdate = aTint.needsUpdate = aSize.needsUpdate = true;
     this.beam.visible = Boolean(next);
@@ -138,10 +154,24 @@ function gateRotor() {
 }
 
 const MEMBRANE = {
-  vertexShader: 'varying vec2 vP; varying float vNear; void main(){ vP = position.xy; vNear = length((modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: /* glsl */ `
-    varying vec2 vP; varying float vNear; uniform vec3 uColor, uClock; uniform float uPop, uOn, uNext; uniform sampler2D tDetail;
+  vertexShader: `
+    attribute vec4 aGate; varying vec2 vP; varying float vNear; varying vec4 vGate;
     void main() {
+      vP = position.xy; vGate = aGate;
+      mat4 mv = modelViewMatrix * instanceMatrix;
+      vNear = length(mv[3].xyz);
+      gl_Position = projectionMatrix * mv * vec4(position, 1.0);
+    }`,
+  fragmentShader: /* glsl */ `
+    varying vec2 vP; varying float vNear; varying vec4 vGate; uniform vec3 uClock, uGold; uniform sampler2D tDetail;
+    void main() {
+      float uPop = vGate.x, uOn = vGate.y, uNext = vGate.z;
+      vec3 uColor = mix(vec3(1.0, 0.86, 0.62), uGold, vGate.w);
+      #ifdef LIGHT
+        float r2 = dot(vP, vP);
+        float edge = smoothstep(0.48,1.0,r2);
+        gl_FragColor = vec4(uColor * (edge * edge * (0.24 + uNext * 0.62) * uOn + (1.0-uPop)*0.45),1.0);
+      #else
       float r = length(vP), a = atan(vP.y, vP.x), t = uClock.x;
       if (r > 1.0) discard;
       float n = texture2D(tDetail, vec2(a * 0.318 + t * 0.03, r * 0.35 - t * 0.10)).r;
@@ -149,64 +179,67 @@ const MEMBRANE = {
       float waves = smoothstep(0.86, 1.0, sin((r + n * 0.12) * 26.0 + t * 4.0)) * smoothstep(0.35, 1.0, r) * 0.16;
       float pop = smoothstep(0.16, 0.0, abs(r - uPop * 1.1)) * (1.0 - uPop) * 4.0;
       gl_FragColor = vec4(uColor * ((rim + waves) * (0.35 + 0.65 * uNext) * uOn * smoothstep(12.0, 48.0, vNear) + pop * 0.6), 1.0);
+      #endif
     }`,
 };
 
 export class Gates {
   constructor(level, detail) {
     this.group = new THREE.Group();
-    const frame = gateFrame(), rotor = gateRotor(), disc = new THREE.CircleGeometry(1.0, 64);
-    const z = new THREE.Vector3(0, 0, 1);
-    this.items = level.gates.map((g) => {
-      const root = new THREE.Group();
-      root.position.copy(g.position);
-      root.quaternion.setFromUnitVectors(z, g.normal);
-      root.up.set(0, 1, 0);
-      root.lookAt(_v.copy(g.position).add(g.normal));
-      root.scale.setScalar(g.radius);
-      const f = new THREE.Mesh(frame, surface('gold'));
-      f.castShadow = true;
-      const glow = new THREE.Mesh(rotor, new THREE.MeshBasicMaterial({ color: 0xffffff }));
-      const membrane = new THREE.Mesh(disc, new THREE.ShaderMaterial({
-        ...MEMBRANE, uniforms: { ...ATMOS, tDetail: { value: detail }, uColor: { value: g.finish ? GOLD.clone() : new THREE.Color(1.0, 0.86, 0.62) }, uPop: { value: 1 }, uOn: { value: 1 }, uNext: { value: 0 } },
-        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-      }));
-      root.add(f, glow, membrane);
-      if (g.finish) {
-        const outer = new THREE.Mesh(frame, surface('gold'));
-        outer.scale.setScalar(1.24);
-        outer.rotation.z = 0.26;
-        const outerGlow = new THREE.Mesh(rotor, glow.material);
-        outerGlow.scale.setScalar(1.24);
-        root.add(outer, outerGlow);
-        root.userData.outer = outer;
-      }
-      this.group.add(root);
-      return { gate: g, root, glow, membrane, pop: 1, on: 1 };
+    const n = level.gates.length + 1;
+    this.frames = new THREE.InstancedMesh(gateFrame(), surface('gold', true), n);
+    this.rotors = new THREE.InstancedMesh(gateRotor(), new THREE.MeshBasicMaterial(), n);
+    this.rotors.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+    const disc = new THREE.CircleGeometry(1, 64);
+    this.data = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
+    disc.setAttribute('aGate', this.data);
+    this.membrane = new THREE.InstancedMesh(disc, new THREE.ShaderMaterial({
+      ...MEMBRANE, uniforms: { ...ATMOS, tDetail: { value: detail }, uGold: { value: GOLD } },
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    }), n);
+    this.group.add(this.frames, this.rotors);
+    for (const m of [this.frames, this.rotors, this.membrane]) m.frustumCulled = false;
+    this.items = level.gates.map((gate) => {
+      const root = new THREE.Object3D();
+      root.position.copy(gate.position);
+      root.lookAt(_v.copy(gate.position).add(gate.normal));
+      root.scale.setScalar(gate.radius);
+      root.updateMatrix();
+      return { gate, matrix: root.matrix, spin: 0, pop: 1, on: 1, next: 0 };
     });
   }
 
-  hit(index) {
-    this.items[index].pop = 0;
-  }
+  hit(index) { this.items[index].pop = 0; }
 
   reset() { for (const g of this.items) { g.on = 1; g.pop = 1; } }
 
-  update(dt, time, run) {
+  update(dt, time, run, camera, quality) {
+    let count = 0, discs = 0;
     this.items.forEach((g, i) => {
-      const passed = i < run.nextGate, next = i === run.nextGate, u = g.membrane.material.uniforms;
-      g.root.visible = Math.abs(g.gate.s - run.s) < 1100;
-      if (!g.root.visible) return;
+      const passed = i < run.nextGate, next = i === run.nextGate;
+      if (Math.abs(g.gate.s - run.s) > Math.min(1100, quality.distance)
+        && g.gate.position.distanceToSquared(camera.position) > (350 + g.gate.radius) ** 2) return;
       g.pop = Math.min(1, g.pop + dt * 1.7);
       g.on += ((passed ? 0 : 1) - g.on) * damp(5, dt);
-      u.uPop.value = g.pop;
-      u.uOn.value = g.on;
-      u.uNext.value += ((next ? 1 : 0) - u.uNext.value) * damp(4, dt);
-      g.glow.rotation.z += dt * (next ? 1.1 : 0.4) + (1 - g.pop) * dt * 9;
+      g.next += ((next ? 1 : 0) - g.next) * damp(4, dt);
+      g.spin += dt * (next ? 1.1 : 0.4) + (1 - g.pop) * dt * 9;
       const k = (next ? 2.6 : 1.3) * (0.25 + 0.75 * g.on) + (1 - g.pop) * 5;
-      g.glow.material.color.setRGB(k, k * 0.74, k * 0.42);
-      if (g.root.userData.outer) g.root.userData.outer.rotation.z -= dt * 0.15;
+      this.data.setXYZW(discs, g.pop, g.on, g.next, Number(g.gate.finish));
+      this.membrane.setMatrixAt(discs++, g.matrix);
+      this.frames.setMatrixAt(count, g.matrix);
+      this.rotors.setMatrixAt(count, _m.makeRotationZ(g.spin).premultiply(g.matrix));
+      this.rotors.instanceColor.setXYZ(count++, k, k * 0.74, k * 0.42);
+      if (g.gate.finish) {
+        this.frames.setMatrixAt(count, _m.makeRotationZ(0.26 - time * 0.15).scale(_s.setScalar(1.24)).premultiply(g.matrix));
+        this.rotors.setMatrixAt(count, _m.makeScale(1.24, 1.24, 1.24).premultiply(g.matrix));
+        this.rotors.instanceColor.setXYZ(count++, k, k * 0.74, k * 0.42);
+      }
     });
+    this.frames.castShadow = quality.shadow > 1024;
+    this.frames.count = this.rotors.count = count;
+    this.membrane.count = discs;
+    this.frames.instanceMatrix.needsUpdate = this.rotors.instanceMatrix.needsUpdate = this.membrane.instanceMatrix.needsUpdate = true;
+    this.rotors.instanceColor.needsUpdate = this.data.needsUpdate = true;
   }
 }
 
@@ -254,12 +287,18 @@ export function windTunnel(level, current, detail) {
     fragmentShader: /* glsl */ `
       varying vec2 vUv; varying float vD; uniform sampler2D tDetail; uniform vec3 uClock, uSunCol, uHorizon; uniform float uLength;
       void main() {
-        float along = vUv.x * uLength / 260.0, t = uClock.x;
+        #ifdef LIGHT
+        float band = fract(vUv.y*17.0 + vUv.x*3.0 - uClock.x*0.72);
+        float strength = smoothstep(0.76,1.0,band) * smoothstep(1.0,16.0,vD) * sin(vUv.x*3.14159);
+        gl_FragColor = vec4((uHorizon + 0.16) * 0.27 * strength,1.0);
+      #else
+      float along = vUv.x * uLength / 260.0, t = uClock.x;
         float a = texture2D(tDetail, vec2(along * 0.35 - t * 0.42, vUv.y * 3.0 + along * 0.8)).r;
         float b = texture2D(tDetail, vec2(along * 0.16 - t * 0.30, vUv.y * 7.0 + along * 1.7)).r;
         float streak = smoothstep(0.56, 0.80, a) * 0.55 + smoothstep(0.62, 0.82, b) * 0.8;
         float ends = smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
         gl_FragColor = vec4((uHorizon * 0.5 + uSunCol * 0.13) * streak * ends * smoothstep(1.0, 14.0, vD) * 0.55, 1.0);
+      #endif
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   }));

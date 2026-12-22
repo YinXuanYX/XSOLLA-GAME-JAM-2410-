@@ -2,16 +2,19 @@ import * as THREE from 'three';
 import { FLIGHT, SEA_Y, COLORS } from './core/constants.js';
 import { clamp } from './core/noise.js';
 import { FixedClock } from './core/clock.js';
-import { Atmosphere, MOODS, blendMood } from './render/atmosphere.js';
-import { Pipeline, QUALITY, routeLayers } from './render/pipeline.js';
-import { shareAtmosphere } from './render/atmosphere.js';
+import { ATMOS, Atmosphere, MOODS, blendMood, shareAtmosphere } from './render/atmosphere.js';
+import { setLightMaterial } from './render/light.js';
+import { Pipeline } from './render/pipeline.js';
+import { AutoQuality, softwareRenderer, startingPreset } from './render/auto.js';
+import { resolveQuality, tierName } from './render/quality.js';
 import { COURSES, COURSE_LIST } from './world/courses.js';
 import { Level } from './world/level.js';
-import { LevelView } from './world/view.js';
+import { LevelView, shipSilhouette } from './world/view.js';
 import { PLAYER_UNIFORM, dress } from './world/foliage.js';
 import { prefab } from './world/prefabs.js';
-import { PALETTES, surface } from './render/surfaces.js';
-import { Lightning } from './world/scenery.js';
+import { PALETTES, surface, surfaceUniforms } from './render/surfaces.js';
+import { Lightning, StormWall, waterfall } from './world/scenery.js';
+import { createAirship } from './world/setpieces.js';
 import { sideColor } from './world/markers.js';
 import baked from './world/baked.json';
 import { Run } from './game/run.js';
@@ -48,9 +51,10 @@ const audio = new AudioEngine();
 const save = new Save();
 const recorder = new Recorder();
 const lightning = new Lightning();
-scene.add(shareAtmosphere(effects.root), lightning.mesh);
-for (const a of [avatar, ghostAvatar]) for (const o of [a.object3D, ...a.worldObjects]) scene.add(routeLayers(shareAtmosphere(o)));
-routeLayers(scene);
+scene.add(effects.root, avatar.object3D, avatar.scarf.mesh);
+pipeline.fx.add(effects.fx, lightning.mesh, avatar.trails.mesh, ghostAvatar.object3D, ...ghostAvatar.worldObjects);
+shareAtmosphere(scene);
+shareAtmosphere(pipeline.fx);
 avatar.object3D.traverse((o) => { if (o.isSkinnedMesh && !o.customDepthMaterial) o.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); });
 
 const state = { mode: 'menu', level: null, view: null, run: null, pilot: null, ghost: null, time: 0, clock: new FixedClock(), slow: 1, burst: 0, veiled: false, hint: null, biome: null, thunder: 6, frozen: false, lockedAt: 0 };
@@ -75,17 +79,43 @@ const ui = new UI({
   onSelect: () => { audio.unlock(); audio.uiSelect(); },
 });
 
+const fps = document.createElement('div');
+fps.className = 'fps';
+ui.root.append(fps);
+let elapsed = 0, frames = 0;
+
 function applySettings() {
   const s = save.settings;
   Object.assign(chase.settings, { sensitivity: s.sensitivity, invertY: s.invertY, fov: s.fov, shake: s.shake });
   audio.setVolumes(s);
-  const q = QUALITY[s.quality] ?? QUALITY.high;
-  if (pipeline.quality !== q || !pipeline.w) {
-    pipeline.dynamic = 1;
-    pipeline.setQuality(q);
-    atmosphere.setShadowQuality(q.shadow, 150);
+  const adaptive = s.quality === 'auto' && !params.has('fixed');
+  if (s.frameLimit !== state.limit) {
+    state.limit = s.frameLimit;
+    state.deadline = 0;
+    state.auto?.reset();
   }
-  state.adaptive = s.quality === 'auto' && !params.has('fixed');
+  if (adaptive !== state.adaptive) state.auto?.reset();
+  state.adaptive = adaptive;
+  const scale = adaptive ? state.auto?.probe?.scale ?? state.auto?.scale ?? 1 : 1;
+  const q = resolveQuality(s);
+  if (!pipeline.w || scale !== pipeline.dynamic || Object.keys(q).some((key) => q[key] !== pipeline.quality[key])) {
+    pipeline.dynamic = scale;
+    if (q.light !== atmosphere.light) atmosphere.setLight(q);
+    avatar.setQuality(q);
+    ghostAvatar.setQuality(q);
+    audio.setBudget(q.light ? (q.flat ? 2 : 1) : 0);
+    for (const node of [avatar.body, avatar.scarf.mesh, effects.root]) node.traverse((mesh) => setLightMaterial(mesh, q));
+    state.view?.setQuality(q);
+    pipeline.setQuality(q);
+    atmosphere.setShadowQuality(q.shadow, q.radius);
+    surfaceUniforms.uBlades.value = q.blades;
+    surfaceUniforms.uDetail.value = avatar.bodyMaterial.userData.uniforms.uDetail.value = q.detail;
+    effects.particles = q.particles;
+    const limit = q.lod === Infinity ? 6000 : q.distance;
+    ATMOS.uRange.value.set([limit * 0.56, limit, 0]);
+  }
+  fps.hidden = !s.fps;
+  ui.settings.load(s);
 }
 
 function setBiome(name) {
@@ -101,40 +131,55 @@ function load(id) {
   if (!levels.has(id)) levels.set(id, new Level(COURSES[id], baked[id]));
   const level = levels.get(id);
   setBiome(level.course.biome);
-  const view = new LevelView(level, { density: pipeline.quality.grass });
+  const view = new LevelView(level);
+  view.setQuality(pipeline.quality);
   scene.add(view.root);
-  pipeline.clouds.setCourse(level.track.outline());
+  pipeline.fx.add(view.fx);
+  pipeline.setCourse(level.track);
   Object.assign(state, { level, view, run: new Run(level) });
   lightning.life = 0;
   lightning.update(0);
-  pipeline.avg = undefined;
-  pipeline.hold = 150;
-  compile();
+  state.driftKey = null;
+  state.auto?.reset();
+  if (state.adaptive && state.auto && pipeline.dynamic !== state.auto.scale) applySettings();
+  pipeline.tick = 0;
+  // Async polling can outlive a course and inspect materials already disposed.
+  if (state.auto && !pipeline.quality.light) compile(false);
 }
 
 // Programs depend on where they draw, so compile against the game's own target.
-function compile() {
+function compile(wait) {
   renderer.setRenderTarget(pipeline.a);
-  camera.layers.enableAll();
-  const done = renderer.compileAsync(scene, camera);
-  camera.layers.set(0);
-  return done;
+  pipeline.fx.environment = scene.environment;
+  const method = wait ? 'compileAsync' : 'compile';
+  return Promise.all([renderer[method](scene, camera), renderer[method](pipeline.fx, camera)]);
 }
 
 // Builds the shaders of every biome behind the boot screen, so no course hitches on first sight.
 async function warmUp() {
+  if (pipeline.quality.light) return;
   const kit = new THREE.Group(), dot = new THREE.TetrahedronGeometry(0.01);
   dot.setAttribute('color', new THREE.BufferAttribute(new Float32Array(dot.attributes.position.count * 3), 3));
   for (const kind of ['terrain', 'marble', 'statue', 'basalt', 'basaltRock', 'cave', 'gold', 'copper', 'glow', 'crystal', 'thorn']) {
-    const mesh = new THREE.Mesh(dot, surface(kind));
+    const mesh = new THREE.InstancedMesh(dot, surface(kind, true), 1);
     mesh.receiveShadow = true;
     kit.add(mesh);
+    if (['terrain', 'basalt', 'copper', 'glow'].includes(kind)) kit.add(new THREE.Mesh(dot, surface(kind)));
   }
-  for (const mood of ['dawn', 'night']) kit.add(dress({ prefab: prefab('island4') }, PALETTES[mood], 0.01));
+  for (const mood of ['dawn', 'night']) kit.add(dress({ prefab: prefab('island4') }, PALETTES[mood]));
+  const ship = createAirship().object3D;
+  kit.add(ship, shipSilhouette(ship).clone());
+  for (const pass of [pipeline.aoPass, pipeline.aoBlur, pipeline.shafts]) kit.add(new THREE.Mesh(dot, pass.material));
+  const extras = new THREE.Group();
+  extras.add(new StormWall().mesh, waterfall({}));
+  pipeline.fx.add(extras);
   kit.position.y = -400;
   scene.add(kit);
-  await Promise.race([compile(), new Promise((r) => setTimeout(r, 9000))]);
+  await Promise.race([compile(true), new Promise((r) => setTimeout(r, 9000))]);
   kit.removeFromParent();
+  extras.removeFromParent();
+  for (const m of extras.children) { m.geometry.dispose(); m.material.dispose(); }
+  dot.dispose();
 }
 
 let previewTimer = 0;
@@ -464,14 +509,15 @@ function frame(dt) {
   }
   effects.update(step, { muzzle: (side, out) => avatar.getMuzzle(side, out), hooks: flight.hooks, eye: camera.position, velocity: state.mode === 'menu' ? _zero : flight.velocity });
   PLAYER_UNIFORM.value.set([drawn.x, drawn.y - 1, drawn.z]);
+  atmosphere.update(dt, state.time, camera, _v.copy(camera.position).addScaledVector(camera.getWorldDirection(_dir).setY(0).normalize(), atmosphere.shadowRadius * 0.62).setY(drawn.y - 8));
   view.update(step, state.time, run, camera, pipeline);
   if (level.endless) drift(run.s);
 
   weather(dt);
-  atmosphere.update(dt, state.time, camera, _v.copy(camera.position).addScaledVector(camera.getWorldDirection(_dir).setY(0).normalize(), atmosphere.shadowRadius * 0.62).setY(drawn.y - 8));
+
   const speed = flight.speed;
   pipeline.rush = state.mode === 'playing' ? Math.min(1.25, Math.max(0, (speed - 42) / 46)) * 0.8 + state.burst * 0.5 : 0;
-  pipeline.final.uniforms.uVignette.value = 0.30 + (level.endless ? run.threat * 0.5 : 0);
+  pipeline.vignette = 0.30 + (level.endless ? run.threat * 0.5 : 0);
   pipeline.render(state.time);
 
   if (state.mode === 'playing') { hints(); updateHud(dt); }
@@ -502,10 +548,36 @@ function strike(distance, offset) {
 let last = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
+  if (state.limit !== 'off') {
+    const step = 1000 / Number(state.limit);
+    if (now < state.deadline - 0.5) return;
+    state.deadline = Math.max(now - step * 0.5, state.deadline) + step;
+  }
   const ms = now - last;
   last = now;
   if (state.frozen) return;
-  if (state.adaptive && ms < 100 && document.visibilityState === 'visible') pipeline.adapt(ms, state.budget);
+  if (!fps.hidden) {
+    elapsed += ms;
+    frames++;
+    if (elapsed >= 500) {
+      const { quality, autoPreset } = save.settings;
+      const preset = quality === 'auto' ? 'Auto · ' + tierName(autoPreset) : tierName(quality);
+      fps.textContent = Math.round(frames * 1000 / elapsed) + ' FPS · ' + preset + ' · ' + gpuName;
+      elapsed = frames = 0;
+    }
+  }
+  if (state.adaptive && state.mode === 'playing' && state.run.state === 'running' && document.visibilityState === 'visible') {
+    const change = state.auto.sample(ms, state.limit === 'off' ? 0 : 1000 / Number(state.limit));
+    if (change?.tier) {
+      save.settings.autoPreset = change.tier;
+      save.settings.autoScale = change.scale;
+      save.write();
+      applySettings();
+    } else if (change) {
+      pipeline.dynamic = change.scale;
+      pipeline.resize();
+    }
+  }
   frame(Math.min(0.1, ms / 1000));
 }
 
@@ -586,8 +658,9 @@ function frameSim(dt) {
 }
 
 function hold(dt) {
-  state.view.update(dt, state.time, state.run, camera, pipeline);
   atmosphere.update(dt, state.time, camera, _v.copy(camera.position).addScaledVector(camera.getWorldDirection(_dir).setY(0).normalize(), atmosphere.shadowRadius * 0.62).setY(drawn.y - 8));
+  state.view.update(dt, state.time, state.run, camera, pipeline);
+
   if (state.level.endless) drift(state.run.s);
   pipeline.rush = Math.min(1.25, Math.max(0, (state.run.flight.speed - 42) / 46)) * 0.8;
   pipeline.render(state.time);
@@ -608,8 +681,9 @@ function view(id, s, r = 0, u = 6, yaw = 0, pitch = 0, fov = 65) {
   drawn.copy(camera.position);
   for (let i = 0; i < 24; i++) {
     state.time += 1 / 60;
-    state.view.update(1 / 60, state.time, state.run, camera, pipeline);
     atmosphere.update(1 / 60, state.time, camera, _v.copy(camera.position).addScaledVector(camera.getWorldDirection(_dir).setY(0).normalize(), atmosphere.shadowRadius * 0.62).setY(drawn.y - 8));
+    state.view.update(1 / 60, state.time, state.run, camera, pipeline);
+
     if (state.level.endless) drift(s);
     pipeline.rush = 0;
     pipeline.render(state.time);
@@ -630,6 +704,35 @@ function bench(id = 1, from = 200, n = 90) {
 
 window.game = { bench, strike, lightning, state, play, menu, restart, seek, view, chase, pipeline, atmosphere, renderer, scene, camera, audio, ui, save, avatar, THREE };
 
+function measureBoot() {
+  const gl = renderer.getContext(), pixel = new Uint8Array(4), times = [];
+  drawn.copy(state.level.spawn);
+  avatar.reset(drawn, state.level.spawnYaw);
+  chase.face(state.level.spawnYaw);
+  chase.update(1 / 60, drawn, _zero, state.level.solids, 0);
+  for (let i = 0; i < 7; i++) {
+    const start = performance.now();
+    hold(0);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    const ms = performance.now() - start;
+    if (i >= 2 && ms > 80) return ms;
+    if (i >= 2) times.push(ms);
+  }
+  return times.sort((a, b) => a - b)[2];
+}
+
+const gl = renderer.getContext(), debug = gl.getExtension('WEBGL_debug_renderer_info');
+const gpu = gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
+const gpuName = gpu.replace(/^ANGLE \([^,]+,\s*/, '').replace(/\s*\(0x[0-9a-f]+\).*| Direct3D.*|, D3D.*|, OpenGL.*|, Vulkan.*/i, '');
+if (softwareRenderer(gpu)) {
+  const notice = document.createElement('button');
+  notice.className = 'gpu-notice';
+  notice.innerHTML = 'Your browser isn’t using the graphics card. Turn on hardware acceleration in browser settings and restart the browser.<b>Dismiss</b>';
+  notice.onclick = () => notice.remove();
+  ui.$('.menu').append(notice);
+}
+const remembered = save.settings.autoGPU === gpu ? save.settings.autoPreset : null;
+save.settings.autoPreset = startingPreset(gpu, 15, remembered);
 applySettings();
 // Learn the display rate, but never wait on a tab that is in the background.
 const hz = await new Promise((done) => {
@@ -638,9 +741,15 @@ const hz = await new Promise((done) => {
   requestAnimationFrame(tick);
   setTimeout(() => done(60), 900);
 });
-state.budget = hz > 100 ? 11 : 1000 / Math.min(62, Math.max(50, hz));
 load(Number(params.get('course')) || 1);
 await warmUp();
+const bootMs = !remembered && state.adaptive ? measureBoot() : 15;
+const initial = startingPreset(gpu, bootMs, remembered);
+const previousScale = remembered === initial ? save.settings.autoScale : 1;
+state.auto = new AutoQuality(initial, hz, [0.84, 0.72].includes(previousScale) ? previousScale : 1);
+Object.assign(save.settings, { autoGPU: gpu, autoPreset: initial, autoScale: state.auto.scale });
+if (state.adaptive) save.write();
+applySettings();
 if (params.has('course')) await play(Number(params.get('course')));
 else menu();
 document.getElementById('boot').classList.add('done');

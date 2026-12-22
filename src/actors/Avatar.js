@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { courierGeometry } from './courier.js';
 import { createSkeleton, PELVIS_Y, SHOULDER, ELBOW_Y, WRIST_Y, HIP, KNEE_Y, ANKLE_Y } from './skeleton.js';
 import { createBodyMaterial, createClothMaterial, createGhostDepthMaterial, createGhostMaterial } from './materials.js';
+import { simplify } from '../world/batches.js';
 import { Scarf } from './Scarf.js';
 import { AirTrails } from './AirTrails.js';
 import { CH, CHANNELS, POSES, mixPose, springPose } from './poses.js';
@@ -62,6 +63,8 @@ export class Avatar {
     this.clothMaterial = ghost ? this.bodyMaterial : createClothMaterial();
     this.body = new THREE.SkinnedMesh(courierGeometry(), this.bodyMaterial);
     this.body.add(bones.hips);
+    // Bones still update their transforms, but there's nothing to draw in this subtree.
+    bones.hips.visible = false;
     this.body.bind(skeleton, new THREE.Matrix4());
     this.body.frustumCulled = false;
     this.body.castShadow = !ghost;
@@ -131,6 +134,27 @@ export class Avatar {
     this.right = new THREE.Vector3(1, 0, 0);
 
     this.reset(new THREE.Vector3(), 0);
+  }
+
+  setQuality(q) {
+    const segments = !q.light ? 0 : q.flat ? 6 : 10;
+    this.light = q.light;
+    this.scarves ??= new Map([[0, this.scarf]]);
+    if (!this.scarves.has(segments)) this.scarves.set(segments, new Scarf(this.clothMaterial, { segments, cheap: true }));
+    const scarf = this.scarves.get(segments);
+    if (scarf === this.scarf) return;
+    const old = this.scarf.mesh;
+    this.scarf = scarf;
+    scarf.mesh.position.copy(old.position);
+    scarf.mesh.visible = old.visible;
+    scarf.mesh.renderOrder = old.renderOrder;
+    scarf.reset(this.anchors, this.heading.x);
+    scarf.skin(this.anchors);
+    old.parent?.add(scarf.mesh);
+    old.removeFromParent();
+    this.worldObjects[0] = scarf.mesh;
+    const source = courierGeometry();
+    for (const part of this.object3D.children) part.geometry = q.light ? simplify(source, q.flat ? 0.038 : 0.019) : source;
   }
 
   reset(position, yaw) {
@@ -284,7 +308,7 @@ export class Avatar {
       this.aim[i] += (on - this.aim[i]) * (1 - Math.exp(-(on ? 17 : 10) * dt));
     }
 
-    const steps = Math.ceil(dt / SUBSTEP - 1e-6);
+    const steps = Math.ceil(dt / (this.light ? 1 / 45 : SUBSTEP) - 1e-6);
     const h = dt / steps;
     for (let i = 0; i < steps; i++) {
       this.heading.step(this.heading.x + wrap(face - this.heading.x), h);
@@ -299,7 +323,7 @@ export class Avatar {
       this.spin.x -= this.spinGoal;
       this.spinGoal = 0;
     }
-    this.swayCoat(steps, h, velocity);
+    if (!this.light) this.swayCoat(steps, h, velocity);
   }
 
   /** Writes the target pose for the current motion. */
@@ -416,7 +440,7 @@ export class Avatar {
     turn(bones.chest, p, CH.chest, 1);
     turn(bones.neck, p, CH.head, 0.45);
     turn(bones.head, p, CH.head, 0.55);
-    for (const tail of this.tails) tail.bone.rotation.set(-tail.lift.x, 0, tail.side.x);
+    if (!this.light) for (const tail of this.tails) tail.bone.rotation.set(-tail.lift.x, 0, tail.side.x);
     for (let i = 0; i < 2; i++) this.applyLeg(i);
     bones.chest.updateWorldMatrix(true, false);
     for (let i = 0; i < 2; i++) this.applyArm(i, hooks);

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { Pass, target } from './pass.js';
+import { createSea } from './light.js';
 import { CloudSea } from './clouds.js';
-
-export const FX_LAYER = 1;
+import { resolveQuality } from './quality.js';
 
 const LINEAR_DEPTH = /* glsl */ `
 varying vec2 vUv; uniform sampler2D tDepth; uniform mat4 uInvProj;
@@ -13,7 +13,7 @@ void main() {
 }`;
 
 const OCCLUSION = /* glsl */ `
-varying vec2 vUv; uniform sampler2D tDepth; uniform mat4 uInvProj; uniform vec2 uTexel; uniform float uScale, uFrame;
+varying vec2 vUv; uniform sampler2D tDepth; uniform mat4 uInvProj; uniform vec2 uTexel; uniform float uScale, uSamples;
 vec3 viewAt(vec2 uv) {
   vec4 v = uInvProj * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
   return normalize(v.xyz / v.w) * texture2D(tDepth, uv).r;
@@ -29,15 +29,16 @@ void main() {
   float world = 2.6 + dist * 0.012;
   float radius = clamp(world * uScale / dist, 0.004, 0.14);
   float occ = 0.0;
-  for (int i = 0; i < 12; i++) {
-    float r = sqrt((float(i) + 0.5) / 12.0), a = spin + float(i) * 2.3999632;
+  for (int i = 0; i < 24; i++) {
+    if (float(i) >= uSamples) break;
+    float r = pow((float(i) + 0.5) / uSamples, uSamples > 12.0 ? 0.78 : 0.5), a = spin + float(i) * 2.3999632;
     vec2 o = vec2(cos(a), sin(a)) * r * radius;
     o.x *= uTexel.x / uTexel.y;
     vec3 q = viewAt(vUv + o) - p;
     float l = length(q);
     occ += max(0.0, dot(q / (l + 0.001), n) - 0.10) * smoothstep(world * 2.4, 0.0, l);
   }
-  gl_FragColor = vec4(vec3(clamp(1.0 - occ / 12.0 * 2.5, 0.0, 1.0)), 1.0);
+  gl_FragColor = vec4(vec3(clamp(1.0 - occ / uSamples * (uSamples > 12.0 ? 3.25 : 2.5), 0.0, 1.0)), 1.0);
 }`;
 
 const OCC_BLUR = /* glsl */ `
@@ -109,26 +110,28 @@ void main() {
 }`;
 
 const SHAFTS = /* glsl */ `
-varying vec2 vUv; uniform sampler2D tMap, tDepth; uniform vec2 uSun; uniform float uAspect;
+varying vec2 vUv; uniform sampler2D tMap, tDepth; uniform vec2 uSun; uniform float uAspect, uSamples;
 void main() {
-  vec2 delta = (uSun - vUv) / 36.0 * 0.92;
+  vec2 delta = (uSun - vUv) / uSamples * 0.92;
   float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   vec2 uv = vUv + delta * j; vec3 s = vec3(0.0); float w = 1.0;
-  for (int i = 0; i < 36; i++) {
+  float falloff = pow(0.968, 36.0 / uSamples);
+  for (int i = 0; i < 60; i++) {
+    if (float(i) >= uSamples) break;
     vec2 q = clamp(uv, 0.001, 0.999);
     float sky = step(5000.0, texture2D(tDepth, q).r);
     vec2 e = (q - uSun) * vec2(uAspect, 1.0);
     s += min(texture2D(tMap, q).rgb, vec3(5.0)) * sky * exp(-dot(e, e) * 9.0) * w;
-    w *= 0.968; uv += delta;
+    w *= falloff; uv += delta;
   }
-  gl_FragColor = vec4(s / 36.0, 1.0);
+  gl_FragColor = vec4(s / uSamples, 1.0);
 }`;
 
 const FINAL = /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D tMap, tBloom, tShafts;
 uniform vec3 uShadowTint, uLightTint, uTint; uniform vec2 uCenter;
-uniform float uExposure, uSaturation, uContrast, uBloom, uShafts, uRush, uTime, uAspect, uVignette, uFade;
+uniform float uExposure, uSaturation, uContrast, uBloom, uShafts, uRush, uTaps, uTime, uAspect, uVignette, uFade;
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec3 curve(vec3 x) {
   const float a = 1.0, m = 0.22, l = 0.40, c = 1.28;
@@ -144,8 +147,9 @@ void main() {
   float pull = uRush * smoothstep(0.30, 1.1, r) * 0.055;
   vec3 c = vec3(0.0), wsum = vec3(0.0);
   float j = hash(gl_FragCoord.xy + fract(uTime) * 61.0);
-  for (int i = 0; i < 9; i++) {
-    float k = (float(i) + j) / 9.0;
+  for (int i = 0; i < 13; i++) {
+    if (float(i) >= uTaps) break;
+    float k = (float(i) + j) / uTaps;
     vec3 w = vec3(1.0 + 0.8 * (1.0 - k), 1.0, 1.0 + 0.8 * k);
     c += texture2D(tMap, vUv - v * (pull + uRush * 0.003 * r) * k).rgb * w; wsum += w;
   }
@@ -204,55 +208,117 @@ void main() {
   gl_FragColor = vec4(texture2D(tMap, vUv + stepDir * off).rgb, 1.0);
 }`;
 
-export const QUALITY = {
-  high: { scale: 1, samples: 4, cloud: 0.5, steps: 56, shadow: 3072, ao: 1, grass: 1 },
-  medium: { scale: 0.85, samples: 4, cloud: 0.42, steps: 44, shadow: 2048, ao: 1, grass: 0.6 },
-  low: { scale: 0.68, samples: 0, cloud: 0.34, steps: 34, shadow: 2048, ao: 0, grass: 0.3 },
-};
+const LIGHT_FINISH = /* glsl */ `
+varying vec2 vUv;
+uniform sampler2D tMap;
+uniform float uExposure, uVignette, uSaturation;
+uniform vec3 uShadowTint, uLightTint;
+void main() {
+  vec3 c = texture2D(tMap, vUv).rgb * uExposure;
+  float lum = dot(c, vec3(0.2126,0.7152,0.0722));
+  vec2 v = vUv - 0.5;
+  c = max(mix(vec3(lum), c, uSaturation), vec3(0.0)) * (1.0 - uVignette * dot(v,v));
+  c *= mix(uShadowTint,uLightTint,smoothstep(0.05,0.75,lum));
+  gl_FragColor = vec4(sqrt(c * (1.24 / (0.95 + 0.32*c))),1.0);
+}`;
 
 export class Pipeline {
   constructor(renderer, scene, camera) {
     Object.assign(this, { renderer, scene, camera });
+    this.sun = scene.children.find((o) => o.isDirectionalLight);
+    this.fx = new THREE.Scene();
+    this.fx.fog = scene.fog;
+    // Lights keep their original parent and shadow map. Only the opaque pass updates them.
+    this.lights = scene.children.filter((o) => o.isLight);
+    this.fx.children.push(...this.lights);
     renderer.autoClear = false;
     renderer.toneMapping = THREE.NoToneMapping;
     renderer.info.autoReset = false;
-    this.clouds = new CloudSea();
-    this.depthPass = new Pass(LINEAR_DEPTH, { tDepth: null, uInvProj: camera.projectionMatrixInverse });
-    this.aoPass = new Pass(OCCLUSION, { tDepth: null, uInvProj: camera.projectionMatrixInverse, uTexel: new THREE.Vector2(), uScale: 1, uFrame: 0 });
-    this.aoBlur = new Pass(OCC_BLUR, { tAo: null, tDepth: null, uTexel: new THREE.Vector2() });
-    this.merge = new Pass(MERGE, { tScene: null, tClouds: null, tDepth: null, tAo: null, uLow: new THREE.Vector2(), uAo: 1 });
-    this.prefilter = new Pass(PREFILTER, { tMap: null, uTexel: new THREE.Vector2() });
-    this.down = new Pass(DOWN, { tMap: null, uTexel: new THREE.Vector2() });
-    this.up = new Pass(UP, { tMap: null, uTexel: new THREE.Vector2(), uGain: 1 }, { blending: THREE.AdditiveBlending, transparent: true });
-    this.shafts = new Pass(SHAFTS, { tMap: null, tDepth: null, uSun: new THREE.Vector2(), uAspect: 1 });
-    this.final = new Pass(FINAL, {
-      tMap: null, tBloom: null, tShafts: null, uCenter: new THREE.Vector2(0.5, 0.5),
-      uShadowTint: new THREE.Vector3(1, 1, 1), uLightTint: new THREE.Vector3(1, 1, 1), uTint: new THREE.Vector3(),
-      uExposure: 1, uSaturation: 1, uContrast: 1, uBloom: 0.16, uShafts: 0.5, uRush: 0, uTime: 0, uAspect: 1, uVignette: 0.32, uFade: 1,
-    });
-    this.smooth = new Pass(SMOOTH, { tMap: null, uTexel: new THREE.Vector2() });
-    this.white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
-    this.white.needsUpdate = true;
-    this.quality = QUALITY.high;
+    this.quality = resolveQuality({ quality: 'high' });
     this.dynamic = 1;
     this.rush = 0;
     this.sunDir = new THREE.Vector3(0, 1, 0);
     this._sun = new THREE.Vector3();
   }
 
+  #full() {
+    const { camera } = this;
+    this.clouds = new CloudSea();
+    this.depthPass = new Pass(LINEAR_DEPTH, { tDepth: null, uInvProj: camera.projectionMatrixInverse });
+    this.aoPass = new Pass(OCCLUSION, { tDepth: null, uInvProj: camera.projectionMatrixInverse, uTexel: new THREE.Vector2(), uScale: 1, uSamples: 12 });
+    this.aoBlur = new Pass(OCC_BLUR, { tAo: null, tDepth: null, uTexel: new THREE.Vector2() });
+    this.merge = new Pass(MERGE, { tScene: null, tClouds: null, tDepth: null, tAo: null, uLow: new THREE.Vector2(), uAo: 1 });
+    this.prefilter = new Pass(PREFILTER, { tMap: null, uTexel: new THREE.Vector2() });
+    this.down = new Pass(DOWN, { tMap: null, uTexel: new THREE.Vector2() });
+    this.up = new Pass(UP, { tMap: null, uTexel: new THREE.Vector2(), uGain: 1 }, { blending: THREE.AdditiveBlending, transparent: true });
+    this.shafts = new Pass(SHAFTS, { tMap: null, tDepth: null, uSun: new THREE.Vector2(), uAspect: 1, uSamples: 36 });
+    this.final = new Pass(FINAL, {
+      tMap: null, tBloom: null, tShafts: null, uCenter: new THREE.Vector2(0.5, 0.5),
+      uShadowTint: new THREE.Vector3(1, 1, 1), uLightTint: new THREE.Vector3(1, 1, 1), uTint: new THREE.Vector3(),
+      uExposure: 1, uSaturation: 1, uContrast: 1, uBloom: 0.16, uShafts: 0.5, uRush: 0, uTaps: 9, uTime: 0, uAspect: 1, uVignette: 0.32, uFade: 1,
+    });
+    this.smooth = new Pass(SMOOTH, { tMap: null, uTexel: new THREE.Vector2() });
+    this.white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    this.white.needsUpdate = true;
+  }
+
   setQuality(q) {
+    if (this.sea && (!q.light || q.flat !== this.quality.flat)) {
+      this.sea.removeFromParent();
+      this.sea.geometry.dispose();
+      this.sea.material.dispose();
+      this.sea = null;
+    }
     this.quality = q;
-    this.clouds.setQuality(q.steps);
+    this.renderer.shadowMap.enabled = q.shadow > 0;
+    if (q.light) {
+      if (!this.fx.parent) {
+        this.fx.children = this.fx.children.filter(o => !o.isLight);
+        this.scene.add(this.fx);
+      }
+      if (!this.sea) this.scene.add(this.sea = createSea(q.flat));
+      this.finish ??= new Pass(LIGHT_FINISH, {
+        tMap: null, uExposure: 1, uSaturation: 1, uVignette: 0.3,
+        uShadowTint: new THREE.Vector3(), uLightTint: new THREE.Vector3(),
+      });
+      this.clouds?.dispose();
+      this.clouds = null;
+    } else {
+      if (this.fx.parent) {
+        this.fx.removeFromParent();
+        this.fx.children.push(...this.lights);
+      }
+      if (!this.depthPass) this.#full();
+      if (!this.clouds) this.clouds = new CloudSea();
+      if (this.track && this.track !== this.cloudTrack) this.setCourse(this.track);
+      this.clouds.setQuality(q.steps);
+      this.aoPass.uniforms.uSamples.value = q.ao;
+      this.shafts.uniforms.uSamples.value = q.shafts;
+    }
+    if (this.mood) this.setMood(this.mood);
+    this.tick = 0;
     this.resize();
   }
 
+  setCourse(track) {
+    this.track = track;
+    this.cloudTrack = this.clouds ? track : null;
+    this.clouds?.setCourse(track.outline());
+  }
+
   setMood(mood) {
-    this.clouds.setMood(mood);
+    this.mood = mood;
+    this.clouds?.setMood(mood);
+    if (this.sea) {
+      const { uLit, uShade } = this.sea.material.uniforms;
+      uLit.value.fromArray(mood.cloudLit);
+      uShade.value.fromArray(mood.cloudShade);
+    }
     this.sunDir.fromArray(mood.sunDir);
-    const u = this.final.uniforms;
+    const u = (this.quality.light ? this.finish : this.final).uniforms;
     u.uExposure.value = mood.exposure;
     u.uSaturation.value = mood.saturation;
-    u.uContrast.value = mood.contrast;
+    if (u.uContrast) u.uContrast.value = mood.contrast;
     u.uShadowTint.value.fromArray(mood.shadowTint);
     u.uLightTint.value.fromArray(mood.lightTint);
     this.shaftPower = mood.rays;
@@ -260,15 +326,25 @@ export class Pipeline {
 
   resize(width = innerWidth, height = innerHeight) {
     const { renderer, quality: q } = this;
-    const pr = Math.min(devicePixelRatio || 1, 1.5);
-    renderer.setPixelRatio(pr);
+    const pr = Math.min(devicePixelRatio || 1, q.pixelRatio);
+    const base = Math.min(pr * q.scale, (q.maxHeight || Infinity) / height);
+    const scale = Math.min(base, Math.max(base * this.dynamic, q.minHeight / height));
+    const w = Math.max(320, Math.round(width * scale));
+    const h = Math.max(180, Math.round(height * scale));
+    renderer.setPixelRatio(q.light ? scale : pr);
     renderer.setSize(width, height);
-    const w = Math.max(320, Math.round(width * pr * q.scale * this.dynamic));
-    const h = Math.max(180, Math.round(height * pr * q.scale * this.dynamic));
-    if (this.w === w && this.h === h && this.samples === q.samples && this.cloudScale === q.cloud) return;
-    Object.assign(this, { w, h, samples: q.samples, cloudScale: q.cloud });
+    if (this.w === w && this.h === h && this.light === q.light && this.samples === q.samples && this.cloudScale === q.cloud && (q.light || this.mips.length === q.bloom) && this.detail === q.detail) return;
+    Object.assign(this, { w, h, light: q.light, samples: q.samples, cloudScale: q.cloud, detail: q.detail });
     for (const t of [this.a, this.b, this.ldr, this.linear, this.ao, this.ao2, this.rays, ...(this.mips ?? [])]) t?.dispose();
     this.depthTexture?.dispose();
+    if (q.light) {
+      this.depthTexture = this.b = this.ldr = this.linear = this.ao = this.ao2 = this.rays = null;
+      this.mips = [];
+      this.cloudTrack = null;
+      this.a = target(w, h, { depthBuffer: true, type: THREE.UnsignedByteType });
+      this.finish.uniforms.tMap.value = this.a.texture;
+      return;
+    }
     this.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
     this.a = target(w, h, { depthBuffer: true, depthTexture: this.depthTexture, samples: q.samples });
     this.b = target(w, h, { depthBuffer: true, depthTexture: this.depthTexture });
@@ -278,9 +354,9 @@ export class Pipeline {
     const aw = Math.round(w / 2), ah = Math.round(h / 2);
     this.ao = target(aw, ah, { type: THREE.UnsignedByteType });
     this.ao2 = target(aw, ah, { type: THREE.UnsignedByteType });
-    this.rays = target(w / 4, h / 4);
+    this.rays = target(w / (q.detail ? 2 : 4), h / (q.detail ? 2 : 4));
     this.mips = [];
-    for (let i = 1; i <= 6; i++) this.mips.push(target(w / 2 ** i, h / 2 ** i));
+    for (let i = 1; i <= q.bloom; i++) this.mips.push(target(w / 2 ** i, h / 2 ** i));
     const cw = Math.round(w * q.cloud), ch = Math.round(h * q.cloud);
     this.clouds.setSize(cw, ch);
     this.aoPass.uniforms.uTexel.value.set(1 / aw, 1 / ah);
@@ -289,34 +365,21 @@ export class Pipeline {
     this.final.uniforms.uAspect.value = this.shafts.uniforms.uAspect.value = w / h;
   }
 
-  // Trades resolution for frame rate in small steps, so a slow GPU stays playable.
-  adapt(frameMs, budgetMs) {
-    this.avg = (this.avg ?? frameMs) * 0.96 + frameMs * 0.04;
-    this.hold = (this.hold ?? 90) - 1;
-    if (this.hold > 0) return;
-    let next = this.dynamic;
-    if (this.avg > budgetMs * 1.18) next = Math.max(0.5, this.dynamic - 0.08);
-    else if (this.avg < budgetMs * 0.62 && this.dynamic < 1) next = Math.min(1, this.dynamic + 0.05);
-    if (next !== this.dynamic) {
-      this.dynamic = next;
-      this.resize();
-    }
-    this.hold = 90;
-  }
-
   render(time) {
     const { renderer, scene, camera } = this;
     renderer.info.reset();
     camera.updateMatrixWorld();
-
-    camera.layers.set(0);
-    // Every other frame is enough: the map and its matrix stay in step, and it halves the cost.
-    this.tick = (this.tick ?? 0) + 1;
-    renderer.shadowMap.needsUpdate = this.tick % 2 === 1;
+    renderer.shadowMap.needsUpdate = renderer.shadowMap.enabled && this.tick++ % this.quality.interval === 0;
     renderer.setRenderTarget(this.a);
     renderer.clear();
     renderer.render(scene, camera);
 
+    if (this.light) {
+      this.finish.uniforms.uVignette.value = this.vignette ?? 0.3;
+      this.finish.render(renderer, null);
+      return;
+    }
+    this.final.uniforms.uVignette.value = this.vignette ?? 0.32;
     this.depthPass.uniforms.tDepth.value = this.depthTexture;
     this.depthPass.render(renderer, this.linear);
     const depth = this.linear.texture;
@@ -338,21 +401,22 @@ export class Pipeline {
     m.tAo.value = ao;
     this.merge.render(renderer, this.b);
 
-    camera.layers.set(FX_LAYER);
+    this.fx.environment = scene.environment;
     renderer.shadowMap.needsUpdate = false;
     renderer.setRenderTarget(this.b);
-    renderer.render(scene, camera);
-    camera.layers.set(0);
+    renderer.render(this.fx, camera);
 
     this.#bloom();
-    this.#shafts(depth);
+    if (this.quality.shafts) this.#shafts(depth);
+    else this.final.uniforms.uShafts.value = 0;
 
     const f = this.final.uniforms;
     f.tMap.value = this.b.texture;
     f.tBloom.value = this.mips[0].texture;
-    f.tShafts.value = this.rays.texture;
+    f.tShafts.value = f.uShafts.value ? this.rays.texture : this.white;
     f.uTime.value = time % 100;
-    f.uRush.value = this.rush;
+    f.uRush.value = this.rush * this.quality.blur;
+    f.uTaps.value = f.uRush.value ? this.quality.taps : 1;
     this.final.render(renderer, this.ldr);
     this.smooth.uniforms.tMap.value = this.ldr.texture;
     this.smooth.render(renderer, null);
@@ -393,13 +457,3 @@ export class Pipeline {
 }
 
 const _dir = new THREE.Vector3();
-
-// Transparent objects draw after the clouds, so they need their own layer.
-export function routeLayers(root) {
-  root.traverse((o) => {
-    const mats = [].concat(o.material ?? []);
-    if (mats.length && mats.every((m) => m.transparent)) o.layers.set(FX_LAYER);
-    if (o.isLight) o.layers.enable(FX_LAYER);
-  });
-  return root;
-}

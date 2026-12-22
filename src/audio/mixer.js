@@ -1,6 +1,8 @@
 import { Bank } from './bank.js';
 
 const LIMITS = { music: 96, world: 30, ui: 6 };
+const LOW = { music: 40, world: 14, ui: 4 };
+const MINIMUM = { music: 26, world: 8, ui: 3 };
 const SILENT = 0.001;
 
 export const glide = (param, value, tau, at) => param.setTargetAtTime(value, at, tau);
@@ -44,9 +46,7 @@ export class Mixer {
     this.sum = this.gain(1);
     this.sum.connect(glue).connect(limiter).connect(trim).connect(halve).connect(ceiling).connect(this.master).connect(this.curtain).connect(context.destination);
 
-    this.reverb = context.createConvolver();
-    this.reverb.buffer = this.bank.get('impulse').buffer;
-    this.reverb.connect(this.gain(0.9)).connect(this.sum);
+    this.reverb = this.gain(1);
     this.buildEcho();
 
     this.world = this.bus();
@@ -55,6 +55,22 @@ export class Mixer {
     this.duckGain = this.music.dry.gain;
     this.tone = [this.insertTone(this.music.dry), this.insertTone(this.music.verb)];
     this.volumes = { master: 1, music: 1, sfx: 1 };
+  }
+
+  setBudget(budget) {
+    if (budget === this.budget) return;
+    this.budget = budget;
+    this.limits = budget === 2 ? MINIMUM : budget ? LOW : LIMITS;
+    this.reverb.disconnect();
+    this.room?.disconnect();
+    if (budget) {
+      this.room = this.context.createDelay(0.1);
+      this.room.delayTime.value = 0.067;
+    } else {
+      this.room = this.context.createConvolver();
+      this.room.buffer = this.bank.get('impulse').buffer;
+    }
+    this.reverb.connect(this.room).connect(this.gain(budget ? 0.26 : 0.9)).connect(this.sum);
   }
 
   gain(value) {
@@ -172,11 +188,11 @@ export class Mixer {
     const { context } = this;
     const voices = this.voices[kind];
     const start = Math.max(at, context.currentTime);
-    if (voices.size >= LIMITS[kind]) {
+    if (voices.size >= this.limits[kind]) {
       // `ended` events can arrive late, so clear out what has already finished before judging.
       for (const voice of voices) if (voice.end < context.currentTime) voices.delete(voice);
     }
-    if (voices.size >= LIMITS[kind]) {
+    if (voices.size >= this.limits[kind]) {
       if (kind === 'music') return null;
       voices.values().next().value.stop(start, 0.015);
     }
@@ -193,7 +209,7 @@ export class Mixer {
       chain.push(next);
       return next;
     };
-    if (filter) {
+    if (filter && !this.budget) {
       add(this.filter('lowpass', filter, -3));
     }
     const amp = add(this.gain(0));
@@ -221,7 +237,7 @@ export class Mixer {
       }
     }
     let wobble;
-    if (vibrato) {
+    if (vibrato && !this.budget) {
       wobble = context.createOscillator();
       const depth = this.gain(0);
       wobble.frequency.value = 5.1;

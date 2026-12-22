@@ -187,6 +187,11 @@ export class StormWall {
       fragmentShader: /* glsl */ `varying vec2 vUv; varying vec3 vW; uniform sampler2D tDetail; uniform float uNear;
         ${SKY_GLSL}
         void main() {
+          #ifdef LIGHT
+            float v = texture2D(tDetail, vUv * vec2(3.5,1.8) + uClock.x*0.01).r;
+            float fade = smoothstep(0.0,0.2,min(vUv.x,1.0-vUv.x)) * smoothstep(1.0,0.6,vUv.y);
+            gl_FragColor = vec4(mix(vec3(0.12,0.04,0.13), vec3(0.02,0.01,0.04),v) + uNear*vec3(0.13,0.01,0.02),fade);
+          #else
           float t = uClock.x; vec2 q = vUv * vec2(5.0, 1.6);
           float a = texture2D(tDetail, q + vec2(t * 0.012, -t * 0.03)).r, b = texture2D(tDetail, q * 2.7 + a * 0.35 - vec2(t * 0.02, t * 0.05)).r;
           float body = a * 0.62 + b * 0.42;
@@ -195,6 +200,7 @@ export class StormWall {
           vec3 col = mix(vec3(0.012, 0.012, 0.030), vec3(0.13, 0.10, 0.20), smoothstep(0.35, 0.72, body));
           col += vec3(0.9, 0.18, 0.30) * smoothstep(0.55, 0.30, body) * 0.10 * (0.4 + uNear) + vec3(0.7, 0.72, 1.3) * bolt * smoothstep(0.4, 0.7, b) * 1.6;
           gl_FragColor = vec4(col, edge * 0.98);
+          #endif
         }`,
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
     }));

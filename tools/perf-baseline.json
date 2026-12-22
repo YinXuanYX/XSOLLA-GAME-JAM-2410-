@@ -1,0 +1,42 @@
+[
+  {
+    "preset": "baseline",
+    "id": 1,
+    "distance": 330,
+    "calls": 373,
+    "triangles": 2272460,
+    "walked": 1487,
+    "cpuMs": 2.1,
+    "avatarMs": 0.156
+  },
+  {
+    "preset": "baseline",
+    "id": 2,
+    "distance": 900,
+    "calls": 158,
+    "triangles": 1031849,
+    "walked": 785,
+    "cpuMs": 1.2,
+    "avatarMs": 0.087
+  },
+  {
+    "preset": "baseline",
+    "id": 3,
+    "distance": 1100,
+    "calls": 211,
+    "triangles": 722744,
+    "walked": 1127,
+    "cpuMs": 2,
+    "avatarMs": 0.1
+  },
+  {
+    "preset": "baseline",
+    "id": 4,
+    "distance": 1600,
+    "calls": 277,
+    "triangles": 3821982,
+    "walked": 2996,
+    "cpuMs": 3.2,
+    "avatarMs": 0.087
+  }
+]

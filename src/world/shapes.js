@@ -452,10 +452,10 @@ export function boulder({ seed = 1, size = 1 }) {
   return g;
 }
 
-export function tree({ seed = 1, height = 11, style = 'round' }) {
+export function tree({ seed = 1, height = 11, style = 'round', simple = false }) {
   const r = rng(seed * 101), trunk = [], cards = { position: [], normal: [], uv: [], color: [], index: [] };
   const limb = (from, to, r0, r1, bend) => {
-    const rows = [], n = 7, dir = new THREE.Vector3().subVectors(to, from);
+    const rows = [], n = simple ? 2 : 7, dir = new THREE.Vector3().subVectors(to, from);
     const side = new THREE.Vector3(-dir.z, 0.01, dir.x).normalize(), up = new THREE.Vector3().crossVectors(dir, side).normalize();
     for (let k = 0; k <= n; k++) {
       const t = k / n, c = from.clone().addScaledVector(dir, t).addScaledVector(side, Math.sin(t * Math.PI) * bend);
@@ -492,7 +492,7 @@ export function tree({ seed = 1, height = 11, style = 'round' }) {
     blobs.push({ c: V(0, height * 0.93, 0), r: height * 0.25, sy: 0.72 });
   }
   const top = height * 1.12, bottom = height * 0.25, center = V(0, height * 0.6, 0);
-  const total = style === 'pine' ? 360 : 460, area = blobs.reduce((s, b) => s + b.r ** 2, 0);
+  const total = simple ? 68 : style === 'pine' ? 360 : 460, area = blobs.reduce((s, b) => s + b.r ** 2, 0);
   for (const b of blobs) {
     const n = Math.max(4, Math.round((total * b.r ** 2) / area));
     for (let i = 0; i < n; i++) {
@@ -500,7 +500,7 @@ export function tree({ seed = 1, height = 11, style = 'round' }) {
       const d = V(Math.cos(a) * q, y, Math.sin(a) * q), depth = r.range(0.72, 1.04);
       const p = V(b.c.x + d.x * b.r * depth, b.c.y + d.y * b.r * depth * b.sy, b.c.z + d.z * b.r * depth);
       const nrm = d.clone().lerp(p.clone().sub(center).normalize(), 0.45).normalize();
-      const s = (style === 'pine' ? 0.52 : 0.62) * height * 0.115 * r.range(0.8, 1.35);
+      const s = (style === 'pine' ? 0.52 : 0.62) * height * (simple ? 0.21 : 0.115) * r.range(0.8, 1.35);
       const face = d.clone().add(V(r.range(-0.8, 0.8), r.range(-0.4, 0.8), r.range(-0.8, 0.8))).normalize();
       const ux = V(face.z, 0, -face.x).normalize().applyAxisAngle(face, r() * TAU), uy = V(0, 0, 0).crossVectors(face, ux);
       const shade = clamp(0.38 + 0.62 * smoothstep(bottom, top, p.y) + 0.22 * d.y, 0.25, 1.15), tint = r();

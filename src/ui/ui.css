@@ -420,8 +420,8 @@ html {
 .ah-ui .sheet {
   position: absolute;
   inset: 0 0 0 auto;
-  width: 56rem;
-  background: linear-gradient(270deg, rgb(var(--ink) / .88), rgb(var(--ink) / .84) 52%, rgb(var(--ink) / .66) 68%, rgb(var(--ink) / .32) 84%, rgb(var(--ink) / .1) 94%, transparent);
+  width: min(100%, 62rem);
+  background: linear-gradient(270deg, rgb(var(--ink) / .94), rgb(var(--ink) / .84) 52%, rgb(var(--ink) / .66) 68%, rgb(var(--ink) / .32) 84%, rgb(var(--ink) / .1) 94%, transparent);
   transform: translateX(3rem);
   opacity: 0;
   visibility: hidden;
@@ -431,9 +431,9 @@ html {
 .ah-ui.sheet-open .sheet { transform: none; opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 0s; }
 /* The screen underneath clears so changes to the picture can be judged. */
 .ah-ui.sheet-open .screen.on { opacity: 0; }
-.ah-ui .sheet-in { position: absolute; right: var(--edge); top: 50%; width: 27rem; transform: translateY(-50%); }
-.ah-ui .sheet h2 { font: italic 700 3.4rem/1 "Barlow Condensed", sans-serif; margin-bottom: 1rem; }
-.ah-ui .sheet h3 { margin: 1.5rem 0 .3rem; padding-bottom: .5rem; border-bottom: 1px solid rgb(255 255 255 / .22); font: italic 600 1.25rem/1 "Barlow Condensed", sans-serif; }
+.ah-ui .sheet-in { position: absolute; right: var(--edge); top: 50%; width: min(38rem, 96vw); padding: 0.5rem 1.4rem; max-height: 100dvh; overflow: auto; scrollbar-width: thin; transform: translateY(-50%); }
+.ah-ui .sheet h2 { font: italic 700 2.8rem/1 "Barlow Condensed", sans-serif; margin-bottom: .3rem; }
+.ah-ui .sheet h3 { margin: .7rem 0 .2rem; color: var(--gold); padding-bottom: .35rem; border-bottom: 1px solid rgb(255 255 255 / .22); font: italic 600 1.25rem/1 "Barlow Condensed", sans-serif; }
 .ah-ui .row {
   position: relative;
   display: grid;
@@ -441,8 +441,8 @@ html {
   align-items: center;
   gap: 1rem;
   width: 100%;
-  height: 2.5rem;
-  color: rgb(255 255 255 / .78);
+  height: clamp(1.85rem, 4vh, 2.35rem);
+  color: rgb(255 255 255 / .9);
   pointer-events: auto;
   cursor: pointer;
 }
@@ -469,12 +469,42 @@ html {
 .ah-ui .switch i { position: absolute; left: .24rem; top: .24rem; bottom: .24rem; width: 1.05rem; background: rgb(255 255 255 / .6); transition: transform .2s var(--out); }
 .ah-ui [aria-checked="true"] .switch i { transform: translateX(1.27rem); background: #fff; }
 .ah-ui .row-choice { grid-template-columns: 1fr auto; }
-.ah-ui .choices { display: flex; gap: 1.3rem; font: 600 1.15rem/1 "Barlow Condensed", sans-serif; }
-.ah-ui .choices span { position: relative; padding: .35rem 0; opacity: .6; }
-.ah-ui .choices .on { opacity: 1; }
+.ah-ui .row-toggle { grid-template-columns: 1fr auto auto; }
+.ah-ui .choices { display: flex; align-items: center; gap: .9rem; white-space: nowrap; font: 600 1.12rem/1 "Barlow Condensed", sans-serif; }
+.ah-ui .choices span { position: relative; padding: .35rem 0; opacity: .68; }
+.ah-ui .choices .on, .ah-ui .choices span:hover { opacity: 1; }
 .ah-ui .choices .on::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: .14rem; background: #fff; }
-.ah-ui .row-done { margin-top: 1.6rem; grid-template-columns: auto auto 1fr; font: italic 600 1.6rem/1 "Barlow Condensed", sans-serif; }
+.ah-ui .row-done { margin-top: .6rem; grid-template-columns: auto auto 1fr; font: italic 600 1.6rem/1 "Barlow Condensed", sans-serif; }
 .ah-ui .row-done kbd { font-style: normal; font-size: .95rem; }
+
+.ah-ui .gpu-notice {
+  position: absolute;
+  pointer-events: auto;
+  bottom: 3rem;
+  left: var(--edge);
+  max-width: min(29rem, 85vw);
+  color: #fff;
+  background: rgb(var(--ink) / .92);
+  padding: .8rem 1rem;
+  text-align: left;
+  cursor: pointer;
+}
+.ah-ui .gpu-notice b { display: block; color: var(--gold); margin-top: .4rem; }
+.ah-ui .menu[data-view="courses"] .gpu-notice { display: none; }
+.ah-ui .fps {
+  position: absolute;
+  left: 1rem;
+  top: 1rem;
+  font: 600 1rem/1 "Barlow Condensed", sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-shadow: var(--loose-shadow);
+}
+@media (max-width: 520px) {
+  .ah-ui .sheet-in { right: 2vw; }
+  .ah-ui .choices { gap: .65rem; font-size: 1rem; }
+  .ah-ui .row-choice { gap: .3rem; }
+  .ah-ui .row-choice[data-key="quality"] { grid-template-columns: 1fr; height: auto; }
+}
 
 /* ---- results ---- */
 

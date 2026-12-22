@@ -1,65 +1,77 @@
 import * as THREE from 'three';
-import { routeLayers } from '../render/pipeline.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { createBlob, setLightMaterial } from '../render/light.js';
+import { SceneryBatches, simplify } from './batches.js';
 import { shareAtmosphere } from '../render/atmosphere.js';
 import { detailTexture } from '../render/textures.js';
 import { PALETTES, applyPalette, surface } from '../render/surfaces.js';
 import { prefab } from './prefabs.js';
-import { dress } from './foliage.js';
 import { Gates, Lanterns, Motes, windTunnel } from './markers.js';
 import { Drift, Mist, StormWall, waterfall } from './scenery.js';
 import { createBirds, createWhale } from './setpieces.js';
 
-const DRAW = 1500, DRAW_ENDLESS = 950;
+let distantShip;
+export function shipSilhouette(ship) {
+  if (distantShip) return distantShip;
+  const parts = ship.children.filter((m) => m.name !== 'propeller' && m.name !== 'glow').map((m) => {
+    const g = simplify(m.geometry, 1.05);
+    for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(key)) g.deleteAttribute(key);
+    return g;
+  });
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  distantShip = new THREE.Mesh(mergeGeometries(parts), material);
+  return distantShip;
+}
 
 // Everything you see for one level. The rules live in Level and Run.
 export class LevelView {
-  constructor(level, { density = 1 } = {}) {
+  constructor(level) {
     this.level = level;
     this.root = new THREE.Group();
-    this.moving = [];
-    this.solids = [];
+    this.fx = new THREE.Group();
+    this.ships = [];
+    this.vistas = [];
+    this.falls = [];
     const { biome } = level.course;
     this.palette = PALETTES[biome];
     applyPalette(this.palette);
 
-    for (const p of level.placements) this.#solid(p, density);
+    this.batches = new SceneryBatches(level, this.palette);
+    this.root.add(this.batches.root);
+    for (const p of level.placements) this.#extras(p);
     for (const [name, s, r, u, scale = 3] of level.course.vistas ?? []) this.#vista(name, s, r, u, scale);
 
     this.lanterns = new Lanterns(level);
     this.gates = new Gates(level, detailTexture());
     this.motes = new Motes(level);
-    this.root.add(this.lanterns.group, this.gates.group, this.motes.group);
-    for (const c of level.currents) this.root.add(windTunnel(level, c, detailTexture()));
+    this.root.add(this.lanterns.group, this.gates.group);
+    this.fx.add(this.lanterns.halos, this.lanterns.beam, this.gates.membrane, this.motes.group);
+    this.tunnels = level.currents.map(c => windTunnel(level, c, detailTexture()));
+    for (const mesh of this.tunnels) this.fx.add(mesh);
 
     this.mist = new Mist();
-    this.root.add(this.mist.mesh);
+    this.fx.add(this.mist.mesh);
     // The endless course passes through every biome, so it carries all three kinds of weather.
     this.drifts = (level.endless ? ['dawn', 'storm', 'night'] : [biome]).map((kind) => ({ kind, drift: new Drift(kind), share: kind === biome ? 1 : 0 }));
-    for (const d of this.drifts) this.root.add(d.drift.mesh);
-    if (level.endless) this.root.add((this.wall = new StormWall()).mesh);
+    for (const d of this.drifts) this.fx.add(d.drift.mesh);
+    if (level.endless) this.fx.add((this.wall = new StormWall()).mesh);
 
     this.#creatures();
-    routeLayers(shareAtmosphere(this.root));
+    shareAtmosphere(this.root);
+    shareAtmosphere(this.fx);
   }
 
-  #solid(placement, density) {
+  #extras(placement) {
     const { prefab: p, matrix, options } = placement;
-    const group = new THREE.Group();
-    group.matrixAutoUpdate = false;
-    group.matrix.copy(matrix);
-    for (const { kind, geometry } of p.meshes) {
-      const mesh = new THREE.Mesh(geometry, surface(kind));
-      mesh.castShadow = kind !== 'glow';
-      mesh.receiveShadow = true;
-      group.add(mesh);
-    }
     if (p.build) {
       const piece = p.build();
-      group.add(piece.object3D);
-      this.moving.push(piece);
+      piece.object3D.applyMatrix4(matrix);
+      this.root.add(piece.object3D);
+      const far = shipSilhouette(piece.object3D).clone();
+      far.applyMatrix4(matrix);
+      this.root.add(far);
+      this.ships.push({ ...piece, far, bounds: placement.item.sphere });
     }
-    let dressing = null;
-    if (p.green) group.add(dressing = dress(placement, this.palette, density));
     if (options.waterfall) {
       const w = waterfall({ width: 8, height: 120 / placement.scale, seed: placement.position.x });
       const box = new THREE.Box3().setFromBufferAttribute(p.geometry.attributes.position);
@@ -69,12 +81,10 @@ export class LevelView {
       const reach = rimDistance(p.geometry, a) ?? box.max.x * 0.8;
       w.position.set(Math.sin(a) * reach, -1.2, Math.cos(a) * reach);
       w.rotation.y = a;
-      group.add(w);
+      w.applyMatrix4(matrix);
+      this.fx.add(w);
+      this.falls.push({ mesh: w, bounds: placement.item.sphere });
     }
-    this.root.add(group);
-    group.updateMatrixWorld(true);
-    if (!p.build) freeze(group);
-    this.solids.push({ group, dressing, center: placement.item.sphere.center, radius: placement.item.sphere.radius });
   }
 
   #vista(name, s, r, u, scale) {
@@ -86,21 +96,45 @@ export class LevelView {
     for (const { kind, geometry } of p.meshes) group.add(new THREE.Mesh(geometry, surface(kind)));
     this.root.add(group);
     group.updateMatrixWorld(true);
+    const bounds = p.geometry.boundingSphere.clone().applyMatrix4(group.matrixWorld);
+    this.vistas.push({ group, bounds });
+    for (const mesh of group.children) mesh.userData.original = mesh.geometry;
     freeze(group);
   }
 
   #creatures() {
     const { level } = this, { track } = level;
+    this.flocks = [];
     for (let i = 0; i < 3; i++) {
       const flock = createBirds(34);
       flock.object3D.position.copy(track.place(track.length * (0.16 + i * 0.32), i % 2 ? 90 : -80, 34));
       flock.object3D.rotation.y = i * 2.1;
       this.root.add(flock.object3D);
-      this.moving.push({ update: (dt, time) => flock.update(dt, time + i * 17) });
+      this.flocks.push(flock);
     }
     const whale = createWhale();
     this.whale = { ...whale, plan: level.course.whale ?? { from: track.length * 0.2, to: track.length * 0.75, r: 230, u: -30 } };
     this.root.add(whale.object3D);
+    this.wake = new THREE.Group();
+    this.wake.add(...whale.object3D.children.filter((m) => m.material.transparent));
+    this.wake.matrixAutoUpdate = false;
+    this.wake.matrix = whale.object3D.matrix;
+    this.fx.add(this.wake);
+  }
+
+  setQuality(q) {
+    for (const mesh of [this.gates.membrane, ...this.tunnels, this.wall?.mesh]) {
+      if (!mesh || !!mesh.material.defines.LIGHT === !!q.light) continue;
+      if (q.light) mesh.material.defines.LIGHT = 1;
+      else delete mesh.material.defines.LIGHT;
+      mesh.material.needsUpdate = true;
+    }
+    if (q.shadow === 0 && !this.blob) this.fx.add(this.blob = createBlob());
+    if (this.blob) this.blob.visible = false;
+    const swap = (mesh) => setLightMaterial(mesh, q);
+    this.root.traverse(swap);
+    for (const batch of this.batches.batches.values()) swap(batch.mesh);
+    for (const mesh of this.batches.grass) swap(mesh);
   }
 
   reset() {
@@ -115,30 +149,61 @@ export class LevelView {
   }
 
   update(dt, time, run, camera, pipeline) {
-    this.lanterns.update(dt, time, run, camera);
-    this.gates.update(dt, time, run);
-    this.motes.update(dt, time, run);
-    for (const m of this.moving) m.update(dt, time);
-    const eye = camera.position, reach = this.level.endless ? DRAW_ENDLESS : DRAW, trees = this.level.endless ? 480 : 700;
-    for (const s of this.solids) {
-      const d = s.center.distanceTo(eye) - s.radius;
-      s.group.visible = d < reach;
-      if (!s.dressing) continue;
-      s.dressing.visible = d < trees;
-      const { grass, rocks } = s.dressing.userData;
-      if (rocks) rocks.visible = d < 260;
-      grass.visible = d < 200;
-      grass.count = Math.round(grass.userData.full * Math.min(1, Math.max(0.10, (1.12 - d / 200) ** 1.8)));
+    const q = pipeline.quality, eye = camera.position;
+    if (this.blob && !q.shadow) {
+      const p = run.flight.position;
+      this.blob.visible = run.flight.grounded;
+      if (this.blob.visible) this.blob.position.copy(p).y -= 0.95;
     }
-    this.mist.uniforms.tDepth.value = pipeline.linear.texture;
+    const reach = this.level.endless ? q.endless : q.distance;
+    const trees = this.level.endless ? Math.min(q.trees, q.endless * 0.51) : q.trees;
+    this.lanterns.update(dt, time, run, camera, q);
+    this.gates.update(dt, time, run, camera, q);
+    this.motes.update(dt, time, run);
+    const sun = pipeline.sun;
+    if (q.shadow) {
+      this.shadow ??= sun.shadow.clone();
+      this.shadow.camera.copy(sun.shadow.camera);
+      this.shadow.updateMatrices(sun);
+    }
+    const shadow = q.shadow ? this.shadow.getFrustum() : null;
+    this.batches.update(camera, shadow, q, reach, trees);
+    for (const mesh of this.tunnels) mesh.frustumCulled = q.light;
+    for (const { mesh, bounds } of this.falls) mesh.visible = !q.flat && bounds.distanceToPoint(eye) < reach;
+    for (const { group, bounds } of this.vistas) {
+      group.visible = q.vistas > 0 && bounds.distanceToPoint(eye) < q.vistas;
+      if (!group.visible) continue;
+      for (const m of group.children) m.geometry = q.lod < Infinity ? simplify(m.userData.original, 1.8) : m.userData.original;
+    }
+    for (const ship of this.ships) {
+      const d = ship.bounds.distanceToPoint(eye);
+      ship.far.visible = d < reach && d > q.lod;
+      ship.object3D.visible = d < reach && !ship.far.visible;
+      ship.far.castShadow = q.shadow > 1024 && !!shadow && shadow.intersectsSphere(ship.bounds);
+      if (ship.object3D.visible) ship.update(dt, time);
+      for (const m of ship.object3D.children) {
+        m.castShadow = m.name !== 'glow' && !!shadow && shadow.intersectsSphere(ship.bounds);
+      }
+    }
+    this.flocks.forEach((flock, i) => {
+      flock.object3D.visible = !q.light && flock.object3D.position.distanceTo(eye) < q.vistas;
+      if (flock.object3D.visible) flock.update(dt, time + i * 17);
+    });
+    this.whale.object3D.children[0].castShadow = q.shadow > 1024;
+    this.mist.mesh.geometry.instanceCount = Math.round(90 * q.particles);
+    this.mist.mesh.visible = !q.light;
+    this.mist.uniforms.tDepth.value = pipeline.linear?.texture;
     this.mist.uniforms.uScreen.value.set(pipeline.w, pipeline.h);
     for (const { kind, drift, share } of this.drifts) {
-      drift.mesh.visible = share > 0.02;
+      drift.mesh.geometry.instanceCount = Math.round(Drift.KINDS[kind].count * (q.light ? 0.07 : q.particles));
+      drift.mesh.visible = !q.flat && share > 0.02;
       drift.uniforms.uVel.value.copy(run.flight.velocity);
       drift.uniforms.uK.value.z = Drift.KINDS[kind].alpha * share;
     }
     this.wall?.update(this.level.track, run.wall, run.threat);
-    if (this.whale) this.#swim(dt, time, run);
+    if (q.flat) this.whale.object3D.visible = false;
+    else this.#swim(dt, time, run);
+    if (q.light) this.wake.visible = false;
   }
 
   // The whale keeps pace just ahead of the player through its stretch of the course.
@@ -147,7 +212,7 @@ export class LevelView {
     const t = THREE.MathUtils.clamp((run.s - from) / (to - from), -0.25, 1.4);
     const s = THREE.MathUtils.clamp(from + 50 + (to - from + 160) * t * 0.92, 0, track.length);
     const surface = Math.sin(THREE.MathUtils.clamp(t, 0, 1) * Math.PI);
-    whale.object3D.visible = Math.abs(run.s - (from + to) / 2) < (to - from) * 0.5 + 420;
+    this.wake.visible = whale.object3D.visible = Math.abs(run.s - (from + to) / 2) < (to - from) * 0.5 + 420;
     track.place(s, r, u - 44 + surface * 44 + Math.sin(time * 0.35) * 5, _p);
     whale.object3D.position.lerp(_p, this.whaleSet ? 1 - Math.exp(-dt * 1.4) : 1);
     this.whaleSet = true;
@@ -157,10 +222,22 @@ export class LevelView {
   }
 
   dispose() {
+    this.setQuality({ light: false });
     this.root.removeFromParent();
-    this.root.traverse((o) => {
-      if (o.isInstancedMesh && o.geometry && !o.userData.full) o.dispose();
-    });
+    this.fx.removeFromParent();
+    this.batches.dispose();
+    const { frames, full, simple } = this.lanterns;
+    (frames.geometry === full ? simple : full).dispose();
+    // Only these subtrees own geometry. Prefab and foliage buffers live across courses.
+    for (const node of [this.fx, this.gates.group, this.lanterns.group, this.whale.object3D, ...this.flocks.map((f) => f.object3D)]) {
+      node.traverse((o) => {
+        o.geometry?.dispose();
+        if (o.isInstancedMesh) o.dispose();
+        if (o.material && o.material !== surface('gold', true)) o.material.dispose();
+        o.customDepthMaterial?.dispose();
+      });
+    }
+    this.whale.dispose();
   }
 }
 

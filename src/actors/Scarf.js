@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { CLOTH } from './courier.js';
 
 const STEP = 1 / 120;
-const COLS = 8;
 
 /**
  * Two cloth tails. Each is a chain of points solved in a frame that travels with the courier,
@@ -14,6 +13,7 @@ export class Scarf {
     this.rest = length.map((l) => l / segments);
     this.length = length;
     this.cheap = cheap;
+    this.columns = cheap && segments < 14 ? 2 : 8;
     this.rows = cheap ? segments : segments * 2;
     this.p = new Float32Array(this.n * 6);
     this.o = new Float32Array(this.n * 6);
@@ -34,7 +34,7 @@ export class Scarf {
 
   createGeometry() {
     const { rows } = this;
-    const verts = (rows + 1) * (COLS + 1) * 2;
+    const verts = (rows + 1) * (this.columns + 1) * 2;
     const g = new THREE.BufferGeometry();
     this.position = new THREE.BufferAttribute(new Float32Array(verts * 3), 3).setUsage(THREE.DynamicDrawUsage);
     this.normal = new THREE.BufferAttribute(new Float32Array(verts * 3), 3).setUsage(THREE.DynamicDrawUsage);
@@ -44,18 +44,18 @@ export class Scarf {
     const c = new THREE.Color();
     let i = 0;
     for (let t = 0; t < 2; t++) {
-      const base = t * (rows + 1) * (COLS + 1);
+      const base = t * (rows + 1) * (this.columns + 1);
       for (let r = 0; r <= rows; r++) {
         const s = r / rows;
         c.set(t ? CLOTH.R : CLOTH.L).multiplyScalar(0.75 + 0.25 * s);
-        for (let k = 0; k <= COLS; k++) {
-          cloth.set([(k / COLS) * 2 - 1, (1 - s) * this.length[t]], (base + r * (COLS + 1) + k) * 2);
+        for (let k = 0; k <= this.columns; k++) {
+          cloth.set([(k / this.columns) * 2 - 1, (1 - s) * this.length[t]], (base + r * (this.columns + 1) + k) * 2);
           color[i++] = c.r;
           color[i++] = c.g;
           color[i++] = c.b;
-          if (r < rows && k < COLS) {
-            const a = base + r * (COLS + 1) + k;
-            idx.push(a, a + COLS + 1, a + 1, a + 1, a + COLS + 1, a + COLS + 2);
+          if (r < rows && k < this.columns) {
+            const a = base + r * (this.columns + 1) + k;
+            idx.push(a, a + this.columns + 1, a + 1, a + 1, a + this.columns + 1, a + this.columns + 2);
           }
         }
       }
@@ -253,7 +253,7 @@ export class Scarf {
   skin(anchors) {
     const { draw, n, rows, position, normal, time } = this;
     const pos = position.array;
-    const W = COLS + 1;
+    const W = this.columns + 1;
     const pace = Math.min(1, (this.speed || 0) / 45);
     const c = CURVE;
     for (let t = 0; t < 2; t++) {
@@ -304,7 +304,7 @@ export class Scarf {
         const curl = 0.09 * Math.sin(phase * 0.7);
         const tilt = 0.03 * s * Math.sin(phase * 1.3 + 0.8);
         for (let k = 0; k < W; k++) {
-          const u = k / COLS - 0.5;
+          const u = k / this.columns - 0.5;
           const fold = 0.017 * (1 - 0.55 * s) * Math.sin(u * 13 + s * 6 + t) * swell + 0.012 * (1 - swell) * Math.cos(u * 19) + u * u * curl;
           const lift = wave + fold * tip + tilt * u;
           const a = u * width * ct - lift * st;
@@ -325,13 +325,13 @@ export class Scarf {
   shade(base) {
     const pos = this.position.array;
     const nrm = this.normal.array;
-    const W = COLS + 1;
+    const W = this.columns + 1;
     for (let r = 0; r <= this.rows; r++) {
       for (let k = 0; k < W; k++) {
         const a = (base + Math.max(0, r - 1) * W + k) * 3;
         const b = (base + Math.min(this.rows, r + 1) * W + k) * 3;
         const c = (base + r * W + Math.max(0, k - 1)) * 3;
-        const d = (base + r * W + Math.min(COLS, k + 1)) * 3;
+        const d = (base + r * W + Math.min(this.columns, k + 1)) * 3;
         const tx = pos[b] - pos[a];
         const ty = pos[b + 1] - pos[a + 1];
         const tz = pos[b + 2] - pos[a + 2];

@@ -13,7 +13,7 @@ Goal: a strong PC gets the best-looking version of AERO-HOOK, and a weak laptop 
 
 1. Give transparent and glowing objects their own scene, so the FX pass never walks the level.
 2. Batch static scenery. Merge or instance placements that share a surface, grouped in cells along the track so frustum culling still works. Surface shaders use world position, so geometry baked into world space looks the same.
-3. Use simpler geometry for far islands, stacks, trees and vistas.
+3. Use simpler geometry for far islands, stacks, trees and vistas on Low and Medium. High and Ultra may simplify only where the change and the transition are imperceptible at 1920×1080.
 4. Skip shadow casters outside the shadow range before three looks at them.
 
 Collision, hooks and the bot use `Level.solids`. Rendering changes must not touch it.
@@ -32,12 +32,13 @@ Collision, hooks and the bot use `Level.solids`. Rendering changes must not touc
 | View distance | Longest | Today's | Shorter | Shortest, hidden by haze |
 | Motion blur, weather, particles | Full | Full | Reduced | Minimal |
 
-- Ultra must look at least as good as the game does now.
+- High preserves the baseline look everywhere. Get the speedup from batching, separate passes and culling. Compare baseline, High and Ultra side by side at 1080p on courses 1–3 at 330, 900 and 1100 m, plus a close-up of the hero on the start plateau.
+- Ultra must look visibly better. Prioritize longer, sharper shadows, denser and longer-range foliage, finer cloud lighting, ambient occlusion and shafts, and close-up detail on rock, marble and the hero. Keep the art direction and avoid extra blur, haze or bloom that washes out the image.
 - Low must still look like the same game. Sky, haze, colour, hero, lanterns, rings, motes, ropes and briars stay clear on every preset. Nothing a player can hook or die on may pop in closer than 350 m.
 
 ## Part 3. Settings screen
 
-- Quality: Auto, Ultra, High, Medium, Low, Custom.
+- Quality: Auto, Ultra, High, Medium, Low, Ultra Low, Custom.
 - Below it, individual rows: Render scale, Shadows, Clouds, Grass and trees, View distance, Effects, Motion blur. Changing one sets Quality to Custom.
 - An optional FPS counter, off by default.
 - Changes apply at once, from the title or from pause, without a reload and without losing the run.
@@ -45,12 +46,14 @@ Collision, hooks and the bot use `Level.solids`. Rendering changes must not touc
 
 ## Part 4. Auto
 
-- Pick a starting preset from the GPU name and a short measurement at boot. Software rendering and integrated GPUs start on Low.
-- While playing, if frames stay slow, find out which side is the limit. If less resolution does not help, step the preset down.
+- Pick a starting preset from the GPU name and a short measurement at boot. Integrated GPUs start on Low. Software rendering, and any unknown or integrated GPU that is very slow at boot, starts on Ultra Low. A remembered preset wins.
+- Strong machines can start on High or Ultra. Ignore brief hitches. While playing, if frames stay slow, find out which side is the limit. If less resolution does not help, step the preset down.
 - Never flip back and forth. Step up at most once per session, and remember the result.
 - Aim for the screen's refresh rate up to 120 fps, and accept a steady 60.
 
 ## Budgets
+
+High’s visual quality takes priority over its draw-call and triangle targets. Report any overruns. The object-walk targets and Low budgets still apply.
 
 Timings on a shared laptop swing by 2x, so judge by counts. Measure with a committed `tools/perf.mjs` that reports draw calls, triangles, objects walked and CPU time for each preset on all four courses, at the same points each run. Record the baseline before changing anything.
 
@@ -63,3 +66,15 @@ Timings on a shared laptop swing by 2x, so judge by counts. Measure with a commi
 ## Do not change
 
 Flight constants, `src/core/flight.js`, course data, `baked.json`, audio, the rules in `src/game/run.js`, or the results of the bot. Add no dependencies.
+
+## Light renderer (Low and Ultra Low)
+
+The first Low passed every count above and still lagged, because the counts only measured CPU work. Low and Ultra Low now use `src/render/light.js`: vertex-lit surfaces with at most one texture read, a flat cloud sea, a baked sky, a blob shadow, and one finishing pass. No shadow map, cloud march, bloom or occlusion. Sound and hero animation also do less work.
+
+| | Low before | Low | Ultra Low |
+| --- | --- | --- | --- |
+| Frame at full GPU load, 1366x768, courses 1 / 2 / 3 | 1.61 / 2.13 / 1.06 ms | 0.29 / 0.17 / 0.42 ms | 0.19 / 0.20 / 0.11 ms |
+| 6x slower CPU, 1366x768 | 18 fps | 54 to 56 fps (courses 1, 4) | 65 to 82 fps (all courses) |
+| No graphics card at all (SwiftShader) | not measured | not measured | about 10 to 15 fps |
+
+Without a graphics card the browser's own page drawing takes most of the frame, so the game shows a message about hardware acceleration instead.

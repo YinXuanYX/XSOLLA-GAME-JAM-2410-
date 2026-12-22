@@ -29,6 +29,7 @@ export class AudioEngine {
     this.opened = false;
     this.effects = null;
     this.pending = 0;
+    this.budget = 0;
     if (!context) warmUp();
   }
 
@@ -51,6 +52,7 @@ export class AudioEngine {
 
   build() {
     this.mixer = new Mixer(this.context);
+    this.mixer.setBudget(this.budget);
     this.score = new Score(this.mixer, Math.random);
     this.ambience = new Ambience(this.mixer);
     this.effects = new Effects(this.mixer, this.score, Math.random);
@@ -79,6 +81,11 @@ export class AudioEngine {
     if (!MOODS[mood] || (mood === this.mood && !this.score?.finale)) return;
     this.mood = mood;
     this.score?.begin(mood);
+  }
+
+  setBudget(budget) {
+    this.budget = budget;
+    this.mixer?.setBudget(budget);
   }
 
   setVolumes({ master, music, sfx } = {}) {
@@ -110,7 +117,7 @@ export class AudioEngine {
     }
 
     this.pending += clamp(dt, 0, 0.25, 0);
-    if (this.pending < PARAM_INTERVAL) return;
+    if (this.pending < (this.budget ? 0.05 : PARAM_INTERVAL)) return;
     const step = this.pending;
     this.pending = 0;
 
@@ -125,7 +132,7 @@ export class AudioEngine {
       left: this.flight.left && now === 'running',
       right: this.flight.right && now === 'running',
     });
-    this.score.tick();
+    if (!this.budget || !this.live) this.score.tick();
   }
 
   hookFire(side) {

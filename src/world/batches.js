@@ -1,0 +1,220 @@
+import * as THREE from 'three';
+import { surface } from '../render/surfaces.js';
+import { dress } from './foliage.js';
+
+const reduced = new WeakMap();
+
+// Collapse small features on distant scenery without touching the collision mesh.
+export function simplify(source, spacing) {
+  if (!reduced.has(source)) reduced.set(source, new Map());
+  const variants = reduced.get(source);
+  if (variants.has(spacing)) return variants.get(spacing);
+  const g = source.clone(), p = g.attributes.position, cells = new Map();
+  const remap = new Uint32Array(p.count);
+  for (let i = 0; i < p.count; i++) {
+    const key = [p.getX(i), p.getY(i), p.getZ(i)].map((n) => Math.round(n / spacing)).join(',');
+    if (!cells.has(key)) cells.set(key, i);
+    remap[i] = cells.get(key);
+  }
+  const index = [];
+  const at = (i) => remap[g.index ? g.index.getX(i) : i];
+  for (let i = 0; i < (g.index?.count ?? p.count); i += 3) {
+    const a = at(i), b = at(i + 1), c = at(i + 2);
+    if (a !== b && b !== c && a !== c) index.push(a, b, c);
+  }
+  g.setIndex(index);
+  variants.set(spacing, g);
+  return g;
+}
+
+const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+
+// Cells feed a compact draw per geometry. Casters occupy the front of the same buffer.
+class Batch {
+  constructor(geometry, material, customDepthMaterial = depth) {
+    this.geometry = geometry;
+    this.material = material;
+    this.depth = customDepthMaterial;
+    this.capacity = 0;
+    this.casting = [];
+    this.ordinary = [];
+    this.previous = [];
+  }
+
+  build() {
+    const mesh = this.mesh = new THREE.InstancedMesh(this.geometry, this.material, this.capacity);
+    mesh.frustumCulled = mesh.matrixAutoUpdate = false;
+    mesh.receiveShadow = true;
+    mesh.customDepthMaterial = this.depth;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.onBeforeShadow = () => { mesh.count = this.casters; };
+    mesh.onAfterShadow = () => { mesh.count = this.count; };
+  }
+
+  push(data, cast) {
+    (cast ? this.casting : this.ordinary).push(data);
+  }
+
+  flush(root) {
+    const { mesh, casting, ordinary, previous } = this;
+    if (!casting.length && !ordinary.length) {
+      mesh.removeFromParent();
+      return;
+    }
+    if (!mesh.parent) root.add(mesh);
+    this.casters = casting.length;
+    mesh.castShadow = this.casters > 0;
+    let count = 0, first = Infinity, last = 0;
+    for (const list of [casting, ordinary]) {
+      for (const data of list) {
+        if (previous[count] !== data) {
+          mesh.instanceMatrix.array.set(data, count * 16);
+          previous[count] = data;
+          first = Math.min(first, count);
+          last = count;
+        }
+        count++;
+      }
+      list.length = 0;
+    }
+    mesh.count = this.count = count;
+    if (first > last) return;
+    mesh.instanceMatrix.clearUpdateRanges();
+    mesh.instanceMatrix.addUpdateRange(first * 16, (last - first + 1) * 16);
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
+const vp = new THREE.Matrix4(), frustum = new THREE.Frustum();
+const world = new THREE.Matrix4();
+
+export class SceneryBatches {
+  constructor(level, palette) {
+    this.root = new THREE.Group();
+    this.cells = new Map();
+    this.batches = new Map();
+    this.grass = new Set();
+    level.placements.forEach((p, i) => {
+      const s = level.course.props[i]?.[1] ?? level.track.project(p.position, 0, 0, level.track.length);
+      this.add(p, s, palette);
+    });
+    for (const batch of this.batches.values()) batch.build();
+  }
+
+  batch(geometry, material, count, customDepth) {
+    if (!this.batches.has(geometry)) this.batches.set(geometry, new Batch(geometry, material, customDepth));
+    const b = this.batches.get(geometry);
+    b.capacity += count;
+    return b;
+  }
+
+  add({ prefab, matrix, item, scale }, s, palette) {
+    if (prefab.build) return;
+    const key = Math.floor(s / 180);
+    if (!this.cells.has(key)) this.cells.set(key, { bounds: new THREE.Sphere(), parts: [] });
+    const cell = this.cells.get(key), bounds = item.sphere.clone();
+    if (prefab.green) bounds.radius += 12 * scale;
+    cell.bounds.union(bounds);
+    const part = { bounds, sphere: item.sphere, items: [] };
+    cell.parts.push(part);
+    for (const { geometry, kind } of prefab.meshes) {
+      const material = surface(kind, true);
+      const coarse = /^(island|stack|basalt|plateau|arch\d)/.test(prefab.name);
+      const far = coarse ? this.batch(simplify(geometry, kind === 'basalt' ? 1.1 : 3.2), material, 1) : null;
+      part.items.push({ kind, full: this.batch(geometry, material, 1), far, data: matrix.elements });
+    }
+    if (!prefab.green) return;
+    const group = dress({ prefab }, palette);
+    for (const mesh of [...group.children]) {
+      if (mesh === group.userData.grass) {
+        mesh.removeFromParent();
+        mesh.matrixAutoUpdate = false;
+        mesh.matrix.copy(matrix);
+        mesh.userData.original = mesh.geometry;
+        const attr = mesh.instanceMatrix;
+        if (!attr.bounds) {
+          attr.bounds = new THREE.Box3();
+          const root = new THREE.Vector3();
+          for (let i = 0; i < attr.count; i++) attr.bounds.expandByPoint(root.fromArray(attr.array, 16 * i + 12));
+        }
+        part.tufts = attr.bounds.clone().applyMatrix4(matrix).expandByScalar(3 * scale + 2);
+        part.grass = mesh;
+        this.grass.add(mesh);
+        continue;
+      }
+      const rocks = mesh === group.userData.rocks;
+      const instances = [];
+      const { source, simple } = mesh.userData;
+      if (!source.boundingSphere) source.computeBoundingSphere();
+      const local = source.boundingSphere.clone();
+      if (simple) {
+        if (!simple.boundingSphere) simple.computeBoundingSphere();
+        local.union(simple.boundingSphere);
+      }
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, world);
+        world.premultiply(matrix);
+        const bounds = local.clone().applyMatrix4(world);
+        if (!rocks) bounds.radius += 1; // Wind moves the canopy in world space.
+        instances.push({ bounds, data: world.elements.slice() });
+      }
+      const batch = (g) => this.batch(g, mesh.material, mesh.count, mesh.customDepthMaterial);
+      part.items.push({ kind: rocks ? 'rocks' : 'tree', full: batch(source),
+        far: rocks ? null : batch(simple), instances, total: mesh.instanceMatrix.full });
+    }
+  }
+
+  update(camera, shadow, q, reach, trees) {
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const eye = camera.position;
+    for (const grass of this.root.children) if (this.grass.has(grass)) grass.visible = false;
+    for (const cell of this.cells.values()) {
+      if (cell.bounds.distanceToPoint(eye) > reach) continue;
+      if (!frustum.intersectsSphere(cell.bounds) && (!shadow || !shadow.intersectsSphere(cell.bounds))) continue;
+      for (const part of cell.parts) {
+        const d = part.sphere.distanceToPoint(eye);
+        if (d > reach) continue;
+        const visible = frustum.intersectsSphere(part.bounds), cast = !!shadow && shadow.intersectsSphere(part.bounds);
+        if (!visible && !cast) continue;
+        for (const item of part.items) {
+          let batch = item.full;
+          if (item.kind === 'tree' || item.kind === 'rocks') {
+            const tree = item.kind === 'tree';
+            if (d > (tree ? trees : Math.min(trees, 260))) continue;
+            if (!tree && q.grass < 0.5) continue;
+            const count = Math.min(item.instances.length, Math.round(item.total * q.grass));
+            if (tree && q.grass < 1 && (q.grass < 0.5 || d > 85)) batch = item.far;
+            const shadows = cast && q.shadow > 1024 && (q.shadow > 2048 || d < 85);
+            for (let i = 0; i < count; i++) {
+              const { bounds, data } = item.instances[i];
+              const caster = shadows && shadow.intersectsSphere(bounds);
+              if (caster || (visible && frustum.intersectsSphere(bounds))) batch.push(data, caster);
+            }
+          } else {
+            if (item.far && d > q.lod) batch = item.far;
+            const caster = cast && item.kind !== 'glow';
+            if (visible || caster) batch.push(item.data, caster);
+          }
+        }
+        const grass = part.grass;
+        if (!grass || !visible || d >= q.blades || !frustum.intersectsBox(part.tufts)) continue;
+        if (part.tufts.distanceToPoint(eye) > q.blades + 5) continue;
+        grass.geometry = q.grass < 1 ? grass.userData.simple : grass.userData.original;
+        const fade = Math.pow(Math.max(0, 1.12 - d / q.blades), 1.8);
+        grass.count = Math.min(grass.instanceMatrix.count, Math.round(grass.userData.full * q.grass * THREE.MathUtils.clamp(fade, 0.1, 1)));
+        grass.visible = true;
+        if (!grass.parent) this.root.add(grass);
+      }
+    }
+    for (let i = this.root.children.length - 1; i >= 0; i--) {
+      const mesh = this.root.children[i];
+      if (!mesh.visible) mesh.removeFromParent();
+    }
+    for (const batch of this.batches.values()) batch.flush(this.root);
+  }
+
+  dispose() {
+    for (const batch of this.batches.values()) batch.mesh.dispose();
+  }
+}
