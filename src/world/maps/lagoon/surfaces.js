@@ -91,6 +91,80 @@ const SEABED = /* glsl */ `
   col *= mix(1.0, 0.46 + 0.92 * web1, focus * 0.9 * vS.x);
 `;
 
+// uv.x runs along the grain in metres. uv.y holds what the piece is made of, which board it is and the way across it.
+const TIMBER_PARS = `${pars}
+float rand(float x) { return fract(sin(x * 127.1 + 3.7) * 43758.5453); }
+vec3 dye(float k) {
+  if (k < 0.5) return vec3(0.075, 0.115, 0.215); if (k < 1.5) return vec3(0.62, 0.60, 0.54); if (k < 2.5) return vec3(0.30, 0.095, 0.045); if (k < 3.5) return vec3(0.52, 0.33, 0.085);
+  if (k < 4.5) return vec3(0.045, 0.24, 0.235); if (k < 5.5) return vec3(0.52, 0.30, 0.26); if (k < 6.5) return vec3(0.21, 0.27, 0.31); if (k < 7.5) return vec3(0.58, 0.50, 0.36);
+  if (k < 8.5) return vec3(0.34, 0.145, 0.070); if (k < 9.5) return vec3(0.46, 0.27, 0.085); return vec3(0.33, 0.125, 0.050);
+}`;
+const TIMBER = /* glsl */ `
+  float code = floor(vS.y / 64.0), board = floor(mod(vS.y, 64.0)), across = fract(vS.y), run = vS.x, id = rand(board + code * 7.0);
+  float spot = max(length(dFdx(vW)), length(dFdy(vW))), near = 1.0 - smoothstep(0.012, 0.05, spot), middle = 1.0 - smoothstep(0.05, 0.22, spot);
+  vec4 a = tri(vW, n, 0.055), d = tri(vW, n, 0.41);
+  vec4 grain = texture2D(tDetail, vec2(run * 0.10 + id * 5.0, across * 0.085 + id * 3.1)), hair = texture2D(tDetail, vec2(run * 0.33 + id, across * 0.33 + id * 7.0));
+  float edge = smoothstep(0.0, 0.10, across) * smoothstep(1.0, 0.90, across), wet = smoothstep(1.7, 0.35, vW.y + (a.r - 0.5) * 1.2);
+  rough = 0.88;
+  if (code < 1.5) {
+    vec3 old = mix(vec3(0.225, 0.180, 0.135), vec3(0.430, 0.375, 0.300), id), raw = mix(vec3(0.115, 0.075, 0.046), vec3(0.205, 0.135, 0.080), id);
+    col = code < 0.5 ? mix(old, raw, smoothstep(0.50, 0.72, a.r + (d.r - 0.5) * 0.3) * 0.7) : raw * 0.62;
+    float lines = smoothstep(0.36, 0.62, grain.a), knot = smoothstep(0.80, 0.92, texture2D(tDetail, vec2(run * 0.21 + id * 9.0, across * 0.11 + id)).r);
+    col *= mix(0.62, 1.10, lines) * mix(0.86, 1.10, hair.a) * mix(1.0, 0.45, knot);
+    // Iron nails near the joists, each with a run of rust under it.
+    vec2 nail = vec2(fract(run * 1.15 + id) - 0.5, abs(across - 0.5) - 0.27); nail *= vec2(0.87, 0.28);
+    float head = smoothstep(0.022, 0.014, length(nail)) * near, stain = smoothstep(0.05, 0.0, length(nail * vec2(0.35, 1.0))) * middle;
+    col = mix(col, vec3(0.16, 0.062, 0.028), stain * 0.45); col = mix(col, vec3(0.028, 0.024, 0.022), head);
+    col *= mix(0.38, 1.0, edge);
+    bump = (lines * 0.010 + hair.a * 0.004) * middle + edge * 0.02 * middle - head * 0.004;
+    col = mix(col, vec3(0.085, 0.125, 0.038) * (0.5 + d.b), smoothstep(0.54, 0.70, a.a * 0.6 + d.r * 0.4) * smoothstep(0.0, 0.7, n.y) * 0.45);
+  } else if (code < 2.5) {
+    float straw = texture2D(tDetail, vec2(run * 0.09 + id * 3.0, across * 0.36 + id * 5.0)).a, fine = texture2D(tDetail, vec2(run * 0.16 + id, across * 1.05 + id * 2.0)).a;
+    col = mix(vec3(0.155, 0.115, 0.066), vec3(0.47, 0.375, 0.225), smoothstep(0.28, 0.70, straw * 0.55 + fine * 0.5)) * mix(0.70, 1.14, id);
+    col = mix(col, vec3(0.105, 0.120, 0.045), smoothstep(0.52, 0.68, a.r) * smoothstep(0.2, 0.8, n.y) * 0.6);
+    if (board > 58.5) col *= 0.34;
+    bump = (straw * 0.05 + fine * 0.03) * middle; rough = 0.97;
+  } else if (code < 3.5) {
+    bool dyed = board > 8.5 && board < 10.5;
+    vec3 canvas = dyed ? dye(board) : mix(vec3(0.50, 0.44, 0.335), vec3(0.62, 0.565, 0.455), id);
+    float seam = smoothstep(0.03, 0.0, abs(fract(across * 6.0) - 0.5) - 0.47), weave = mix(1.0, 0.90 + 0.2 * texture2D(tDetail, vec2(run, across * 10.0) * 0.9).b, near);
+    col = canvas * weave * mix(1.0, 0.72, seam) * mix(0.68, 1.12, a.r) * mix(0.86, 1.08, d.r);
+    col = mix(col, canvas * vec3(0.52, 0.46, 0.36), smoothstep(0.55, 0.75, grain.r) * 0.55);
+    float back = max(0.0, -dot(n, uSunDir));
+    glow = col * uSunCol * (0.035 + 0.115 * back);
+    bump = d.r * 0.03 * middle; rough = 0.95;
+  } else if (code < 4.5) {
+    float lay = 0.5 + 0.5 * sin((run * 22.0 + across * 2.0) * 6.2831853);
+    col = vec3(0.36, 0.285, 0.18) * mix(0.62, 1.1, mix(0.6, lay, near)) * mix(0.7, 1.1, d.r); bump = lay * 0.006 * near; rough = 0.95;
+  } else if (code < 5.5) {
+    float worn = smoothstep(0.50, 0.72, grain.a * 0.45 + a.r * 0.35 + hair.a * 0.3) * step(0.5, board > 7.5 || code < 4.5 ? 0.0 : 1.0);
+    col = mix(dye(board), vec3(0.27, 0.225, 0.17), worn * 0.6) * mix(0.72, 1.12, d.r) * mix(0.8, 1.05, edge);
+    glow = col * uSunCol * 0.05 * max(0.0, -dot(n, uSunDir)); rough = 0.8; bump = d.r * 0.01 * middle;
+  } else if (code < 6.5) { col = mix(vec3(0.055, 0.050, 0.048), vec3(0.23, 0.092, 0.038), smoothstep(0.40, 0.65, d.r * 0.6 + a.r * 0.5)); metal = 0.45; rough = 0.62; bump = d.b * 0.01 * middle;
+  } else if (code < 7.5) { float worn = smoothstep(0.42, 0.66, a.r * 0.5 + d.r * 0.5); col = mix(vec3(0.85, 0.52, 0.16), vec3(0.20, 0.13, 0.07), worn); metal = 0.85 - worn * 0.7; rough = 0.36 + worn * 0.4; bump = d.r * 0.02 * middle;
+  } else if (code < 8.5) { float ring = smoothstep(0.035, 0.0, abs(fract(run * 2.6 + id) - 0.5) * 0.4); col = mix(vec3(0.33, 0.265, 0.135), vec3(0.52, 0.44, 0.255), id) * mix(0.72, 1.08, hair.a) * mix(1.0, 0.45, ring); bump = ring * 0.012 * near; rough = 0.6;
+  } else if (code < 9.5) { col = vec3(0.020, 0.030, 0.036); rough = 0.12; metal = 0.0;
+  } else { col = vec3(0.6, 0.4, 0.2); glow = vec3(2.1, 1.05, 0.34) * (0.85 + 0.15 * sin(uClock.x * 7.0 + vW.x * 3.0)); }
+  // Weed and barnacles up to the tide line.
+  vec3 slime = mix(vec3(0.030, 0.042, 0.018), vec3(0.30, 0.29, 0.25), smoothstep(0.62, 0.74, tri(vW, n, 1.3).g) * smoothstep(0.2, 0.7, vW.y));
+  col = mix(col, slime, wet * 0.86 * step(code, 9.5)); rough = mix(rough, 0.36, wet * 0.8);
+`;
+
+// Old laterite and sandstone. uv.x is how open the block sits, uv.y its own shade.
+const TEMPLE = /* glsl */ `
+  float spot = max(length(dFdx(vW)), length(dFdy(vW))), near = 1.0 - smoothstep(0.015, 0.06, spot), middle = 1.0 - smoothstep(0.06, 0.25, spot);
+  vec4 a = tri(vW, n, 0.027), b = tri(vW, n, 0.13), d = tri(vW, n, 0.55);
+  col = mix(vec3(0.36, 0.285, 0.205), vec3(0.53, 0.46, 0.355), vS.y) * mix(0.66, 1.14, b.r) * mix(0.78, 1.16, d.r);
+  col = mix(col, vec3(0.42, 0.185, 0.095), smoothstep(0.50, 0.70, a.a * 0.6 + vS.y * 0.4) * 0.45);
+  col = mix(col, vec3(0.50, 0.50, 0.44), smoothstep(0.60, 0.72, b.g * 0.35 + d.r * 0.55) * 0.35);
+  float rain = smoothstep(0.42, 0.68, mix(texture2D(tDetail, vec2(vW.x * 0.21, vW.y * 0.02)).r, texture2D(tDetail, vec2(vW.z * 0.21, vW.y * 0.02)).r, step(abs(n.z), abs(n.x)))) * (1.0 - abs(n.y));
+  col = mix(col, vec3(0.055, 0.055, 0.050), rain * 0.60);
+  float moss = smoothstep(0.42, 0.66, a.r * 0.6 + b.r * 0.45 + n.y * 0.16);
+  col = mix(col, mix(vec3(0.050, 0.085, 0.018), vec3(0.145, 0.175, 0.045), d.r), moss * 0.72);
+  col *= mix(0.30, 1.0, vS.x);
+  bump = b.r * 0.10 * middle + d.r * 0.035 * middle + tri(vW, n, 2.1).r * 0.008 * near; rough = 0.92;
+`;
+
 export const surfaces = {
   karst: {
     flat: 0.3, body: KARST, pars, uniforms: own, textured: true,
@@ -99,5 +173,13 @@ export const surfaces = {
   seabed: {
     flat: 0, body: SEABED, pars, uniforms: own, textured: true,
     light: 'mix(vec3(0.95,0.80,0.58), vec3(1.05,0.92,0.70), t) * mix(0.72, 1.0, smoothstep(0.1,0.9,p.y))',
+  },
+  timber: {
+    flat: 0, body: TIMBER, pars: TIMBER_PARS, uniforms: own,
+    light: 'mix(mix(mix(mix(vec3(0.42,0.35,0.27) * (0.62 + 0.75 * fract(uv.y * 0.618)), vec3(0.15,0.10,0.065), step(63.9,uv.y)), vec3(0.50,0.40,0.24) * (0.55 + 0.7 * fract(uv.y * 0.37)), step(127.9,uv.y)), mix(vec3(0.74,0.67,0.54), vec3(0.58,0.30,0.11), step(200.9,uv.y) * step(uv.y,202.9)), step(191.9,uv.y)), mix(vec3(0.44,0.35,0.22), mix(vec3(0.44,0.30,0.21), vec3(0.24,0.33,0.36), fract(uv.y * 0.37)), step(319.9,uv.y) * step(uv.y,384.0)), step(255.9,uv.y)) * mix(vec3(1.0), vec3(0.24,0.28,0.17), smoothstep(1.6,0.6,p.y)) + step(639.0,uv.y) * vec3(2.2,1.1,0.4)',
+  },
+  temple: {
+    flat: 0, body: TEMPLE, pars, uniforms: own, textured: true,
+    light: 'mix(mix(vec3(0.46,0.37,0.27), vec3(0.64,0.56,0.43), uv.y), vec3(0.16,0.22,0.07), smoothstep(0.55,0.95,n.y) * (0.25 + 0.5 * t)) * mix(0.4, 1.0, uv.x)',
   },
 };

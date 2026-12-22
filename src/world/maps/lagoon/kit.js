@@ -1,7 +1,9 @@
 import { registerPrefab } from '../../prefabs.js';
 import { SHOALS, shoal } from './bay.js';
+import { bridge, hut, jetty, junk, sampan } from './village.js';
 import { TEETH, arch, mountainParts, needle, startRock, tooth } from './karst.js';
 
+const BRIDGE = 36;
 const rock = (build, extra) => () => {
   const geometry = build();
   return { meshes: [{ kind: 'karst', geometry }], geometry, coarse: 3.6, clearance: 16, ...extra };
@@ -16,3 +18,9 @@ export const MOUNTAIN_PARTS = 6;
 for (let i = 0; i < MOUNTAIN_PARTS; i++) registerPrefab(`mountain${i}`, rock(() => mountainParts()[i], { coarse: 4.4 }));
 
 SHOALS.forEach((box, i) => registerPrefab(`shoal${i}`, () => ({ meshes: [], geometry: shoal(...box) })));
+
+for (const i of [0, 1, 2]) registerPrefab(`hut${i}`, () => hut(i));
+for (const i of [0, 1]) registerPrefab(`sampan${i}`, () => sampan(i));
+registerPrefab('jetty', jetty);
+registerPrefab('junk', junk);
+registerPrefab('bridge', () => bridge(BRIDGE));
