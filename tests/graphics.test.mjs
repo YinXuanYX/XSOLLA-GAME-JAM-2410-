@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Save } from '../src/game/save.js';
-import { changeSetting, choices, resolveQuality, TIERS } from '../src/render/quality.js';
+import { changeSetting, choices, renderSize, resolveQuality, TIERS } from '../src/render/quality.js';
 import { AutoQuality, startingPreset } from '../src/render/auto.js';
 
 test('preset resolution covers scale, pixel ratio, MSAA, shadows and effects', () => {
@@ -59,6 +59,10 @@ test('Auto respects hardware, measured headroom and remembered choices', () => {
   assert.equal(startingPreset('SwiftShader', 3), 'ultraLow');
   assert.equal(startingPreset('Apple M3', 9), 'high');
   assert.equal(startingPreset('Apple M1', 20), 'medium');
+  assert.equal(startingPreset('Apple GPU', 6), 'high');
+  assert.equal(startingPreset('Apple GPU', 6, null, true), 'medium', 'a phone or tablet starts at medium at most');
+  assert.equal(startingPreset('Apple GPU', 40, null, true), 'low');
+  for (const gpu of ['Adreno (TM) 812', 'Mali-G715']) assert.equal(startingPreset(gpu, 6, null, true), 'low');
   assert.equal(startingPreset('NVIDIA GeForce RTX 4080', 6), 'ultra');
   assert.equal(startingPreset('NVIDIA GeForce RTX 4060', 120), 'high');
   assert.equal(startingPreset('NVIDIA GeForce RTX 4080', 6, 'medium'), 'medium');
@@ -110,3 +114,60 @@ test('a chosen 30 fps limit is not mistaken for lag', () => {
 function feedLimited(auto, ms, frames) {
   return Array.from({ length: frames }, () => auto.sample(ms, 1000 / 30)).filter(Boolean);
 }
+
+// Captured at f3aecd8, before phones got their own sizes. Three sizes per preset: dynamic scale 1, 0.84 and 0.72.
+const DESKTOP = {
+  '1280x720': {
+    ultra: '1280x720 1075x605 922x518',
+    high: '1280x720 1075x605 922x518',
+    medium: '1088x612 914x514 783x441',
+    low: '832x468 832x468 832x468',
+    ultraLow: '853x480 717x403 640x360',
+  },
+  '1366x768': {
+    ultra: '1366x768 1147x645 984x553',
+    high: '1366x768 1147x645 984x553',
+    medium: '1161x653 975x548 836x470',
+    low: '888x499 854x480 854x480',
+    ultraLow: '854x480 717x403 640x360',
+  },
+  '1920x1080': {
+    ultra: '1920x1080 1613x907 1382x778',
+    high: '1920x1080 1613x907 1382x778',
+    medium: '1632x918 1371x771 1175x661',
+    low: '1248x702 1048x590 899x505',
+    ultraLow: '853x480 717x403 640x360',
+  },
+  '2560x1440': {
+    ultra: '2560x1440 2150x1210 1843x1037',
+    high: '2560x1440 2150x1210 1843x1037',
+    medium: '2176x1224 1828x1028 1567x881',
+    low: '1248x702 1048x590 899x505',
+    ultraLow: '853x480 717x403 640x360',
+  },
+};
+
+test('desktop windows at pixel ratio 1 keep the sizes they had before phone support', () => {
+  for (const [window, presets] of Object.entries(DESKTOP)) for (const [quality, sizes] of Object.entries(presets)) {
+    const [width, height] = window.split('x').map(Number), q = resolveQuality({ quality });
+    const now = [1, 0.84, 0.72].map((dynamic) => renderSize(q, width, height, 1, dynamic));
+    assert.equal(now.map(({ w, h }) => `${w}x${h}`).join(' '), sizes, `${quality} at ${window}`);
+    for (const { h, pixelRatio } of now) assert.ok(Math.abs(pixelRatio - (q.light ? h / height : 1)) < 0.002);
+  }
+});
+
+test('a dense phone screen gets enough lines, the right shape and room for the dynamic scale', () => {
+  for (const [width, height, dpr] of [[394, 730, 3.25], [780, 360, 3.25], [360, 616, 2], [844, 390, 3]]) {
+    const lines = TIERS.map((quality) => {
+      const q = resolveQuality({ quality }), full = renderSize(q, width, height, dpr), less = renderSize(q, width, height, dpr, 0.72);
+      for (const { w, h, pixelRatio } of [full, less]) {
+        assert.ok(Math.abs(w / h - width / height) < 0.01, `${quality} squashes ${width}x${height} to ${w}x${h}`);
+        assert.ok(pixelRatio * width >= w - 1, `${quality} shows fewer pixels than it draws`);
+      }
+      assert.ok(full.w <= width * dpr + 1);
+      assert.ok(Math.abs(less.w / full.w - 0.72) < 0.01, `${quality} ignores the dynamic scale`);
+      return Math.min(full.w, full.h);
+    });
+    assert.deepEqual(lines, [Math.min(1080, Math.min(width, height) * dpr), Math.min(760, Math.min(width, height) * dpr), 640, 540, 400]);
+  }
+});

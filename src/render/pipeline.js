@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Pass, target } from './pass.js';
 import { createSea } from './light.js';
 import { CloudSea } from './clouds.js';
-import { resolveQuality } from './quality.js';
+import { renderSize, resolveQuality } from './quality.js';
 
 const LINEAR_DEPTH = /* glsl */ `
 varying vec2 vUv; uniform sampler2D tDepth; uniform mat4 uInvProj;
@@ -326,12 +326,8 @@ export class Pipeline {
 
   resize(width = innerWidth, height = innerHeight) {
     const { renderer, quality: q } = this;
-    const pr = Math.min(devicePixelRatio || 1, q.pixelRatio);
-    const base = Math.min(pr * q.scale, (q.maxHeight || Infinity) / height);
-    const scale = Math.min(base, Math.max(base * this.dynamic, q.minHeight / height));
-    const w = Math.max(320, Math.round(width * scale));
-    const h = Math.max(180, Math.round(height * scale));
-    renderer.setPixelRatio(q.light ? scale : pr);
+    const { w, h, pixelRatio } = renderSize(q, width, height, devicePixelRatio || 1, this.dynamic);
+    renderer.setPixelRatio(pixelRatio);
     renderer.setSize(width, height);
     if (this.w === w && this.h === h && this.light === q.light && this.samples === q.samples && this.cloudScale === q.cloud && (q.light || this.mips.length === q.bloom) && this.detail === q.detail) return;
     Object.assign(this, { w, h, light: q.light, samples: q.samples, cloudScale: q.cloud, detail: q.detail });

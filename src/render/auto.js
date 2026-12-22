@@ -2,7 +2,7 @@ import { TIERS } from './quality.js';
 
 export const softwareRenderer = gpu => /swiftshader|llvmpipe|software|basic render|lavapipe/i.test(gpu);
 
-export function startingPreset(gpu, ms, saved) {
+export function startingPreset(gpu, ms, saved, handheld = false) {
   if (TIERS.includes(saved)) return saved;
   if (softwareRenderer(gpu)) return 'ultraLow';
   // A strong card can still have one slow frame while loading, so its name outranks the clock.
@@ -10,7 +10,7 @@ export function startingPreset(gpu, ms, saved) {
   if (/RTX|GTX 10[78]0|RX [5-9]\d{3}|arc a[57]/i.test(gpu)) return 'high';
   if (ms > 56) return 'ultraLow';
   if (/adreno|mali|iris|\b(?:u?hd|vega) graphics|radeon(?:\(tm\))? (?:graphics|\d{3,4}m\b)|intel/i.test(gpu)) return 'low';
-  return ms < 11 ? 'high' : ms < 24 ? 'medium' : 'low';
+  return ms < 11 && !handheld ? 'high' : ms < 24 ? 'medium' : 'low';
 }
 
 export class AutoQuality {

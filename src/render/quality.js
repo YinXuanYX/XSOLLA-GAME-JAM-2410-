@@ -7,7 +7,7 @@ export const OPTIONS = {
 
 const presets = {
   ultra: {
-    scale: { scale: 1, pixelRatio: 2, samples: 4 },
+    scale: { scale: 1, pixelRatio: 2, samples: 4, lines: 1080 },
     shadows: { shadow: 4096, radius: 176, interval: 1 },
     clouds: { cloud: 0.67, steps: 80 },
     foliage: { grass: 1.4, blades: 265, trees: 950 },
@@ -16,7 +16,7 @@ const presets = {
     blur: { blur: 1, taps: 13 },
   },
   high: {
-    scale: { scale: 1, pixelRatio: 1.5, samples: 4 },
+    scale: { scale: 1, pixelRatio: 1.5, samples: 4, lines: 760 },
     shadows: { shadow: 3072, radius: 150, interval: 2 },
     clouds: { cloud: 0.5, steps: 56 },
     foliage: { grass: 1, blades: 200, trees: 700 },
@@ -25,7 +25,7 @@ const presets = {
     blur: { blur: 1, taps: 9 },
   },
   medium: {
-    scale: { scale: 0.85, pixelRatio: 1, samples: 0 },
+    scale: { scale: 0.85, pixelRatio: 1, samples: 0, lines: 640 },
     shadows: { shadow: 2048, radius: 115, interval: 2 },
     clouds: { cloud: 0.42, steps: 40 },
     foliage: { grass: 0.5, blades: 155, trees: 400 },
@@ -34,7 +34,7 @@ const presets = {
     blur: { blur: 0.55, taps: 5 },
   },
   low: {
-    scale: { scale: 0.65, pixelRatio: 1, samples: 0, maxHeight: 702, minHeight: 480 },
+    scale: { scale: 0.65, pixelRatio: 1, samples: 0, maxHeight: 702, minHeight: 480, lines: 540 },
     shadows: { shadow: 0, radius: 42, interval: 3 },
     clouds: { cloud: 0.34, steps: 28 },
     foliage: { grass: 0.13, blades: 95, trees: 195 },
@@ -43,7 +43,7 @@ const presets = {
     blur: { blur: 0, taps: 1 },
   },
   ultraLow: {
-    scale: { scale: 1, pixelRatio: 1, samples: 0, maxHeight: 480, minHeight: 360 },
+    scale: { scale: 1, pixelRatio: 1, samples: 0, maxHeight: 480, minHeight: 360, lines: 400 },
     shadows: { shadow: 0, radius: 30, interval: 3 },
     clouds: { cloud: 0.25, steps: 16 },
     foliage: { grass: 0.055, blades: 0, trees: 145 },
@@ -79,4 +79,16 @@ export function resolveQuality(settings) {
   q.light = q.particles <= 0.17 && q.steps <= 28 && q.shadow <= 1024 && !q.blur;
   q.flat = q.particles < 0.1;
   return q;
+}
+
+// Internal picture size for a window in CSS pixels. Presets scale CSS pixels, which leaves a dense
+// phone screen with very few lines, so there `lines` sets the least the short side may have.
+export function renderSize(q, width, height, dpr = 1, dynamic = 1) {
+  const short = Math.min(width, height), long = Math.max(width, height);
+  const capped = Math.min(dpr, q.pixelRatio);
+  const usual = Math.min(capped * q.scale, (q.maxHeight || Infinity) / height);
+  const base = dpr > 1 ? Math.max(usual, Math.min(dpr, q.lines / short)) : usual;
+  const least = base > usual ? 0 : q.minHeight / height;
+  const scale = Math.max(Math.min(base, Math.max(base * dynamic, least)), 320 / long, 180 / short);
+  return { w: Math.round(width * scale), h: Math.round(height * scale), pixelRatio: q.light ? scale : Math.max(capped, scale) };
 }

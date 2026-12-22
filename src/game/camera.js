@@ -5,6 +5,13 @@ import { clamp, damp, noise3, smoothstep } from '../core/noise.js';
 const _p = new Vector3(), _back = new Vector3(), _right = new Vector3();
 const _hit = { point: new Vector3(), normal: new Vector3(), distance: 0, item: null };
 
+// The field of view setting is vertical, so a tall screen opens it up to keep the sides in view.
+export function fovFor(fov, aspect) {
+  if (aspect >= 1) return fov;
+  const wide = MathUtils.radToDeg(2 * Math.atan(Math.tan(MathUtils.degToRad(fov / 2)) / Math.sqrt(aspect)));
+  return Math.max(fov, Math.min(112, wide));
+}
+
 export class ChaseCamera {
   constructor(camera) {
     this.camera = camera;
@@ -20,8 +27,7 @@ export class ChaseCamera {
     this.eye = new Vector3();
   }
 
-  look(dx, dy) {
-    const k = CAMERA.SENSITIVITY * this.settings.sensitivity;
+  look(dx, dy, k = CAMERA.SENSITIVITY * this.settings.sensitivity) {
     this.yaw -= dx * k;
     this.pitch = clamp(this.pitch - dy * k * (this.settings.invertY ? -1 : 1), -CAMERA.PITCH_LIMIT, CAMERA.PITCH_LIMIT);
   }
@@ -67,7 +73,7 @@ export class ChaseCamera {
       this.pitch + s * 0.055 * noise3(time * 17, 1.3, 0), this.yaw + s * 0.055 * noise3(4.1, time * 17, 0),
       this.roll + s * 0.07 * noise3(0, 7.7, time * 15), 'YXZ');
     const fov = this.settings.fov + CAMERA.FOV_KICK * smoothstep(22, 96, speed) + this.kick * 12;
-    camera.fov += (fov - camera.fov) * damp(7, dt);
+    camera.fov += (fovFor(fov, camera.aspect) - camera.fov) * damp(7, dt);
     camera.updateProjectionMatrix();
   }
 }
