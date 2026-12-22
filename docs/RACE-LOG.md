@@ -28,7 +28,7 @@ Maps must also be fun, each with its own special mechanic:
 4. [x] Server and bots (`race/server`, merged). First real races pass: `tools/race.mjs`, also with `--trouble`
 5. [x] Lobby, vote, HUD, results (`race/ui`, merged)
 6. [ ] Neon Meridian (`race/skyline`)
-7. [ ] Cinder Maw (`race/caldera`)
+7. [x] Cinder Maw (`race/caldera`, merged). Low: 1.12x course 1, 56 calls, 223k triangles. High 1.0 to 1.3x
 8. [ ] Azure Teeth (`race/lagoon`)
 9. [ ] Merge all, real races with `tools/race.mjs`, pictures for maps 1 to 3 in `public/maps`
 9b. [ ] Reviews of the mode itself, running: break it (a1defe11dde35fd2f), play it (a2414c3ea6170270b)
@@ -42,7 +42,6 @@ Maps must also be fun, each with its own special mechanic:
 | Slice | Agent id | Worktree |
 | --- | --- | --- |
 | skyline | a2290713477df6901 | .claude/worktrees/agent-a2290713477df6901 |
-| caldera | a2bf7a45ecc3cdc99 | .claude/worktrees/agent-a2bf7a45ecc3cdc99 |
 | lagoon | a65546afd039e31da | .claude/worktrees/agent-a65546afd039e31da |
 | review: break it | a1defe11dde35fd2f | .claude/worktrees/agent-a1defe11dde35fd2f |
 | review: play it | a2414c3ea6170270b | .claude/worktrees/agent-a2414c3ea6170270b |
@@ -58,6 +57,7 @@ All five hit the usage limit at about 1:10 and were resumed at 5:47. Tell worker
 
 ## Improvement backlog
 
+- Cinder Maw: skimming takes a deliberate dive (line is 15 to 19 m up), ore buckets save little time, masonry on low is plain.
 - On a sideways phone the results tables cover part of the second and third podium steps.
 - Solo hero turned black when racer colours came in (fixed, tested). Look at solo again before the end.
 - Music comes back instead of staying calm when you pause while watching after your own finish.
