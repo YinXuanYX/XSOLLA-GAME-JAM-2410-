@@ -14,12 +14,13 @@ export const BOT_NAMES = [
 // reflex: seconds from the signal to the first move. spot: metres ahead of the people it likes to be.
 // mercy: seconds a person is left alone after a hit. clumsy: may fumble when far ahead of everyone.
 const FIELD = {
-  easy: { effort: [0, 0.3], top: 0.45, hands: [0.35, 0.6], reflex: [0.9, 0.3], spot: [-260, 0], mercy: 12, clumsy: true },
-  mixed: { effort: [0.1, 0.65], top: 0.85, hands: [0.4, 0.85], reflex: [0.75, 0.12], spot: [-220, 40], mercy: 8, clumsy: true },
+  easy: { effort: [0, 0.3], top: 0.45, hands: [0.55, 0.7], reflex: [0.9, 0.3], spot: [-260, 0], mercy: 12, clumsy: true },
+  mixed: { effort: [0.1, 0.65], top: 0.85, hands: [0.55, 0.9], reflex: [0.75, 0.12], spot: [-220, 40], mercy: 8, clumsy: true },
   hard: { effort: [0.55, 1], top: 1, hands: [0.7, 1], reflex: [0.4, 0.06], spot: [-120, 110], mercy: 5, clumsy: false },
 };
 const BAND = 320;                // metres off its spot that turn an effort of 1 into 0
 const CRUISE = [20, 99];         // metres a second a bot is happy with, at effort 0 and 1
+const LOW = 24, SPRINT = 260;    // no dawdling this close above the drop, or this close to the line
 const FUMBLE = { lead: 260, seconds: 3.5, rest: 9 };
 
 // Characters for a grid of `count` bots, spread over the range so a field looks like a field.
@@ -86,8 +87,9 @@ export class Bot {
     this.rush -= dt;
     this.steady -= dt;
     this.fumbling -= dt;
-    const pace = this.rush > 0 ? CRUISE[1] : lerp(CRUISE[0], CRUISE[1], this.effort);
-    const under = level.flown(Math.min(racer.s + 12, level.track.length), this.line).y - flight.position.y;
+    const line = level.flown(Math.min(racer.s + 12, level.track.length), this.line).y, under = line - flight.position.y;
+    const flatOut = this.rush > 0 || line - level.deathY < LOW || racer.s > level.track.length - SPRINT;
+    const pace = flatOut ? CRUISE[1] : lerp(CRUISE[0], CRUISE[1], this.effort);
     const loose = !racer.inCurrent && under < 6, fast = flight.speed > pace;
     if (early || this.fumbling > 0 || (loose && fast && !(v.y < 0 && under > 0) && !pilot.side)) pilot.wait = Math.max(pilot.wait, 0.05);
 
