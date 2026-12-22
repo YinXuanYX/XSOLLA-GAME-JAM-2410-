@@ -1,0 +1,267 @@
+import { randomBytes } from 'node:crypto';
+import { SEATS, VERSION } from '../src/net/protocol.js';
+import { newCode } from './codes.js';
+import { readMessage } from './messages.js';
+import { AWAY } from './Race.js';
+import { Room } from './Room.js';
+
+// Ids travel in one byte. People get 1 to 239 across the whole server, every room numbers its bots from 240.
+const LAST_ID = 239;
+export const LIMITS = {
+  people: LAST_ID, rooms: 40,
+  sockets: 24, roomsEach: 6,                // for one address: a class or an office can share one
+  hello: 10000, idle: 15 * 60000,           // ms to say hello, ms without doing anything
+  talk: { rate: 12, burst: 40 }, motion: { rate: 40, burst: 60 },
+  abuse: 400,                               // refused messages in a row before we hang up
+  behind: 32 * 1024, stuck: 1024 * 1024,    // unsent bytes at which motion is skipped, and at which we hang up
+};
+const ERRORS = {
+  'no-room': 'No room has that code.',
+  full: 'That room is full.',
+  version: 'There is a new version. Reload the page.',
+  busy: 'The race server is full. Try again in a minute.',
+};
+const steady = () => Math.round(performance.timeOrigin + performance.now()); // never jumps when the system clock is set
+const JOINABLE = ['lobby', 'results'];
+const QUIET = ['ping', 'loaded'];           // the game sends these by itself, so they do not count as being there
+
+// Everyone who is connected, and every room. A `client` is one socket, a `person` is a seat that outlives it.
+export class Hub {
+  constructor({ levels, now = steady, random = Math.random, log = console.log, phases, limits = {} }) {
+    Object.assign(this, { levels, now, random, log, phases, limits: { ...LIMITS, ...limits } });
+    this.clients = new Set();
+    this.people = new Map();  // by token
+    this.byId = new Map();
+    this.rooms = new Map();   // by code
+    this.lastId = 0;
+  }
+
+  get stats() { return { rooms: this.rooms.size, players: [...this.clients].filter((c) => c.person).length }; }
+
+  // ---- sockets ----
+
+  admits(address) {
+    let same = 0;
+    for (const c of this.clients) if (c.address === address) same++;
+    return same < this.limits.sockets && this.clients.size < this.limits.people + 20;
+  }
+
+  // socket: { send(data), close(code), kill(), bufferedAmount }
+  open(socket, address) {
+    const now = this.now(), client = { socket, address, person: null, since: now, refused: 0, talk: bucket(this.limits.talk, now), motion: bucket(this.limits.motion, now) };
+    this.clients.add(client);
+    return client;
+  }
+
+  // The one door for everything a stranger can send. Nothing in here may throw.
+  receive(client, data, binary) {
+    if (!this.clients.has(client)) return;
+    try {
+      const now = this.now(), { person } = client;
+      const allowed = take(binary ? client.motion : client.talk, now);
+      const message = allowed && !binary ? readMessage(data) : null;
+      if (!allowed || !(binary || message)) {
+        if (++client.refused > this.limits.abuse) this.#hangUp(client, 1008);
+        return;
+      }
+      client.refused = 0;
+      if (binary) return person?.room?.motion(person.id, data);
+      if (message.type === 'ping') return this.#tell(client, { type: 'pong', t: message.t, now });
+      if (message.type === 'hello') return this.#hello(client, message);
+      if (!person) return;
+      if (!QUIET.includes(message.type)) person.activeAt = now;
+      const own = DOOR[message.type];
+      if (own) own(this, person, message);
+      else {
+        if (message.type === 'profile') Object.assign(person, { name: message.name || person.name, color: message.color });
+        person.room?.message(person.id, message);
+      }
+    } catch (error) {
+      this.#oops('message', error);
+    }
+  }
+
+  close(client) {
+    if (!this.clients.delete(client)) return;
+    const { person } = client;
+    if (!person || person.client !== client) return;
+    person.client = null;
+    person.lostAt = this.now();
+    if (person.room) this.#guard(person.room, () => person.room.drop(person.id));
+    else this.#forget(person);
+  }
+
+  #hello(client, { v, token, name, color }) {
+    if (client.person) return;
+    if (v !== VERSION) {
+      this.#refuse(client, 'version');
+      return this.#hangUp(client, 1000);
+    }
+    let person = this.people.get(token);
+    if (!person) {
+      const id = this.#newId();
+      if (!id) { this.#refuse(client, 'busy'); return this.#hangUp(client, 1013); }
+      person = { id, token: randomBytes(18).toString('base64url'), room: null, address: client.address };
+      this.people.set(person.token, person);
+      this.byId.set(id, person);
+    } else if (person.client) {
+      this.#tell(person.client, { type: 'gone', reason: 'replaced' });
+      this.#hangUp(person.client, 1000);
+    }
+    Object.assign(person, { client, name: name || person.name || `Flyer ${person.id}`, color, activeAt: this.now() });
+    client.person = person;
+    this.#tell(client, { type: 'welcome', id: person.id, token: person.token, v: VERSION, ...(person.room && { room: person.room.code }) });
+    person.room?.back(person.id);
+  }
+
+  #newId() {
+    for (let i = 1; i <= LAST_ID; i++) {
+      const id = ((this.lastId + i - 1) % LAST_ID) + 1;
+      if (this.byId.has(id)) continue;
+      return (this.lastId = id);
+    }
+    return 0;
+  }
+
+  #forget(person) {
+    this.people.delete(person.token);
+    this.byId.delete(person.id);
+  }
+
+  #hangUp(client, code) {
+    const { person } = client;
+    if (person?.client === client && code === 1000) person.client = null; // the seat goes to whoever took over
+    this.close(client);
+    client.socket.close(code);
+  }
+
+  // ---- rooms ----
+
+  quick(person) {
+    if (person.room?.open) return;
+    const open = [...this.rooms.values()].filter((r) => r.open && !r.full && JOINABLE.includes(r.phase));
+    const room = open.sort((a, b) => b.people.length - a.people.length)[0] ?? this.#newRoom(person, true);
+    if (room) this.#enter(person, room);
+  }
+
+  create(person) {
+    const room = this.#newRoom(person, false);
+    if (room) this.#enter(person, room);
+  }
+
+  join(person, code) {
+    const room = this.rooms.get(code);
+    if (person.room && person.room === room) return;
+    if (!room) return this.#refuse(person.client, 'no-room');
+    if (room.full) return this.#refuse(person.client, 'full');
+    this.#enter(person, room);
+  }
+
+  leave(person, reason = 'left') {
+    const { room } = person;
+    if (!room) return;
+    person.room = null;
+    this.#guard(room, () => room.leave(person.id));
+    if (person.client) this.#tell(person.client, { type: 'gone', reason });
+    else this.#forget(person);
+    if (!room.people.length) this.rooms.delete(room.code);
+  }
+
+  #newRoom({ client, address }, open) {
+    const mine = [...this.rooms.values()].filter((r) => r.owner === address).length;
+    if (this.rooms.size >= this.limits.rooms || mine >= this.limits.roomsEach || !this.levels.maps.length) {
+      this.#refuse(client, 'busy');
+      return null;
+    }
+    this.levels.warm();
+    const room = new Room({ code: newCode(this.rooms, this.random), open, levels: this.levels, now: this.now, random: this.random, phases: this.phases, send: (ids, message) => this.#send(ids, message) });
+    room.owner = address;
+    this.rooms.set(room.code, room);
+    return room;
+  }
+
+  #enter(person, room) {
+    const old = person.room;
+    person.room = room;
+    if (old) {
+      this.#guard(old, () => old.leave(person.id));
+      if (!old.people.length) this.rooms.delete(old.code);
+    }
+    this.#guard(room, () => room.join(person.id, person));
+  }
+
+  // A room that breaks is closed, and the others never notice.
+  #guard(room, run) {
+    try { run(); } catch (error) {
+      this.#oops(`room ${room.code}`, error);
+      this.rooms.delete(room.code);
+      for (const person of this.people.values()) {
+        if (person.room !== room) continue;
+        person.room = null;
+        if (person.client) this.#tell(person.client, { type: 'gone', reason: 'closed' });
+        else this.#forget(person);
+      }
+    }
+  }
+
+  #oops(where, error) {
+    const at = String(error?.stack ?? '').split('\n')[1]?.trim() ?? '';
+    this.log(`race: error in ${where}: ${String(error?.message ?? error).replace(/\s+/g, ' ')} ${at}`);
+  }
+
+  // ---- time ----
+
+  tick() {
+    const now = this.now(), { hello, idle } = this.limits;
+    for (const room of [...this.rooms.values()]) this.#guard(room, () => room.tick());
+    for (const client of [...this.clients]) if (!client.person && now - client.since > hello) this.#hangUp(client, 1008);
+    for (const person of [...this.people.values()]) {
+      if (!person.client) { if (now - person.lostAt >= AWAY * 1000) this.leave(person); }
+      else if (person.room && now - person.activeAt > idle) this.leave(person, 'closed');
+    }
+  }
+
+  stop() {
+    for (const client of [...this.clients]) {
+      if (client.person?.room) this.#tell(client, { type: 'gone', reason: 'closed' });
+      this.#hangUp(client, 1001);
+    }
+    this.rooms.clear();
+    this.people.clear();
+    this.byId.clear();
+  }
+
+  // ---- what goes out ----
+
+  #refuse(client, code) { this.#tell(client, { type: 'error', code, text: ERRORS[code] }); }
+  #tell(client, message) { this.#push(client, JSON.stringify(message)); }
+
+  #send(ids, message) {
+    const motion = message instanceof ArrayBuffer, data = motion ? message : JSON.stringify(message);
+    for (const id of ids) {
+      const client = this.byId.get(id)?.client;
+      if (client && !(motion && client.socket.bufferedAmount > this.limits.behind)) this.#push(client, data);
+    }
+  }
+
+  #push(client, data) {
+    if (client.socket.bufferedAmount > this.limits.stuck) return client.socket.kill();
+    client.socket.send(data);
+  }
+}
+
+const DOOR = {
+  quick: (hub, person) => hub.quick(person),
+  create: (hub, person) => hub.create(person),
+  join: (hub, person, { code }) => hub.join(person, code),
+  leave: (hub, person) => hub.leave(person),
+};
+
+const bucket = ({ rate, burst }, now) => ({ rate, burst, left: burst, at: now });
+function take(b, now) {
+  b.left = Math.min(b.burst, b.left + ((now - b.at) / 1000) * b.rate);
+  b.at = now;
+  if (b.left < 1) return false;
+  b.left--;
+  return true;
+}

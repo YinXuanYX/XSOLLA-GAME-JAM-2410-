@@ -1,0 +1,116 @@
+import { Vector3 } from 'three';
+import { clamp, lerp } from '../src/core/noise.js';
+import { Pilot } from '../src/game/pilot.js';
+import { Racer } from '../src/race/Racer.js';
+import { FLAG } from '../src/net/protocol.js';
+
+export const BOT_NAMES = [
+  'Kestrel', 'Marlo', 'Tansy', 'Biscuit', 'Otis', 'Pim', 'Juniper', 'Rook', 'Wren', 'Sprocket', 'Nilo', 'Fable',
+  'Hopper', 'Maple', 'Zuzu', 'Dash', 'Pepper', 'Quill', 'Bramble', 'Tully', 'Odette', 'Gizmo', 'Swift', 'Clover',
+];
+
+// Ranges run from the slowest bot in a field to the fastest.
+// effort: how hard it flies when nobody is near, `top`: the most it ever gives. hands: Pilot skill.
+// reflex: seconds from the signal to the first move. spot: metres ahead of the people it likes to be.
+// mercy: seconds a person is left alone after a hit. clumsy: may fumble when far ahead of everyone.
+const FIELD = {
+  easy: { effort: [0, 0.3], top: 0.45, hands: [0.35, 0.6], reflex: [0.9, 0.3], spot: [-260, 0], mercy: 12, clumsy: true },
+  mixed: { effort: [0.1, 0.65], top: 0.85, hands: [0.4, 0.85], reflex: [0.75, 0.12], spot: [-220, 40], mercy: 8, clumsy: true },
+  hard: { effort: [0.55, 1], top: 1, hands: [0.7, 1], reflex: [0.4, 0.06], spot: [-120, 110], mercy: 5, clumsy: false },
+};
+const BAND = 320;                // metres off its spot that turn an effort of 1 into 0
+const CRUISE = [20, 99];         // metres a second a bot is happy with, at effort 0 and 1
+const FUMBLE = { lead: 260, seconds: 3.5, rest: 9 };
+
+// Characters for a grid of `count` bots, spread over the range so a field looks like a field.
+export function castBots(level, count, random) {
+  const f = FIELD[level], order = Array.from({ length: count }, (_, i) => i);
+  for (let i = count - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  return order.map((i) => {
+    const rank = count > 1 ? clamp((i + random() * 0.6 - 0.3) / (count - 1), 0, 1) : 0.4 + random() * 0.4;
+    const at = ([a, b]) => lerp(a, b, rank);
+    return { rank, effort: at(f.effort), top: f.top, hands: at(f.hands), reflex: at(f.reflex) * (0.7 + random() * 0.6), spot: at(f.spot), mercy: f.mercy, clumsy: f.clumsy };
+  });
+}
+
+// A real Racer flown by a real Pilot. `character` only changes which keys get pressed and when.
+export class Bot {
+  constructor({ level, slot, rivals, character, random }) {
+    this.character = character;
+    this.random = random;
+    this.racer = new Racer(level, { slot, rivals });
+    this.pilot = new Pilot(this.racer, { skill: character.hands, seed: 1 + Math.floor(random() * 1e9) });
+    this.effort = character.effort;
+    this.rush = 2.5;
+    this.fumbling = 0;
+    this.steady = FUMBLE.rest;
+    this.held = 0;
+    this.patience = 0;
+    this.press = false;
+    this.line = new Vector3();
+  }
+
+  // A few times a second. `people` is null when nobody else is really racing.
+  // targets(kind) lists who a relic would hit, each with `bot` and `struck`, the seconds since their last hit.
+  think({ people, length, targets }) {
+    const { racer, character } = this;
+    let want = character.effort;
+    if (people) {
+      const reference = lerp(people.last, people.first, character.rank);
+      const spot = character.spot * (character.spot > 0 ? 1 - reference / length : 1); // nobody camps in front of the finish
+      const lead = racer.s - reference - spot;
+      want = clamp(want - lead / BAND, 0, character.top);
+      const alone = racer.s - people.first;
+      if (character.clumsy && this.steady <= 0 && !racer.inCurrent && alone > FUMBLE.lead) {
+        this.fumbling = FUMBLE.seconds;
+        this.steady = FUMBLE.rest * (1 + this.random()) * (alone > FUMBLE.lead * 2 ? 0.5 : 1);
+      }
+    }
+    this.effort += (want - this.effort) * 0.35;
+    this.press = this.held > this.patience && racer.jam <= 0 && this.#worth(racer.item, targets);
+  }
+
+  #worth(kind, targets) {
+    if (kind === 'gale') return !this.racer.inCurrent && this.racer.flight.speed < 80;
+    if (kind === 'bolt' || kind === 'pulse') {
+      const hits = targets(kind);
+      return hits.length > 0 && hits.every((h) => h.bot || h.struck > this.character.mercy);
+    }
+    return kind === 'ward';
+  }
+
+  step(dt) {
+    const { racer, pilot } = this, { flight, level } = racer, v = flight.velocity;
+    const early = racer.state === 'grid' || racer.sinceGo < this.character.reflex;
+    if (racer.state === 'dead') { this.rush = 4; this.fumbling = 0; }
+    this.rush -= dt;
+    this.steady -= dt;
+    this.fumbling -= dt;
+    const pace = this.rush > 0 ? CRUISE[1] : lerp(CRUISE[0], CRUISE[1], this.effort);
+    const under = level.flown(Math.min(racer.s + 12, level.track.length), this.line).y - flight.position.y;
+    const loose = !racer.inCurrent && under < 6, fast = flight.speed > pace;
+    if (early || this.fumbling > 0 || (loose && fast && !(v.y < 0 && under > 0) && !pilot.side)) pilot.wait = Math.max(pilot.wait, 0.05);
+
+    const input = pilot.step(dt);
+    if (pilot.side && (this.fumbling > 0 || (loose && fast && v.y > -2 && pilot.held > 0.12))) input[pilot.side] = false;
+    if (!racer.inCurrent && Math.hypot(v.x, v.z) > pace && !(under > 6 && v.y < 0)) input.moveZ = -1;
+    if (early) { input.moveX = input.moveZ = 0; input.burst = false; }
+    if (this.fumbling > 0) input.burst = false;
+
+    if (!racer.item || racer.item === 'rolling') { this.held = 0; this.patience = 0.7 + this.random() * 2.6; } else this.held += dt;
+    input.item = this.press;
+    this.press = false;
+    racer.step(dt, input);
+  }
+
+  snapshot(id, t) {
+    const { racer, pilot } = this, { flight } = racer, { left, right } = flight.hooks;
+    const on = {
+      left: left.active, right: right.active, grounded: flight.grounded, dead: racer.state === 'dead', finished: racer.state === 'finished',
+      ward: racer.ward > 0, gale: racer.gale > 0, jam: racer.jam > 0,
+    };
+    let flags = 0;
+    for (const key in on) if (on[key]) flags |= FLAG[key];
+    return { id, t, flags, position: flight.position, velocity: flight.velocity, yaw: pilot.yaw, s: racer.s, flow: racer.flow, left: left.anchor, right: right.anchor };
+  }
+}
