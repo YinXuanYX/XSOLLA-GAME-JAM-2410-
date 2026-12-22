@@ -1,0 +1,81 @@
+import { BufferGeometry, Float32BufferAttribute } from 'three';
+import { fbm3, noise3 } from '../../setpieces/util.js';
+import { FALLS, SINK, SKYLIGHTS } from './karst.js';
+import { locate } from './route.js';
+import { clamp, mix, smax, smooth } from './sdf.js';
+
+// Sandbars that break the surface, along the line: from s0 to s1, offset r0 to r1, half width, height.
+// They catch people who drop too low on the fast stretches.
+// Side spits sit where a bad release drops people.
+export const BARS = [
+  // Cays under the places where a missed hook lands you: time lost, not a fall.
+  // Never at the foot of a cliff, where the rock would hide the next lantern.
+  [240, 286, 14, 11, 12, 1.9], [300, 332, -2, -2, 12, 1.9], [476, 562, 2, 9, 14, 1.9], [574, 608, 2, -2, 17, 1.9], [690, 712, 3, 3, 10, 1.9], [780, 812, -8, -8, 12, 1.9], [828, 882, -8, -4, 15, 1.9], [886, 918, 1, -4, 13, 1.9],
+  [964, 1004, 0, -3, 12, 2.0], [1026, 1044, 10, 10, 10, 2.0], [1084, 1116, 11, 12, 12, 2.0], [1188, 1290, 3, 6, 15, 2.0], [1980, 2034, 16, 8, 16, 2.0], [1994, 2066, -14, -14, 14, 2.0], [2100, 2120, -25, -25, 10, 1.9], [2136, 2192, -6, 5, 12, 2.0],
+  [2232, 2266, 8, 8, 10, 1.9], [2334, 2398, -14, -11, 12, 1.9], [2566, 2592, -10, -8, 10, 1.9], [2772, 2790, 15, 15, 9, 1.9], [2866, 2896, 7, 7, 10, 1.9], [3112, 3132, -10, -10, 11, 1.9], [3086, 3118, -26, -25, 9, 1.9], [3222, 3240, 2, 2, 12, 1.9], [3276, 3318, 4, 8, 13, 1.9],
+  [366, 424, 15, 17, 14, 2.0], [2112, 2176, 14, 17, 15, 2.0], [2598, 2666, 15, 17, 12, 2.0], [2690, 2752, 14, 17, 14, 2.0], [2432, 2476, -16, -20, 14, 2.0], [2908, 3000, -6, -16, 21, 2.0], [2900, 2944, 12, 10, 14, 1.9], [900, 952, 17, 20, 12, 2.1], [186, 226, 14, 12, 13, 1.9], [200, 228, -15, -14, 11, 1.9],
+  [236, 304, -2, 4, 14, 1.9], [326, 400, 6, -4, 14, 2.0], [418, 462, -7, 0, 13, 1.8],
+  [2206, 2276, 2, -5, 14, 2.0], [2304, 2376, -6, 4, 15, 2.0], [2408, 2476, 6, -3, 14, 1.9], [2502, 2582, -4, 5, 15, 2.0], [2612, 2682, 5, -4, 14, 2.0], [2708, 2790, -4, 5, 15, 2.0], [2820, 2886, 4, 0, 14, 1.9],
+];
+
+const shelf = (s, from, to, soft = 60) => smooth(from - soft, from, s) * smooth(to + soft, to, s);
+
+// Height of the sea floor at a point, in metres above the water. Everything that reaches air is solid.
+export function bed(x, z) {
+  const { s, r } = locate(x, z), off = Math.abs(r);
+  const slow = fbm3(x * 0.006, 3.1, z * 0.006, 3), mid = fbm3(x * 0.031, 7.7, z * 0.031, 3);
+  let h = -21 + slow * 15 + mid * 3;
+  // Shallows: the village, the reef run and the finish.
+  const wide = 95 + slow * 90;
+  const flats = Math.max(shelf(s, 120, 470), shelf(s, 2130, 2900, 90)) * smooth(wide + 70, wide - 20, off);
+  h = mix(h, -3.4 + mid * 3.6 + slow * 2, flats);
+  if (s > 3080) h = mix(h, -2.2 + mid * 2, smooth(3080, 3200, s) * smooth(190, 90, off));
+  const pool = Math.hypot(x - SINK.x, z - SINK.z);
+  if (pool < 170) {
+    h = mix(h, mix(-8, -1.4, smooth(30, 92, pool)) + mid * 2, smooth(160, 110, pool));
+    // A beach round the foot of the wall, washed away where the falls land.
+    const a = Math.atan2(SINK.z - z, x - SINK.x), dry = FALLS.reduce((k, f) => k * (1 - Math.exp(-(((Math.atan2(Math.sin(a - f.a), Math.cos(a - f.a)) * 84) / (f.w * 0.9 + 3)) ** 2))), 1);
+    h = smax(h, 2.2 - 3.4 * (1 - dry) + mid - (Math.max(0, 80 - pool) / 11) ** 2 * 2.2, 1.6);
+  }
+  if (pool >= 128 && z < -800 && z > SINK.z) {
+    // Pale sand on the cave floor, with a beach under each skylight.
+    h = mix(h, -4.6 + mid * 3, smooth(80, 40, off));
+    for (const b of SKYLIGHTS) h = smax(h, 2.4 + mid * 1.4 - (Math.hypot(x - b.x - b.r * 0.4, (z - b.z) * 0.7) / b.r) ** 2 * 1.7, 2);
+  }
+  for (const [s0, s1, r0, r1, w, top] of BARS) {
+    if (s < s0 - 60 || s > s1 + 60 || off > 70) continue;
+    const t = clamp((s - s0) / (s1 - s0)), side = r - mix(r0, r1, t) - 5 * Math.sin(s * 0.045);
+    const over = Math.max(0, s0 - s, s - s1), q = Math.hypot(side / (w * (0.75 + 0.4 * noise3(s * 0.04, r0, 1))), over / 15);
+    h = smax(h, top + 0.25 * noise3(x * 0.08, 1, z * 0.08) - 2.1 * q ** 3.2, 1.6);
+  }
+  // The finish: a long bar that carries the temple terrace.
+  const fx = x / 62, fz = (z + 2985) / 88;
+  h = smax(h, 2.6 + mid * 0.6 - 4.4 * (fx * fx + fz * fz) ** 1.3, 2);
+  return h;
+}
+
+// Sand above the waterline, as collision for one stretch. The visible sand is the sea floor itself.
+export function shoal(x0, z0, x1, z1, cell = 3) {
+  const nx = Math.ceil((x1 - x0) / cell), nz = Math.ceil((z1 - z0) / cell), pos = [], idx = [], id = new Int32Array((nx + 1) * (nz + 1)).fill(-1), high = new Float32Array(id.length);
+  for (let k = 0; k <= nz; k++) for (let i = 0; i <= nx; i++) high[k * (nx + 1) + i] = bed(x0 + i * cell, z0 + k * cell);
+  const at = (i, k) => {
+    const n = k * (nx + 1) + i;
+    if (id[n] < 0) { id[n] = pos.length / 3; pos.push(x0 + i * cell, high[n], z0 + k * cell); }
+    return id[n];
+  };
+  for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+    const n = k * (nx + 1) + i;
+    if (Math.max(high[n], high[n + 1], high[n + nx + 1], high[n + nx + 2]) < 0.1) continue;
+    const a = at(i, k), b = at(i + 1, k), c = at(i, k + 1), d = at(i + 1, k + 1);
+    idx.push(a, c, b, b, c, d);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+export const SHOALS = [
+  [-52, -470, 52, -170], [-76, -862, 50, -488], [-20, -1100, 100, -862], [-104, -1304, 104, -1096], [-60, -1780, 84, -1556], [-90, -2160, 30, -1780], [-60, -2600, 110, -2160], [-60, -2820, 60, -2600], [-84, -3090, 84, -2820],
+];

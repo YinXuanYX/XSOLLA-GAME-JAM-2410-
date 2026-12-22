@@ -1,0 +1,32 @@
+import { registerPrefab } from '../../prefabs.js';
+import { SHOALS, shoal } from './bay.js';
+import { galleon } from './galleon.js';
+import { startCourt, temple } from './ruins.js';
+import { bridge, hut, jetty, junk, liftnet, sampan } from './village.js';
+import { MOUNTAIN_PARTS, TEETH, arch, mountainParts, needle, ridge, startRock, tooth } from './karst.js';
+
+const BRIDGE = 54;
+const rock = (build, extra) => () => {
+  const geometry = build();
+  return { meshes: [{ kind: 'karst', geometry }], geometry, coarse: 3.6, clearance: 16, ...extra };
+};
+
+for (const [name, recipe] of Object.entries(TEETH)) registerPrefab(name, rock(() => tooth(recipe)));
+registerPrefab('needle', rock(needle));
+registerPrefab('gateArch', rock(arch));
+registerPrefab('ridge', rock(ridge));
+registerPrefab('startRock', rock(startRock, { bare: (p) => Math.hypot(p.x, p.z + 3) < 22 && p.y < 26 }));
+
+for (let i = 0; i < MOUNTAIN_PARTS; i++) registerPrefab(`mountain${i}`, rock(() => mountainParts()[i], { coarse: 4.4 }));
+
+SHOALS.forEach((box, i) => registerPrefab(`shoal${i}`, () => ({ meshes: [], geometry: shoal(...box) })));
+
+for (const i of [0, 1, 2]) registerPrefab(`hut${i}`, () => hut(i));
+for (const i of [0, 1]) registerPrefab(`sampan${i}`, () => sampan(i));
+registerPrefab('jetty', jetty);
+registerPrefab('liftnet', liftnet);
+registerPrefab('junk', junk);
+registerPrefab('bridge', () => bridge(BRIDGE));
+registerPrefab('galleon', galleon);
+registerPrefab('startCourt', startCourt);
+registerPrefab('temple', temple);
