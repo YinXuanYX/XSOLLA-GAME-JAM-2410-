@@ -125,6 +125,8 @@ export class SceneryBatches {
       const far = coarse ? this.batch(simplify(geometry, coarse), material, 1) : null;
       part.items.push({ kind, full: this.batch(geometry, material, 1), far, data: matrix.elements });
     }
+    // A prefab can bring one plain mesh for Low, so a whole piece costs a single small draw there.
+    if (prefab.light) part.light = { batch: this.batch(prefab.light.geometry, surface(prefab.light.kind, true), 1), data: matrix.elements };
     if (!prefab.green) return;
     const group = dress({ prefab }, palette);
     for (const mesh of [...group.children]) {
@@ -179,6 +181,10 @@ export class SceneryBatches {
         if (d > reach) continue;
         const visible = frustum.intersectsSphere(part.bounds), cast = !!shadow && shadow.intersectsSphere(part.bounds);
         if (!visible && !cast) continue;
+        if (q.light && part.light) {
+          if (visible) part.light.batch.push(part.light.data, false);
+          continue;
+        }
         for (const item of part.items) {
           let batch = item.full;
           if (item.kind === 'tree' || item.kind === 'rocks') {

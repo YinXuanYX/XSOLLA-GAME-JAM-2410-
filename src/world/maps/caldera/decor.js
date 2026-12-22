@@ -1,0 +1,160 @@
+import * as THREE from 'three';
+import { ATMOS, MOODS } from '../../../render/atmosphere.js';
+import { rng } from '../../../core/noise.js';
+import { OreLine, Vents, Wake } from './breath.js';
+import { Bombs, Draft, Fountains, Sparks, SITES } from './fire.js';
+import { Falls } from './falls.js';
+import { Lake } from './lake.js';
+import { EmberSky } from './sky.js';
+import { FIRES, LAKE, LAVA, bakeTextures } from './lava.js';
+import { SKYLIGHTS, farRocks } from './prefabs.js';
+import { Haze, Shafts, Smoke } from './smoke.js';
+import { Crater, VENT, runs } from './wall.js';
+
+const HOLE = new THREE.Vector3(0.46, 0.66, -0.76).normalize();
+const JETS = [1, 2, 3];
+const DIM = [0.105, 0.066, 0.066], OPEN = [5000, 6000, 0];
+
+export class Decor {
+  constructor(level) {
+    this.level = level;
+    this.root = new THREE.Group();
+    this.fx = new THREE.Group();
+    this.falls = new Falls(level.placements.flatMap(({ prefab, matrix, scale }) => (prefab.falls ?? []).map((f) => ({
+      at: new THREE.Vector3(...f.at).applyMatrix4(matrix), dir: new THREE.Vector3(...f.dir).transformDirection(matrix).setY(0).normalize(),
+      width: f.width * scale, thick: f.thick, speed: f.speed, lift: f.lift ?? 0,
+    }))), runs());
+    this.lake = new Lake(level, [
+      ...this.falls.list.map(({ foot, width }) => ({ x: foot.x, z: foot.z, reach: 26 + width * 1.6 })),
+      ...level.pads.map(({ position: p, radius }) => ({ x: p.x, z: p.z, reach: radius * 2.7 })),
+    ]);
+    this.sky = new EmberSky(VENT, HOLE);
+    this.crater = new Crater();
+    this.fountains = new Fountains();
+    this.bombs = new Bombs(VENT);
+    this.sparks = new Sparks();
+    this.vents = new Vents(level);
+    this.ore = new OreLine(level);
+    this.wake = new Wake();
+    this.draft = new Draft(level, level.currents.filter((c) => c.speed > 80));
+    this.haze = new Haze();
+    this.smoke = new Smoke(this.#banks());
+    const [from, to] = level.course.tube;
+    this.shafts = new Shafts(SKYLIGHTS.map(({ at, turn, size }) => {
+      const s = from + (to - from) * at;
+      return { at: level.track.place(s, Math.cos(turn) * 34, 6 + Math.sin(turn) * 34).clone(), size };
+    }), HOLE);
+    this.root.add(this.lake.mesh, this.falls.mesh, this.crater.root, this.vents.cones, this.vents.bubble, this.ore.root, this.sky.mesh, this.sky.card);
+    this.fx.add(this.haze.mesh, this.shafts.mesh, this.bombs.mesh, this.fountains.mesh, this.smoke.mesh, this.sparks.mesh, this.draft.mesh, this.vents.jet, this.ore.glow, this.wake.mesh);
+    // Every column of light in the place: falls first, then the vents that are blowing.
+    this.lights = this.falls.list.map((f) => ({ x: f.foot.x * 0.4 + f.at.x * 0.6, y0: LAKE, y1: f.at.y, z: f.foot.z * 0.4 + f.at.z * 0.6, power: 430 * f.width ** 0.7, d: 0 }));
+    this.jets = level.pads.map(({ position: p, lift }) => ({ x: p.x, y0: LAKE, y1: LAKE + 26 + lift, z: p.z, power: 0, d: 0 }));
+    this.lights.push(...this.jets);
+    this.held = [];
+    this.fountains.set(0, VENT.x, VENT.y, VENT.z, 300, { spread: 0.24, size: 13 });
+    this.falls.list.slice(0, SITES - 4).forEach(({ foot, width }, i) => this.fountains.set(4 + i, foot.x, LAKE, foot.z, 7 + width * 0.7, { spread: 0.62, size: 0.8 }));
+  }
+
+  // Smoke that stays put: round the top of the climb and at the feet of the falls.
+  #banks() {
+    const { level } = this, r = rng(17), out = [];
+    const add = (p, spread, size) => out.push([p.x + r.range(-1, 1) * spread, p.y + r.range(-0.5, 0.5) * spread, p.z + r.range(-1, 1) * spread, size * r.range(0.75, 1.3)]);
+    for (const [s, side, u, spread, size, n] of level.course.smoke ?? []) for (let i = 0; i < n; i++) add(level.track.place(s + r.range(-20, 20), side, u), spread, size);
+    for (const { foot } of this.falls.list) for (let i = 0; i < 3; i++) add(_v.copy(foot).setY(LAKE + 9), 15, 21);
+    return out;
+  }
+
+  setQuality(q) {
+    this.lake.setQuality(q);
+    this.falls.setQuality(q);
+    this.fountains.setQuality(q);
+    this.crater.setQuality(Boolean(q.light), farRocks(this.level.course.distant, q.light));
+    this.sky.setQuality(q);
+    this.vents.setQuality(q);
+    this.haze.mesh.visible = this.shafts.mesh.visible = this.smoke.mesh.visible = this.bombs.mesh.visible = !q.light;
+    this.sparks.mesh.visible = this.fountains.mesh.visible = !q.flat;
+    this.draft.mesh.visible = !q.light;
+    this.draft.mesh.geometry.instanceCount = Math.round(this.draft.count * q.particles);
+    this.smoke.mesh.geometry.instanceCount = q.particles < 1 ? Math.round(this.smoke.count * 0.7) : this.smoke.count;
+    this.sparks.mesh.geometry.instanceCount = Math.round(this.sparks.count * (q.light ? 0.12 : q.particles));
+    if (this.light !== !!q.light) { this.light = !!q.light; this.stale = true; }
+    this.#clearAir();
+    this.near = q.lod < Infinity ? q.distance : 0;
+  }
+
+  update(dt, time, run, camera, pipeline) {
+    this.#air();
+    if (this.stale) {
+      this.stale = false;
+      this.unbake?.();
+      this.unbake = bakeTextures(pipeline.renderer, this.light);
+      if (this.light) this.sky.bake(pipeline.renderer);
+    }
+    this.sky.update(dt, camera);
+    this.sparks.uniforms.uVel.value.copy(run.flight.velocity);
+    if (this.haze.mesh.visible) { this.haze.update(camera, pipeline); this.smoke.update(pipeline); }
+    this.vents.update(time, run.time);
+    this.ore.update(time, run);
+    this.wake.update(dt, time, run);
+    this.#breathe(time, camera.position);
+    this.haze.uniforms.uSkim.value = run.skim ?? 0;
+    this.lake.uniforms.uBreath.value = run.time;
+    this.#warm(run.skim ?? 0, pipeline);
+    this.#shine(time, camera.position);
+  }
+
+  // The crater and the cone stay in view at every quality, so only phones fade things out early, and they
+  // fade to the dim red of the lake's haze.
+  #air() {
+    if (this.light) ATMOS.uHorizon.value.set(DIM);
+    else if (this.near) ATMOS.uRange.value.set(OPEN);
+  }
+
+  #clearAir() {
+    ATMOS.uHorizon.value.set(MOODS.ember.horizon);
+    if (this.near) ATMOS.uRange.value.set([this.near * 0.56, this.near, 0]);
+  }
+
+  // A blast lights the rock round it, and the three nearest vents also throw clots of lava.
+  #breathe(time, eye) {
+    const { pads, state, size } = this.vents;
+    this.jets.forEach((jet, i) => { const x = state[i].y; jet.power = 5200 * Math.min(1, x * 9) * Math.max(0, 1 - x / 1.9) + state[i].z ** 2 * 900; });
+    for (const slot of JETS) {
+      let best = -1, near = 420;
+      pads.forEach((p, i) => { const d = p.position.distanceTo(eye); if (d < near && !JETS.some((k) => k < slot && this.held[k] === i)) { near = d; best = i; } });
+      this.held[slot] = best;
+      if (best < 0) this.fountains.sites[slot].w = 0;
+      else this.fountains.set(slot, state[best].x, LAKE, state[best].w, size[best].y * 0.8, { start: time - state[best].y, length: 1.25, spread: 0.19, size: 0.85 });
+    }
+  }
+
+  // Skimming turns the light from below up, so the hero glows with the heat they are taking.
+  #warm(skim, { scene }) {
+    this.hemi ??= scene.children.find((o) => o.isHemisphereLight);
+    if (!this.hemi || this.light) return;
+    this.hemi.groundColor.setRGB(0.46 + 1.7 * skim, 0.155 + 0.50 * skim, 0.055 + 0.10 * skim);
+  }
+
+  // Hands the nearest columns of light to the rock shaders.
+  #shine(time, eye) {
+    const { uFire, uFirePower } = LAVA;
+    for (const l of this.lights) l.d = l.power > 0 ? (l.x - eye.x) ** 2 + (l.z - eye.z) ** 2 : Infinity;
+    for (let i = 0; i < FIRES; i++) {
+      let best = null;
+      for (const l of this.lights) if (l.d < Infinity && (!best || l.d < best.d)) best = l;
+      uFirePower.value[i] = best ? best.power * (0.92 + 0.08 * Math.sin(time * 7.3 + i * 2) * Math.sin(time * 3.1 + i)) : 0;
+      if (!best) continue;
+      uFire.value[i].set(best.x, best.y0, best.y1, best.z);
+      best.d = Infinity;
+    }
+  }
+
+  dispose() {
+    this.#clearAir();
+    for (const part of [this.lake, this.falls, this.sky, this.crater, this.vents, this.ore]) part.dispose();
+    this.unbake?.();
+    LAVA.uFirePower.value.fill(0);
+  }
+}
+
+const _v = new THREE.Vector3();
