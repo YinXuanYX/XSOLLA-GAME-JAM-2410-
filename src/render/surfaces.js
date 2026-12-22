@@ -156,7 +156,8 @@ const SURFACES = {
       col *= 1.0 - 0.18 * wet;
       bump += rain.r * 0.038 * wet;
     }` },
-  gold: { flat: 0, body: `vec4 b = tri(vW, n, 0.16), d = tri(vW, n, 0.6); float worn = smoothstep(0.52, 0.72, b.r); col = mix(vec3(1.0, 0.62, 0.22), vec3(0.42, 0.30, 0.18), worn); metal = 1.0 - worn * 0.5; rough = 0.24 + worn * 0.4 + d.b * 0.14; bump = d.b * 0.05 + b.g * 0.08; glow = vec3(1.0, 0.58, 0.22) * (1.0 - worn * 0.8) * (0.035 + 0.045 * uSnow);` },
+  // Clean brass. A soft tarnish and fine scratches, never patches.
+  gold: { flat: 0, body: `vec4 b = tri(vW, n, 0.09), d = tri(vW, n, 0.6); float tarnish = smoothstep(0.46, 0.78, b.r); col = mix(vec3(1.0, 0.63, 0.25), vec3(0.74, 0.44, 0.17), tarnish * 0.75); metal = 1.0; rough = 0.25 + tarnish * 0.20 + (d.b - 0.5) * 0.10; bump = d.b * 0.004; glow = vec3(1.0, 0.58, 0.22) * (1.0 - tarnish * 0.6) * (0.035 + 0.045 * uSnow);` },
   copper: { flat: 0, body: `vec4 b = tri(vW, n, 0.1), d = tri(vW, n, 0.5); float worn = smoothstep(0.38, 0.62, b.r + (1.0 - n.y) * 0.05); col = mix(vec3(0.86, 0.42, 0.22), vec3(0.20, 0.48, 0.42), worn); metal = 1.0 - worn * 0.75; rough = 0.3 + worn * 0.45; bump = d.b * 0.07;` },
   steel: { flat: 0, body: /* glsl */ `
     vec4 a = tri(vW, n, 0.045), b = tri(vW, n, 0.21), d = tri(vW, n, 0.85);
