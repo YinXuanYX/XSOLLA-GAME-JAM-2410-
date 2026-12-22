@@ -169,7 +169,7 @@ export class Water {
     this.mesh.renderOrder = -20;
   }
 
-  setQuality(q) { this.uniforms.uMarch.value = q.detail ? 18 : q.samples ? 15 : 7; }
+  setQuality(q) { this.uniforms.uMarch.value = q.detail ? 18 : q.samples ? 13 : 7; }
 
   update(camera, pipeline, sky, spray) {
     this.mesh.position.set(camera.position.x, 0, camera.position.z);

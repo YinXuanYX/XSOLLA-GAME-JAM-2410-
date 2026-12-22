@@ -10,7 +10,7 @@ import { locate } from './route.js';
 const KINDS = ['tooth2', 'tooth3', 'tooth4', 'tooth7'];
 
 function far(name, bald) {
-  const g = simplify(prefab(name).geometry, 5.2), p = g.attributes.position, n = g.attributes.normal, r = rng(name.charCodeAt(5) * 7), idx = g.index, crowns = [];
+  const g = simplify(prefab(name).geometry, 6.6), p = g.attributes.position, n = g.attributes.normal, r = rng(name.charCodeAt(5) * 7), idx = g.index, crowns = [];
   const rock = new THREE.BufferGeometry();
   for (const key of ['position', 'normal', 'uv']) rock.setAttribute(key, g.attributes[key].clone());
   rock.setIndex(idx.clone());

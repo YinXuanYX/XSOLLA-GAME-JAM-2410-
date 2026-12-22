@@ -48,7 +48,7 @@ export const figCrown = () => {
 };
 
 function stone(r) {
-  const g = new THREE.IcosahedronGeometry(1, 2), p = g.attributes.position, o = r() * 90, v = V();
+  const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position, o = r() * 90, v = V();
   for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); v.multiplyScalar(0.72 + 0.42 * noise3(v.x * 1.4 + o, v.y * 1.4, v.z * 1.4) + 0.16 * noise3(v.x * 4 + o, v.y * 4, v.z * 4)); v.y *= 0.72; p.setXYZ(i, v.x, v.y, v.z); }
   g.computeVertexNormals();
   g.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: p.count }, (_, i) => [0.45 + 0.5 * clamp(p.getY(i) + 0.5), 0]).flat(), 2));

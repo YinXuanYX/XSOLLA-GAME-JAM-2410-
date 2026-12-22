@@ -168,7 +168,7 @@ export class Jungle {
 
   setQuality(q) {
     this.share = q.detail ? 1 : q.grass < 1 ? 0.6 : 0.88;
-    this.near = q.detail ? 140 : q.grass < 1 ? 58 : 88;
+    this.near = q.detail ? 140 : q.grass < 1 ? 58 : 76;
     this.reach = Math.max(170, q.trees * 1.35);
     for (const c of this.chunks) c.mode = -1;
   }
@@ -177,7 +177,7 @@ export class Jungle {
     _frustum.setFromProjectionMatrix(_view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     let changed = false;
     for (const c of this.chunks) {
-      const d = c.sphere.distanceToPoint(camera.position), seen = d < this.reach && _frustum.intersectsSphere(c.sphere), cast = Boolean(shadow) && d < 150 && shadow.intersectsSphere(c.sphere);
+      const d = c.sphere.distanceToPoint(camera.position), seen = d < this.reach && _frustum.intersectsSphere(c.sphere), cast = Boolean(shadow) && d < 95 && shadow.intersectsSphere(c.sphere);
       // Far chunks thin out in steps, and every plant left stands for its lost neighbours.
       const mode = !seen && !cast ? 0 : (cast ? 1 : 0) + (d < this.near ? 2 : 4 + 2 * Math.min(6, Math.floor((d - this.near) / 130)));
       if (mode !== c.mode) { c.mode = mode; changed = true; }

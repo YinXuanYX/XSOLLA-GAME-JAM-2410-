@@ -123,7 +123,7 @@ export class Lite {
   // One in four plants, a size up, merged by stretch.
   #plant(plants) {
     const kinds = PLANT_NAMES.map((name) => plantGeometry(name, true)), bands = new Map(), n = new THREE.Matrix3(), m = new THREE.Matrix4(), v = new THREE.Vector3();
-    const chosen = plants.filter(([name], i) => (i * 7) % 20 < (/^tree|^palm/.test(name) ? 6 : name === 'root' || name === 'fern' ? 0 : 3));
+    const chosen = plants.filter(([name], i) => (i * 7) % 20 < (/^tree|^palm/.test(name) ? 5 : name === 'root' || name === 'fern' ? 0 : 2));
     for (const [name, e] of chosen) { const k = bandOf(e[14]); if (!bands.has(k)) bands.set(k, { list: [], verts: 0, index: 0 }); const b = bands.get(k), g = kinds[PLANT_NAMES.indexOf(name)]; b.list.push([g, e]); b.verts += g.attributes.position.count; b.index += g.index.count; }
     for (const [key, { list, verts, index }] of bands) {
       const pos = new Float32Array(verts * 3), nor = new Int8Array(verts * 4), uv = new Uint16Array(verts * 2), leaf = new Uint8Array(verts * 4), idx = new Uint32Array(index);
