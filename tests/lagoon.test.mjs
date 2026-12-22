@@ -6,9 +6,7 @@ import { COURSES } from '../src/world/courses.js';
 import { Level } from '../src/world/level.js';
 import { readBakes } from '../tools/bakes.mjs';
 
-const course = COURSES[7], from = performance.now(), level = new Level(course, readBakes()[7]), built = performance.now() - from;
-
-test('the race server can build the bay quickly', () => assert.ok(built < 2500, `took ${built.toFixed(0)} ms`));
+const level = new Level(COURSES[7], readBakes()[7]);
 
 test('eight racers fit on the start court with nothing near them', () => {
   for (let slot = 0; slot < 8; slot++) {

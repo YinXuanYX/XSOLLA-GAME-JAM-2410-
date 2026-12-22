@@ -26,6 +26,8 @@ export class Pilot {
     this.yaw = run.level.spawnYaw;
     this.pitch = 0.2;
     this.wait = 0.4;
+    this.far = -Infinity;
+    this.idle = 0;
     this.side = null;
     this.goal = null;
     this.wobble = [0, 0];
@@ -53,7 +55,10 @@ export class Pilot {
       this.wait = 0.3 + this.reaction;
     }
     this.stuck = flight.speed < 9 && run.state === 'running' ? (this.stuck ?? 0) + dt : 0;
-    if (this.stuck > 3) { this.stuck = 0; run.reset(); }
+    // Swinging about behind a cliff is fast but gets nowhere, so progress counts too.
+    if (run.state !== 'running') this.far = -Infinity;
+    else if (run.s > this.far + 3) { this.far = run.s; this.idle = 0; } else this.idle += dt;
+    if (this.stuck > 3 || this.idle > 6) { this.stuck = this.idle = 0; run.reset(); }
     const next = this.#next();
     const cur = this.side && flight.hooks[this.side];
 

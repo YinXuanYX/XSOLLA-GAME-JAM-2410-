@@ -33,8 +33,9 @@ export default {
   // The water is your engine. Fly low to fill Flow, ride the blowholes, or catch something that is already moving.
   skim: { y: 0, high: 9 }, podium: { ahead: 60, u: 5.8 },
   pads: [
-    // Three jets round the rock in the pool. Together they lift you up the inside of the lap.
-    ...[[0.95, 0], [2.35, 2.2], [3.85, 0.4]].map(([a, phase]) => jet(lapAt(a), -13, { kick: 16, lift: 30, column: 74, radius: 8.5, beat: { every: 4.4, on: 1.7, phase } })),
+    // Three jets round the pillar in the pool. Each stops short of the line, so it lifts whoever has dropped
+    // below and never throws a climber out over the wall.
+    ...[[0.95, 0, 18], [2.35, 2.2, 32], [3.85, 0.4, 48]].map(([a, phase, column]) => jet(lapAt(a), -13, { kick: 18, lift: 28, column, radius: 9, beat: { every: 4.4, on: 1.7, phase } })),
     // The low road. One swell runs down it, so if the first jet is blowing the next two will be when you get there.
     jetAt(-49, -1990, { kick: 22, lift: 34, column: 13, radius: 11, beat: { every: 3.6, on: 2.0, phase: 1.2 } }),
     jetAt(-32, -2204, { kick: 22, lift: 5, column: 14, radius: 17, beat: { every: 3.6, on: 2.4, phase: 2.35 } }),
