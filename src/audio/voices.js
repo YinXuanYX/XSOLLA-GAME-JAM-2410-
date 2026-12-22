@@ -141,7 +141,10 @@ export const PITCHED = {
       for (let i = 0; i < out.length; i++) out[i] += twin[i] * 0.7;
       const rand = random(midi);
       addNoise(out, { length: 0.05, hz: 420, q: 1.4, env: decay(0.001, 0.05), amp: 0.25, rand });
-      return { ...finish(out, { fadeIn: 0.0012, fadeOut: 0.3 }), hz };
+      finish(out);
+      // Rounds off the pick so the string body, not the click, sets the level.
+      saturate(out, 2);
+      return { ...finish(out, { peak: 0.75, fadeIn: 0.0015, fadeOut: 0.3 }), hz };
     },
   },
   pizz: {

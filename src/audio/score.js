@@ -16,7 +16,7 @@ const INSTRUMENTS = {
   flute: { gain: 0.42, attack: 0.09, release: 0.35, vibrato: 0.005 },
   bass: { gain: 0.7, attack: 0.008, release: 0.12, cutoff: [180, 900] },
   sub: { gain: 0.54, attack: 0.05, release: 0.35 },
-  harp: { gain: 0.42, ring: 2, cutoff: [900, 9000] },
+  harp: { gain: 0.4, ring: 2, cutoff: [900, 9000] },
   pizz: { gain: 0.58, cutoff: [600, 5200] },
   glass: { gain: 0.3, ring: 1.7, release: 0.8 },
 };
