@@ -12,6 +12,14 @@ Kept while the user is away. Newest facts win. Contract: `docs/MULTIPLAYER.md`.
 
 Map graphics are the key focus: really detailed and realistic. And they must run well, above all on low graphics. Targets for low and ultra low at the worst point of the line: 60 draw calls, 250 thousand triangles, no slower than course 1.
 
+Maps must also be fun, each with its own special mechanic:
+
+| Map | Signature |
+| --- | --- |
+| Neon Meridian | Hook the maglev on its timetable, chain boost rings off the safe line |
+| Cinder Maw | Geysers on a beat throw you onto a faster upper line, skimming the lava fills Flow |
+| Azure Teeth | Skim the water for Flow, blowholes, leaping animals you can hook |
+
 ## Plan
 
 1. [x] Scaffold: biomes, per-map modules, wire format, contract
