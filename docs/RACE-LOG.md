@@ -25,12 +25,13 @@ Maps must also be fun, each with its own special mechanic:
 1. [x] Scaffold: biomes, per-map modules, wire format, contract
 2. [x] Client: Racer rules, prediction, rivals, items, podium, watching, reconnect
 3. [x] Audio (`race/audio`, merged)
-4. [ ] Server and bots (`race/server`)
+4. [x] Server and bots (`race/server`, merged). First real races pass: `tools/race.mjs`, also with `--trouble`
 5. [x] Lobby, vote, HUD, results (`race/ui`, merged)
 6. [ ] Neon Meridian (`race/skyline`)
 7. [ ] Cinder Maw (`race/caldera`)
 8. [ ] Azure Teeth (`race/lagoon`)
 9. [ ] Merge all, real races with `tools/race.mjs`, pictures for maps 1 to 3 in `public/maps`
+9b. [ ] Reviews of the mode itself, running: break it (a1defe11dde35fd2f), play it (a2414c3ea6170270b)
 10. [ ] Unbiased review by fresh agents who built nothing and get no builder notes: multiplayer feature, playability of each map, looks of each map
 11. [ ] Fix what they find, then a second fresh review of the fixes
 12. [ ] Improvement backlog below
@@ -43,8 +44,6 @@ Maps must also be fun, each with its own special mechanic:
 | skyline | a2290713477df6901 | .claude/worktrees/agent-a2290713477df6901 |
 | caldera | a2bf7a45ecc3cdc99 | .claude/worktrees/agent-a2bf7a45ecc3cdc99 |
 | lagoon | a65546afd039e31da | .claude/worktrees/agent-a65546afd039e31da |
-| server | a0b7bc03225cccce8 | .claude/worktrees/agent-a0b7bc03225cccce8 |
-| ui | af1c1066c3a08f361 | .claude/worktrees/agent-af1c1066c3a08f361 |
 
 ## Decisions
 
