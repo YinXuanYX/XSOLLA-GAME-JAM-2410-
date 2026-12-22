@@ -145,7 +145,75 @@ function rumble() {
   return finish(channels, { fadeIn: 0.02, fadeOut: 1.2 });
 }
 
+// Current jumping a gap: a buzz whose pitch leaps at random, falling as it dies.
+function zap() {
+  const out = samples(0.7);
+  const rand = random(151);
+  let leap = 1;
+  let next = 0;
+  const hz = (u, t) => {
+    if (t >= next) {
+      leap = 0.6 + rand() * 1.1;
+      next = t + 0.012 + rand() * 0.03;
+    }
+    return 620 * leap * (1 - 0.72 * u ** 0.6);
+  };
+  const buzz = (p) => Math.sin(p + 2.4 * Math.sin(p * 3) + 1.2 * Math.sin(p * 7));
+  addTone(out, { length: 0.6, hz, shape: buzz, env: decay(0.0015, 0.5), amp: 0.8 });
+  addNoise(out, { length: 0.03, hz: 4200, q: 0.5, env: decay(0.0004, 0.02), amp: 1.6, rand });
+  for (let i = 0; i < 26; i++) {
+    const at = 0.55 * rand() ** 1.5;
+    addNoise(out, { at, length: 0.02, hz: 2600 + rand() * 4200, q: 1.4, env: decay(0.0004, 0.01), amp: 1.1 * (1 - at), rand });
+  }
+  saturate(out, 1.4);
+  return finish(lowpass(out, 9000), { fadeOut: 0.15 });
+}
+
+// A steel cable parting: the snap, a whip of noise, and the ends singing as they fall slack.
+function sever() {
+  const out = samples(0.95);
+  const rand = random(161);
+  addNoise(out, { length: 0.02, hz: 3000, q: 0.5, env: decay(0.0004, 0.014), amp: 2, rand });
+  addTone(out, { length: 0.35, hz: sweep(210, 48, 0.45), env: decay(0.001, 0.28), amp: 1.4 });
+  addNoise(out, { at: 0.004, length: 0.3, hz: sweep(5200, 500, 0.7), q: 1.2, env: decay(0.002, 0.2), amp: 1.5, rand });
+  const slack = sweep(1250, 190, 0.55);
+  addTone(out, { at: 0.006, length: 0.9, hz: slack, shape: (p) => Math.sin(p) + 0.5 * Math.sin(2.76 * p) + 0.25 * Math.sin(5.4 * p), env: decay(0.002, 0.7), amp: 0.5 });
+  addModes(out, 470, STEEL, { t60: 0.3, amp: 0.25 });
+  saturate(out, 1.8);
+  return finish(out, { fadeOut: 0.2 });
+}
+
+// A line taking someone's weight: a low string pulled up to pitch, with the steel creaking round it.
+function twang() {
+  const out = samples(0.7);
+  const rand = random(171);
+  const wobble = (u, t) => 147 * (1 + 0.5 * u ** 0.5) * (1 + 0.05 * Math.exp(-t * 7) * Math.sin(2 * Math.PI * 24 * t));
+  addTone(out, { length: 0.65, hz: wobble, shape: (p) => Math.sin(p) + 0.7 * Math.sin(2 * p) + 0.5 * Math.sin(3 * p) + 0.3 * Math.sin(5 * p), env: decay(0.003, 0.5), amp: 0.6 });
+  addModes(out, 890, STEEL, { t60: 0.16, amp: 0.3 });
+  addNoise(out, { length: 0.02, hz: 2800, q: 0.7, env: decay(0.0005, 0.014), amp: 1, rand });
+  saturate(out, 1.4);
+  return finish(out, { fadeOut: 0.15 });
+}
+
+// Rings of pressure leaving one point, each wider and duller than the last.
+function shock() {
+  const rand = random(181);
+  const channels = [0, 1].map((side) => {
+    const out = samples(1.3);
+    for (const [at, level] of [[0, 1], [0.13, 0.62], [0.27, 0.4], [0.42, 0.24]]) {
+      addTone(out, { at, length: 0.6, hz: sweep(190 + side * 3, 44, 0.5), env: decay(0.003, 0.36), amp: level * 1.2 });
+      addNoise(out, { at, length: 0.5, hz: sweep(2600 * level + 300, 220), q: 1.1, env: decay(0.004, 0.3), amp: level * 1.3, rand });
+    }
+    return saturate(out, 1.3);
+  });
+  return finish(channels, { fadeOut: 0.3 });
+}
+
 export const FOLEY = {
+  zap,
+  sever,
+  twang,
+  shock,
   wind: () => {
     const size = 1 << 18;
     const magnitude = new Float32Array(size / 2);

@@ -10,9 +10,11 @@ export function simplify(source, spacing) {
   const variants = reduced.get(source);
   if (variants.has(spacing)) return variants.get(spacing);
   const g = source.clone(), p = g.attributes.position, cells = new Map();
+  // Points on different bones stay apart, or a raised arm would drag the chest along.
+  const bone = g.attributes.skinIndex;
   const remap = new Uint32Array(p.count);
   for (let i = 0; i < p.count; i++) {
-    const key = [p.getX(i), p.getY(i), p.getZ(i)].map((n) => Math.round(n / spacing)).join(',');
+    const key = [p.getX(i), p.getY(i), p.getZ(i)].map((n) => Math.round(n / spacing)).join(',') + (bone ? `,${bone.getX(i)}` : '');
     if (!cells.has(key)) cells.set(key, i);
     remap[i] = cells.get(key);
   }

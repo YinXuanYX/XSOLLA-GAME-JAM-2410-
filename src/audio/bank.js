@@ -19,6 +19,7 @@ export const RENDER_ORDER = [
   ...ESSENTIAL, 'launchA', 'clankA', 'release', 'air', 'launchB', 'clankB', 'clankC', 'plunge', 'crash', 'rewind', 'burst', 'swish',
   ...family('bell'), ...family('pizz'), ...family('bass'), ...Object.keys(DRUMS), ...family('horn'), ...family('flute'),
   ...family('aurora'), 'crack', 'rumble', 'whale',
+  'twang', 'sever', 'zap', 'shock', ...family('pluck'), ...family('marimba'), ...family('saw'), ...family('brass'),
 ];
 
 const rendered = new Map();

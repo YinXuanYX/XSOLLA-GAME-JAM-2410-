@@ -1,0 +1,78 @@
+// Plays real races in real browsers against the race server of the dev site.
+// npx vite --port 3105 --strictPort
+// node tools/race.mjs [--people 3] [--races 1] [--map 5] [--url http://localhost:3105/] [--shots dir] [--every 8] [--quality low]
+// Every page is flown by a bot (?auto). The run fails on any page error, a stuck phase, or browsers that disagree about the result.
+import puppeteer from 'puppeteer-core';
+import { existsSync, mkdirSync } from 'node:fs';
+
+const opt = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
+const people = Number(opt('people', 3)), races = Number(opt('races', 1)), map = Number(opt('map', 0)) || null;
+const url = opt('url', 'http://localhost:3105/'), shots = opt('shots', null), every = Number(opt('every', 8)) * 1000;
+const [width, height] = opt('size', '1280x720').split('x').map(Number);
+if (shots) mkdirSync(shots, { recursive: true });
+
+const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome'].find(existsSync);
+const browser = await puppeteer.launch({
+  executablePath: chrome, headless: 'new', defaultViewport: null,
+  args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', `--window-size=${width},${height}`],
+});
+const problems = [];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function person(i) {
+  // The first page draws at the quality under test. The others only need to take part.
+  const context = await browser.createBrowserContext(), page = await context.newPage(), lead = i === 0;
+  await page.setViewport(lead ? { width, height } : { width: 480, height: 270 });
+  page.on('pageerror', (e) => problems.push(`page ${i}: ${(e.stack || e.message).slice(0, 500)}`));
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/favicon|404/.test(m.text()) && problems.push(`page ${i} console: ${m.text().slice(0, 400)}`));
+  await page.evaluateOnNewDocument((quality, name, color) => {
+    localStorage.setItem('aerohook.v5', JSON.stringify({ settings: { quality } }));
+    localStorage.setItem('aerohook.racer', JSON.stringify({ name, color }));
+  }, lead ? opt('quality', 'high') : 'ultraLow', ['Ana', 'Ben', 'Caro', 'Dev', 'Eli', 'Fay', 'Gus', 'Hope'][i], i);
+  await page.goto(`${url}?auto=${(0.95 - i * 0.12).toFixed(2)}&fixed`, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.game?.state.run && !document.getElementById('boot'), { timeout: 60000 });
+  return page;
+}
+
+const look = (page) => page.evaluate(() => {
+  const { race, state } = game, { room } = race;
+  return room && { code: room.code, phase: room.phase, round: room.round, stage: race.stage, map: room.map, place: race.live.place, order: race.order, s: Math.round(state.run.s), results: room.results, players: room.players.length, cup: room.cup, trip: race.link.trip };
+});
+const until = async (what, test, ms) => {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { const seen = await test(); if (seen) return seen; await sleep(200); }
+  problems.push(`timed out: ${what}`);
+  throw new Error(`timed out: ${what}`);
+};
+
+try {
+  const pages = [];
+  for (let i = 0; i < people; i++) pages.push(await person(i));
+  const [host, ...guests] = pages;
+  await host.evaluate(() => { game.race.enter(); game.race.act('create'); });
+  const { code } = await until('a room', () => look(host), 10000);
+  for (const page of guests) await page.evaluate((c) => game.race.enter(c), code);
+  await until('everyone in the room', async () => (await look(host)).players >= people, 10000);
+  let shot = 0;
+  for (let n = 0; n < races; n++) {
+    await until('the lobby', async () => (await look(host)).phase === 'lobby', 40000);
+    if (shots) { await sleep(700); await host.screenshot({ path: `${shots}/${String(shot++).padStart(2, '0')}_lobby.png` }); }
+    const { round } = await look(host);
+    for (const page of pages) await page.evaluate((m) => { if (m) game.race.act('vote', { map: m }); game.race.act('ready', { on: true }); }, map);
+    let phase = 'lobby', last = Date.now(), seen = [];
+    await until('the results', async () => {
+      const now = await look(host);
+      if (now.phase !== phase) { phase = now.phase; seen.push(phase); last = 0; }
+      if (shots && Date.now() - last > every && ['draw', 'load', 'grid', 'race'].includes(phase)) { last = Date.now(); await host.screenshot({ path: `${shots}/${String(shot++).padStart(2, '0')}_${phase}.png` }); }
+      return now.phase === 'results' && now.round >= round;
+    }, 200000);
+    await sleep(2500);
+    if (shots) await host.screenshot({ path: `${shots}/${String(shot++).padStart(2, '0')}_results.png` });
+    const views = await Promise.all(pages.map(look)), tables = new Set(views.map((v) => JSON.stringify(v.results)));
+    if (tables.size !== 1) problems.push('the browsers disagree about the results');
+    console.log(`race ${n + 1} on map ${views[0].map}: ${seen.join(' > ')}, trip ${views.map((v) => Math.round(v.trip)).join('/')} ms`);
+    console.log('  ' + views[0].results.map((r) => `${r.place}. #${r.id} ${r.time?.toFixed(2) ?? 'DNF'} +${r.gained}`).join('  '));
+  }
+} catch (e) { if (!problems.length) problems.push(e.stack); } finally { await browser.close(); }
+if (problems.length) { console.log([...new Set(problems)].slice(0, 12).join('\n')); process.exit(1); }
+console.log('ok');
