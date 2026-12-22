@@ -8,6 +8,10 @@ Kept while the user is away. Newest facts win. Contract: `docs/MULTIPLAYER.md`.
 - Commits: one short lowercase line, no co-author.
 - 16 GB PC, 8 GB GPU: at most one browser per worker, nothing left running.
 
+## Priority from the user
+
+Map graphics are the key focus: really detailed and realistic. And they must run well, above all on low graphics. Targets for low and ultra low at the worst point of the line: 60 draw calls, 250 thousand triangles, no slower than course 1.
+
 ## Plan
 
 1. [x] Scaffold: biomes, per-map modules, wire format, contract
