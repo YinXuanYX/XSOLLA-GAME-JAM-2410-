@@ -9,8 +9,8 @@ const path = [
   [0, 3, 0], [0, 9, -95], [6, 13, -190], [26, 15, -285], [48, 17, -380], [50, 20, -480], [26, 24, -575], [-14, 28, -665],
   [-50, 30, -755], [-84, 30, -845], [-112, 30, -940], [-124, 26, -1040], [-112, 18, -1140], [-76, 12, -1235], [-30, 12, -1322], [14, 16, -1410],
   [46, 20, -1505], [58, 22, -1605], [50, 20, -1705], [28, 18, -1800], [6, 20, -1890], [-8, 34, -1955], [-16, 70, -2005], [-22, 118, -2042],
-  [-27, 168, -2076], [-32, 206, -2118], [-37, 222, -2170], [-41, 208, -2222], [-44, 160, -2264], [-47, 100, -2302], [-50, 44, -2350], [-52, 4, -2418],
-  [-46, -14, -2500], [-14, -13, -2582], [36, -8, -2654], [76, 0, -2738], [84, 10, -2832], [58, 24, -2920], [22, 40, -3004], [2, 54, -3090],
+  [-27, 168, -2076], [-32, 206, -2118], [-37, 222, -2170], [-41, 208, -2222], [-44, 160, -2264], [-47, 100, -2302], [-50, 47, -2350], [-52, 12, -2416],
+  [-46, -4, -2500], [-14, -5, -2582], [36, -3, -2654], [76, 2, -2738], [84, 10, -2832], [58, 24, -2920], [22, 40, -3004], [2, 54, -3090],
 ];
 
 const track = new Track(path);
@@ -27,20 +27,20 @@ const cut = [ALLEY[1][0] - ALLEY[0][0], ALLEY[1][2] - ALLEY[0][2]], CUT = [cut[0
 
 export default {
   id: 5, name: 'Neon Meridian', biome: 'neon', endless: false, race: true, whale: false, birds: 0, mist: false,
-  tagline: 'Rooftop to rooftop, above the smog.', deathY: -52,
+  tagline: 'Rooftop to rooftop, above the smog.', deathY: -80,
   path,
   lanterns: [
     ...beat(62, 1882, 70), ...beat(1945, 2305, 60, { start: 'right' }), { s: 2358, side: 'left', r: 8, u: 8 }, ...beat(2752, 3356, 67, { start: 'right' }),
   ],
   gates: [
     { s: 235 }, { s: 470 }, { s: 700 }, { s: 925 }, { s: 1160 }, { s: 1390 }, { s: 1620 }, { s: 1850 }, { s: 2090, radius: 18 }, { s: 2335, radius: 19 },
-    { s: 2540, radius: 24 }, { s: 2730, radius: 21 }, { s: 2950, radius: 19 }, { s: 3180, radius: 17 }, { s: -14, finish: true, radius: 21 },
+    { s: 2540, radius: 28 }, { s: 2730, radius: 21 }, { s: 2950, radius: 19 }, { s: 3180, radius: 17 }, { s: -14, finish: true, radius: 21 },
   ],
   hints: [
     { s: 180, text: 'Gold hooks <b>ride</b>. Grab one and it slings you ahead.' }, { s: 320, text: 'Violet rings throw you forward. They sit off the safe line.' },
     { s: 1900, text: 'Straight up the glass.' }, { s: 2300, text: 'Drop.' }, { s: 2620, text: 'Left is <b>the Cut</b>. Right is safe.' },
   ],
-  currents: [{ from: 2378, to: 2700, radius: 34, speed: 92 }],
+  currents: [{ from: 2372, to: 2700, radius: 75, show: 34, speed: 92 }],
   relics: [345, 650, 1060, 1510, 1740, 2820, 3010, 3140],
   // The next one enters just after one leaves, so whoever you are there is a ride to catch.
   rides: [
@@ -57,7 +57,7 @@ export default {
     { s: 812, r: -9, u: -5, radius: 6.5, kick: 18, lift: 8 }, { s: 850, r: -22, u: -3, radius: 6.5, kick: 18, lift: 8 }, { s: 888, r: -19, u: -2, radius: 6.5, kick: 18, lift: 12 },
     { s: 1724, r: 18, u: -5, radius: 7, kick: 22, lift: 8 }, { s: 1777, r: 38, u: -4, radius: 7, kick: 22, lift: 10 },
     { s: 2030, r: 0, u: -13, radius: 7, kick: 10, lift: 20, beat: { every: 2.4, on: 1.5 } }, { s: 2110, r: 0, u: -9, radius: 7, kick: 10, lift: 20, beat: { every: 2.4, on: 1.5, phase: 0.8 } }, { s: 2190, r: 0, u: -9, radius: 7, kick: 10, lift: 20, beat: { every: 2.4, on: 1.5, phase: 1.6 } },
-    { s: 2875, r: -36, u: -10, radius: 8, kick: 22, lift: 13, way: CUT }, { s: 3052, r: -114, u: -11, radius: 8, kick: 22, lift: 15, way: CUT }, { s: 3228, r: -67, u: -17, radius: 8, kick: 22, lift: 20, way: CUT },
+    { s: 2871, r: -38, u: -15, radius: 8, kick: 22, lift: 13, way: CUT }, { s: 3047, r: -113, u: -12, radius: 8, kick: 22, lift: 15, way: CUT }, { s: 3223, r: -69, u: -15, radius: 8, kick: 22, lift: 20, way: CUT },
   ],
   props: [
     ...Object.keys(PIECES).map((name) => [`sk_${name}`, 0, 0, 0, { world: [0, 0, 0] }]),
