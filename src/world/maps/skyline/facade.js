@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ATMOS } from '../../../render/atmosphere.js';
 import { surface } from '../../../render/surfaces.js';
 import { lightTexture } from '../../../render/light.js';
+import { VOLUME_GLSL } from './glows.js';
 import { glyphTexture, windowTexture } from './textures.js';
 
 // Glow of the streets by place: sodium amber first, with magenta and teal quarters. Smog and walls share it.
@@ -77,7 +78,7 @@ vec3 picture(vec2 q, vec2 size, float seed, float t) {
   return c;
 }`;
 
-const PARS = /* glsl */ `${SHARED}${STREET}
+const PARS = /* glsl */ `${SHARED}${STREET}${VOLUME_GLSL}
 vec3 skyBase(vec3 d);
 float ripples(vec2 p, float t) {
   float k = 0.0;
@@ -218,9 +219,12 @@ const BODY = /* glsl */ `
     col *= (1.0 - 0.55 * seam) * mix(0.62, 1.10, run) * (0.86 + 0.28 * hash2(floor(g) + seat0()));
     rough = mix(0.30, 0.62, run); bump = -seam * 0.05 + fine.r * 0.03;
   }
-  glow += col * bounce * 1.9;`;
+  vec3 spill = lightAt(vW + n * 5.0);
+  glow += col * (bounce * 1.9 + spill * 2.4) + spill * (1.0 - rough) * 0.05;`;
 
-const own = {};
+const own = { tLight: { value: null }, uLightMin: { value: new THREE.Vector3() }, uLightSize: { value: new THREE.Vector3(1, 1, 1) } };
+// The city's own light, filled in when a level is drawn.
+export const setLightVolume = (volume) => { for (const key in volume) own[key].value = volume[key].value; };
 export function cityRecipe() {
   return {
     uniforms: () => { own.tWin ??= { value: windowTexture() }; own.tGlyph ??= { value: glyphTexture() }; return own; },

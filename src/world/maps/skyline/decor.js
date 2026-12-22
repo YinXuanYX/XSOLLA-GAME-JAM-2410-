@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { rng } from '../../../core/noise.js';
-import { cityLight, cityMaterial } from './facade.js';
+import { cityLight, cityMaterial, setLightVolume } from './facade.js';
 import { CITY } from './course.js';
 import { PIECES, buildPiece } from './pieces.js';
 import { buildTower } from './towers.js';
-import { Glows } from './glows.js';
-import { Smog } from './smog.js';
+import { Glows, lightVolume, worldLamps } from './glows.js';
+import { Air, Ceiling } from './air.js';
+import { Life } from './life.js';
 
 const vp = new THREE.Matrix4(), frustum = new THREE.Frustum(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
 
@@ -69,19 +70,20 @@ export function createDecor(level) {
     stocks.push(new Stock(kits, items, root));
     for (const { matrix, near, inst } of items) for (const l of kits[near ? 0 : 1].lamps) lamps.push([matrix, l, inst[2]]);
   }
-  const glows = new Glows(lamps), smog = new Smog(level);
-  fx.add(smog.mesh, glows.mesh);
-  root.add(smog.floor);
-  let quality = null;
+  const world = worldLamps(lamps), volume = lightVolume(world, level.track.at(level.track.length / 2));
+  setLightVolume(volume);
+  const glows = new Glows(world), air = new Air(volume), ceiling = new Ceiling(), life = new Life(level.track, cityMaterial());
+  fx.add(air.mesh, glows.mesh, ...life.clear);
+  root.add(air.floor, ceiling.mesh, ...life.solid);
 
   return {
     root, fx,
     setQuality(q) {
-      quality = q;
       const material = q.light ? cityLight() : cityMaterial();
       for (const s of stocks) { for (const m of s.meshes) m.material = material; s.state.fill(255); }
-      glows.setQuality(q);
-      smog.setQuality(q);
+      life.setMaterial(material);
+      for (const part of [glows, air, life]) part.setQuality(q);
+      ceiling.mesh.visible = !q.light;
     },
     update(dt, time, run, camera, pipeline) {
       const q = pipeline.quality;
@@ -89,11 +91,13 @@ export function createDecor(level) {
       frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       const reach = q.light ? q.distance : q.lod < Infinity ? q.distance : 4000, lod = q.light ? 60 : q.lod < Infinity ? 210 : q.detail ? 620 : 380;
       for (const s of stocks) s.update(camera.position, reach, lod);
-      smog.update(camera, pipeline);
+      air.update(camera, pipeline);
+      ceiling.update(camera);
+      life.update(time, camera.position);
     },
     dispose() {
       for (const s of stocks) for (const m of s.meshes) { m.geometry.dispose(); m.dispose(); }
-      smog.dispose();
+      for (const part of [air, ceiling, life]) part.dispose();
     },
   };
 }

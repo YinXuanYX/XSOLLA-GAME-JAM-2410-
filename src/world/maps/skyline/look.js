@@ -16,7 +16,7 @@ export default {
     zenith: v3(0.005, 0.008, 0.020), mid: v3(0.015, 0.027, 0.055), horizon: v3(0.060, 0.082, 0.125),
     glow: v3(0.95, 0.40, 0.32), glowPower: 0.22,
     hemiSky: v3(0.16, 0.24, 0.52), hemiGround: v3(0.55, 0.26, 0.22), hemiPower: 0.75,
-    fogDensity: 0.00165, fogFalloff: 0.0090, fogBase: -60,
+    fogDensity: 0.0030, fogFalloff: 0.0090, fogBase: -60,
     cloudLit: v3(0.4, 0.3, 0.4), cloudShade: v3(0.05, 0.05, 0.1), cloudCover: 0.5, clouds: 0,
     stars: 0, aurora: 0, cirrus: 0, moon: 0, overcast: 1,
     exposure: 1.30, saturation: 1.12, contrast: 1.08,
