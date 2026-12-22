@@ -25,7 +25,7 @@ try {
     const wait = Number(/[?&]wait=(\d+)/.exec(query)?.[1] ?? 1500);
     const width = Number(w), height = Number(h);
     await page.setViewport({ width, height, deviceScaleFactor: touch ? 2 : 1, isMobile: Boolean(touch), hasTouch: Boolean(touch) });
-    const insets = !touch || Math.min(width, height) > 600 ? {} : width > height ? { left: 47, right: 47, bottom: 21, top: 0 } : { left: 0, right: 0, bottom: 34, top: 47 };
+    const insets = !touch || Math.max(width, height) !== 844 ? {} : width > height ? { left: 47, right: 47, bottom: 21, top: 0 } : { left: 0, right: 0, bottom: 34, top: 47 };
     await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets });
     await page.goto(base + (query.startsWith('/') ? query : `/dev/race.html?${query}`) + (touch ? '&input=touch' : ''), { waitUntil: 'load' });
     await new Promise((r) => setTimeout(r, wait));

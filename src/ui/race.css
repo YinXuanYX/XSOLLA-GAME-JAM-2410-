@@ -217,6 +217,7 @@
 .ah-ui .seat .chip { margin-left: .3rem; font-size: 1.1rem; }
 .ah-ui .seat-name { max-width: 10.5rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.25; }
 .ah-ui .seat-tag { font: 500 .95rem/1 Barlow, sans-serif; opacity: .78; white-space: nowrap; }
+.ah-ui .seat-tag i { font-style: normal; }
 .ah-ui .seat-emote { position: absolute; right: 4.6rem; top: .3rem; font-size: 1.45rem; opacity: 0; pointer-events: none; }
 .ah-ui .seat-points { font-variant-numeric: tabular-nums; }
 .ah-ui .seat-ready { position: relative; display: grid; place-items: center; width: 1.3rem; height: 1.3rem; }
@@ -547,6 +548,7 @@
   .ah-ui .seat { height: 2.1rem; gap: .4rem; grid-template-columns: auto minmax(0, 1fr) auto auto 1.25rem; font-size: 1.15rem; }
   .ah-ui .seat .chip { margin-left: .15rem; font-size: .88rem; }
   .ah-ui .seat-tag { font-size: .82rem; }
+  .ah-ui .seat-tag i { display: none; }
   .ah-ui .seat-emote { right: 2.6rem; top: .1rem; }
   .ah-ui .lobby .foot { left: var(--edge-l); bottom: calc(var(--safe-b) + .9rem); height: 4rem; width: 5.4rem; }
   .ah-ui .lobby-go { margin: .7rem 0 0 6.2rem; flex-direction: row-reverse; gap: 1.2rem; }
@@ -583,7 +585,7 @@
   .ah-ui .table-cup .cup-ticks { display: none; }
   .ah-ui .tr .chip { font-size: .86rem; }
   .ah-ui .tr-name { display: block; text-overflow: ellipsis; }
-  .ah-ui .table .is-champion .tr-crown { display: inline-block; margin-left: .4rem; vertical-align: -.1em; }
+  .ah-ui .table[data-step="champion"] .is-champion .tr-crown { display: inline-block; margin-left: .4rem; vertical-align: -.1em; }
   .ah-ui .tr-total { font-size: 1.4rem; }
   .ah-ui .tr-place { font-size: 1.2rem; }
   .ah-ui .table-champ { top: calc(var(--safe-t) + 1.6rem); }
@@ -704,7 +706,7 @@
   & .emotes button { font-size: 1.9rem; }
   & .lobby .emotes { align-self: flex-end; min-width: max(100%, 268px); }
   & :is(.screen, .race-home) .link { min-width: 44px; }
-  & .you { min-width: 26rem; }
+  & .you { width: 26rem; }
 
   & .race-shade { background: radial-gradient(270px 90px at 50% 100%, rgb(var(--ink) / .46), rgb(var(--ink) / .24) 50%, transparent), radial-gradient(210px 150px at calc(var(--safe-l) + 230px) 0, rgb(var(--ink) / .4), transparent), radial-gradient(330px 210px at 100% 0, rgb(var(--ink) / .5), rgb(var(--ink) / .28) 55%, transparent); }
   & .way { top: calc(var(--safe-t) + 11px); width: 280px; margin-left: -140px; }
@@ -747,7 +749,7 @@
 @media (orientation: landscape) and (max-height: 500px) {
   .ah-ui[data-input="touch"] {
     & .way { width: 250px; margin-left: -125px; }
-    & .you { min-width: 0; }
+    & .you { width: 21rem; }
     & .swatches { display: grid; grid-template-columns: repeat(4, 1fr); }
     & .swatch { height: 46px; }
     & .swatch i { width: 86%; height: 1.9rem; }
@@ -772,6 +774,17 @@
 @media (orientation: landscape) and (max-width: 720px) {
   .ah-ui[data-input="touch"] {
     & .way { width: 180px; margin-left: -90px; }
+    & .find { top: calc(var(--safe-t) + 5.6rem); }
+    & .find-line { display: none; }
+    & .quick { font-size: 5rem; }
+    & .friends { gap: 1.8rem; }
+    & .you { top: calc(var(--safe-t) + 4.8rem); width: 17rem; }
+    & .seats { display: grid; grid-template-columns: 1fr 1fr; column-gap: .9rem; }
+    & .seat { grid-template-columns: auto minmax(0, 1fr) auto 1.2rem; gap: .35rem; font-size: 1.1rem; }
+    & :is(.seat-points, .seat-tag i) { display: none; }
+    & .map-name { font-size: 1.38rem; }
+    & .map-new { display: none; }
+    & .map-mine, & .map:not(:has(.map-new)) .map-mine { left: 1rem; }
     & .place b { font-size: 50px; }
     & .place sup { font-size: 17px; }
     & .place span { margin-left: -8px; font-size: 13px; }
@@ -789,6 +802,7 @@
 }
 @media (orientation: portrait) {
   .ah-ui[data-input="touch"] {
+    & .you { width: auto; }
     & .way { width: min(240px, 100vw - 150px); margin-left: calc(min(240px, 100vw - 150px) / -2); }
     & .place { left: calc(var(--safe-l) + 14px); top: calc(var(--safe-t) + 16px); }
     & .place b { font-size: 48px; }
@@ -826,14 +840,30 @@
   .ah-ui .map-name { font-size: 1.5rem; }
   .ah-ui .find { bottom: calc(var(--safe-b) + 5rem); }
   .ah-ui .find-line { display: none; }
+  .ah-ui .find-error { min-height: 0; margin-top: .5rem; }
   .ah-ui .you { top: calc(var(--safe-t) + 6.6rem); }
   .ah-ui .quick { font-size: 6rem; }
   .ah-ui .stage-in { bottom: calc(var(--safe-b) + 19.8rem); }
 }
 @media (orientation: portrait) and (min-width: 601px) {
   .ah-ui .swatches { margin-right: 0; }
-  .ah-ui[data-input="touch"] .ranks { --rows: 8; width: 200px; }
-  .ah-ui .table { --race-w: 22rem; --cup-w: 15rem; }
+  .ah-ui[data-input="touch"] .ranks { --rows: 8; width: 210px; }
+  .ah-ui .table { --race-w: 23rem; --cup-w: 16.5rem; --row: 2.4rem; }
+  .ah-ui .trs { font-size: 1.4rem; }
+  .ah-ui .tr .chip { font-size: 1rem; }
   .ah-ui .tr-time { display: block; }
   .ah-ui .table-race .tr { grid-template-columns: auto 1fr auto 2.4rem; }
+}
+/* Tablets have room for a list that reads from arm's length. */
+@media (min-width: 800px) and (min-height: 600px) {
+  .ah-ui[data-input="touch"] {
+    & .ranks { --rank-h: 27px; width: 232px; }
+    & .rank { grid-template-columns: 7px 1fr 20px 52px; font-size: 19px; }
+    & .rank.is-me { font-size: 21px; }
+    & .rank .chip { width: 6px; height: 19px; }
+    & .rank-icon { height: 19px; }
+    & .plate-in { font-size: 17px; }
+    & .state { font-size: 18px; }
+    & .held-text span { font-size: 18px; }
+  }
 }

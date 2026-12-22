@@ -148,8 +148,8 @@ export class Lobby {
       node.classList.toggle('is-me', p.id === me);
       node.classList.toggle('is-ready', p.ready);
       node.classList.toggle('is-away', !p.online);
-      const tag = !p.online ? 'Away' : p.bot ? 'Bot' : [p.id === me && 'You', p.id === room.host && 'Host'].filter(Boolean).join(', ');
-      if (node.children[2].textContent !== tag) node.children[2].textContent = tag;
+      const tag = !p.online ? 'Away' : p.bot ? 'Bot' : p.id !== me ? (p.id === room.host ? 'Host' : '') : p.id === room.host ? '<i>You, </i>Host' : 'You';
+      if (node.dataset.tag !== tag) node.children[2].innerHTML = node.dataset.tag = tag;
       const points = room.cup.race > 1 || p.points ? `${p.points}` : '';
       if (node.children[4].textContent !== points) node.children[4].textContent = points;
       node.lastElementChild.setAttribute('aria-label', p.ready ? 'Ready' : 'Not ready');
