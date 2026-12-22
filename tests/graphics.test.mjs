@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Save } from '../src/game/save.js';
 import { changeSetting, choices, renderSize, resolveQuality, TIERS } from '../src/render/quality.js';
 import { AutoQuality, startingPreset } from '../src/render/auto.js';
+import { Avatar } from '../src/actors/Avatar.js';
 
 test('preset resolution covers scale, pixel ratio, MSAA, shadows and effects', () => {
   const rows = TIERS.map((quality) => {
@@ -170,4 +171,13 @@ test('a dense phone screen gets enough lines, the right shape and room for the d
     });
     assert.deepEqual(lines, [Math.min(1080, Math.min(width, height) * dpr), Math.min(760, Math.min(width, height) * dpr), 640, 540, 400]);
   }
+});
+
+test('the hero wears red and blue until a race gives them a colour, and gets it back after', () => {
+  const avatar = new Avatar(), strength = () => [avatar.bodyMaterial, avatar.clothMaterial].map((m) => m.userData.uniforms.uTeam.value.w);
+  assert.deepEqual(strength(), [0, 0]);
+  avatar.setTeam(0xff8800);
+  assert.deepEqual(strength(), [1, 1]);
+  avatar.setTeam(null);
+  assert.deepEqual(strength(), [0, 0]);
 });
