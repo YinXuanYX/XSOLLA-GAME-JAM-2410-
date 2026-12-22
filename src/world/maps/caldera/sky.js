@@ -1,15 +1,16 @@
 import * as THREE from 'three';
 import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
 import { cloudVolume, detailTexture } from '../../../render/textures.js';
+import { Pass, target } from '../../../render/pass.js';
 import { EMBER_GLSL } from './lava.js';
 
 const FRAG = /* glsl */ `
 precision highp sampler3D;
-varying vec3 vDir;
+varying vec3 vDir; varying vec2 vUv;
 uniform sampler2D tDetail; uniform sampler3D tVolume;
 uniform vec3 uEye, uVent, uHole; uniform vec4 uBolt; uniform float uSteps;
 ${SKY_GLSL}${EMBER_GLSL}
-const float TALL = 2700.0;
+const float TALL = 2700.0, WIDE = 2500.0, HIGH = 2500.0;
 vec2 spine(float h) { float k = h / 1000.0; return vec2(95.0, 60.0) * k * k; }
 float girth(float h) { return 118.0 + h * 0.20 + 520.0 * smoothstep(850.0, 2300.0, h) + 40.0 * exp(-h / 130.0); }
 
@@ -29,7 +30,14 @@ float boltAt(float h, float seed) {
 }
 
 void main() {
-  vec3 d = normalize(vDir);
+  #if defined(PANORAMA)
+    float spin = (vUv.x - 0.5) * 6.2831853, rise = vUv.y * vUv.y;
+    vec3 d = vec3(sin(spin) * sqrt(1.0 - rise * rise), rise, cos(spin) * sqrt(1.0 - rise * rise));
+  #elif defined(PORTRAIT)
+    vec3 d = normalize(uVent + vec3((vUv.x - 0.5) * WIDE, vUv.y * HIGH - 60.0, 0.0) - uEye);
+  #else
+    vec3 d = normalize(vDir);
+  #endif
   float up = max(d.y, 0.0), t = uClock.x;
   vec3 c = skyBase(d);
   float side = max(dot(normalize(vec3(d.x, 0.0001, d.z)), normalize(vec3(uVent.x - uEye.x, 0.0, uVent.z - uEye.z))), 0.0);
@@ -39,12 +47,6 @@ void main() {
   float n1 = texture2D(tDetail, p * 0.050 + wind).r;
   float n2 = texture2D(tDetail, p * 0.121 + (n1 - 0.5) * 0.16 + wind * 1.7).r;
   float gap = dot(d, uHole) + (n1 - 0.5) * 0.22 + (n2 - 0.5) * 0.15;
-  #ifdef LIGHT
-    float body = n1 * 0.55 + n2 * 0.45, cover = 1.0 - smoothstep(0.70, 0.93, gap);
-    vec3 ash = mix(vec3(0.055, 0.058, 0.075), vec3(0.19, 0.19, 0.22), smoothstep(0.35, 0.66, body));
-    ash += vec3(0.75, 0.16, 0.035) * exp(-up * 5.5) * (0.35 + 0.65 * side) * smoothstep(0.68, 0.38, body);
-    c = mix(c, ash, cover * smoothstep(0.0, 0.10, d.y) * 0.95);
-  #else
     float n3 = texture2D(tDetail, p * 0.33 + (n2 - 0.5) * 0.20 + wind * 3.0).r, n4 = texture2D(tDetail, p * 0.95 + (n3 - 0.5) * 0.16 + wind * 5.0).r;
     float body = n1 * 0.40 + n2 * 0.31 + n3 * 0.19 + n4 * 0.10;
     vec2 toward = normalize(uHole.xz / (uHole.y + 0.13) - p) * 0.24;
@@ -59,10 +61,11 @@ void main() {
     float wisp = smoothstep(0.50, 0.70, n2 * 0.35 + n3 * 0.40 + n4 * 0.25) * (1.0 - cover);
     c = mix(c, vec3(0.15, 0.165, 0.20) + vec3(0.26, 0.31, 0.40) * clamp(0.4 + relief * 5.0, 0.0, 1.2), wisp * 0.75);
     c = mix(c, ash, cover * smoothstep(-0.01, 0.085, d.y + (n2 - 0.5) * 0.05));
-  #endif
   c += vec3(0.95, 0.24, 0.05) * exp(-abs(d.y) * 13.0) * (0.10 + 0.50 * pow(side, 5.0));
 
+  #ifndef PANORAMA
   // The eruption column.
+  vec4 portrait = vec4(0.0);
   vec3 o = uEye - uVent;
   vec2 q = d.xz; float a = dot(q, q);
   vec2 axis = spine(700.0);
@@ -72,13 +75,6 @@ void main() {
     if (abs(d.y) > 0.0001) { float y0 = -o.y / d.y, y1 = (TALL - o.y) / d.y; t0 = max(t0, min(y0, y1)); t1 = min(t1, max(y0, y1)); }
     if (t1 > t0) {
       vec3 col = vec3(0.0); float alpha = 0.0;
-      #ifdef LIGHT
-        float mid = -dot(o.xz - axis, q) / a, h = o.y + d.y * mid; vec3 w = o + d * mid;
-        vec2 e = w.xz - spine(h); float r = girth(h), off = dot(e, normalize(vec2(-q.y, q.x))) / r;
-        float n = texture2D(tDetail, vec2(off * 0.10, h * 0.00026 - t * 0.0035)).r * 0.6 + texture2D(tDetail, vec2(off * 0.31, h * 0.0008 - t * 0.008)).r * 0.4;
-        alpha = smoothstep(1.02, 0.80, abs(off) + (0.5 - n) * 1.0) * smoothstep(TALL, TALL * 0.55, h);
-        col = mix(vec3(0.07, 0.065, 0.075), vec3(0.24, 0.23, 0.26), smoothstep(0.32, 0.68, n + off * 0.12)) + vec3(1.0, 0.30, 0.07) * exp(-h / 230.0) * (0.4 + n);
-      #else
         float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
         float x = t0, small = (t1 - t0) / uSteps * 0.42; x += small * jitter;
         vec3 sun = normalize(vec3(uHole.x, 0.75, uHole.z));
@@ -99,10 +95,10 @@ void main() {
             x += small * 0.8;
           } else x += max(-dn * 0.55, small);
         }
-      #endif
       float haze = 0.30;
       vec3 air = skyBase(normalize(vec3(d.x, up * 0.45, d.z)));
-      c = mix(c, col / max(alpha, 0.001) * (1.0 - haze) + air * haze, alpha);
+      portrait = vec4(col / max(alpha, 0.001) * (1.0 - haze) + air * haze, alpha);
+      c = mix(c, portrait.rgb, alpha);
       if (uBolt.w > 0.01) {
         float mid = -dot(o.xz - axis, q) / a, h = o.y + d.y * mid;
         vec3 w = o + d * mid; float u = dot(w.xz - uBolt.xz, normalize(vec2(-q.y, q.x)));
@@ -114,7 +110,22 @@ void main() {
       }
     }
   }
+  #endif
   gl_FragColor = vec4(min(c, vec3(18.0)), 1.0);
+  #ifdef PORTRAIT
+    gl_FragColor = portrait;
+  #endif
+}`;
+
+// Phones look at two pictures of the same sky: a panorama without the eruption, and the eruption on its
+// own card so it still grows as you fly toward it.
+const PLAIN = /* glsl */ `
+varying vec3 vDir; uniform sampler2D tPanorama; uniform vec3 uClock;
+void main() {
+  vec3 d = normalize(vDir);
+  vec3 c = texture2D(tPanorama, vec2(0.5 + atan(d.x, d.z) * 0.15915494, sqrt(max(d.y, 0.0)))).rgb;
+  float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+  gl_FragColor = vec4(c + uClock.y * 0.10 + dither * 0.006, 1.0);
 }`;
 
 // Drawn over the stock sky at the same depth, so it only ever fills what nothing else covers.
@@ -124,25 +135,54 @@ export class EmberSky {
       ...ATMOS, tDetail: { value: detailTexture() }, tVolume: { value: cloudVolume() }, uInvViewProj: { value: new THREE.Matrix4() },
       uEye: { value: new THREE.Vector3() }, uVent: { value: vent }, uHole: { value: hole }, uBolt: { value: new THREE.Vector4() }, uSteps: { value: 34 },
     };
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-      uniforms: this.uniforms, depthWrite: false, fog: false, fragmentShader: FRAG,
-      vertexShader: /* glsl */ `
-        uniform mat4 uInvViewProj; uniform vec3 uEye; varying vec3 vDir;
-        void main() { vec4 p = uInvViewProj * vec4(position.xy, 1.0, 1.0); vDir = p.xyz / p.w - uEye; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
-    }));
+    const vertexShader = (z) => /* glsl */ `
+      uniform mat4 uInvViewProj; uniform vec3 uEye; varying vec3 vDir; varying vec2 vUv;
+      void main() { vec4 p = uInvViewProj * vec4(position.xy, 1.0, 1.0); vUv = vec2(0.0); vDir = p.xyz / p.w - uEye; gl_Position = vec4(position.xy, ${z}, 1.0); }`;
+    this.full = new THREE.ShaderMaterial({ uniforms: this.uniforms, depthWrite: false, fog: false, fragmentShader: FRAG, vertexShader: vertexShader('1.0') });
+    this.pictures = { tPanorama: { value: null }, tPortrait: { value: null } };
+    // A hair nearer than the stock sky, and drawn first, so that one is never shaded underneath.
+    this.plain = new THREE.ShaderMaterial({ uniforms: { ...this.uniforms, ...this.pictures }, fog: false, fragmentShader: PLAIN, vertexShader: vertexShader('0.999999') });
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.full);
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 901;
+    this.card = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), new THREE.ShaderMaterial({
+      uniforms: { ...ATMOS, ...this.pictures, uVent: { value: vent } }, transparent: true, depthWrite: false, fog: false,
+      vertexShader: /* glsl */ `
+        uniform vec3 uVent; varying vec2 vUv;
+        void main() {
+          vUv = uv; vec2 way = normalize(cameraPosition.xz - uVent.xz);
+          gl_Position = projectionMatrix * viewMatrix * vec4(uVent + vec3(way.y * position.x * 2500.0, position.y * 2500.0 - 60.0, -way.x * position.x * 2500.0), 1.0);
+        }`,
+      fragmentShader: 'varying vec2 vUv; uniform sampler2D tPortrait; uniform vec3 uClock; void main() { vec4 c = texture2D(tPortrait, vUv); gl_FragColor = vec4(c.rgb + uClock.y * vec3(0.5, 0.5, 0.8), c.a); }',
+    }));
+    this.card.frustumCulled = false;
+    this.card.visible = false;
     this.wait = 1.5;
     this.life = 0;
   }
 
   setQuality(q) {
-    const { material } = this.mesh;
     this.uniforms.uSteps.value = q.steps >= 80 ? 46 : q.steps >= 56 ? 34 : 24;
-    if (!!material.defines.LIGHT === !!q.light) return;
-    if (q.light) material.defines.LIGHT = 1;
-    else delete material.defines.LIGHT;
-    material.needsUpdate = true;
+    this.mesh.material = q.light ? this.plain : this.full;
+    this.mesh.renderOrder = q.light ? 899 : 901;
+    this.card.visible = q.light;
+  }
+
+  bake(renderer) {
+    if (this.pictures.tPanorama.value) return;
+    const before = renderer.getRenderTarget(), eye = this.uniforms.uEye.value.clone(), { uVent, uEye, uSteps } = this.uniforms;
+    this.made = [[1024, 256, 'PANORAMA'], [384, 384, 'PORTRAIT']].map(([w, h, way]) => {
+      const map = target(w, h), pass = new Pass(FRAG, this.uniforms, { defines: { [way]: 1 } });
+      map.texture.wrapS = way === 'PANORAMA' ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+      uSteps.value = 60;
+      uEye.value.set(uVent.value.x, uVent.value.y + 260, uVent.value.z + 2600);
+      pass.render(renderer, map);
+      pass.material.dispose();
+      return map;
+    });
+    uEye.value.copy(eye);
+    this.pictures.tPanorama.value = this.made[0].texture;
+    this.pictures.tPortrait.value = this.made[1].texture;
+    renderer.setRenderTarget(before);
   }
 
   update(dt, camera) {
@@ -160,7 +200,8 @@ export class EmberSky {
   }
 
   dispose() {
-    this.mesh.geometry.dispose();
-    this.mesh.material.dispose();
+    for (const mesh of [this.mesh, this.card]) mesh.geometry.dispose();
+    for (const material of [this.full, this.plain, this.card.material]) material.dispose();
+    for (const map of this.made ?? []) map.dispose();
   }
 }

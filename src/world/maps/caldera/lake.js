@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
 import { detailTexture } from '../../../render/textures.js';
+import { smoothstep } from '../../../core/noise.js';
 import { EMBER_GLSL, HEAT_GLSL, LAKE, LAVA } from './lava.js';
 
 const CELL = 3.2, RING = 30;
@@ -12,7 +13,7 @@ function shoreMap(level, hot) {
   for (const p of level.track.points) box.expandByPoint(_c.set(p.x, p.z));
   box.expandByScalar(260);
   const w = Math.ceil((box.max.x - box.min.x) / CELL), h = Math.ceil((box.max.y - box.min.y) / CELL);
-  const near = new Float32Array(w * h).fill(RING), data = new Uint8Array(w * h * 2);
+  const near = new Float32Array(w * h).fill(RING), data = new Uint8Array(w * h * 4), noise = detailTexture().image.data;
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), cut = [];
   const stamp = (ax, az, bx, bz, reach, write) => {
     const x0 = Math.max(0, Math.floor((Math.min(ax, bx) - reach - box.min.x) / CELL)), x1 = Math.min(w - 1, Math.ceil((Math.max(ax, bx) + reach - box.min.x) / CELL));
@@ -37,10 +38,14 @@ function shoreMap(level, hot) {
       if (cut.length === 4 && Math.hypot(cut[0] - cut[2], cut[1] - cut[3]) > 0.4) stamp(...cut, RING, (k, d) => { if (d < near[k]) near[k] = d; });
     }
   }
-  for (let i = 0; i < near.length; i++) data[i * 2] = (1 - near[i] / RING) * 255;
-  for (const { x, z, reach } of hot) stamp(x, z, x, z, reach, (k, d) => { data[k * 2 + 1] = Math.max(data[k * 2 + 1], Math.min(1, 1.35 * (1 - d / reach)) * 255); });
-  const map = new THREE.DataTexture(data, w, h, THREE.RGFormat);
-  map.unpackAlignment = 1;
+  const slow = (u, v) => noise[((Math.floor((v - Math.floor(v)) * 512) * 512) + Math.floor((u - Math.floor(u)) * 512)) * 4] / 255;
+  for (let i = 0; i < near.length; i++) {
+    const x = box.min.x + ((i % w) + 0.5) * CELL, z = box.min.y + (Math.floor(i / w) + 0.5) * CELL;
+    data[i * 4] = (1 - near[i] / RING) * 255;
+    data[i * 4 + 2] = smoothstep(0.42, 0.70, slow(x * 0.00083, z * 0.00083) * 0.60 + slow(z * 0.0024, x * 0.0024) * 0.44) * 255;
+  }
+  for (const { x, z, reach } of hot) stamp(x, z, x, z, reach, (k, d) => { data[k * 4 + 1] = Math.max(data[k * 4 + 1], Math.min(1, 1.35 * (1 - d / reach)) * 255); });
+  const map = new THREE.DataTexture(data, w, h);
   map.minFilter = map.magFilter = THREE.LinearFilter;
   map.needsUpdate = true;
   return { map, rect: new THREE.Vector4(box.min.x, box.min.y, 1 / (w * CELL), 1 / (h * CELL)) };
@@ -74,7 +79,6 @@ void main() {
   vec2 drift = vec2(-0.25, 1.05) * t;
   float px = dist * 0.0011, foot = sqrt(px * px / max(v.y, 0.04));
 
-  #ifndef LIGHT
   // The crust stands proud of the melt. Close to the eye the view ray is walked down into the cracks.
   float close = 1.0 - smoothstep(40.0, 110.0, dist);
   if (close > 0.01) {
@@ -90,24 +94,11 @@ void main() {
     }
     p = q;
   }
-  #endif
 
   vec4 B = texture2D(tLava, (p + warp * 22.0 - drift) / 640.0);
   vec4 M = texture2D(tLava, (p + warp * 9.0 - drift * 1.05).yx / 168.0 + 0.37);
   float dB = B.r * B.r * 53.0 + (M.b - 0.5) * 3.4, dM = M.r * M.r * 14.0;
   float T;
-  #ifdef LIGHT
-    float wide = mix(0.8, 4.2, heat);
-    T = max(seam(dB, wide, foot) * mix(0.74, 0.98, heat), exp(-max(dB, 0.0) / mix(4.0, 13.0, heat)) * 0.42);
-    T = max(T, seam(dM, mix(0.2, 1.3, heat), foot) * mix(0.25, 0.85, heat));
-    T = max(T, smoothstep(0.72, 1.0, heat + (M.b - 0.5) * 0.6) * 0.72);
-    T = max(T, max(shore.g, smoothstep(5.0, 0.0, edge) * 0.8));
-    vec3 col = mix(vec3(0.045, 0.043, 0.055), vec3(0.11, 0.11, 0.13), M.b * 0.7 + B.a * 0.3);
-    col += ember(T) * 0.62;
-    float fog = smoothstep(130.0, 900.0, dist);
-    col = mix(col, vec3(0.92, 0.36, 0.09), fog * 0.62);
-    gl_FragColor = vec4(mix(col, uHorizon * 0.8 + vec3(0.10, 0.02, 0.0), smoothstep(700.0, 2600.0, dist) * 0.8), 1.0);
-  #else
     vec2 fine = p + warp * 4.0 - drift * 1.1;
     vec4 N = texture2D(tLava, fine / 47.0), R = texture2D(tLava, fine.yx / 11.3 + 0.2);
     float jag = (N.b - 0.5) * 1.5 + (R.b - 0.5) * 0.35;
@@ -151,7 +142,33 @@ void main() {
     T = mix(T, max(T * 0.92, 0.16 + 0.40 * heat), far * 0.55);
     col += ember(T) * mix(0.86, 1.08, N.b);
     gl_FragColor = vec4(applyAir(col, cameraPosition, ray), 1.0);
-  #endif
+}`;
+
+// Two reads and no loops. The world map says where it is hot, the picture says where it is cracked.
+const PLAIN = /* glsl */ `
+varying vec3 vP; varying vec2 vUv, vMap; varying vec2 vFar;
+uniform sampler2D tLava, tShore; uniform float uBreath;
+uniform vec3 uHorizon, uClock;
+void main() {
+  vec3 tile = texture2D(tLava, vUv).rgb, map = texture2D(tShore, vMap).rgb;
+  float wave = fract(uBreath / 4.4 + vP.z / 343.0), breath = smoothstep(0.88, 1.0, wave) + smoothstep(0.26, 0.0, wave);
+  float heat = map.b + map.g + breath * 0.14, edge = map.r * map.r * map.r;
+  float T = tile.g * (0.62 + 0.46 * heat) + max(0.0, heat - 0.62) * tile.b * 1.5 + edge * (0.35 + 0.8 * tile.b);
+  T = clamp(max(T, vFar.x * (0.16 + 0.34 * heat)), 0.0, 1.0);
+  float T2 = T * T;
+  vec3 col = vec3(0.030, 0.029, 0.034) + tile.r * vec3(0.066, 0.066, 0.080);
+  col = mix(col, vec3(1.75 * T, 1.25 * T2 * T, 0.42 * T2 * T2 * T), smoothstep(0.16, 0.52, T));
+  col = mix(col, vec3(0.50, 0.155, 0.040), vFar.x * 0.42);
+  gl_FragColor = vec4(mix(col, vec3(0.235, 0.115, 0.095), vFar.y), 1.0);
+}`;
+const PLAIN_VERTEX = /* glsl */ `
+varying vec3 vP; varying vec2 vUv, vMap; varying vec2 vFar; uniform vec3 uClock; uniform vec4 uShore;
+void main() {
+  vec3 p = position + vec3(cameraPosition.x, ${LAKE.toFixed(1)}, cameraPosition.z);
+  vec2 bend = vec2(sin(p.z * 0.011 + uClock.x * 0.07), sin(p.x * 0.013 - uClock.x * 0.06)) * 9.0;
+  vP = p; vUv = (p.xz + bend - vec2(-0.25, 1.05) * uClock.x) / 236.0; vMap = clamp((p.xz - uShore.xy) * uShore.zw, 0.0, 1.0);
+  float d = distance(p, cameraPosition); vFar = vec2(smoothstep(90.0, 620.0, d), smoothstep(700.0, 2800.0, d) * 0.85);
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`;
 
 export class Lake {
@@ -172,25 +189,23 @@ export class Lake {
       fragmentShader: FRAG,
     });
     this.full = sheet(150);
-    this.simple = sheet(28);
+    this.simple = sheet(34);
+    this.rich = material;
+    this.plain = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: PLAIN_VERTEX, fragmentShader: PLAIN });
     this.mesh = new THREE.Mesh(this.full, material);
     this.mesh.frustumCulled = false;
   }
 
   setQuality(q) {
-    const { material } = this.mesh;
-    if (!!material.defines.LIGHT !== !!q.light) {
-      if (q.light) material.defines.LIGHT = 1;
-      else delete material.defines.LIGHT;
-      material.needsUpdate = true;
-    }
+    this.mesh.material = q.light ? this.plain : this.rich;
     this.mesh.geometry = q.light ? this.simple : this.full;
   }
 
   dispose() {
     this.full.dispose();
     this.simple.dispose();
-    this.mesh.material.dispose();
+    this.rich.dispose();
+    this.plain.dispose();
     this.shore.map.dispose();
   }
 }

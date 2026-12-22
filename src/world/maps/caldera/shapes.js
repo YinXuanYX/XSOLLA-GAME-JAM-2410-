@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { block, crease, join, loft } from '../../shapes.js';
+import { block, loft } from '../../shapes.js';
 import { rng, noise3, fbm3, ridged3, worley3, clamp, lerp, smoothstep } from '../../../core/noise.js';
 
 const TAU = Math.PI * 2;
@@ -9,12 +9,52 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const move = (g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s = 1) => g.applyMatrix4(new THREE.Matrix4().compose(
   V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), Array.isArray(s) ? V(...s) : V(s, s, s)));
 
+// Everything built is drawn twice over: once in full, and once `plainly` out of boxes and coarse rings.
+// The plain one is what the player bumps into and what phones draw.
+let plain = false;
+export function plainly(build) {
+  plain = true;
+  try { return build(); } finally { plain = false; }
+}
+
 const bare = (g) => {
   const out = g.index ? g.toNonIndexed() : g;
   for (const name of Object.keys(out.attributes)) if (name !== 'position' && name !== 'normal') out.deleteAttribute(name);
   return out;
 };
 export const pack = (parts) => mergeGeometries(parts.map(bare));
+const cut = (g) => { const out = g.index ? g.toNonIndexed() : g; out.computeVertexNormals(); return out; };
+const slab = (w, h, d, bevel, wear, seed) => (plain ? new THREE.BoxGeometry(w, h, d) : cut(block(w, h, d, bevel, wear, seed)));
+const torus = (R, r, sides, segs) => (plain ? new THREE.TorusGeometry(R, r, 4, Math.max(8, segs >> 1)) : new THREE.TorusGeometry(R, r, sides, segs));
+const tubeOf = (a, b, h, sides) => new THREE.CylinderGeometry(a, b, h, plain ? Math.min(6, sides) : sides);
+
+// Snaps corners to a grid and drops what collapses. Good for rock, which has no straight edges to lose.
+export function coarsen(source, spacing) {
+  const p = source.attributes.position, idx = source.index, n = idx ? idx.count : p.count, cells = new Map(), at = new Int32Array(p.count), sum = [];
+  const key = (v) => Math.round(v / spacing) + 4096;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = (key(x) * 8192 + key(y)) * 8192 + key(z);
+    let c = cells.get(k);
+    if (c === undefined) { cells.set(k, c = sum.length / 4); sum.push(0, 0, 0, 0); }
+    at[i] = c;
+    sum[c * 4] += x; sum[c * 4 + 1] += y; sum[c * 4 + 2] += z; sum[c * 4 + 3]++;
+  }
+  const position = new Float32Array((sum.length / 4) * 3), index = [], seen = new Set();
+  for (let c = 0; c < sum.length / 4; c++) for (let k = 0; k < 3; k++) position[c * 3 + k] = sum[c * 4 + k] / sum[c * 4 + 3];
+  for (let i = 0; i < n; i += 3) {
+    const a = at[idx ? idx.getX(i) : i], b = at[idx ? idx.getX(i + 1) : i + 1], c = at[idx ? idx.getX(i + 2) : i + 2];
+    if (a === b || b === c || a === c) continue;
+    const k = [a, b, c].sort((p, q) => p - q).join();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    index.push(a, b, c);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
 
 // Metres along each face, so courses of stone line up however a piece is turned.
 export function faceUV(source) {
@@ -40,12 +80,12 @@ const lit = (g) => {
   out.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2).fill(9999), 2));
   return out;
 };
-const stone = (parts, angle = 0.5, glow = []) => {
-  const g = faceUV(crease(join(parts), angle));
+const stone = (parts, glow = []) => {
+  const g = faceUV(pack(parts));
   return glow.length ? mergeGeometries([g, ...glow.map(lit)]) : g;
 };
+const iron = (parts) => pack(parts);
 const box = (w, h, d, x, y, z, ry = 0) => move(new THREE.BoxGeometry(w, h, d), x, y, z, 0, ry, 0);
-const iron = (parts, angle = 0.7) => crease(join(parts), angle);
 
 // One tower of broken rock: a many-sided block that steps in at every bed, with joints and rubble edges.
 // Local y = 0 is where its body starts to narrow.
@@ -125,9 +165,9 @@ export function scree({ seed = 1, count = 46, radius = 16, size = 2.6 }) {
   const r = rng(seed * 59), parts = [];
   for (let i = 0; i < count; i++) {
     const a = r() * TAU, d = radius * Math.sqrt(r()), s = size * r.range(0.25, 1) * (1.1 - (d / radius) * 0.6);
-    parts.push(move(block(s * r.range(0.8, 1.5), s * r.range(0.6, 1), s * r.range(0.8, 1.3), s * 0.16, s * 0.22, r() * 99), Math.cos(a) * d, s * 0.22, Math.sin(a) * d, r.range(-0.6, 0.6), r() * TAU, r.range(-0.6, 0.6)));
+    parts.push(move(slab(s * r.range(0.8, 1.5), s * r.range(0.6, 1), s * r.range(0.8, 1.3), s * 0.16, s * 0.22, r() * 99), Math.cos(a) * d, s * 0.22, Math.sin(a) * d, r.range(-0.6, 0.6), r() * TAU, r.range(-0.6, 0.6)));
   }
-  return crease(join(parts), 0.45);
+  return pack(parts);
 }
 
 // Broad table rock with a level top at y = 0 and cliffs of jointed columns. Points are spread evenly
@@ -181,7 +221,7 @@ export function columns({ seed = 1, radius = 16, height = 60, below = 60, cell =
     const mid = lean ? [hex(h * 0.45, 1)] : [];
     parts.push(loft([hex(-below, 1.05), ...mid, hex(h - 0.4, 1), top], { capStart: [x, -below - 1, z], capEnd: [top[0][0] - Math.cos(0.5 / 6 * TAU) * c * 0.88, h, z] }));
   }
-  return crease(join(parts), 0.4);
+  return pack(parts.map(cut));
 }
 
 // A chain link lying in the XY plane, long side on X.
@@ -204,7 +244,7 @@ function link(length = 14, width = 8.6, wire = 1.05, turns = 26, sides = 8) {
 // Links threaded along a curve, every second one turned a quarter.
 export function chainAlong(points, { length = 14, width = 8.6, wire = 1.05, roll = 0 } = {}) {
   const curve = new THREE.CatmullRomCurve3(points.map((p) => V(...p))), total = curve.getLength(), pitch = length - wire * 3.7;
-  const n = Math.max(1, Math.round(total / pitch)), parts = [], base = link(length, width, wire), x = V(), y = V(), z = V();
+  const n = Math.max(1, Math.round(total / pitch)), parts = [], base = plain ? link(length, width, wire, 10, 4) : link(length, width, wire), x = V(), y = V(), z = V();
   for (let i = 0; i < n; i++) {
     const t = (i + 0.5) / n, at = curve.getPointAt(t);
     curve.getTangentAt(t, x);
@@ -226,10 +266,11 @@ export const chainSpan = ({ span = 88, drop = 13, lift = 0 }) => chainAlong(sag(
 export const chainHang = ({ height = 60, sway = 4 }) => chainAlong(Array.from({ length: 9 }, (_, i) => [Math.sin(i * 0.6) * sway * (i / 8), -height * (i / 8), Math.sin(i * 0.4) * sway * 0.4 * (i / 8)]));
 
 const strap = (w, d, h, y, out = 0.55) => {
-  const parts = [move(block(w + out * 2, h, d + out * 2, 0.2), 0, y, 0)];
+  const parts = [move(slab(w + out * 2, h, d + out * 2, 0.2), 0, y, 0)];
+  if (plain) return parts;
   for (const s of [-1, 1]) for (let k = -1.5; k <= 1.5; k++) {
-    parts.push(move(new THREE.CylinderGeometry(0.42, 0.52, 0.5, 7), k * w * 0.27, y, s * (d / 2 + out + 0.2), Math.PI / 2));
-    parts.push(move(new THREE.CylinderGeometry(0.42, 0.52, 0.5, 7), s * (w / 2 + out + 0.2), y, k * d * 0.27, 0, 0, Math.PI / 2));
+    parts.push(move(tubeOf(0.42, 0.52, 0.5, 7), k * w * 0.27, y, s * (d / 2 + out + 0.2), Math.PI / 2));
+    parts.push(move(tubeOf(0.42, 0.52, 0.5, 7), s * (w / 2 + out + 0.2), y, k * d * 0.27, 0, 0, Math.PI / 2));
   }
   return parts;
 };
@@ -237,20 +278,22 @@ const strap = (w, d, h, y, out = 0.55) => {
 // Stack of worn courses. `broken` leaves the head unfinished.
 function shaft({ seed, w, d, from, to, course = 6.6, batter = 0.0012, wear = 0.26, broken = 0 }) {
   const r = rng(seed * 13), parts = [];
+  if (plain) return [box(w * (1 + (to - from) * batter * 0.5), to - from, d * (1 + (to - from) * batter * 0.5), 0, (from + to) / 2, 0)];
   for (let y = from, k = 0; y < to; k++) {
     const h = course * r.range(0.86, 1.14), grow = 1 + (to - y) * batter;
-    parts.push(move(block(w * grow - r() * 0.16, h - 0.05, d * grow - r() * 0.16, 0.22, wear, r() * 99), r.range(-0.07, 0.07), y + h / 2, r.range(-0.07, 0.07), 0, r.range(-0.006, 0.006), 0));
+    parts.push(move(slab(w * grow - r() * 0.16, h - 0.05, d * grow - r() * 0.16, 0.22, wear, r() * 99), r.range(-0.07, 0.07), y + h / 2, r.range(-0.07, 0.07), 0, r.range(-0.006, 0.006), 0));
     y += h;
   }
   for (let i = 0; i < broken; i++) {
     const s = r.range(0.25, 0.5);
-    parts.push(move(block(w * s, course * r.range(0.8, 2.4), d * s, 0.4, wear * 1.6, r() * 99), r.range(-0.28, 0.28) * w, to + course * 0.5, r.range(-0.28, 0.28) * d, r.range(-0.14, 0.14), r(), r.range(-0.14, 0.14)));
+    parts.push(move(slab(w * s, course * r.range(0.8, 2.4), d * s, 0.4, wear * 1.6, r() * 99), r.range(-0.28, 0.28) * w, to + course * 0.5, r.range(-0.28, 0.28) * d, r.range(-0.14, 0.14), r(), r.range(-0.14, 0.14)));
   }
   return parts;
 }
 
 // Stairs for people, bolted to a wall for giants. They climb along X at the face z = 0.
 function stairs(x0, y0, x1, y1, wide = 2.3) {
+  if (plain) return [move(new THREE.BoxGeometry(Math.hypot(x1 - x0, y1 - y0), 0.8, wide), (x0 + x1) / 2, (y0 + y1) / 2, wide / 2, 0, 0, Math.atan2(y1 - y0, x1 - x0))];
   const n = Math.round(Math.abs(y1 - y0) / 0.46), parts = [];
   for (let i = 0; i < n; i++) parts.push(box(Math.abs(x1 - x0) / n + 0.25, 0.55, wide, lerp(x0, x1, (i + 0.5) / n), lerp(y0, y1, (i + 0.5) / n), wide / 2));
   return parts;
@@ -269,17 +312,17 @@ export function pillar({ seed = 1, w = 17, below = 70, height = 74, broken = 3 }
     stones.push(...shaft({ seed: seed + i * 5, w: q, d: q, from: -below, to: top, course: 5.2 }).map((g) => move(g, sx * e, 0, sz * e)));
   }
   for (const [y, k, h] of [[-below + 38, 1.36, 9], [-below + 45.5, 1.22, 6], [-below + 50, 1.12, 3.4]]) for (const [bx, bz, bw, bd] of [[0, 1, 1, 0.34], [0, -1, 1, 0.34], [1, 0, 0.34, 0.5], [-1, 0, 0.34, 0.5]]) {
-    stones.push(move(block(w * k * bw, h, w * k * bd, 0.4, 0.3, y + bx + bz), bx * w * k * 0.34, y, bz * w * k * 0.34));
+    stones.push(move(slab(w * k * bw, h, w * k * bd, 0.4, 0.3, y + bx + bz), bx * w * k * 0.34, y, bz * w * k * 0.34));
   }
   if (broken < 4) for (let k = 0; k < 3; k++) for (const s of [-1, 1]) {
-    stones.push(move(block(w * (1.08 + k * 0.09), 2.2, w * 0.3, 0.3, 0.2, k + s), 0, height - 9 + k * 2.3, s * w * (0.40 + k * 0.045)));
-    stones.push(move(block(w * 0.3, 2.2, w * (0.5 + k * 0.09), 0.3, 0.2, k + s + 9), s * w * (0.40 + k * 0.045), height - 9 + k * 2.3, 0));
+    stones.push(move(slab(w * (1.08 + k * 0.09), 2.2, w * 0.3, 0.3, 0.2, k + s), 0, height - 9 + k * 2.3, s * w * (0.40 + k * 0.045)));
+    stones.push(move(slab(w * 0.3, 2.2, w * (0.5 + k * 0.09), 0.3, 0.2, k + s + 9), s * w * (0.40 + k * 0.045), height - 9 + k * 2.3, 0));
   }
   // Tall blind arch in each face, with slots of light.
   for (let f = 0; f < 4; f++) {
     const turn = (parts) => parts.map((g) => g.rotateY(f * Math.PI / 2)), z = w * 0.43;
     for (const y of [-16, 16, 46]) if (y < height - 18) {
-      stones.push(...turn([box(w * 0.4, 0.9, 1.5, 0, y + 15.4, z + 0.3), ...Array.from({ length: 7 }, (_, k) => { const a = ((k + 0.5) / 7) * Math.PI; return move(block(1.5, 2.5, 1.3, 0.16, 0.1, k), Math.cos(a) * w * 0.17, y + 11 + Math.sin(a) * w * 0.17, z + 0.25, 0, 0, a); })]));
+      if (!plain) stones.push(...turn([box(w * 0.4, 0.9, 1.5, 0, y + 15.4, z + 0.3), ...Array.from({ length: 7 }, (_, k) => { const a = ((k + 0.5) / 7) * Math.PI; return move(slab(1.5, 2.5, 1.3, 0.16, 0.1, k), Math.cos(a) * w * 0.17, y + 11 + Math.sin(a) * w * 0.17, z + 0.25, 0, 0, a); })]));
       if (r() < 0.62) glow.push(...turn([box(0.9, 4.2, 0.5, 0, y + 7.5, z + 0.05)]));
       if (r() < 0.4) glow.push(...turn([box(0.7, 2.4, 0.5, -1.8, y + 6.6, z + 0.05), box(0.7, 2.4, 0.5, 1.8, y + 6.6, z + 0.05)]));
     }
@@ -290,8 +333,8 @@ export function pillar({ seed = 1, w = 17, below = 70, height = 74, broken = 3 }
     }
   }
   for (const y of [-6, 30, 58]) if (y < height - 10) metal.push(...strap(w * 1.0, w * 1.0, 2.6, y));
-  for (const s of [-1, 1]) metal.push(move(new THREE.TorusGeometry(4.4, 1.05, 8, 26), s * (w * 0.5 + 3), height * 0.72, 0), move(block(3.4, 5, 5, 0.4), s * w * 0.52, height * 0.72, 0));
-  return { stone: stone(stones, 0.5, glow), iron: iron(metal) };
+  for (const s of [-1, 1]) metal.push(move(torus(4.4, 1.05, 8, 26), s * (w * 0.5 + 3), height * 0.72, 0), move(slab(3.4, 5, 5, 0.4), s * w * 0.52, height * 0.72, 0));
+  return { stone: stone(stones, glow), iron: iron(metal) };
 }
 
 // The smiths' gate: two battered towers, a corbelled head and iron teeth. Opening `span` wide, local y = 0 at the sill.
@@ -305,24 +348,25 @@ export function forgeGate({ span = 52, height = 50, below = 74, w = 17, d = 15 }
   for (const s of [-1, 1]) {
     stones.push(...shaft({ seed: 5 + s, w, d, from: -below, to: height + 14, broken: s < 0 ? 0 : 3 }).map((g) => move(g, s * x)));
     stones.push(...shaft({ seed: 9 + s, w: 7, d: d * 1.35, from: -below, to: height * 0.55, course: 7.5 }).map((g) => move(g, s * (x + w * 0.52))));
-    for (let k = 0; k < 5; k++) stones.push(move(block(5 + k * 3.1, 3.7, d * 0.92, 0.35, 0.25, k + s), s * (span / 2 - (5 + k * 3.1) / 2 + 2.2), height - 17 + k * 3.8, 0));
+    for (let k = 0; k < 5; k++) stones.push(move(slab(5 + k * 3.1, 3.7, d * 0.92, 0.35, 0.25, k + s), s * (span / 2 - (5 + k * 3.1) / 2 + 2.2), height - 17 + k * 3.8, 0));
     for (const y of [-34, -4, 26]) metal.push(...strap(w * 1.06, d * 1.06, 3.2, y).map((g) => move(g, s * x)));
   }
-  for (let k = -3; k <= 3; k++) stones.push(move(block(span * 0.16, 8.5, d * 0.98, 0.4, 0.3, k * 3.3), k * span * 0.158, height + 5.6 - Math.abs(k) * 0.35, 0, 0, 0, -k * 0.02));
-  for (let k = -2; k <= 2; k++) stones.push(move(block(span * 0.2, 5.5, d * 0.8, 0.4, 0.34, k * 1.7 + 9), k * span * 0.2, height + 12.6 + (k === 1 ? -0.7 : 0), 0));
-  stones.push(move(block(13, 15, d * 1.16, 0.6, 0.2, 4), 0, height + 6.5, 0));
-  metal.push(move(block(span * 1.02, 1.9, d * 1.08, 0.25), 0, height + 10.1, 0));
+  for (let k = -3; k <= 3; k++) stones.push(move(slab(span * 0.16, 8.5, d * 0.98, 0.4, 0.3, k * 3.3), k * span * 0.158, height + 5.6 - Math.abs(k) * 0.35, 0, 0, 0, -k * 0.02));
+  for (let k = -2; k <= 2; k++) stones.push(move(slab(span * 0.2, 5.5, d * 0.8, 0.4, 0.34, k * 1.7 + 9), k * span * 0.2, height + 12.6 + (k === 1 ? -0.7 : 0), 0));
+  stones.push(move(slab(13, 15, d * 1.16, 0.6, 0.2, 4), 0, height + 6.5, 0));
+  metal.push(move(slab(span * 1.02, 1.9, d * 1.08, 0.25), 0, height + 10.1, 0));
   // Anvil and hammer worked in iron on the keystone.
   for (const s of [-1, 1]) {
-    metal.push(move(block(8.6, 2.3, 0.9, 0.2), 0, height + 5.4, s * d * 0.6), move(block(4.2, 2.6, 0.9, 0.2), 0, height + 3, s * d * 0.6), move(block(7, 1.4, 0.9, 0.2), 0, height + 1.3, s * d * 0.6));
-    metal.push(move(block(1.1, 6.2, 0.9, 0.2), 1.6, height + 9.6, s * d * 0.6, 0, 0, -0.35), move(block(4.4, 2.2, 1, 0.2), 2.6, height + 12, s * d * 0.6, 0, 0, -0.35));
+    metal.push(move(slab(8.6, 2.3, 0.9, 0.2), 0, height + 5.4, s * d * 0.6), move(slab(4.2, 2.6, 0.9, 0.2), 0, height + 3, s * d * 0.6), move(slab(7, 1.4, 0.9, 0.2), 0, height + 1.3, s * d * 0.6));
+    metal.push(move(slab(1.1, 6.2, 0.9, 0.2), 1.6, height + 9.6, s * d * 0.6, 0, 0, -0.35), move(slab(4.4, 2.2, 1, 0.2), 2.6, height + 12, s * d * 0.6, 0, 0, -0.35));
   }
   for (let k = -4; k <= 4; k++) metal.push(move(new THREE.ConeGeometry(1.05, 7 + (k & 1) * 2.5, 6), k * 4.6, height - 1.8 - (k & 1), 0, Math.PI));
-  return { stone: stone(stones, 0.5, glow), iron: iron(metal) };
+  return { stone: stone(stones, glow), iron: iron(metal) };
 }
 
 // Two-storey aqueduct, broken where the line goes through. It stands across the path, channel floor at y = 0.
-export const GAP = 19;
+const GAP = 19;
+export const AQUEDUCT_FALLS = [-1, 1].map((s) => ({ at: [s * (GAP + 0.4), 0.7, 0], dir: [-s, 0, 0], width: 8.6, thick: 2.3, speed: 1.9 }));
 export function aqueduct({ spans = 4, span = 38, depth = 12, below = 84 }) {
   const stones = [], blocks = [], channel = [];
   for (const side of [-1, 1]) {
@@ -342,36 +386,36 @@ export function aqueduct({ spans = 4, span = 38, depth = 12, below = 84 }) {
       const cx = x0 + 13 + 11.5 + (k + 0.5) * span - 5.75, half = (span - 11.5) / 2;
       arch(cx, half, -36, -below + 1);
       for (let j = -1; j <= 1; j++) arch(cx + j * 11.2, 3.9, -12.4, -17.6);
-      for (let v = 0; v < 15; v++) {
+      if (!plain) for (let v = 0; v < 15; v++) {
         const a = ((v + 0.5) / 15) * Math.PI;
-        blocks.push(move(block(3.6, (Math.PI * (half + 1.2)) / 15 - 0.12, depth + 1.1, 0.22, 0.14, v + k), cx + Math.cos(a) * (half + 1.4), -36 + Math.sin(a) * (half + 1.4), 0, 0, 0, a));
+        blocks.push(move(slab(3.6, (Math.PI * (half + 1.2)) / 15 - 0.12, depth + 1.1, 0.22, 0.14, v + k), cx + Math.cos(a) * (half + 1.4), -36 + Math.sin(a) * (half + 1.4), 0, 0, 0, a));
       }
     }
     for (let k = 0; k < spans; k++) {
       const px = x0 + 13 + 5.75 + k * span;
-      blocks.push(move(block(12.6, 2.6, depth + 2.4, 0.3, 0.2, k), px, -36.4, 0), move(block(13.4, 5, depth + 4, 0.4, 0.3, k + 3), px, -below + 12, 0));
-      blocks.push(move(block(6.4, below - 40, depth + 3.6, 0.5, 0.24, k + 7), px, -(below + 40) / 2 + 2, 0));
+      blocks.push(move(slab(12.6, 2.6, depth + 2.4, 0.3, 0.2, k), px, -36.4, 0), move(slab(13.4, 5, depth + 4, 0.4, 0.3, k + 3), px, -below + 12, 0));
+      blocks.push(move(slab(6.4, below - 40, depth + 3.6, 0.5, 0.24, k + 7), px, -(below + 40) / 2 + 2, 0));
     }
     const r = rng(side + 9);
-    for (let x = x0 + 1; x < end; x += 6.2) {
-      blocks.push(move(block(6.05, 1.6, depth + 2.6, 0.26, 0.16, x), x + 3, -1.4, 0));
-      for (const z of [-1, 1]) if (x < x0 + 6 ? z > 0 : r() > 0.12) blocks.push(move(block(5.9, 3.2 + r() * 0.5, 2.1, 0.3, 0.22, x + z), x + 3, 1.0, z * (depth / 2 - 0.7), 0, r.range(-0.03, 0.03), 0));
+    if (plain) blocks.push(box(end - x0, 1.6, depth + 2.6, (x0 + end) / 2, -1.4, 0), ...[-1, 1].map((z) => box(end - x0 - 4, 3.2, 2.1, (x0 + end) / 2, 1, z * (depth / 2 - 0.7))));
+    else for (let x = x0 + 1; x < end; x += 6.2) {
+      blocks.push(move(slab(6.05, 1.6, depth + 2.6, 0.26, 0.16, x), x + 3, -1.4, 0));
+      for (const z of [-1, 1]) if (x < x0 + 6 ? z > 0 : r() > 0.12) blocks.push(move(slab(5.9, 3.2 + r() * 0.5, 2.1, 0.3, 0.22, x + z), x + 3, 1.0, z * (depth / 2 - 0.7), 0, r.range(-0.03, 0.03), 0));
     }
-    const body = new THREE.ExtrudeGeometry(shape, { depth: depth - 0.7, bevelEnabled: true, bevelSize: 0.35, bevelThickness: 0.35, bevelSegments: 1, curveSegments: 12 }).translate(0, 0, -(depth - 0.7) / 2);
-    const lava = new THREE.PlaneGeometry(end - x0 + 1.2, depth - 3.2, 40, 4).rotateX(-Math.PI / 2).translate((x0 + end) / 2 - 0.6, 0.55, 0);
+    const body = new THREE.ExtrudeGeometry(shape, { depth: depth - 0.7, bevelEnabled: !plain, bevelSize: 0.35, bevelThickness: 0.35, bevelSegments: 1, curveSegments: plain ? 5 : 12 }).translate(0, 0, -(depth - 0.7) / 2);
+    const lava = new THREE.PlaneGeometry(end - x0 + 1.2, depth - 3.2, plain ? 1 : 40, plain ? 1 : 4).rotateX(-Math.PI / 2).translate((x0 + end) / 2 - 0.6, 0.55, 0);
     const uv = lava.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i) * (depth - 3.2), uv.getX(i) * (end - x0));
     if (side < 0) for (const g of [body, lava]) g.rotateY(Math.PI);
     stones.push(...blocks.splice(0).map((g) => (side < 0 ? g.rotateY(Math.PI) : g)), body);
     channel.push(lava);
   }
-  const falls = [-1, 1].map((s) => ({ at: [s * (GAP + 0.4), 0.7, 0], dir: [-s, 0, 0], width: depth - 3.4, thick: 2.3, speed: 1.9 }));
-  return { stone: stone(stones, 0.45), lava: mergeGeometries(channel), falls };
+  return { stone: stone(stones), lava: mergeGeometries(channel) };
 }
 
 // Tipped ladle the size of a house. The lip is at the origin side of -X and pours straight down.
 export function crucible({ radius = 17, height = 31, tilt = 0.86 }) {
-  const n = 44, ring = (r, y, lip = 0) => Array.from({ length: n }, (_, i) => {
+  const n = plain ? 16 : 44, ring = (r, y, lip = 0) => Array.from({ length: n }, (_, i) => {
     const a = (i / n) * TAU, c = Math.cos(a), s = Math.sin(a), spout = Math.exp(-(((a - Math.PI) / 0.34) ** 2)) * lip;
     return [c * (r + spout * 4.6), y - spout * 1.6, -s * r * (1 - spout * 0.05)];
   });
@@ -380,11 +424,11 @@ export function crucible({ radius = 17, height = 31, tilt = 0.86 }) {
     ring(radius * 0.93, height, 1), ring(radius * 0.87, height * 0.55, 0.3), ring(radius * 0.7, 5),
   ], { capStart: [0, 0, 0], capEnd: [0, 3.6, 0] });
   const metal = [shell];
-  for (const [y, r] of [[7, 0.9], [height * 0.56, 1.0]]) metal.push(move(new THREE.TorusGeometry(radius * r, 1.05, 7, 44), 0, y, 0, Math.PI / 2));
-  for (const s of [-1, 1]) metal.push(move(new THREE.CylinderGeometry(2.5, 2.9, 7, 14), 0, height * 0.6, s * (radius + 2.6), Math.PI / 2), move(new THREE.TorusGeometry(4, 1, 7, 22), 0, height * 0.6, s * (radius + 6.4), 0, 0, 0));
-  for (let i = 0; i < 26; i++) { const a = (i / 26) * TAU; metal.push(move(new THREE.SphereGeometry(0.62, 7, 5), Math.cos(a) * radius * 1.15, height - 1.5, Math.sin(a) * radius * 1.15)); }
+  for (const [y, r] of [[7, 0.9], [height * 0.56, 1.0]]) metal.push(move(torus(radius * r, 1.05, 7, 44), 0, y, 0, Math.PI / 2));
+  for (const s of [-1, 1]) metal.push(move(tubeOf(2.5, 2.9, 7, 14), 0, height * 0.6, s * (radius + 2.6), Math.PI / 2), move(torus(4, 1, 7, 22), 0, height * 0.6, s * (radius + 6.4), 0, 0, 0));
+  if (!plain) for (let i = 0; i < 26; i++) { const a = (i / 26) * TAU; metal.push(move(new THREE.SphereGeometry(0.62, 7, 5), Math.cos(a) * radius * 1.15, height - 1.5, Math.sin(a) * radius * 1.15)); }
   const pivot = height * 0.6;
-  const body = move(iron(metal, 0.8), 0, -pivot, 0);
+  const body = move(iron(metal), 0, -pivot, 0);
   body.rotateZ(tilt);
   const lip = V(-radius * 0.93 - 3.6, height - 1.8 - pivot, 0).applyAxisAngle(V(0, 0, 1), tilt);
   // The melt inside stays level whatever the ladle does.
@@ -401,14 +445,14 @@ export function gallows({ radius = 17, up = 46, reach = 34, below = 74 }) {
     metal.push(...strap(12, 12, 3, up - 12).map((g) => move(g, 6, 0, s * reach)), ...strap(12, 12, 3, -20).map((g) => move(g, 6, 0, s * reach)));
     metal.push(chainAlong([[0, up - 2, s * z], [0, up * 0.5, s * z], [0, 3.4, s * z]], { length: 9.4, width: 6, wire: 0.8 }));
   }
-  metal.push(move(block(6.4, 6.4, reach * 2 + 14, 0.5), 3, up + 1, 0), move(block(8.4, 1.4, reach * 2 + 15, 0.25), 3, up + 4.4, 0), move(block(8.4, 1.4, reach * 2 + 15, 0.25), 3, up - 2.4, 0));
+  metal.push(move(slab(6.4, 6.4, reach * 2 + 14, 0.5), 3, up + 1, 0), move(slab(8.4, 1.4, reach * 2 + 15, 0.25), 3, up + 4.4, 0), move(slab(8.4, 1.4, reach * 2 + 15, 0.25), 3, up - 2.4, 0));
   return { stone: stone(stones), iron: iron(metal) };
 }
 
 // Toothed wheel standing in the XY plane.
 export function cog({ radius = 30, teeth = 22, thick = 8, spokes = 6, missing = 3 }) {
-  const parts = [], ring = (r, z) => Array.from({ length: teeth * 4 }, (_, i) => {
-    const a = (i / (teeth * 4)) * TAU;
+  const n = plain ? teeth : teeth * 4, parts = [], ring = (r, z) => Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * TAU;
     return [Math.cos(a) * r, Math.sin(a) * r, z];
   });
   const rim = [ring(radius * 0.76, thick / 2), ring(radius, thick / 2), ring(radius, -thick / 2), ring(radius * 0.76, -thick / 2), ring(radius * 0.76, thick / 2)];
@@ -416,54 +460,55 @@ export function cog({ radius = 30, teeth = 22, thick = 8, spokes = 6, missing = 
   for (let i = 0; i < teeth; i++) {
     if (i % 9 < missing && i > teeth * 0.6) continue;
     const a = ((i + 0.5) / teeth) * TAU;
-    parts.push(move(block(6.2, radius * 0.17, thick * 0.94, 0.4), Math.cos(a) * radius * 1.05, Math.sin(a) * radius * 1.05, 0, 0, 0, a + Math.PI / 2));
+    parts.push(move(slab(6.2, radius * 0.17, thick * 0.94, 0.4), Math.cos(a) * radius * 1.05, Math.sin(a) * radius * 1.05, 0, 0, 0, a + Math.PI / 2));
   }
   for (let i = 0; i < spokes; i++) {
     const a = (i / spokes) * TAU;
-    parts.push(move(block(radius * 0.72, 4.4, thick * 0.55, 0.5), Math.cos(a) * radius * 0.45, Math.sin(a) * radius * 0.45, 0, 0, 0, a));
+    parts.push(move(slab(radius * 0.72, 4.4, thick * 0.55, 0.5), Math.cos(a) * radius * 0.45, Math.sin(a) * radius * 0.45, 0, 0, 0, a));
   }
-  parts.push(move(new THREE.CylinderGeometry(radius * 0.19, radius * 0.19, thick * 1.7, 22), 0, 0, 0, Math.PI / 2), move(new THREE.CylinderGeometry(radius * 0.1, radius * 0.1, thick * 2.6, 18), 0, 0, 0, Math.PI / 2));
-  for (const s of [-1, 1]) parts.push(move(new THREE.TorusGeometry(radius * 0.88, 0.7, 6, 60), 0, 0, s * thick * 0.5));
+  parts.push(move(tubeOf(radius * 0.19, radius * 0.19, thick * 1.7, 22), 0, 0, 0, Math.PI / 2), move(tubeOf(radius * 0.1, radius * 0.1, thick * 2.6, 18), 0, 0, 0, Math.PI / 2));
+  for (const s of [-1, 1]) parts.push(move(torus(radius * 0.88, 0.7, 6, 60), 0, 0, s * thick * 0.5));
   return iron(parts);
 }
 
 // The anvil. Its striking face is flat at y = 0 and 48 m deep. The horn points toward -X, the heel hangs over at +X.
 export function anvil({ width = 48 } = {}) {
-  const half = width / 2, parts = [], soft = (x, z, k, n = 36) => (y, sx, sz, at = 0) => Array.from({ length: n }, (_, i) => {
+  const half = width / 2, parts = [], soft = (x, z, k, n = plain ? 16 : 36) => (y, sx, sz, at = 0) => Array.from({ length: n }, (_, i) => {
     const a = (i / n) * TAU, c = Math.cos(a), s = Math.sin(a), q = 1 / Math.pow(Math.abs(c) ** k + Math.abs(s) ** k, 1 / k);
     return [c * q * x * sx + at, y, -s * q * z * sz];
   });
   const face = soft(40, half, 9), body = soft(31, 21, 6);
   parts.push(loft([face(-12.5, 0.97, 0.95, 26), face(-11.6, 1, 0.99, 26), face(-1, 1, 1, 26), face(-0.3, 0.992, 0.985, 26), face(0, 0.97, 0.965, 26)], { capStart: [26, -12.5, 0], capEnd: [26, 0, 0] }));
-  parts.push(move(block(13, 9.5, width * 0.86, 0.9, 0.25, 3), -19.5, -7.6, 0));
+  parts.push(move(slab(13, 9.5, width * 0.86, 0.9, 0.25, 3), -19.5, -7.6, 0));
   // Horn: a cone laid on its side, its top line rising a little to the tip.
   const horn = [];
-  for (let k = 0; k <= 20; k++) {
-    const t = k / 20, r = Math.sqrt(Math.max(0, 1 - t ** 1.75)) + 0.012, x = -24 - t * 58, top = -3 + t * 3.4;
-    horn.push(Array.from({ length: 30 }, (_, i) => { const a = (i / 30) * TAU, c = Math.cos(a), s = Math.sin(a); return [x, top - 10.2 * r + s * 10.2 * r * (s < 0 ? 1.12 : 1), c * half * 0.84 * r]; }));
+  const steps = plain ? 6 : 20, round = plain ? 10 : 30;
+  for (let k = 0; k <= steps; k++) {
+    const t = k / steps, r = Math.sqrt(Math.max(0, 1 - t ** 1.75)) + 0.012, x = -24 - t * 58, top = -3 + t * 3.4;
+    horn.push(Array.from({ length: round }, (_, i) => { const a = (i / round) * TAU, c = Math.cos(a), s = Math.sin(a); return [x, top - 10.2 * r + s * 10.2 * r * (s < 0 ? 1.12 : 1), c * half * 0.84 * r]; }));
   }
   parts.push(loft(horn, { capStart: [-24, -12, 0], capEnd: [-83, 0.3, 0] }));
   parts.push(loft([[-72, 1.78, 1.5, 6], [-60, 1.78, 1.5, 6], [-58.6, 1.72, 1.45, 6], [-55, 1.5, 1.24, 6], [-48, 1.08, 0.88, 6], [-41, 0.80, 0.68, 6], [-34, 0.74, 0.64, 6], [-27, 0.84, 0.72, 8], [-20, 1.04, 0.90, 9], [-14, 1.14, 1.0, 10], [-11.5, 1.16, 1.02, 10]].map(([y, sx, sz, at]) => body(y, sx, sz, at)), { capStart: [6, -72, 0], capEnd: [10, -11.5, 0] }));
   for (const s of [-1, 1]) {
-    parts.push(move(block(74, 1.6, 1.0, 0.3), 25, -2.6, s * (half + 0.1)), move(block(74, 1.1, 1.0, 0.3), 25, -10.4, s * (half + 0.1)));
+    parts.push(move(slab(74, 1.6, 1.0, 0.3), 25, -2.6, s * (half + 0.1)), move(slab(74, 1.1, 1.0, 0.3), 25, -10.4, s * (half + 0.1)));
     // Worn letters, each as tall as a house.
-    for (let k = 0; k < 15; k++) if (k % 5 !== 3) parts.push(move(block(0.8, 5 - (k % 3) * 0.9, 0.9, 0.15), -6 + k * 4.2, -6.5, s * (half + 0.2), 0, 0, ((k * 7) % 5 - 2) * 0.16), move(block(2.6 - (k % 2), 0.75, 0.9, 0.15), -6 + k * 4.2, -6.5 + ((k * 5) % 4 - 1.5) * 1.3, s * (half + 0.2), 0, 0, ((k * 3) % 4 - 1.5) * 0.4));
-    for (const x of [-40, -16, 28, 52]) parts.push(move(new THREE.CylinderGeometry(3, 3.4, 4, 8), x, -57.5, s * 25), move(new THREE.CylinderGeometry(1.6, 1.6, 9, 10), x, -56, s * 25));
+    if (!plain) for (let k = 0; k < 15; k++) if (k % 5 !== 3) parts.push(move(slab(0.8, 5 - (k % 3) * 0.9, 0.9, 0.15), -6 + k * 4.2, -6.5, s * (half + 0.2), 0, 0, ((k * 7) % 5 - 2) * 0.16), move(slab(2.6 - (k % 2), 0.75, 0.9, 0.15), -6 + k * 4.2, -6.5 + ((k * 5) % 4 - 1.5) * 1.3, s * (half + 0.2), 0, 0, ((k * 3) % 4 - 1.5) * 0.4));
+    for (const x of [-40, -16, 28, 52]) parts.push(move(tubeOf(3, 3.4, 4, 8), x, -57.5, s * 25), move(tubeOf(1.6, 1.6, 9, 10), x, -56, s * 25));
   }
-  parts.push(move(new THREE.TorusGeometry(2.6, 0.5, 6, 20), 58, 0.05, 6, Math.PI / 2));
-  return iron(parts, 0.5);
+  parts.push(move(torus(2.6, 0.5, 6, 20), 58, 0.05, 6, Math.PI / 2));
+  return iron(parts);
 }
 
 // The sword nobody finished, lying across the face. Its middle is still hot.
 export function blade({ length = 176, width = 13.5, thick = 2.7 }) {
-  const rows = [], n = 90;
+  const rows = [], n = plain ? 22 : 90;
   for (let k = 0; k <= n; k++) {
     const x = (k / n - 0.42) * length, tip = clamp((x - length * 0.40) / (length * 0.18), 0, 1), tang = x < -length * 0.33;
     const w = tang ? width * 0.2 : (width / 2) * (1 - tip ** 1.7 * 0.97) * (1 + 0.035 * noise3(x * 0.16, 1, 4)), t = thick * (tang ? 0.8 : 1 - tip * 0.5), sway = 0.4 * noise3(x * 0.03, 7, 1);
     rows.push([[1, 0.12], [0.94, 0.3], [0.4, 0.5], [0.3, 0.36], [-0.3, 0.36], [-0.4, 0.5], [-0.94, 0.3], [-1, 0.12], [-1, -0.12], [-0.94, -0.3], [-0.4, -0.5], [0.4, -0.5], [0.94, -0.3], [1, -0.12]].map(([u, v]) => [x, v * t + thick / 2, -u * w + sway]));
   }
   const mid = (row) => row.reduce((m, p) => m.map((v, i) => v + p[i] / row.length), [0, 0, 0]);
-  const g = crease(loft(rows, { capStart: mid(rows[0]), capEnd: mid(rows.at(-1)) }), 0.35), p = g.attributes.position, uv = new Float32Array(p.count * 2);
+  const g = cut(loft(rows, { capStart: mid(rows[0]), capEnd: mid(rows.at(-1)) })), p = g.attributes.position, uv = new Float32Array(p.count * 2);
   for (let i = 0; i < p.count; i++) { uv[i * 2] = p.getX(i); uv[i * 2 + 1] = p.getZ(i); }
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return g;
@@ -471,20 +516,21 @@ export function blade({ length = 176, width = 13.5, thick = 2.7 }) {
 
 // The hammer that goes with it, head at the origin, haft along +X.
 export function hammer({ size = 1 }) {
-  const parts = [block(24, 23, 44, 2.6), move(block(25.5, 24.5, 5, 0.8), 0, 0, 13), move(block(25.5, 24.5, 5, 0.8), 0, 0, -13)];
-  parts.push(move(block(21, 20, 5, 2), 0, 0, 24));
+  const parts = [slab(24, 23, 44, 2.6), move(slab(25.5, 24.5, 5, 0.8), 0, 0, 13), move(slab(25.5, 24.5, 5, 0.8), 0, 0, -13)];
+  parts.push(move(slab(21, 20, 5, 2), 0, 0, 24));
   parts.push(move(new THREE.ConeGeometry(14, 20, 4).rotateY(Math.PI / 4), 0, 0, -31, -Math.PI / 2));
-  for (let k = 0; k < 7; k++) parts.push(move(new THREE.CylinderGeometry(3.9 - (k % 2) * 0.35, 3.9 - (k % 2) * 0.35, 13.2, 10), 18 + k * 13, 0, 0, 0, 0, Math.PI / 2));
-  parts.push(move(new THREE.TorusGeometry(6, 1.4, 8, 24), 112, 0, 0, 0, Math.PI / 2));
+  for (let k = 0; k < 7; k++) parts.push(move(tubeOf(3.9 - (k % 2) * 0.35, 3.9 - (k % 2) * 0.35, 13.2, 10), 18 + k * 13, 0, 0, 0, 0, Math.PI / 2));
+  parts.push(move(torus(6, 1.4, 8, 24), 112, 0, 0, 0, Math.PI / 2));
   return move(iron(parts), 0, 0, 0, 0, 0, 0, size);
 }
 
 // Paved dais for the start. Its floor is flat at y = 0.
 export function dais({ radius = 27, seed = 3 }) {
   const r = rng(seed * 19), stones = [], metal = [];
-  for (let ring = 0; ring < 6; ring++) {
+  if (plain) stones.push(move(new THREE.CylinderGeometry(radius - 1, radius - 1, 3.4, 26), 0, -1.7, 0));
+  else for (let ring = 0; ring < 6; ring++) {
     const r0 = ring === 0 ? 0 : 1.2 + ring * 4.25, r1 = 1.2 + (ring + 1) * 4.25, n = ring === 0 ? 1 : 5 + ring * 5;
-    if (ring === 0) { stones.push(move(new THREE.CylinderGeometry(r1 - 0.08, r1 - 0.08, 3, 26), 0, -1.5, 0)); continue; }
+    if (ring === 0) { stones.push(move(tubeOf(r1 - 0.08, r1 - 0.08, 3, 26), 0, -1.5, 0)); continue; }
     for (let i = 0; i < n; i++) {
       const a0 = (i / n) * TAU + ring * 0.37, a1 = ((i + 1) / n) * TAU + ring * 0.37 - 0.05 / r1, mid = (a0 + a1) / 2;
       if (ring === 5 && r() < 0.3) continue;
@@ -493,12 +539,12 @@ export function dais({ radius = 27, seed = 3 }) {
       stones.push(loft([face(-3.4, 0.05), face(-0.16, 0.05), face(0, 0.2)], { capStart: c(-3.4), capEnd: c(0) }));
     }
   }
-  metal.push(move(new THREE.TorusGeometry(radius * 0.8, 0.5, 6, 72), 0, -0.36, 0, Math.PI / 2));
+  metal.push(move(torus(radius * 0.8, 0.5, 6, 72), 0, -0.36, 0, Math.PI / 2));
   // A channel of light runs round the floor between the third and fourth courses.
   const inlay = new THREE.RingGeometry(1.2 + 4 * 4.25 - 0.28, 1.2 + 4 * 4.25 + 0.28, 90).rotateX(-Math.PI / 2).translate(0, 0.015, 0);
-  for (let i = 0; i < 8; i++) { const a = ((i + 0.5) / 8) * TAU; metal.push(move(block(6.5, 0.7, 1.2, 0.12), Math.cos(a) * radius * 0.7, -0.26, -Math.sin(a) * radius * 0.7, 0, a, 0)); }
+  for (let i = 0; i < 8; i++) { const a = ((i + 0.5) / 8) * TAU; metal.push(move(slab(6.5, 0.7, 1.2, 0.12), Math.cos(a) * radius * 0.7, -0.26, -Math.sin(a) * radius * 0.7, 0, a, 0)); }
   const rock = mesa({ seed: 8, radius: radius * 0.98, depth: 88, squash: 1, flare: 0.2, rows: 24, ragged: 0.45 }).translate(0, -3, 0);
-  return { stone: stone(stones, 0.5, [inlay]), iron: iron(metal), rock };
+  return { stone: stone(stones, [inlay]), iron: iron(metal), rock };
 }
 
 // Hollow lava tube along a line of points: arched roof, flow ledges on the walls, skylights.
@@ -579,10 +625,10 @@ export function oreBucket() {
   const parts = [loft([ring(1.5, -2.7), ring(1.9, -2.5), ring(2.9, 1.7), ring(3.15, 1.8), ring(3.15, 2.2), ring(2.75, 2.2), ring(2.6, 1.3), ring(1.6, -2)], { capStart: [0, -2.7, 0], capEnd: [0, -2, 0] })];
   for (const y of [-1.3, 0.5]) parts.push(move(loft([ring(2.12 + (y + 1.3) * 0.24, y - 0.24), ring(2.36 + (y + 1.3) * 0.24, y - 0.16), ring(2.40 + (y + 1.3) * 0.24, y + 0.16), ring(2.2 + (y + 1.3) * 0.24, y + 0.24)]), 0, 0, 0));
   for (const s of [-1, 1]) {
-    parts.push(move(block(0.34, 7.2, 0.7, 0.08), s * 2.75, 4.9, 0, 0, 0, s * 0.10), move(new THREE.CylinderGeometry(0.55, 0.55, 0.9, 10), s * 2.85, 1.3, 0, 0, 0, Math.PI / 2));
-    parts.push(move(new THREE.CylinderGeometry(1.15, 1.15, 0.5, 18), 0, 9.9, s * 1.5, 0, 0, Math.PI / 2), move(new THREE.CylinderGeometry(0.3, 0.3, 1.1, 8), 0, 9.9, s * 1.5, 0, 0, Math.PI / 2));
+    parts.push(move(slab(0.34, 7.2, 0.7, 0.08), s * 2.75, 4.9, 0, 0, 0, s * 0.10), move(tubeOf(0.55, 0.55, 0.9, 10), s * 2.85, 1.3, 0, 0, 0, Math.PI / 2));
+    parts.push(move(tubeOf(1.15, 1.15, 0.5, 18), 0, 9.9, s * 1.5, 0, 0, Math.PI / 2), move(tubeOf(0.3, 0.3, 1.1, 8), 0, 9.9, s * 1.5, 0, 0, Math.PI / 2));
   }
-  parts.push(move(block(5.2, 0.7, 0.8, 0.1), 0, 8.5, 0), move(block(0.7, 1.5, 4.4, 0.12), 0, 9.3, 0));
+  parts.push(move(slab(5.2, 0.7, 0.8, 0.1), 0, 8.5, 0), move(slab(0.7, 1.5, 4.4, 0.12), 0, 9.3, 0));
   const ore = new THREE.SphereGeometry(2.35, 14, 6, 0, TAU, 0, Math.PI / 2).scale(0.92, 0.42, 1).translate(0, 1.35, 0), p = ore.attributes.position;
   for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + noise3(p.getX(i) * 1.4, 2, p.getZ(i) * 1.4) * 0.7);
   ore.computeVertexNormals();

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { surface } from '../../../render/surfaces.js';
 import { noise3, ridged3, clamp, lerp, smoothstep } from '../../../core/noise.js';
 import { LAKE } from './lava.js';
@@ -65,20 +66,50 @@ export function runs() {
   return out;
 }
 
+// Colours each corner once, so a phone only has to draw it: rock, daylight, the lake below, and distance.
+function painted(g) {
+  const p = g.attributes.position, n = g.attributes.normal, c = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), h = Math.max(0, y - LAKE), up = n.getY(i), grain = 0.72 + 0.6 * noise3(x * 0.021, y * 0.05, z * 0.021) + 0.35 * noise3(x * 0.09, y * 0.12, z * 0.09);
+    const rock = (0.030 + 0.055 * smoothstep(0.45, 0.9, up)) * grain, low = Math.exp(-h / 42), glow = 0.5 - 0.5 * up;
+    const day = 0.55 + 0.75 * up + 0.5 * Math.max(0, n.getX(i) * 0.42 + up * 0.57 - n.getZ(i) * 0.70);
+    c[i * 3] = rock * day * 0.92 + low * (0.20 + 0.42 * glow) + 0.030;
+    c[i * 3 + 1] = rock * day * 1.0 + low * (0.055 + 0.13 * glow) + 0.034;
+    c[i * 3 + 2] = rock * day * 1.28 + low * (0.018 + 0.02 * glow) + 0.050;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return g;
+}
+
 export class Crater {
-  constructor() {
-    this.root = new THREE.Group();
-    const material = surface('craterWall'), chunks = 10;
-    for (let k = 0; k < chunks; k++) {
-      const from = (k / chunks) * TAU - Math.PI / 2, span = TAU / chunks;
-      this.root.add(new THREE.Mesh(grid(104, 44, (u, v, p) => wallAt(from + u * span, v, p)), material));
+  constructor() { this.root = new THREE.Group(); }
+
+  // Only the version this quality needs is ever built. `rocks(low)` gives the far spires to go with it.
+  setQuality(low, rocks) {
+    if (this.low === low) return;
+    this.dispose();
+    this.low = low;
+    if (low) {
+      const parts = [grid(150, 11, (u, v, p) => wallAt(u * TAU, v, p)), grid(40, 12, (u, v, p) => coneAt(-u * TAU, v, p)), rocks];
+      this.plain ??= new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide });
+      this.root.add(new THREE.Mesh(painted(mergeGeometries(parts.map((g) => { const out = g.index ? g.toNonIndexed() : g; out.computeVertexNormals(); return out; }))), this.plain));
+    } else {
+      const wall = surface('craterWall'), chunks = 8;
+      for (let k = 0; k < chunks; k++) {
+        const from = (k / chunks) * TAU - Math.PI / 2, span = TAU / chunks;
+        this.root.add(new THREE.Mesh(grid(130, 44, (u, v, p) => wallAt(from + u * span, v, p)), wall));
+      }
+      this.root.add(new THREE.Mesh(grid(150, 34, (u, v, p) => coneAt(-u * TAU, v, p)), wall), new THREE.Mesh(rocks, surface('cinderRock')));
     }
-    this.root.add(new THREE.Mesh(grid(150, 34, (u, v, p) => coneAt(-u * TAU, v, p)), material));
-    this.meshes = [...this.root.children];
-    for (const mesh of this.meshes) mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;
+    for (const mesh of this.root.children) { mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false; mesh.frustumCulled = !low; }
   }
 
-  dispose() { for (const mesh of this.meshes) mesh.geometry.dispose(); }
+  dispose() {
+    for (const mesh of this.root.children) mesh.geometry.dispose();
+    this.root.clear();
+    this.plain?.dispose();
+    this.plain = null;
+  }
 }
 
 const _w = new THREE.Vector3();

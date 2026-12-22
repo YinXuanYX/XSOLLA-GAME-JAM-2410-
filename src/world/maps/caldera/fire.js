@@ -61,15 +61,24 @@ export class Fountains {
         varying vec2 vQ; varying vec4 vS; varying vec3 vW; varying vec2 vHot; uniform sampler2D tDetail;
         ${SKY_GLSL}${EMBER_GLSL}
         void main() {
-          float r = length(vQ), n = texture2D(tDetail, vQ * 0.09 + vS.xy).r;
-          if (r > 1.0) discard;
+          float r = length(vQ);
+          #ifdef LIGHT
+            float n = 0.5; r = min(r, 1.0);
+          #else
+            float n = texture2D(tDetail, vQ * 0.09 + vS.xy).r;
+            if (r > 1.0) discard;
+          #endif
           if (vHot.y > 0.5) {
             float a = smoothstep(1.0, 0.0, r + (n - 0.5) * 0.9);
             gl_FragColor = vec4(ember(vHot.x + (n - 0.5) * 0.3) * a * a * 0.55, 0.0);
           } else {
             float a = smoothstep(1.0, 0.62, r + (n - 0.5) * 0.9);
             vec3 c = ember(vHot.x - r * 0.16);
-            float air = 1.0 - airAmount(cameraPosition, vW - cameraPosition) * 0.75;
+            #ifdef LIGHT
+              float air = 1.0;
+            #else
+              float air = 1.0 - airAmount(cameraPosition, vW - cameraPosition) * 0.75;
+            #endif
             gl_FragColor = vec4(c * a * air, a);
           }
           #ifdef LIGHT
@@ -79,6 +88,15 @@ export class Fountains {
     }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 4;
+  }
+
+  setQuality(q) {
+    const { material, geometry } = this.mesh;
+    geometry.instanceCount = Math.round(SITES * PER * (q.light ? 0.22 : 1));
+    if (!!material.defines.LIGHT === !!q.light) return;
+    if (q.light) material.defines.LIGHT = 1;
+    else delete material.defines.LIGHT;
+    material.needsUpdate = true;
   }
 
   set(i, x, y, z, height, { start = 0, length = 0, spread = 0.2, size = 1 } = {}) {

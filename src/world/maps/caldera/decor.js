@@ -6,6 +6,7 @@ import { Falls } from './falls.js';
 import { Lake } from './lake.js';
 import { EmberSky } from './sky.js';
 import { FIRES, LAKE, LAVA, bakeTextures } from './lava.js';
+import { farRocks } from './prefabs.js';
 import { Haze, Smoke } from './smoke.js';
 import { Crater, VENT, runs } from './wall.js';
 
@@ -36,7 +37,7 @@ export class Decor {
     this.draft = new Draft(level, level.currents.filter((c) => c.speed > 80));
     this.haze = new Haze();
     this.smoke = new Smoke(this.#banks());
-    this.root.add(this.lake.mesh, this.falls.mesh, this.crater.root, this.vents.cones, this.vents.bubble, this.ore.root, this.sky.mesh);
+    this.root.add(this.lake.mesh, this.falls.mesh, this.crater.root, this.vents.cones, this.vents.bubble, this.ore.root, this.sky.mesh, this.sky.card);
     this.fx.add(this.haze.mesh, this.bombs.mesh, this.fountains.mesh, this.smoke.mesh, this.sparks.mesh, this.draft.mesh, this.vents.jet, this.ore.glow, this.wake.mesh);
     // Every column of light in the place: falls first, then the vents that are blowing.
     this.lights = this.falls.list.map((f) => ({ x: f.foot.x * 0.4 + f.at.x * 0.6, y0: LAKE, y1: f.at.y, z: f.foot.z * 0.4 + f.at.z * 0.6, power: 430 * f.width ** 0.7, d: 0 }));
@@ -59,11 +60,14 @@ export class Decor {
   setQuality(q) {
     this.lake.setQuality(q);
     this.falls.setQuality(q);
+    this.fountains.setQuality(q);
+    this.crater.setQuality(Boolean(q.light), farRocks(this.level, this.level.course.distant ?? [], q.light));
     this.sky.setQuality(q);
     this.vents.setQuality(q);
     this.haze.mesh.visible = this.smoke.mesh.visible = this.bombs.mesh.visible = !q.light;
-    this.fountains.mesh.visible = this.sparks.mesh.visible = this.draft.mesh.visible = !q.flat;
-    this.draft.mesh.geometry.instanceCount = Math.round(this.draft.count * (q.light ? 0.3 : q.particles));
+    this.sparks.mesh.visible = this.fountains.mesh.visible = !q.flat;
+    this.draft.mesh.visible = !q.light;
+    this.draft.mesh.geometry.instanceCount = Math.round(this.draft.count * q.particles);
     this.smoke.mesh.geometry.instanceCount = q.particles < 1 ? Math.round(this.smoke.count * 0.7) : this.smoke.count;
     this.sparks.mesh.geometry.instanceCount = Math.round(this.sparks.count * (q.light ? 0.12 : q.particles));
     if (this.light !== !!q.light) { this.light = !!q.light; this.stale = true; }
@@ -74,6 +78,7 @@ export class Decor {
       this.stale = false;
       this.unbake?.();
       this.unbake = bakeTextures(pipeline.renderer, this.light);
+      if (this.light) this.sky.bake(pipeline.renderer);
     }
     this.sky.update(dt, camera);
     this.sparks.uniforms.uVel.value.copy(run.flight.velocity);

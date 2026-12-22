@@ -87,7 +87,11 @@ export class Vents {
         void main() {
           float face = abs(dot(normalize(vN), normalize(cameraPosition - vW)));
           float n = texture2D(tDetail, vec2(atan(vN.z, vN.x) * 0.6366, vW.y * 0.021 - uClock.x * 1.5)).r;
-          float n2 = texture2D(tDetail, vec2(atan(vN.z, vN.x) * 1.9 + vJ.y * 0.3, vW.y * 0.063 - uClock.x * 2.7)).r;
+          #ifdef LIGHT
+            float n2 = n;
+          #else
+            float n2 = texture2D(tDetail, vec2(atan(vN.z, vN.x) * 1.9 + vJ.y * 0.3, vW.y * 0.063 - uClock.x * 2.7)).r;
+          #endif
           float body = smoothstep(0.02, 0.70, face) * smoothstep(mix(0.22, 1.02, vJ.x * vJ.x), mix(0.62, 1.20, vJ.x), n * 0.62 + n2 * 0.38 + vJ.y * 0.45) * vJ.w;
           float T = mix(0.86, 1.1, vJ.z) - vJ.x * mix(0.42, 0.26, vJ.z) - (1.0 - face) * 0.14 + (n - 0.5) * 0.34 + (n2 - 0.5) * 0.36;
           vec3 col = ember(max(T, 0.2));
@@ -97,6 +101,7 @@ export class Vents {
           gl_FragColor = vec4(col * body * mix(0.62, 0.95, vJ.z), body * mix(0.55, 0.35, vJ.z));
         }`,
     }));
+    this.shell = shells[0].index.count;
     this.jet.renderOrder = 3;
     for (const mesh of [this.bubble, this.jet]) mesh.frustumCulled = false;
   }
@@ -111,6 +116,7 @@ export class Vents {
   }
 
   setQuality(q) {
+    this.jet.geometry.setDrawRange(q.light ? this.shell : 0, q.light ? this.shell : Infinity);
     for (const { material } of [this.bubble, this.jet]) {
       if (!!material.defines.LIGHT === !!q.light) continue;
       if (q.light) material.defines.LIGHT = 1;

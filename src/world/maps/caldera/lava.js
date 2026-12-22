@@ -169,6 +169,20 @@ void main() {
   gl_FragColor = vec4(h, rust, 0.0, 1.0);
 }`;
 
+// The lake for phones: one picture. R crust, G how hot the seams are, B melt for where the lake runs open.
+const SIMPLE = /* glsl */ `${NOISE}
+void main() {
+  vec2 uv = vUv, w1 = swirl(uv, 5.0, 1.0), w2 = swirl(uv, 22.0, 3.0);
+  Cell big = cells((uv + w1 * 0.13 + w2 * 0.022) * 3.0, 3.0, 5.0), mid = cells((uv + w1 * 0.05 + w2 * 0.018) * 11.0, 11.0, 9.0);
+  float b = big.edge + (fbm(uv, 30.0, 14.0) - 0.5) * 0.030 + smoothstep(0.50, 0.70, fbm(uv, 7.0, 6.0)) * 0.05, m = mid.edge + (fbm(uv, 50.0, 17.0) - 0.5) * 0.05 + smoothstep(0.40, 0.56, fbm(uv, 6.0, 7.0)) * 0.30;
+  float seam = max(1.0 - smoothstep(0.004, 0.020, b), exp(-max(b, 0.0) * 34.0) * 0.52);
+  seam = max(seam, max((1.0 - smoothstep(0.008, 0.045, m)) * 0.72, exp(-max(m, 0.0) * 16.0) * 0.26));
+  float fold = abs(sin(6.2831853 * dot(vec2(17.0, 9.0), uv) + (fbm(uv, 6.0, 8.0) - 0.5) * 46.0));
+  float crust = 0.25 + 0.42 * fbm(uv, 26.0, 11.0) + 0.24 * mid.id * smoothstep(0.0, 0.1, mid.edge) + 0.18 * (1.0 - fold);
+  float melt = smoothstep(0.30, 0.72, fbm(uv + w2 * 0.05, 9.0, 31.0)) * 0.6 + (1.0 - smoothstep(0.02, 0.10, mid.edge)) * 0.45;
+  gl_FragColor = vec4(crust, seam, melt, 1.0);
+}`;
+
 const SLOPE = /* glsl */ `
 varying vec2 vUv; uniform sampler2D tMap; uniform float uTexel, uDeep;
 float at(vec2 o) { return texture2D(tMap, vUv + o * uTexel).r; }
@@ -192,7 +206,7 @@ export function bakeTextures(renderer, light) {
     pass.material.dispose();
     return map;
   };
-  const plates = draw(PLATES, size, { ...MIPS, anisotropy: light ? 4 : 12 });
+  const plates = draw(light ? SIMPLE : PLATES, size, { ...MIPS, anisotropy: light ? 4 : 12 });
   made.push(plates);
   LAVA.tLava.value = plates.texture;
   if (!light) for (const [name, source, px, deep] of [['tCrust', SKIN, 1024, 0.055], ['tRock', ROCK, 2048, 0.060], ['tIron', IRON, 1024, 0.030]]) {

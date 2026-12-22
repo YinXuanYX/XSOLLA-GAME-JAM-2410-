@@ -62,6 +62,11 @@ export class Falls {
         uniform sampler2D tDetail; uniform vec3 uClock;
         void main() {
           vF = aFlow; vec3 p = position;
+          #ifdef LIGHT
+            float w = aFlow.y * 3.1 - uClock.x * 3.1 / aFlow.w; vClot = 0.18 * sin(w * 2.3 + aFlow.x * 0.5) + 0.14 * sin(w * 5.1); vW = p; vN = normal;
+            p += normal * vClot * 4.0 * smoothstep(0.02, 0.5, aFlow.z) * min(aFlow.w, 2.0);
+            gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); return;
+          #endif
           float age = (aFlow.y - uClock.x) / aFlow.w, free = smoothstep(0.02, 0.5, aFlow.z);
           float clot = texture2D(tDetail, vec2(aFlow.x * 0.021 / aFlow.w + position.x * 0.0013, age * 0.31)).r - 0.42;
           float clot2 = texture2D(tDetail, vec2(aFlow.x * 0.055 / aFlow.w + 0.3, age * 0.83 + position.z * 0.002)).r - 0.45;
@@ -75,6 +80,11 @@ export class Falls {
         ${SKY_GLSL}${EMBER_GLSL}
         void main() {
           float age = (vF.y - uClock.x) / vF.w, x = vF.x / vF.w;
+          #ifdef LIGHT
+            vec4 s = texture2D(tDetail, vec2(age * 0.10, x * 0.17));
+            float K = clamp(1.0 - 0.34 * vF.z + vClot * 0.5 - smoothstep(0.42, 0.62, s.a * 0.7 + s.r * 0.35) * 0.42, 0.2, 1.0);
+            gl_FragColor = vec4(1.7 * K, 1.15 * K * K * K, 0.36 * K * K * K * K * K, 1.0); return;
+          #endif
           float a = texture2D(tDetail, vec2(x * 0.115, age * 0.16)).r, b = texture2D(tDetail, vec2(age * 0.045, x * 0.31 + a * 0.05)).a;
           float c = texture2D(tLava, vec2(x * 0.11 + b * 0.05, age * 0.36)).b, e = texture2D(tDetail, vec2(age * 0.11 + a * 0.2, x * 0.74)).a;
           float strand = b * 0.5 + e * 0.28 + c * 0.22;
@@ -87,9 +97,6 @@ export class Falls {
           float vein = texture2D(tDetail, vec2(age * 0.23 + c * 0.1, x * 1.65 + a * 0.3)).a, clot = texture2D(tDetail, vec2(x * 0.42, age * 0.95)).b;
           if (vF.w < 2.0) T += (vein - 0.5) * 0.34 + (clot - 0.5) * 0.30 - smoothstep(0.55, 1.0, abs(vF.x) / (5.0 + vF.z * 3.0)) * 0.12;
           vec3 col = ember(max(T, 0.22));
-          #ifdef LIGHT
-            col *= 0.6;
-          #endif
           gl_FragColor = vec4(applyAir(col, cameraPosition, vW - cameraPosition), 1.0);
         }`,
       side: THREE.DoubleSide,

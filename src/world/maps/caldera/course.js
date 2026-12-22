@@ -93,9 +93,10 @@ export default {
     ['anvil', 9999, 0, -20, { ahead: 92, fixed: true }], ['blade', 9999, 14, -16.5, { ahead: 106, yaw: 0.05, pitch: 0.62, fixed: true }], ['anvilRock', 9999, 0, -65, { ahead: 104 }], ['hammer', 9999, 96, -52, { ahead: 96, yaw: 0.7, tilt: 0.5, fixed: true }],
     ['pillar1', 9999, -118, -40, { ahead: 60, fixed: true }], ['pillar3', 9999, 122, -40, { ahead: 150, fixed: true }],
   ],
-  vistas: [
-    ['fang4', 300, 330, -60, 1.5], ['fang4', 620, -380, -50, 1.7], ['organ2', 900, 360, -30, 2.4], ['fang2', 1250, -340, -60, 2], ['fang4', 1700, -300, -40, 1.6],
-    ['organ2', 1900, 420, -20, 2.6], ['fang4', 2450, 330, -120, 1.7], ['fang2', 2600, -330, -120, 2.2], ['fang4', 3200, 330, -60, 1.6], ['organ2', 3400, -340, -60, 2.2],
+  // Too far to reach: s, right, up, scale. Decor draws them as one mesh.
+  distant: [
+    ['fang4', 300, 330, -60, 1.5], ['fang4', 620, -380, -50, 1.7], ['fang2', 900, 360, -50, 2.4], ['fang2', 1250, -340, -60, 2], ['fang4', 1700, -300, -40, 1.6],
+    ['fang4', 1900, 420, -40, 1.8], ['fang4', 2450, 330, -120, 1.7], ['fang2', 2600, -330, -120, 2.2], ['fang4', 3200, 330, -60, 1.6], ['fang2', 3300, -340, -80, 2.4],
   ],
   medals: { author: 50, gold: 58, silver: 74, bronze: 105 },
 };
