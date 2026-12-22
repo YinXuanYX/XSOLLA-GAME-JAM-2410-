@@ -9,8 +9,10 @@ const DEEP = -190;
 const frame = (track, s) => { const p = track.at(s); return [p.x, p.y, p.z, track.yaw(s)]; };
 const spot = (track, s, r, u) => track.place(s, r, u).toArray();
 
-// The monorail runs beside the line, swings over it and leaves on the other side.
-const RAIL = [[900, 190, 30], [985, 104, 27], [1065, 52, 21], [1150, 38, 19], [1235, 37, 23], [1310, 20, 31], [1372, -14, 33], [1440, -52, 30], [1530, -120, 26], [1640, -260, 24]];
+// The maglev keeps pace beside the line, then swings over it and leaves on the other side. Between
+// 1040 and 1490 its offset stays put, because its tow rig is a ride.
+export const RAIL_SIDE = 31, RAIL_UP = 33;
+const RAIL = [[880, 250, 36], [940, 160, 36], [990, 74, 35], [1030, 38, RAIL_UP], [1060, RAIL_SIDE, RAIL_UP], [1140, RAIL_SIDE, RAIL_UP], [1220, RAIL_SIDE, RAIL_UP], [1300, RAIL_SIDE, RAIL_UP], [1380, RAIL_SIDE, RAIL_UP], [1450, RAIL_SIDE, RAIL_UP], [1495, 25, 34], [1535, 0, 36], [1580, -44, 37], [1640, -130, 36], [1700, -260, 34]];
 export const railCurve = (track) => new CatmullRomCurve3(RAIL.map(([s, r, u]) => new Vector3(...spot(track, s, r, u))), false, 'centripetal');
 
 export function car(k, x, y, z, yaw, tint) {
@@ -90,7 +92,7 @@ export const PIECES = {
   hollow: {
     room: (t) => [[...at(t, 890, 0, 0), 136, 104]],
     draw(k, track) {
-      const r = rng(8), W = 63, D = 47, IN = 30, y0 = -13, y1 = 28;
+      const r = rng(8), W = 63, D = 47, IN = 31, y0 = -21, y1 = 28;
       k.at(...frame(track, 890), () => {
         const all = rect(W * 2, D * 2);
         homes(k, CONC, 7, 2.4).prism(all, DEEP, y0 - 6); homes(k, CONC, 9, 2.4).prism(all, y1 + 7, 150); roof(k).cap(all, 150);
@@ -249,9 +251,9 @@ export const PIECES = {
 
   // Pipe bridge over the low run, with a dead crane beside it.
   pipes: {
-    room: (t) => [[...at(t, 2875, -49, 0), 30, 30], [...at(t, 2875, 49, 0), 30, 30]],
+    room: (t) => [[...at(t, 3060, -49, 0), 30, 30], [...at(t, 3060, 49, 0), 30, 30]],
     draw(k, track) {
-      k.at(...frame(track, 2875), () => {
+      k.at(...frame(track, 3060), () => {
         for (const e of [-1, 1]) {
           const p = shift(rect(24, 24), e * 49, 0);
           plain(k, CONC).prism(p, DEEP, 44, { to: shift(rect(20, 20), e * 49, 0) }); roof(k).cap(shift(rect(20, 20), e * 49, 0), 44);
@@ -265,16 +267,48 @@ export const PIECES = {
         lit(k, { slot: AMBER, w: 1.5 }); for (let x = -30; x <= 30; x += 12) { k.box(x, 28, 7.4, 3, 0.35, 0.4, { bottom: true }); k.lamp(x, 27.6, 7.6, 9, AMBER, 0.6); }
         wideSign(k, 0, 41.5, 6, 0, 28, 6, MAGENTA, 0.83);
       });
-      const p = track.place(2990, -46, -190).toArray();
-      k.at(...p, track.yaw(2990), () => { homes(k, TEAL, 50, 2.3).prism(rect(28, 28), 0, 196); roof(k).cap(rect(28, 28), 196); crane(k, 0, 196, 0, 52, -1.9); });
+    },
+  },
+
+  // The Cut: a service alley straight through the block the line bends round. No lanterns, only walls.
+  cut: {
+    room: () => [[-8, -2752, 0, 150, 420]],
+    draw(k) {
+      const r = rng(77), isle = [[-24, -2682], [6, -2682], [35, -2724], [49, -2775], [51, -2815], [43, -2866], [25, -2906], [3, -2906]], yaw = Math.atan2(-(ALLEY[1][0] - ALLEY[0][0]), -(ALLEY[1][2] - ALLEY[0][2]));
+      homes(k, CONC, 71, 2.3).prism(isle, DEEP, 96); roof(k).cap(isle, 96); ledge0(k, isle, 40, 5); ledge0(k, isle, 94, 3); slabs0(k, isle, -30, 92, FLOOR * 2);
+      const flat = isle.map(([x, z]) => [x - 14, z + 2780]);
+      k.at(14, 0, -2780, 0, () => { rooftop(k, r, 36, 110, 96.05, { water: 1, masts: 2 }); if (k.detail) flat.forEach(([x, z], i) => { const [a, b] = flat[(i + 1) % flat.length], w = Math.hypot(a - x, b - z); if (w > 24) k.at((x + a) / 2, 0, (z + b) / 2, Math.atan2(-(b - z), a - x), () => dressWall(k, r, w, -34, 90, 0, { balconies: i === 6 || i === 7 ? 5 : 3, coolers: Math.round(w * 1.6), pipes: 4, signs: i === 0 ? 0 : 3, stairs: i === 7 ? 1 : 0 })); }); });
+      // The prow: big sign for the fork, lit arrows both ways.
+      k.at(-9, 0, -2681.6, 0, () => {
+        screen(k, 0, 30, 0, 0, 26, 40, 0.2, MAGENTA); neon(k, WARM, 2.2);
+        for (let i = 0; i < 4; i++) k.bar([-4 + i * 5, 14, 1.2], [0 + i * 5, 18, 1.2], 0.32).bar([0 + i * 5, 18, 1.2], [-4 + i * 5, 22, 1.2], 0.32);
+        k.lamp(4, 18, 4, 24, WARM, 0.6);
+      });
+      // Across the alley, three old blocks shoulder to shoulder.
+      k.at(...ALLEY[0], yaw, () => {
+        [[-32, 34, 74, CONC, 30], [-150, 78, 118, SAND, 34], [-268, 46, 92, TEAL, 30]].forEach(([z, top, w, tint, d], i) => {
+          const x = -11 - d / 2, pts = shift(rect(d, w), x, z);
+          homes(k, tint, 73 + i, 2.2).prism(pts, DEEP, top + 20); k.at(x, 0, z, 0, () => rooftop(k, r, d, w, top + 20, { water: 1, masts: 1 }));
+          k.at(-11, 0, z, Math.PI / 2, () => { dressWall(k, r, w, -40, top + 16, 0, { cell: 2.2, balconies: 5, coolers: 80, pipes: 5, signs: 4, stairs: 1 }); });
+        });
+        // Entrance: a frame of light, then catwalks and ducts to duck under.
+        neon(k, MAGENTA, 2.4).bar([-10.6, -30, 0], [-10.6, 26, 0], 0.4).bar([10.6, -30, -6], [10.6, 26, -6], 0.4).bar([-10.6, 26, 0], [10.6, 26, -6], 0.4);
+        for (let i = 0; i < 3; i++) k.bar([-6, 30 + i * 4, 0.5], [0, 26.6 + i * 4, 0.5], 0.3).bar([0, 26.6 + i * 4, 0.5], [6, 30 + i * 4, 0.5], 0.3);
+        k.lamp(0, 24, 3, 26, MAGENTA, 0.8); k.lamp(-9, 0, 3, 18, MAGENTA, 0.6); k.lamp(9, 0, 0, 18, MAGENTA, 0.6);
+        for (const [z, y] of [[-70, 24], [-128, 33], [-196, 34], [-250, 46]]) {
+          metal(k, RUST).box(0, y, z, 22, 0.3, 2.4, { bottom: true, solid: true }); railing(k, [[-11, z + 1.2], [11, z + 1.2], [11, z - 1.2], [-11, z - 1.2]], y + 0.3, 1.1, 2.4); lit(k, { slot: WARM, w: 2 }).box(0, y - 0.2, z, 3, 0.15, 0.4, { bottom: true }); k.lamp(0, y - 1.5, z, 15, WARM, 0.8);
+        }
+        for (const [z, y] of [[-40, 30], [-100, 38], [-160, 41], [-222, 50]]) metal(k, TEAL).tube([[-11, y, z], [11, y, z]], 0.9, 8);
+        for (let i = 0; i < 9; i++) { const z = -20 - i * 30, y = 4 + i * 4.4; neon(k, i % 2 ? MAGENTA : CYAN, 1.5).box(-10.7, y - 14, z, 0.16, 9, 0.16, { bottom: true }); k.lamp(-9.4, y - 9, z, 12, i % 2 ? MAGENTA : CYAN, 0.6); }
+      });
     },
   },
 
   // A standing ring to fly through, the last thing before the crown.
   halo: {
-    room: (t) => [[...at(t, 3085, 0, 0), 96, 26]],
+    room: (t) => [[...at(t, 3268, 0, 0), 96, 26]],
     draw(k, track) {
-      const n = 48, R = 33, [x, y, z, yaw] = frame(track, 3085);
+      const n = 48, R = 33, [x, y, z, yaw] = frame(track, 3268);
       k.at(x, y + 8, z, yaw, () => {
         const ring = (r, d) => Array.from({ length: n }, (_, i) => [Math.cos((i / n) * Math.PI * 2) * r, Math.sin((i / n) * Math.PI * 2) * r, d]);
         const a = ring(R, 3), b = ring(R, -3), c = ring(R + 5.5, 4.2), d = ring(R + 5.5, -4.2);
@@ -323,6 +357,10 @@ export const PIECES = {
   },
 };
 
+// Straight through the block, from the bottom of the drop to where the bend comes back.
+export const ALLEY = [[-46, 0, -2556], [-3, 0, -2950]];
+function ledge0(k, pts, y, h) { const c = pts.reduce((a, [x, z]) => [a[0] + x / pts.length, a[1] + z / pts.length], [0, 0]); k.at(c[0], 0, c[1], 0, () => ledge(k, pts.map(([x, z]) => [x - c[0], z - c[1]]), y, h, 0.7, PALE)); }
+function slabs0(k, pts, y0, y1, step) { const c = pts.reduce((a, [x, z]) => [a[0] + x / pts.length, a[1] + z / pts.length], [0, 0]); k.at(c[0], 0, c[1], 0, () => slabs(k, pts.map(([x, z]) => [x - c[0], z - c[1]]), y0, y1, step, 0.4, 0.3, CONC)); }
 function at(track, s, r, along) { const p = track.place(s, r, 0), t = track.tangent(s).clone().setY(0).normalize(); return [p.x + t.x * along, p.z + t.z * along, track.yaw(s)]; }
 function end(track, ahead) { const p = track.at(track.length).clone().addScaledVector(track.tangent(track.length).clone().setY(0).normalize(), ahead); return [p.x, p.z, track.yaw(track.length)]; }
 const mid = (a, b) => a.map((v, i) => (v + b[i]) / 2);
