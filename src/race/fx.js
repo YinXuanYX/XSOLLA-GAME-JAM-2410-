@@ -45,9 +45,9 @@ export class Wakes {
           float body = pow(across, 1.6) * mix(1.0, smoothstep(0.25, 0.75, n), vUv.x);
           float core = smoothstep(0.72, 1.0, across) * exp(-vUv.x * 5.0);
           float fade = smoothstep(0.0, 0.04, vUv.x) * pow(1.0 - vUv.x, 1.8) * smoothstep(3.0, 12.0, vD) * vTint.a;
-          gl_FragColor = vec4((vTint.rgb * body * 0.95 + core * 0.9) * fade, 1.0);
+          gl_FragColor = vec4(vTint.rgb * 1.35 + core * 0.8, clamp(body * 0.72 + core * 0.4, 0.0, 1.0) * fade);
         }`,
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
     }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 6;
@@ -177,7 +177,7 @@ export class ItemFx {
     this.wards = shell(SEATS, /* glsl */ `void main() {
       float rim = pow(1.0 - abs(dot(normalize(vN), vV)), 2.4);
       float cells = smoothstep(0.16, 0.02, texture2D(tDetail, vP.xy * 0.13 + vP.z * 0.09 + uClock.x * 0.012).g);
-      gl_FragColor = vec4(vec3(1.0, 0.78, 0.36) * (rim * 0.9 + cells * (0.10 + rim * 0.8)) * vState.x, 1.0); }`);
+      gl_FragColor = vec4(vec3(1.0, 0.78, 0.36) * (rim * 0.62 + cells * (0.03 + rim * 0.55)) * vState.x, 1.0); }`);
     this.pulses = shell(PULSES, /* glsl */ `void main() {
       float rim = pow(1.0 - abs(dot(normalize(vN), vV)), 1.6), n = texture2D(tDetail, vP.xz * 0.22 + vP.y * 0.17 - uClock.x * 0.05).r;
       gl_FragColor = vec4(mix(vec3(0.62, 0.42, 1.0), vec3(1.0), pow(rim, 5.0)) * rim * (0.5 + n) * vState.x * 1.4, 1.0); }`);
@@ -225,7 +225,7 @@ export class ItemFx {
     for (const r of racers) {
       const k = this.shield[r.slot] += ((r.ward ? 1 : 0) - this.shield[r.slot]) * damp(9, dt);
       if (k < 0.02 || !r.position) continue;
-      this.wards.setMatrixAt(n, _m.compose(_v.copy(r.position).setY(r.position.y + 0.1), _q.identity(), _s.setScalar(1.9 + (1 - k) * 1.6)));
+      this.wards.setMatrixAt(n, _m.compose(_v.copy(r.position).setY(r.position.y + 0.1), _q.identity(), _s.setScalar(1.55 + (1 - k) * 1.4)));
       state.setX(n++, k * THREE.MathUtils.smoothstep(r.position.distanceTo(eye), 1.5, 5.5));
     }
     this.wards.count = n;
