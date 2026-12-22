@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TEAM_GLSL } from '../actors/materials.js';
 import { ATMOS } from './atmosphere.js';
 import { LIVE_GLSL, surfaceUniforms } from './surfaces.js';
 import { detailTexture } from './textures.js';
@@ -27,8 +28,8 @@ const colour = {
   whale: 'mix(vec3(0.16,0.52,0.66),vec3(0.018,0.09,0.18),smoothstep(-0.6,0.2,n.y))',
   plain: 'vec3(0.47,0.34,0.22)',
   painted: 'color.rgb',
-  body: 'color.rgb',
-  cloth: 'color.rgb',
+  body: 'teamed(color.rgb)',
+  cloth: 'teamed(color.rgb)',
 };
 
 // How a surface looks on Low: a GLSL colour from `p` (world position), `n` (normal) and `t` (0..1 noise).
@@ -56,13 +57,14 @@ function materialFor(mesh, source, flat) {
   const attr = mesh.geometry.attributes;
   const kind = source.userData.kind?.replace(/^sign_.*/, 'sign') ?? (attr.aSurf ? 'body' : attr.aCloth ? 'cloth' : attr.aBend ? 'grass'
     : mesh.name === 'whale' ? 'whale' : source.map ? 'leaf' : attr.color ? 'painted' : 'plain');
-  const key = [source.userData.kind ?? kind, flat, mesh.isInstancedMesh, source.side, source.map?.id].join('/');
+  const team = ['body', 'cloth'].includes(kind) && source.userData.uniforms?.uTeam;
+  const key = [source.userData.kind ?? kind, team && source.id, flat, mesh.isInstancedMesh, source.side, source.map?.id].join('/');
   if (materials.has(key)) return materials.get(key);
   const bright = BRIGHT.has(kind);
   const textured = !flat && TEXTURED.has(kind);
   const snow = ['grass', 'terrain', 'rock', 'leaf', 'marble'].includes(kind);
   const material = new THREE.ShaderMaterial({
-    uniforms: { ...ATMOS, ...surfaceUniforms, map: { value: source.map }, tDetail: { value: textured ? lightTexture() : null }, ...source.userData.own },
+    uniforms: { ...ATMOS, ...surfaceUniforms, map: { value: source.map }, tDetail: { value: textured ? lightTexture() : null }, ...source.userData.own, ...(team ? { uTeam: team } : {}) },
     side: source.side,
     vertexColors: !!attr.color && ['painted', 'body', 'cloth', 'leaf'].includes(kind),
     vertexShader: /* glsl */ `
@@ -74,6 +76,7 @@ function materialFor(mesh, source, flat) {
       varying vec3 vLit;
       varying vec2 vTex;
       ${kind === 'sign' ? LIVE_GLSL + 'varying float vHaze;' : ''}
+      ${team ? TEAM_GLSL : ''}
       void main() {
         #include <beginnormal_vertex>
         #include <skinbase_vertex>
@@ -88,7 +91,7 @@ function materialFor(mesh, source, flat) {
         p = modelMatrix * p;
         vec3 n = normalize(mat3(modelMatrix) * objectNormal);
         float t = 0.48 + 0.29 * sin(dot(p.xyz,vec3(0.21,0.38,0.07))) + 0.18 * n.x;
-        vec3 c = ${colour[kind]};
+        vec3 c = ${team ? colour[kind] : colour[kind].replace(/teamed\((.*)\)/, '$1')};
         ${snow ? 'c = mix(c,vec3(0.82,0.9,1.0),uSnow*smoothstep(0.38,0.83,n.y));' : ''}
         float sun = max(0.0, dot(n,uSunDir));
         vec3 light = mix(vec3(0.24,0.18,0.19),vec3(0.44,0.52,0.67),n.y*0.5+0.5) + sun*uSunCol*0.31 + uClock.y;

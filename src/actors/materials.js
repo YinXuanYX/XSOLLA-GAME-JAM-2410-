@@ -28,9 +28,20 @@ const WRINKLES = /* glsl */ `
   }
 `;
 
+/** Racers wear their own colour. It replaces the red and blue accents and washes the pale cloth. */
+export const TEAM_GLSL = /* glsl */ `
+  uniform vec4 uTeam; // colour, strength
+  vec3 teamed(vec3 c) {
+    float peak = max(c.r, c.b);
+    float accent = max(step(max(c.g, c.b) * 8.0, c.r), step(max(c.r, c.g) * 2.4, c.b)) * step(0.05, peak);
+    vec3 washed = mix(c, c * uTeam.rgb * 1.3, smoothstep(0.35, 0.55, c.b) * 0.62);
+    return mix(c, mix(washed, uTeam.rgb * peak * (c.b > c.r ? 0.8 : 1.15), accent), uTeam.a);
+  }
+`;
+
 /** Body material. aSurf carries roughness, metalness, glow and baked occlusion per vertex. */
 export function createBodyMaterial() {
-  const uniforms = { uGlow: { value: 1 }, uRim: { value: 0.5 }, uDetail: { value: 0 } };
+  const uniforms = { uGlow: { value: 1 }, uRim: { value: 0.5 }, uDetail: { value: 0 }, uTeam: { value: new THREE.Vector4() } };
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -38,7 +49,8 @@ export function createBodyMaterial() {
       .replace('#include <common>', '#include <common>\nattribute vec4 aSurf;\nvarying vec4 vSurf;\nvarying vec3 vRest;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf;\nvRest = position;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec4 vSurf;\nvarying vec3 vRest;\nuniform float uGlow;\nuniform float uRim, uDetail;')
+      .replace('#include <common>', '#include <common>\nvarying vec4 vSurf;\nvarying vec3 vRest;\nuniform float uGlow;\nuniform float uRim, uDetail;\n' + TEAM_GLSL)
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = teamed(diffuseColor.rgb);')
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${AMBIENT}\n${WRINKLES}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         float h = creases(vRest) * cloth * (1.0 + 0.55 * uDetail);
@@ -99,7 +111,7 @@ export function createBodyMaterial() {
 
 /** Scarf cloth. Light passes through it, and it glows from within as flow rises. */
 export function createClothMaterial() {
-  const uniforms = { uGlow: { value: 0 } };
+  const uniforms = { uGlow: { value: 0 }, uTeam: { value: new THREE.Vector4() } };
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0, side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -107,7 +119,8 @@ export function createClothMaterial() {
       .replace('#include <common>', '#include <common>\nattribute vec2 aCloth;\nvarying vec2 vCloth;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCloth = aCloth;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vCloth;\nuniform float uGlow;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vCloth;\nuniform float uGlow;\n' + TEAM_GLSL)
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = teamed(diffuseColor.rgb);')
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         // aCloth: x across from -1 to 1, y metres from the free end. Woven bands, a chevron and a stitched hem.
         float rim = abs(vCloth.x);

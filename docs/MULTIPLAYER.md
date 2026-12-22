@@ -195,6 +195,10 @@ lastCall()  drawTick(progress)  podium(place)
 - Prefab extras: `coarse` (metres, builds a simple version for far away), `clearance` (metres the flown line keeps from it), `green`, `lethal`, `hookable`. Prop option `frame: true` centres something you fly through on the flown line.
 - `look.js` is the default export `{ mood, palette, drift, surfaces, createDecor }`. `mood` and `palette` have the same keys as `MOODS` and `PALETTES`, plus `clouds: 0` to turn the cloud sea off and `fogBase` for the height fog gathers at. `surfaces` are recipes as in `src/render/surfaces.js` plus `light`, the GLSL colour used on Low, and optional `bright` and `textured`.
 - `createDecor(level)` returns `{ root, fx, setQuality(q), update(dt, time, run, camera, pipeline), dispose() }`. `root` draws in the opaque pass. `fx` draws after it and may read `pipeline.linear.texture` (distance to the scene) and `pipeline.a.texture` (its colour). Both textures are missing on Low and Ultra Low (`q.light`).
+- Every race map has a signature: something you can only do there, that changes how you race it. The rules live in `Racer`, a map only lists them in its course and draws them in its decor. They run on race time, so everyone sees the same thing at the same moment.
+  - `rides: [{ from, to, r, u, speed, every, phase }]` something that travels along the course at `speed` from `from` to `to`, again every `every` seconds. Hook it and it slings you forward harder than a rival does. Draw it at `run.rides[i].position` while `run.rides[i].out` is false.
+  - `pads: [{ s, r, u, radius, kick, lift, column, beat }]` a place that throws you: `kick` m/s along the course, `lift` m/s up. `column` makes it that many metres tall. `beat: { every, on, phase }` makes it fire only part of the time. `onBeat(beat, run.time)` from `src/race/Racer.js` says when. Positions are in `level.pads`. The racer emits `pad { index, pad }`.
+  - `skim: { y, high }` flying fast below `high` metres over `y` fills Flow. `run.skim` is 0..1 for spray and glow.
 - `baked.json` comes from `node tools/pilot.mjs <id> --bake`.
 
 ## Hosting
