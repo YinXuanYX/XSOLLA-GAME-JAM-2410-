@@ -1,0 +1,427 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { block, crease, join, loft } from '../../shapes.js';
+import { rng, noise3, fbm3, ridged3, worley3, clamp, lerp, smoothstep } from '../../../core/noise.js';
+
+const TAU = Math.PI * 2;
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+export const move = (g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s = 1) => g.applyMatrix4(new THREE.Matrix4().compose(
+  V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), Array.isArray(s) ? V(...s) : V(s, s, s)));
+
+const bare = (g) => {
+  const out = g.index ? g.toNonIndexed() : g;
+  for (const name of Object.keys(out.attributes)) if (name !== 'position' && name !== 'normal') out.deleteAttribute(name);
+  return out;
+};
+const pack = (parts) => mergeGeometries(parts.map(bare));
+
+// Metres along each face, so courses of stone line up however a piece is turned.
+export function faceUV(source) {
+  const g = source.index ? source.toNonIndexed() : source, p = g.attributes.position, uv = new Float32Array(p.count * 2);
+  const a = V(), b = V(), c = V(), n = V();
+  for (let i = 0; i < p.count; i += 3) {
+    a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2);
+    n.subVectors(b, a).cross(c.sub(a));
+    const x = Math.abs(n.x), y = Math.abs(n.y), z = Math.abs(n.z);
+    for (let k = 0; k < 3; k++) {
+      const j = i + k;
+      const [u, v] = y > x && y > z ? [p.getX(j), p.getZ(j)] : x > z ? [p.getZ(j), p.getY(j)] : [p.getX(j), p.getY(j)];
+      uv[j * 2] = u; uv[j * 2 + 1] = v;
+    }
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
+}
+
+const stone = (parts, angle = 0.5) => faceUV(crease(join(parts), angle));
+const iron = (parts, angle = 0.7) => crease(join(parts), angle);
+
+// One jagged finger of rock. Local y = 0 is where its body starts to narrow.
+function finger({ seed, radius, height, below, segs = 40, rows = 34, taper = 0.8, tip = 0.08, lean = 0, dir = 0, blade = 0.5, crown = 0.26 }) {
+  const o = seed * 11.3, out = [];
+  for (let k = 0; k <= rows; k++) {
+    const t = k / rows, y = lerp(-below, height, t), up = clamp(y / height, 0, 1), down = clamp(-y / below, 0, 1);
+    const body = y > 0 ? lerp(1, tip, Math.pow(up, taper)) : 1 + 0.42 * down * down;
+    const bend = lean * height * Math.pow(up, 1.6);
+    out.push(Array.from({ length: segs }, (_, i) => {
+      const a = (i / segs) * TAU, cx = Math.cos(a), cz = -Math.sin(a), q = radius * 0.062;
+      const fin = ridged3(cx * 1.9 + o, y * 0.012, cz * 1.9, 3) - 0.46;
+      const crag = ridged3(cx * q + o, y * 0.042, cz * q + 7, 4) - 0.42;
+      const [d1, d2] = worley3(cx * radius * 0.13 + o, y * 0.075, cz * radius * 0.13);
+      const chunk = clamp((d2 - d1) * 1.6, 0, 1) - 0.42;
+      const step = Math.sin(y * 0.19 + fin * 5) * 0.05;
+      const r = radius * body * (1 + fin * blade + crag * 0.62 + chunk * 0.24 + step);
+      const rise = height * crown * up * up * (noise3(cx * 1.7 + o, 3.1, cz * 1.7) + 0.2);
+      return [cx * r + Math.cos(dir) * bend, y + rise, cz * r + Math.sin(dir) * bend];
+    }));
+  }
+  const mean = (row) => row.reduce((m, p) => [m[0] + p[0] / segs, m[1] + p[1] / segs, m[2] + p[2] / segs], [0, 0, 0]);
+  const top = mean(out.at(-1)), foot = mean(out[0]);
+  return loft(out, { capStart: foot, capEnd: [top[0], top[1] + radius * tip, top[2]] });
+}
+
+// A main finger with smaller ones crowding its foot.
+export function spires({ seed = 1, radius = 16, height = 90, below = 60, satellites = 4, taper = 0.8, tip = 0.08, lean = 0.06, spread = 1, segs = 44, rows = 38 }) {
+  const r = rng(seed * 71), parts = [finger({ seed, radius, height, below, segs, rows, taper, tip, lean, dir: r() * TAU })];
+  for (let i = 0; i < satellites; i++) {
+    const a = (i / satellites) * TAU + r() * 0.9, k = r.range(0.3, 0.62), h = height * r.range(0.22, 0.66);
+    const g = finger({ seed: seed * 7 + i, radius: radius * k, height: h, below, segs: 26, rows: 22, taper: r.range(0.7, 1.1), tip: 0.1, lean: r.range(0.02, 0.2), dir: a });
+    parts.push(move(g, Math.cos(a) * radius * r.range(0.75, 1.2) * spread, 0, Math.sin(a) * radius * r.range(0.75, 1.2) * spread));
+  }
+  return pack(parts);
+}
+
+// Broad table rock with a flat top at y = 0.
+export function mesa({ seed = 1, radius = 60, depth = 90, segs = 84, rows = 26, squash = 0.7, flare = 0.5 }) {
+  const o = seed * 5.9, out = [];
+  const rim = (cx, cz) => radius * (1 + 0.34 * fbm3(cx * 1.4 + o, 1, cz * 1.4, 3) * 1.6);
+  for (let k = 0; k <= rows; k++) {
+    const t = k / rows, y = -depth * (1 - t);
+    out.push(Array.from({ length: segs }, (_, i) => {
+      const a = (i / segs) * TAU, cx = Math.cos(a), cz = -Math.sin(a), q = radius * 0.05;
+      const fin = ridged3(cx * 3.1 + o, y * 0.014, cz * 3.1, 3) - 0.46, crag = ridged3(cx * q + o, y * 0.05, cz * q, 4) - 0.42;
+      const [d1, d2] = worley3(cx * radius * 0.1 + o, y * 0.08, cz * radius * 0.1);
+      const ledge = Math.floor(t * 4 + fin) * 0.04;
+      const r = rim(cx, cz) * (1 + (1 - t) * flare - ledge + (fin * 0.26 + crag * 0.36 + (clamp((d2 - d1) * 1.6, 0, 1) - 0.42) * 0.12) * smoothstep(1, 0.93, t));
+      return [cx * r, y, cz * r * squash];
+    }));
+  }
+  const lip = out.at(-1);
+  for (const [f, y] of [[0.96, 0.7], [0.8, 0.9], [0.45, 1]]) out.push(lip.map((p) => [p[0] * f, y + noise3(p[0] * 0.2 * f, o, p[2] * 0.2 * f) * 0.35, p[2] * f]));
+  return loft(out, { capStart: [0, -depth, 0], capEnd: [0, 1, 0] });
+}
+
+// Basalt columns with stepped, broken heads. `step` is how tall one broken shelf is.
+export function columns({ seed = 1, radius = 16, height = 60, below = 60, cell = 4.2, dome = 0.6, step = 7, lean = 0, hollow = 0 }) {
+  const r = rng(seed * 37), parts = [], rows = Math.ceil(radius / (cell * 0.866)) + 1;
+  for (let j = -rows; j <= rows; j++) for (let i = -rows; i <= rows; i++) {
+    const x = (i + (j & 1) * 0.5) * cell + r.range(-0.12, 0.12) * cell, z = j * cell * 0.866 + r.range(-0.12, 0.12) * cell;
+    const edge = Math.hypot(x, z) / (radius * (1 + 0.5 * noise3(x * 0.05 + seed, z * 0.05, 2)));
+    if (edge > 1 || edge < hollow) continue;
+    const raw = height * (1 - dome * edge ** 1.5) * (0.9 + 0.42 * noise3(x * 0.09 + seed, 7, z * 0.09));
+    const h = Math.round(raw / step) * step + r.range(-0.8, 0.8), c = cell * r.range(0.55, 0.585);
+    const hex = (y, s) => Array.from({ length: 6 }, (_, k) => {
+      const a = ((k + 0.5) / 6) * TAU, slide = lean * Math.max(0, y) ** 1.4 / height ** 0.4;
+      return [x + Math.cos(a) * c * s + slide, y, z - Math.sin(a) * c * s];
+    });
+    const tilt = r.range(-0.7, 0.7), top = hex(h, 0.88).map((p, k) => [p[0], p[1] + Math.cos((k / 6) * TAU + seed) * tilt, p[2]]);
+    const mid = lean ? [hex(h * 0.45, 1)] : [];
+    parts.push(loft([hex(-below, 1.05), ...mid, hex(h - 0.4, 1), top], { capStart: [x, -below - 1, z], capEnd: [top[0][0] - Math.cos(0.5 / 6 * TAU) * c * 0.88, h, z] }));
+  }
+  return crease(join(parts), 0.4);
+}
+
+// A chain link lying in the XY plane, long side on X.
+function link(length = 14, width = 8.6, wire = 1.05, turns = 26, sides = 8) {
+  const half = length / 2 - width / 2, R = width / 2 - wire, rows = [];
+  for (let k = 0; k < turns; k++) {
+    const a = (k / turns) * TAU, c = Math.cos(a), s = Math.sin(a);
+    const cx = clamp(c * 3, -1, 1) * half + c * R, cy = s * R, fat = wire * (1 + 0.1 * Math.abs(s));
+    const nl = Math.hypot(c * 1.0, s) || 1, nx = c / nl, ny = s / nl;
+    rows.push(Array.from({ length: sides }, (_, i) => {
+      const b = (i / sides) * TAU + Math.PI / sides, cb = Math.cos(b), sb = Math.sin(b);
+      const k4 = 1 / Math.max(Math.abs(cb), Math.abs(sb), 0.78);
+      return [cx + nx * cb * fat * k4 * 0.86, cy + ny * cb * fat * k4 * 0.86, sb * fat * k4 * 0.86];
+    }));
+  }
+  rows.push(rows[0]);
+  return loft(rows.reverse());
+}
+
+// Links threaded along a curve, every second one turned a quarter.
+export function chainAlong(points, { length = 14, width = 8.6, wire = 1.05, roll = 0 } = {}) {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => V(...p))), total = curve.getLength(), pitch = length - wire * 3.7;
+  const n = Math.max(1, Math.round(total / pitch)), parts = [], base = link(length, width, wire), x = V(), y = V(), z = V();
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n, at = curve.getPointAt(t);
+    curve.getTangentAt(t, x);
+    y.set(0, 1, 0);
+    if (Math.abs(x.y) > 0.9) y.set(0, 0, 1);
+    z.crossVectors(x, y).normalize();
+    y.crossVectors(z, x);
+    const m = new THREE.Matrix4().makeBasis(x, y, z).multiply(new THREE.Matrix4().makeRotationX((i % 2) * Math.PI / 2 + roll + Math.sin(i * 2.3) * 0.12)).setPosition(at);
+    parts.push(base.clone().applyMatrix4(m));
+  }
+  return pack(parts);
+}
+
+const sag = (span, drop, lift = 0, n = 12) => Array.from({ length: n + 1 }, (_, i) => {
+  const t = i / n;
+  return [(t - 0.5) * span, -drop * (1 - (2 * t - 1) ** 2) + lift * t, Math.sin(t * Math.PI) * span * 0.02];
+});
+export const chainSpan = ({ span = 88, drop = 13, lift = 0 }) => chainAlong(sag(span, drop, lift));
+export const chainHang = ({ height = 60, sway = 4 }) => chainAlong(Array.from({ length: 9 }, (_, i) => [Math.sin(i * 0.6) * sway * (i / 8), -height * (i / 8), Math.sin(i * 0.4) * sway * 0.4 * (i / 8)]));
+
+const strap = (w, d, h, y, out = 0.55) => {
+  const parts = [move(block(w + out * 2, h, d + out * 2, 0.2), 0, y, 0)];
+  for (const s of [-1, 1]) for (let k = -1.5; k <= 1.5; k++) {
+    parts.push(move(new THREE.CylinderGeometry(0.42, 0.52, 0.5, 7), k * w * 0.27, y, s * (d / 2 + out + 0.2), Math.PI / 2));
+    parts.push(move(new THREE.CylinderGeometry(0.42, 0.52, 0.5, 7), s * (w / 2 + out + 0.2), y, k * d * 0.27, 0, 0, Math.PI / 2));
+  }
+  return parts;
+};
+
+// Stack of worn courses. `broken` leaves the head unfinished.
+function shaft({ seed, w, d, from, to, course = 5.4, batter = 0.0016, wear = 0.34, broken = 0 }) {
+  const r = rng(seed * 13), parts = [];
+  for (let y = from, k = 0; y < to; k++) {
+    const h = course * r.range(0.86, 1.14), grow = 1 + (to - y) * batter;
+    const out = k % 6 === 0 ? 1.05 : 1;
+    parts.push(move(block(w * grow * out - r() * 0.4, h - 0.14, d * grow * out - r() * 0.4, 0.42, wear, r() * 99), r.range(-0.18, 0.18), y + h / 2, r.range(-0.18, 0.18), 0, r.range(-0.012, 0.012), 0));
+    y += h;
+  }
+  for (let i = 0; i < broken; i++) {
+    const s = r.range(0.25, 0.5);
+    parts.push(move(block(w * s, course * r.range(0.8, 2.4), d * s, 0.4, wear * 1.6, r() * 99), r.range(-0.28, 0.28) * w, to + course * 0.5, r.range(-0.28, 0.28) * d, r.range(-0.14, 0.14), r(), r.range(-0.14, 0.14)));
+  }
+  return parts;
+}
+
+// Free-standing pillar of the chain hall. Local y = 0 is the line's height, the foot is below the lake.
+export function pillar({ seed = 1, w = 15, below = 70, height = 74, broken = 3 }) {
+  const r = rng(seed * 3), stones = shaft({ seed, w, d: w, from: -below, to: height, broken });
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) stones.push(...shaft({ seed: seed + sx * 3 + sz, w: w * 0.3, d: w * 0.3, from: -below, to: height * r.range(0.2, 0.72), course: 8 }).map((g) => move(g, sx * w * 0.56, 0, sz * w * 0.56)));
+  const metal = [];
+  for (const y of [-26, 8, 42]) if (y < height - 6) metal.push(...strap(w * 1.12, w * 1.12, 3.4, y));
+  metal.push(move(new THREE.TorusGeometry(4.6, 1.15, 8, 26), -w * 0.5 - 3, height * 0.72, 0, 0, 0, 0), move(new THREE.TorusGeometry(4.6, 1.15, 8, 26), w * 0.5 + 3, height * 0.72, 0));
+  return { stone: stone(stones), iron: iron(metal) };
+}
+
+// The smiths' gate: two battered towers, a corbelled head and iron teeth. Opening `span` wide, local y = 0 at the sill.
+export function forgeGate({ span = 52, height = 50, below = 74, w = 17, d = 15 }) {
+  const x = span / 2 + w / 2, stones = [], metal = [];
+  for (const s of [-1, 1]) {
+    stones.push(...shaft({ seed: 5 + s, w, d, from: -below, to: height + 14, broken: s < 0 ? 0 : 3 }).map((g) => move(g, s * x)));
+    stones.push(...shaft({ seed: 9 + s, w: 7, d: d * 1.35, from: -below, to: height * 0.55, course: 7.5 }).map((g) => move(g, s * (x + w * 0.52))));
+    for (let k = 0; k < 5; k++) stones.push(move(block(5 + k * 3.1, 3.7, d * 0.92, 0.35, 0.25, k + s), s * (span / 2 - (5 + k * 3.1) / 2 + 2.2), height - 17 + k * 3.8, 0));
+    for (const y of [-34, -4, 26]) metal.push(...strap(w * 1.06, d * 1.06, 3.2, y).map((g) => move(g, s * x)));
+  }
+  for (let k = -3; k <= 3; k++) stones.push(move(block(span * 0.16, 8.5, d * 0.98, 0.4, 0.3, k * 3.3), k * span * 0.158, height + 5.6 - Math.abs(k) * 0.35, 0, 0, 0, -k * 0.02));
+  for (let k = -2; k <= 2; k++) stones.push(move(block(span * 0.2, 5.5, d * 0.8, 0.4, 0.34, k * 1.7 + 9), k * span * 0.2, height + 12.6 + (k === 1 ? -0.7 : 0), 0));
+  stones.push(move(block(13, 15, d * 1.16, 0.6, 0.2, 4), 0, height + 6.5, 0));
+  metal.push(move(block(span * 1.02, 1.9, d * 1.08, 0.25), 0, height + 10.1, 0));
+  // Anvil and hammer worked in iron on the keystone.
+  for (const s of [-1, 1]) {
+    metal.push(move(block(8.6, 2.3, 0.9, 0.2), 0, height + 5.4, s * d * 0.6), move(block(4.2, 2.6, 0.9, 0.2), 0, height + 3, s * d * 0.6), move(block(7, 1.4, 0.9, 0.2), 0, height + 1.3, s * d * 0.6));
+    metal.push(move(block(1.1, 6.2, 0.9, 0.2), 1.6, height + 9.6, s * d * 0.6, 0, 0, -0.35), move(block(4.4, 2.2, 1, 0.2), 2.6, height + 12, s * d * 0.6, 0, 0, -0.35));
+  }
+  for (let k = -4; k <= 4; k++) metal.push(move(new THREE.ConeGeometry(1.05, 7 + (k & 1) * 2.5, 6), k * 4.6, height - 1.8 - (k & 1), 0, Math.PI));
+  return { stone: stone(stones), iron: iron(metal) };
+}
+
+// Two-storey aqueduct, broken where the line goes through. It stands across the path, channel floor at y = 0.
+export const GAP = 19;
+export function aqueduct({ spans = 4, span = 38, depth = 12, below = 84 }) {
+  const stones = [], blocks = [], channel = [];
+  for (const side of [-1, 1]) {
+    const x0 = GAP, end = GAP + 15 + spans * span, shape = new THREE.Shape();
+    shape.moveTo(x0, -0.5);
+    for (const [x, y] of [[x0 + 1.4, -4.4], [x0 - 0.9, -7], [x0 + 2.2, -11.8], [x0 + 1.2, -14], [x0 + 5.5, -18.4], [x0 + 8.8, -23], [x0 + 11.8, -30], [x0 + 13, -36], [x0 + 13, -below], [end, -below], [end, -0.5]]) shape.lineTo(x, y);
+    const arch = (cx, half, spring, floor) => {
+      const hole = new THREE.Path();
+      hole.moveTo(cx - half, floor);
+      hole.lineTo(cx + half, floor);
+      hole.lineTo(cx + half, spring);
+      hole.absarc(cx, spring, half, 0, Math.PI, false);
+      hole.lineTo(cx - half, floor);
+      shape.holes.push(hole);
+    };
+    for (let k = 0; k < spans; k++) {
+      const cx = x0 + 13 + 11.5 + (k + 0.5) * span - 5.75, half = (span - 11.5) / 2;
+      arch(cx, half, -36, -below + 1);
+      for (let j = -1; j <= 1; j++) arch(cx + j * 11.2, 3.9, -12.4, -17.6);
+      for (let v = 0; v < 15; v++) {
+        const a = ((v + 0.5) / 15) * Math.PI;
+        blocks.push(move(block(3.6, (Math.PI * (half + 1.2)) / 15 - 0.12, depth + 1.1, 0.22, 0.14, v + k), cx + Math.cos(a) * (half + 1.4), -36 + Math.sin(a) * (half + 1.4), 0, 0, 0, a));
+      }
+    }
+    for (let k = 0; k < spans; k++) {
+      const px = x0 + 13 + 5.75 + k * span;
+      blocks.push(move(block(12.6, 2.6, depth + 2.4, 0.3, 0.2, k), px, -36.4, 0), move(block(13.4, 5, depth + 4, 0.4, 0.3, k + 3), px, -below + 12, 0));
+      blocks.push(move(block(6.4, below - 40, depth + 3.6, 0.5, 0.24, k + 7), px, -(below + 40) / 2 + 2, 0));
+    }
+    const r = rng(side + 9);
+    for (let x = x0 + 1; x < end; x += 6.2) {
+      blocks.push(move(block(6.05, 1.6, depth + 2.6, 0.26, 0.16, x), x + 3, -1.4, 0));
+      for (const z of [-1, 1]) if (x < x0 + 6 ? z > 0 : r() > 0.12) blocks.push(move(block(5.9, 3.2 + r() * 0.5, 2.1, 0.3, 0.22, x + z), x + 3, 1.0, z * (depth / 2 - 0.7), 0, r.range(-0.03, 0.03), 0));
+    }
+    const body = new THREE.ExtrudeGeometry(shape, { depth: depth - 0.7, bevelEnabled: true, bevelSize: 0.35, bevelThickness: 0.35, bevelSegments: 1, curveSegments: 12 }).translate(0, 0, -(depth - 0.7) / 2);
+    const lava = new THREE.PlaneGeometry(end - x0 + 1.2, depth - 3.2, 40, 4).rotateX(-Math.PI / 2).translate((x0 + end) / 2 - 0.6, 0.55, 0);
+    const uv = lava.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i) * (depth - 3.2), uv.getX(i) * (end - x0));
+    if (side < 0) for (const g of [body, lava]) g.rotateY(Math.PI);
+    stones.push(...blocks.splice(0).map((g) => (side < 0 ? g.rotateY(Math.PI) : g)), body);
+    channel.push(lava);
+  }
+  const falls = [-1, 1].map((s) => ({ at: [s * (GAP + 0.4), 0.7, 0], dir: [-s, 0, 0], width: depth - 3.4, speed: 1.9 }));
+  return { stone: stone(stones, 0.45), lava: mergeGeometries(channel), falls };
+}
+
+// Tipped ladle the size of a house. The lip is at the origin side of -X and pours straight down.
+export function crucible({ radius = 17, height = 31, tilt = 0.86 }) {
+  const n = 44, ring = (r, y, lip = 0) => Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * TAU, c = Math.cos(a), s = Math.sin(a), spout = Math.exp(-(((a - Math.PI) / 0.34) ** 2)) * lip;
+    return [c * (r + spout * 4.6), y - spout * 1.6, -s * r * (1 - spout * 0.05)];
+  });
+  const shell = loft([
+    ring(radius * 0.5, 0), ring(radius * 0.74, 1.6), ring(radius * 0.86, 6), ring(radius * 0.97, height * 0.55), ring(radius * 1.03, height - 3.4, 0.5), ring(radius * 1.13, height - 3, 0.7), ring(radius * 1.13, height, 1),
+    ring(radius * 0.93, height, 1), ring(radius * 0.87, height * 0.55, 0.3), ring(radius * 0.7, 5),
+  ], { capStart: [0, 0, 0], capEnd: [0, 3.6, 0] });
+  const metal = [shell];
+  for (const [y, r] of [[7, 0.9], [height * 0.56, 1.0]]) metal.push(move(new THREE.TorusGeometry(radius * r, 1.05, 7, 44), 0, y, 0, Math.PI / 2));
+  for (const s of [-1, 1]) metal.push(move(new THREE.CylinderGeometry(2.5, 2.9, 7, 14), 0, height * 0.6, s * (radius + 2.6), Math.PI / 2), move(new THREE.TorusGeometry(4, 1, 7, 22), 0, height * 0.6, s * (radius + 6.4), 0, 0, 0));
+  for (let i = 0; i < 26; i++) { const a = (i / 26) * TAU; metal.push(move(new THREE.SphereGeometry(0.62, 7, 5), Math.cos(a) * radius * 1.15, height - 1.5, Math.sin(a) * radius * 1.15)); }
+  const pivot = height * 0.6;
+  const body = move(iron(metal, 0.8), 0, -pivot, 0);
+  body.rotateZ(tilt);
+  const lip = V(-radius * 0.93 - 3.6, height - 1.8 - pivot, 0).applyAxisAngle(V(0, 0, 1), tilt);
+  // The melt inside stays level whatever the ladle does.
+  const pool = new THREE.CircleGeometry(radius * 0.86, 30).rotateX(-Math.PI / 2);
+  pool.scale(1.22, 1, 1).translate(lip.x + radius * 1.06, lip.y + 0.6, 0);
+  return { iron: body, lava: pool, falls: [{ at: [lip.x + 0.6, lip.y + 0.2, 0], dir: [-1, 0, 0], width: 7.5, speed: 2.4 }], arms: [[0, 0, radius + 6.4], [0, 0, -radius - 6.4]] };
+}
+
+// The ladle's gallows: a beam on two piers and the chains that hold the trunnions.
+export function gallows({ radius = 17, up = 46, reach = 34, below = 74 }) {
+  const stones = [], metal = [], z = radius + 6.4;
+  for (const s of [-1, 1]) {
+    stones.push(...shaft({ seed: 21 + s, w: 11, d: 11, from: -below, to: up + 5 }).map((g) => move(g, 6, 0, s * reach)));
+    metal.push(...strap(12, 12, 3, up - 12).map((g) => move(g, 6, 0, s * reach)), ...strap(12, 12, 3, -20).map((g) => move(g, 6, 0, s * reach)));
+    metal.push(chainAlong([[0, up - 2, s * z], [0, up * 0.5, s * z], [0, 3.4, s * z]], { length: 9.4, width: 6, wire: 0.8 }));
+  }
+  metal.push(move(block(6.4, 6.4, reach * 2 + 14, 0.5), 3, up + 1, 0), move(block(8.4, 1.4, reach * 2 + 15, 0.25), 3, up + 4.4, 0), move(block(8.4, 1.4, reach * 2 + 15, 0.25), 3, up - 2.4, 0));
+  return { stone: stone(stones), iron: iron(metal) };
+}
+
+// Toothed wheel standing in the XY plane.
+export function cog({ radius = 30, teeth = 22, thick = 8, spokes = 6, missing = 3 }) {
+  const parts = [], ring = (r, z) => Array.from({ length: teeth * 4 }, (_, i) => {
+    const a = (i / (teeth * 4)) * TAU;
+    return [Math.cos(a) * r, Math.sin(a) * r, z];
+  });
+  const rim = [ring(radius * 0.76, thick / 2), ring(radius, thick / 2), ring(radius, -thick / 2), ring(radius * 0.76, -thick / 2), ring(radius * 0.76, thick / 2)];
+  parts.push(loft(rim.reverse()));
+  for (let i = 0; i < teeth; i++) {
+    if (i % 9 < missing && i > teeth * 0.6) continue;
+    const a = ((i + 0.5) / teeth) * TAU;
+    parts.push(move(block(6.2, radius * 0.17, thick * 0.94, 0.4), Math.cos(a) * radius * 1.05, Math.sin(a) * radius * 1.05, 0, 0, 0, a + Math.PI / 2));
+  }
+  for (let i = 0; i < spokes; i++) {
+    const a = (i / spokes) * TAU;
+    parts.push(move(block(radius * 0.72, 4.4, thick * 0.55, 0.5), Math.cos(a) * radius * 0.45, Math.sin(a) * radius * 0.45, 0, 0, 0, a));
+  }
+  parts.push(move(new THREE.CylinderGeometry(radius * 0.19, radius * 0.19, thick * 1.7, 22), 0, 0, 0, Math.PI / 2), move(new THREE.CylinderGeometry(radius * 0.1, radius * 0.1, thick * 2.6, 18), 0, 0, 0, Math.PI / 2));
+  for (const s of [-1, 1]) parts.push(move(new THREE.TorusGeometry(radius * 0.88, 0.7, 6, 60), 0, 0, s * thick * 0.5));
+  return iron(parts);
+}
+
+// The anvil. Its striking face is flat at y = 0, 46 m deep and about 110 m long, horn toward -X.
+export function anvil({ length = 122, width = 48, thick = 25 }) {
+  const parts = [], rows = [], n = 34, corner = 0.16;
+  const ring = (x, half, top, bottom) => {
+    const c = Math.min(half, (top - bottom) / 2) * corner + 0.5, pts = [];
+    for (const [sx, sy] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) for (let k = 0; k <= 2; k++) {
+      const a = (k / 2) * (Math.PI / 2), u = sx * sy > 0 ? Math.sin(a) : Math.cos(a), v = sx * sy > 0 ? Math.cos(a) : Math.sin(a);
+      pts.push([x, (sy > 0 ? top - c : bottom + c) + sy * c * v, sx * (half - c + c * u)]);
+    }
+    return pts;
+  };
+  for (let k = 0; k <= n; k++) {
+    const t = k / n, x = (t - 0.5) * length - 4, horn = clamp((-24 - x) / 41, 0, 1), heel = clamp((x - 40) / 17, 0, 1);
+    const half = (width / 2) * Math.sqrt(Math.max(0.006, 1 - horn ** 1.9));
+    const step = x < -20 && x > -28 ? 1 : 0;
+    const top = horn > 0 ? -2.6 - horn * 1.8 : step ? -2.6 : 0;
+    rows.push(ring(x, half, top, top - lerp(thick, 3.5, horn ** 1.4) + heel * 9));
+  }
+  parts.push(loft(rows, { capStart: [rows[0][0][0] - 1, -5.6, 0], capEnd: [rows[n][0][0], -8, 0] }));
+  const waist = [];
+  for (const [y, x, z] of [[-20, 46, 21], [-27, 36, 17], [-36, 29, 13.5], [-46, 32, 15], [-54, 43, 21], [-58, 54, 28], [-59, 58, 31], [-70, 58, 31]].reverse()) {
+    waist.push(Array.from({ length: 28 }, (_, i) => {
+      const a = (i / 28) * TAU, c = Math.cos(a), s = Math.sin(a), q = 1 / Math.pow(Math.abs(c) ** 5 + Math.abs(s) ** 5, 0.2);
+      return [c * q * x + 6, y, -s * q * z];
+    }));
+  }
+  parts.push(loft(waist, { capStart: [6, -70, 0], capEnd: [6, -20, 0] }));
+  return iron(parts, 0.55);
+}
+
+// The hammer that goes with it, head at the origin, haft along +X.
+export function hammer({ size = 1 }) {
+  const parts = [block(24, 23, 44, 2.6), move(block(25.5, 24.5, 5, 0.8), 0, 0, 13), move(block(25.5, 24.5, 5, 0.8), 0, 0, -13)];
+  parts.push(move(block(21, 20, 5, 2), 0, 0, 24));
+  parts.push(move(new THREE.ConeGeometry(14, 20, 4).rotateY(Math.PI / 4), 0, 0, -31, -Math.PI / 2));
+  for (let k = 0; k < 7; k++) parts.push(move(new THREE.CylinderGeometry(3.9 - (k % 2) * 0.35, 3.9 - (k % 2) * 0.35, 13.2, 10), 18 + k * 13, 0, 0, 0, 0, Math.PI / 2));
+  parts.push(move(new THREE.TorusGeometry(6, 1.4, 8, 24), 112, 0, 0, 0, Math.PI / 2));
+  return move(iron(parts), 0, 0, 0, 0, 0, 0, size);
+}
+
+// Paved dais for the start. Its floor is flat at y = 0.
+export function dais({ radius = 27, seed = 3 }) {
+  const r = rng(seed * 19), stones = [], metal = [];
+  for (let ring = 0; ring < 6; ring++) {
+    const r0 = ring === 0 ? 0 : 1.2 + ring * 4.25, r1 = 1.2 + (ring + 1) * 4.25, n = ring === 0 ? 1 : 5 + ring * 5;
+    if (ring === 0) { stones.push(move(new THREE.CylinderGeometry(r1 - 0.08, r1 - 0.08, 3, 26), 0, -1.5, 0)); continue; }
+    for (let i = 0; i < n; i++) {
+      const a0 = (i / n) * TAU + ring * 0.37, a1 = ((i + 1) / n) * TAU + ring * 0.37 - 0.05 / r1, mid = (a0 + a1) / 2;
+      if (ring === 5 && r() < 0.3) continue;
+      const drop = ring === 5 ? r() * 0.5 : r() * 0.05, face = (y, q) => [[r0 + q, a0 + q / r0], [r1 - q, a0 + q / r1], [r1 - q, mid], [r1 - q, a1 - q / r1], [r0 + q, a1 - q / r0], [r0 + q, mid]].map(([d, a]) => [Math.cos(a) * d, y - drop, -Math.sin(a) * d]);
+      const c = (y) => [Math.cos(mid) * (r0 + r1) / 2, y - drop, -Math.sin(mid) * (r0 + r1) / 2];
+      stones.push(loft([face(-3.4, 0.05), face(-0.16, 0.05), face(0, 0.2)], { capStart: c(-3.4), capEnd: c(0) }));
+    }
+  }
+  metal.push(move(new THREE.TorusGeometry(radius * 0.8, 0.5, 6, 72), 0, -0.36, 0, Math.PI / 2));
+  for (let i = 0; i < 8; i++) { const a = ((i + 0.5) / 8) * TAU; metal.push(move(block(6.5, 0.7, 1.2, 0.12), Math.cos(a) * radius * 0.7, -0.26, -Math.sin(a) * radius * 0.7, 0, a, 0)); }
+  const rock = mesa({ seed: 8, radius: radius * 1.02, depth: 88, squash: 1, flare: 0.4, segs: 64, rows: 22 }).translate(0, -2.2, 0);
+  return { stone: stone(stones), iron: iron(metal), rock };
+}
+
+// Hollow lava tube along a line of points: arched roof, flow ledges on the walls, skylights.
+export function tube({ seed = 1, points, radius = 27, wall = 15, open = 0.3, segs = 52 }) {
+  const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal'), length = curve.getLength(), n = Math.round(length / 4.6), o = seed * 3.7;
+  const inner = [], outer = [], right = V(), up = V(), y = V(0, 1, 0);
+  for (let k = 0; k <= n; k++) {
+    const p = curve.getPointAt(k / n), t = curve.getTangentAt(k / n);
+    right.crossVectors(t, y).normalize();
+    up.crossVectors(right, t);
+    const s = (k / n) * length, mouth = Math.min(s, length - s), flare = 1 + 0.42 * smoothstep(46, 0, mouth);
+    const row = (base, shape) => Array.from({ length: segs }, (_, i) => {
+      const a = (i / segs) * TAU, ux = Math.cos(a), uy = Math.sin(a), w = V().copy(p).addScaledVector(right, ux * base).addScaledVector(up, uy * base);
+      const r = base + shape(w, uy, a);
+      return [p.x + (right.x * ux + up.x * uy) * r, p.y + (right.y * ux + up.y * uy) * r, p.z + (right.z * ux + up.z * uy) * r];
+    });
+    inner.push(row(radius * flare + 4, (w, uy, a) => {
+      const crag = ridged3(w.x * 0.05 + o, w.y * 0.05, w.z * 0.05, 4) - 0.35, [d1, d2] = worley3(w.x * 0.075 + o, w.y * 0.075, w.z * 0.075);
+      const ledge = Math.abs(((uy * 5.2 + noise3(s * 0.012, Math.sign(Math.cos(a)) * 3, o) * 1.1) % 1 + 1) % 1 - 0.5) * 2;
+      const rib = Math.max(0, noise3(s * 0.055 + o, a * 0.4, 2)) * 3.4;
+      return -4.6 * (crag * 1.25 + clamp((d2 - d1) * 1.3, 0, 1) * 0.42) - smoothstep(0.62, 1, ledge) * 1.9 * smoothstep(0.75, 0.3, Math.abs(uy)) - rib * smoothstep(0.1, 0.8, uy);
+    }));
+    outer.push(row(radius * flare + wall, (w) => 13 * (ridged3(w.x * 0.026 + o, w.y * 0.03, w.z * 0.026, 4) - 0.3) + 4 * clamp((worley3(w.x * 0.05, w.y * 0.05, w.z * 0.05)[1] - 0.6), 0, 1)));
+  }
+  const hole = (k, i) => {
+    const a = (i / segs) * TAU, m = (k / n) * length;
+    return k > 0 && k < n && Math.min(m, length - m) > 52 && Math.sin(a) > 0.42 && noise3(k * 0.13 + o, Math.cos(a) * 0.9, Math.sin(a) * 0.8 + o) > open;
+  };
+  const pos = [...inner.flat(2), ...outer.flat(2)], idx = [], base = inner.length * segs;
+  for (let k = 0; k < n; k++) for (let i = 0; i < segs; i++) {
+    const j = (i + 1) % segs, a = k * segs + i, b = k * segs + j, c = a + segs, d = b + segs;
+    if (hole(k, i)) {
+      const lip = (p, q) => idx.push(p, q, p + base, q, q + base, p + base, q, p, p + base, q + base, q, p + base);
+      if (!hole(k - 1, i)) lip(a, b);
+      if (!hole(k + 1, i)) lip(c, d);
+      if (!hole(k, i - 1)) lip(a, c);
+      if (!hole(k, i + 1)) lip(b, d);
+      continue;
+    }
+    idx.push(a, c, b, b, c, d, base + a, base + b, base + c, base + b, base + d, base + c);
+  }
+  for (const k of [0, n]) for (let i = 0; i < segs; i++) {
+    const a = k * segs + i, b = k * segs + ((i + 1) % segs);
+    k === 0 ? idx.push(a, b, a + base, b, b + base, a + base) : idx.push(b, a, a + base, b + base, b, a + base);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}

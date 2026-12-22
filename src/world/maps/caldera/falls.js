@@ -1,0 +1,112 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
+import { detailTexture } from '../../../render/textures.js';
+import { EMBER_GLSL, LAKE, LAVA } from './lava.js';
+
+const G = 9.8, AROUND = 20;
+
+// A rope of lava with real girth. `path(t)` gives a point, `side` its width direction, and time is
+// carried on the mesh so clots drop exactly as fast as they should.
+function rope({ path, side, width, thick, until, rows, spread = 0.35, reach = 1 }) {
+  const position = [], normal = [], flow = [], index = [], p = new THREE.Vector3(), q = new THREE.Vector3(), out = new THREE.Vector3(), v = new THREE.Vector3();
+  for (let k = 0; k <= rows; k++) {
+    const f = k / rows, t = until * Math.pow(f, 0.72);
+    path(t, p); path(t + 0.02, q);
+    v.subVectors(q, p).normalize();
+    out.crossVectors(side, v).normalize();
+    if (out.y < 0) out.negate();
+    const w = (width / 2) * (1 + spread * f), h = thick * (1 - 0.35 * f);
+    for (let i = 0; i <= AROUND; i++) {
+      const a = (i / AROUND) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+      position.push(p.x + side.x * c * w + out.x * s * h, p.y + side.y * c * w + out.y * s * h, p.z + side.z * c * w + out.z * s * h);
+      _n.copy(side).multiplyScalar(c * h).addScaledVector(out, s * w).normalize();
+      normal.push(_n.x, _n.y, _n.z);
+      flow.push(c * w, t, f, reach);
+    }
+  }
+  for (let k = 0; k < rows; k++) for (let i = 0; i < AROUND; i++) {
+    const a = k * (AROUND + 1) + i, b = a + AROUND + 1;
+    index.push(a, a + 1, b, b, a + 1, b + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  g.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 4));
+  g.setIndex(index);
+  return g;
+}
+
+// `falls`: { at, dir, width, speed } in world space. `runs`: streams that hug a slope, as lists of points.
+export class Falls {
+  constructor(falls, runs = []) {
+    const parts = [];
+    this.list = falls.map((f) => {
+      const until = (Math.sqrt(f.lift ** 2 + 2 * G * (f.at.y - LAKE + 1.5)) + f.lift) / G, side = new THREE.Vector3(-f.dir.z, 0, f.dir.x);
+      const path = (t, out) => out.copy(f.at).addScaledVector(f.dir, f.speed * t).setY(f.at.y + f.lift * t - 0.5 * G * t * t);
+      parts.push(rope({ path, side, width: f.width, thick: 0.85 + f.width * 0.07, until, rows: 46 }));
+      const foot = path(until, new THREE.Vector3());
+      return { ...f, until, foot, path };
+    });
+    for (const { points, width, thick = 1.6, speed = 16 } of runs) {
+      const curve = new THREE.CatmullRomCurve3(points), length = curve.getLength(), t0 = curve.getTangentAt(0.5);
+      parts.push(rope({
+        path: (t, out) => curve.getPointAt(Math.min(1, (t * speed) / length), out), side: new THREE.Vector3(-t0.z, 0, t0.x).normalize(),
+        width, thick, until: length / speed, rows: 40, spread: 0.7, reach: 4,
+      }));
+    }
+    this.mesh = new THREE.Mesh(mergeGeometries(parts), new THREE.ShaderMaterial({
+      uniforms: { ...ATMOS, tDetail: { value: detailTexture() }, tLava: LAVA.tLava },
+      vertexShader: /* glsl */ `
+        attribute vec4 aFlow; varying vec4 vF; varying vec3 vW, vN; varying float vClot;
+        uniform sampler2D tDetail; uniform vec3 uClock;
+        void main() {
+          vF = aFlow; vec3 p = position;
+          float age = (aFlow.y - uClock.x) / aFlow.w, free = smoothstep(0.02, 0.5, aFlow.z);
+          float clot = texture2D(tDetail, vec2(aFlow.x * 0.021 / aFlow.w + position.x * 0.0013, age * 0.31)).r - 0.42;
+          float clot2 = texture2D(tDetail, vec2(aFlow.x * 0.055 / aFlow.w + 0.3, age * 0.83 + position.z * 0.002)).r - 0.45;
+          vClot = clot + clot2 * 0.5;
+          p += normal * (clot * 5.2 + clot2 * 2.4) * free * mix(1.0, 1.7, aFlow.z) * aFlow.w;
+          vW = p; vN = normal;
+          gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        varying vec4 vF; varying vec3 vW, vN; varying float vClot; uniform sampler2D tDetail, tLava;
+        ${SKY_GLSL}${EMBER_GLSL}
+        void main() {
+          float age = (vF.y - uClock.x) / vF.w, x = vF.x / vF.w;
+          float a = texture2D(tDetail, vec2(x * 0.10, age * 0.23)).r, b = texture2D(tDetail, vec2(x * 0.27 + a * 0.1, age * 0.71)).a;
+          float c = texture2D(tLava, vec2(x * 0.16 + b * 0.04, age * 0.52)).b;
+          float body = a * 0.55 + b * 0.35 + c * 0.3 + vClot * 0.4;
+          if (vF.w < 2.0 && body < mix(0.10, 0.50, smoothstep(0.25, 1.0, vF.z))) discard;
+          vec3 v = normalize(cameraPosition - vW);
+          float rim = 1.0 - abs(dot(normalize(vN), v));
+          float cool = mix(0.04, 0.30, vF.z);
+          float T = 1.06 - cool - smoothstep(0.52, 0.74, a * 0.5 + c * 0.5) * mix(0.34, 0.5, vF.z) - rim * rim * 0.20 + vClot * 0.35;
+          if (vF.w > 2.0) T = mix(0.92, 0.55, vF.z) - smoothstep(0.42, 0.62, a) * 0.45 - rim * 0.3;
+          vec3 col = ember(max(T, 0.22));
+          #ifdef LIGHT
+            col *= 0.6;
+          #endif
+          gl_FragColor = vec4(applyAir(col, cameraPosition, vW - cameraPosition), 1.0);
+        }`,
+      side: THREE.DoubleSide,
+    }));
+    this.mesh.frustumCulled = false;
+  }
+
+  setQuality(q) {
+    const { material } = this.mesh;
+    if (!!material.defines.LIGHT === !!q.light) return;
+    if (q.light) material.defines.LIGHT = 1;
+    else delete material.defines.LIGHT;
+    material.needsUpdate = true;
+  }
+
+  dispose() {
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+  }
+}
+
+const _n = new THREE.Vector3();
