@@ -29,9 +29,9 @@ Maps must also be fun, each with its own special mechanic:
 5. [x] Lobby, vote, HUD, results (`race/ui`, merged)
 6. [x] Neon Meridian (`race/skyline`, merged). Low: 40 calls, 251k triangles. High 1.2 to 1.36x course 1
 7. [x] Cinder Maw (`race/caldera`, merged). Low: 1.12x course 1, 56 calls, 223k triangles. High 1.0 to 1.3x
-8. [ ] Azure Teeth (`race/lagoon`)
+8. [x] Azure Teeth (`race/lagoon`, merged). Low about 1.1x course 1, 56 calls, 245k triangles. High 1.25x
 9. [ ] Merge all, real races with `tools/race.mjs`, pictures for maps 1 to 3 in `public/maps`
-9b. [ ] Reviews of the mode itself, running: break it (a1defe11dde35fd2f), play it (a2414c3ea6170270b)
+9b. [x] Reviews of the mode itself. Break it: 2 critical, 7 major, 16 minor, all fixed, its tests are now `tests/server-fair.test.mjs` and `tests/break/`. Play it: fun 6, clarity 6. Problems 1 to 6 and 8 to 10 done, measured with `tools/matches.mjs`. Open: 7 (waiting time, only results shortened), additions 4 and 5 (revenge, awards)
 10. [ ] Unbiased review by fresh agents who built nothing and get no builder notes: multiplayer feature, playability of each map, looks of each map
 11. [ ] Fix what they find, then a second fresh review of the fixes
 12. [ ] Improvement backlog below
@@ -41,9 +41,6 @@ Maps must also be fun, each with its own special mechanic:
 
 | Slice | Agent id | Worktree |
 | --- | --- | --- |
-| lagoon | a65546afd039e31da | .claude/worktrees/agent-a65546afd039e31da |
-| review: break it | a1defe11dde35fd2f | .claude/worktrees/agent-a1defe11dde35fd2f |
-| review: play it | a2414c3ea6170270b | .claude/worktrees/agent-a2414c3ea6170270b |
 
 All five hit the usage limit at about 1:10 and were resumed at 5:47. Tell workers to be economical: five at once use up a five hour window in about an hour.
 
@@ -56,6 +53,9 @@ All five hit the usage limit at about 1:10 and were resumed at 5:47. Tell worker
 
 ## Improvement backlog
 
+- Azure Teeth: falls at the needle, 2.6M triangles on shadow frames in the cave, low rock looks soft, sandbars look alike.
+- Results: three small awards worth a point, and "4 points behind Juniper". Revenge mark on whoever hit you last.
+- Ready button on the results screen to shorten the wait.
 - Neon Meridian: high is up to 1.36x course 1 at s=2400, the Cut is brown and plain, the crown's letter ring reads as a plain band, gate 2950 is often missed.
 - Cinder Maw: skimming takes a deliberate dive (line is 15 to 19 m up), ore buckets save little time, masonry on low is plain.
 - On a sideways phone the results tables cover part of the second and third podium steps.
