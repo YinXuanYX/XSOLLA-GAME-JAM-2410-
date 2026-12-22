@@ -175,8 +175,8 @@ export class Mixer {
   }
 
   // Ends everything one owner has playing or queued, and frees its slots at once.
-  release(owner, at) {
-    for (const voice of this.voices.music) if (voice.owner === owner) voice.stop(at, 0.02);
+  release(owner, at, tau = 0.02) {
+    for (const voice of this.voices.music) if (voice.owner === owner) voice.stop(at, tau);
   }
 
   // Plays one buffer through its own short chain, which is dropped when the sound ends.

@@ -224,6 +224,7 @@ window.SCENARIOS = [
   ...['none', 'bronze', 'gold', 'author'].map((medal) => ({ ...MUSIC, name: `finish ${medal}`, seconds: 6, flight: { state: 'running' }, events: [[0.5, 'finish', medal], [0.5, 'state', 'finished']], from: 0.6 })),
   ...[1, 2, 3, 6].map((place) => ({ ...MUSIC, name: `podium ${place}`, seconds: 6, flight: { state: 'running' }, events: [[0.5, 'podium', place], [0.5, 'state', 'finished']], from: 0.6 })),
   { name: 'full speed', mood: 'ember', energy: 1, seconds: 12, from: 2, flight: { ...FULL, speed: 85 } },
+  { ...MUSIC, name: 'finish, podium', seconds: 8, flight: { state: 'running' }, events: [[0.5, 'finish', 'author'], [1.7, 'podium', 1], [1.7, 'state', 'finished']], from: 0.6 },
   {
     name: 'worst race', mood: 'ember', energy: 1, seconds: 12, from: 1, flight: { ...FULL, speed: 90, left: true, right: true },
     events: Array.from({ length: 44 }, (_, i) => [1 + i * 0.23, ...[['struck', 'pulse'], ['useItem', 'bolt', 1], ['hookHit', 'left', { sync: true }], ['blocked'], ['count', 0], ['slingshot'], ['burst'], ['useItem', 'pulse', 1]][i % 8]]),

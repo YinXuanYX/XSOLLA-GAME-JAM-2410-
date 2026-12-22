@@ -196,13 +196,16 @@ export class Score {
 
   celebrate(notes) {
     const { mixer } = this;
-    // A second celebration quiets the calm that followed the first.
-    if (this.finale && mixer.context.currentTime > this.player.start) this.finale = null;
+    const now = mixer.context.currentTime;
+    // In a race the podium can follow the finish line at once. It takes over from that fanfare and from the calm after it.
+    if (this.party) mixer.release(this.party, now, 0.08);
+    this.party = {};
+    this.finale = null;
     this.resolve();
-    const start = mixer.context.currentTime + 0.1;
+    const start = now + 0.1;
     for (const note of notes) {
       const drum = note.midi === null;
-      playNote(mixer, mixer.music, { ...note, at: start + note.at, vel: note.vel * FINALE_LEVEL, verb: drum ? 0.3 : 0.45, echo: drum ? 0 : 0.15 }, this.rand);
+      playNote(mixer, mixer.music, { ...note, owner: this.party, at: start + note.at, vel: note.vel * FINALE_LEVEL, verb: drum ? 0.3 : 0.45, echo: drum ? 0 : 0.15 }, this.rand);
     }
   }
 
