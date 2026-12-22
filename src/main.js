@@ -609,6 +609,8 @@ function loop(now) {
   const ms = now - last;
   last = now;
   if (state.frozen) return;
+  // Android stops drawing seconds before it reports the page hidden, so a long gap in flight means the player left.
+  if (ms > 1000 && ui.input === 'touch' && state.run.state === 'running' && !state.pilot) pause();
   if (!fps.hidden) {
     elapsed += ms;
     frames++;

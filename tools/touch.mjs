@@ -45,7 +45,7 @@ async function open(name, { settings = {}, query = '' } = {}) {
   let page;
   const target = url + query;
   if (android) {
-    page = (await browser.pages()).find((p) => p.url().startsWith(url));
+    page = await front();
   } else {
     // One browser each: Chrome stops drawing any tab that is not in front.
     page = await (await launch()).newPage();
@@ -60,6 +60,12 @@ async function open(name, { settings = {}, query = '' } = {}) {
   await reload(page);
   page.where = android ? 'android' : name;
   return page;
+}
+
+// The tab this run opened. An older game tab in the background never draws, so it must not be picked.
+async function front() {
+  for (const page of await browser.pages()) if (await page.evaluate(() => document.visibilityState) === 'visible') return page;
+  throw new Error('no game tab is in front, is the phone unlocked?');
 }
 
 async function reload(page) {
@@ -81,7 +87,9 @@ const centre = (page, selector) => page.evaluate((s) => {
 }, selector);
 
 async function tap(page, selector) {
-  const at = await centre(page, selector);
+  // Screens fade in, and a phone may take a moment to start.
+  let at = await centre(page, selector);
+  for (let i = 0; !at && i < 15; i++) { await wait(100); at = await centre(page, selector); }
   if (!at) return check(page.where, `${selector} is on screen`, false);
   await page.touchscreen.tap(at.x, at.y);
   await wait(60);
@@ -100,7 +108,8 @@ async function drag(finger, from, dx, dy, steps) {
 async function start(page, course = 1) {
   if (await page.evaluate(() => document.querySelector('.menu').dataset.view === 'title')) {
     await tap(page, '.start');
-    await wait(350);
+    await until(page, () => document.querySelector('.course')?.checkVisibility({ visibilityProperty: true }));
+    await wait(400);
   }
   await tap(page, `.course[data-id="${course}"]`);
   check(page.where, 'tapping a course starts it', await until(page, () => game.state.mode === 'playing' && document.querySelector('.ah-ui').dataset.screen === 'game'));
@@ -260,6 +269,11 @@ async function controls(name) {
   await wait(200);
   check(where, 'resume returns to flight', await mode(page) === 'playing');
   check(where, 'touch never grabs the mouse pointer', await page.evaluate(() => !document.pointerLockElement));
+
+  await page.evaluate(() => { game.state.run.state = 'running'; for (const t = performance.now(); performance.now() - t < 1200;); });
+  check(where, 'coming back after a gap finds the game paused', await until(page, () => game.state.mode === 'paused'));
+  await tap(page, '.pause [data-act="resume"]');
+  await wait(200);
 
   await page.evaluate(() => { game.state.run.time = 9; });
   finger = await press(page, '.touch [data-control="restart"]');
@@ -486,7 +500,7 @@ try {
     if (wants('fly')) await run(fly, 'phone');
   }
 } finally {
-  if (android) await browser.disconnect();
+  if (android) { await (await front()).close(); await browser.disconnect(); }
 }
 console.log(`${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);
