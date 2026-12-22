@@ -106,7 +106,7 @@ export const PIECES = {
   hollow: {
     room: (t) => [[...at(t, 890, 0, 0), 136, 104]],
     draw(k, track) {
-      const r = rng(8), W = 63, D = 47, IN = 31, y0 = -21, y1 = 28;
+      const r = rng(8), W = 63, D = 47, IN = 37, y0 = -21, y1 = 28;
       k.at(...frame(track, 890), () => {
         const all = rect(W * 2, D * 2);
         homes(k, CONC, 7, 2.4).prism(all, DEEP, y0 - 6); homes(k, CONC, 9, 2.4).prism(all, y1 + 7, 150); roof(k).cap(all, 150);
@@ -116,27 +116,27 @@ export const PIECES = {
           const wing = shift(rect(W - IN, D * 2 - 6), (s * (W + IN)) / 2, 0);
           k.use(K.GLASS, { w: 2.2, h: 4.1, tint: DARK, seed: 1.7 + s }).prism(wing, y0, y1);
           for (let z = -40; z <= 40; z += 16) {
-            const p = shift(ngon(1.5, 12), s * 26, z);
-            plain(k, PALE).prism(p, y0, y1, { smooth: true }); for (const y of [y0 + 3, y0 + 3.7, y1 - 6]) { neon(k, y > 0 ? MAGENTA : CYAN, 1.6); const q = shift(ngon(1.62, 10), s * 26, z); q.forEach(([a, b], i) => k.bar([a, y, b], [q[(i + 1) % 10][0], y, q[(i + 1) % 10][1]], 0.10)); }
-            k.lamp(s * 26, y0 + 3.4, z, 7, CYAN, 0.55);
+            const p = shift(ngon(1.5, 12), s * 32, z);
+            plain(k, PALE).prism(p, y0, y1, { smooth: true }); for (const y of [y0 + 3, y0 + 3.7, y1 - 6]) { neon(k, y > 0 ? MAGENTA : CYAN, 1.6); const q = shift(ngon(1.62, 10), s * 32, z); q.forEach(([a, b], i) => k.bar([a, y, b], [q[(i + 1) % 10][0], y, q[(i + 1) % 10][1]], 0.10)); }
+            k.lamp(s * 32, y0 + 3.4, z, 7, CYAN, 0.55);
           }
-          neon(k, CYAN, 1.5).box(s * 22.5, y0 + 0.02, 0, 0.22, 0.06, D * 2).box(s * 29.6, y1 - 1, 0, 0.25, 0.25, D * 2 - 8);
+          neon(k, CYAN, 1.5).box(s * 28.5, y0 + 0.02, 0, 0.22, 0.06, D * 2).box(s * 35.6, y1 - 1, 0, 0.25, 0.25, D * 2 - 8);
           metal(k, RUST).tube([[s * 20, y1 - 2.2, -D], [s * 20, y1 - 2.2, D]], 0.8, 8); metal(k, CONC).tube([[s * 13, y1 - 1.4, -D], [s * 13, y1 - 1.4, D]], 0.45);
         }
         for (const x of [-16.5, -5.5, 5.5, 16.5]) for (let z = -42; z < 44; z += 12) { lit(k, { tint: [1.0, 0.86, 0.68], w: 2.3 }).box(x, y1 - 0.5, z + 4, 0.55, 0.22, 8.4, { bottom: true }); if (Math.abs(x) < 6) k.lamp(x, y1 - 1.6, z + 4, 9, WARM, 0.30); }
-        metal(k, DARK); for (let z = -40; z <= 40; z += 8) k.box(0, y1 - 1.6, z, 60, 1.5, 0.7, { bottom: true });
+        metal(k, DARK); for (let z = -40; z <= 40; z += 8) k.box(0, y1 - 1.6, z, 72, 1.5, 0.7, { bottom: true });
         // Lit frame round both mouths, with a sign over each.
         for (const e of [-1, 1]) k.at(0, 0, 0, e < 0 ? Math.PI : 0, () => {
           neon(k, MAGENTA, 2.0); k.bar([-IN, y0, D + 1], [-IN, y1, D + 1], 0.32).bar([IN, y0, D + 1], [IN, y1, D + 1], 0.32).bar([-IN, y1, D + 1], [IN, y1, D + 1], 0.32);
           neon(k, CYAN, 1.3); k.bar([-IN - 1.6, y0, D + 1], [-IN - 1.6, y1 + 1.6, D + 1], 0.16).bar([IN + 1.6, y0, D + 1], [IN + 1.6, y1 + 1.6, D + 1], 0.16).bar([-IN - 1.6, y1 + 1.6, D + 1], [IN + 1.6, y1 + 1.6, D + 1], 0.16);
-          wideSign(k, 0, y1 + 10, D + 0.5, 0, 46, 9, AMBER, 0.41);
+          wideSign(k, 0, y1 + 10, D + 0.5, 0, 54, 10, AMBER, 0.41);
           for (const s of [-1, 1]) { blade(k, s * 54, 44, D, 0, 60, 7, s > 0 ? MAGENTA : CYAN, s > 0 ? 0.31 : 0.72); k.lamp(s * IN, 8, D + 2, 26, MAGENTA, 0.4); }
           screen(k, 40, y1 + 34, D + 0.2, 0, 26, 40, 0.02); screen(k, -40, -70, D + 0.2, 0, 26, 40, 0.09);
           if (k.detail) { plain(k, PALE); for (let y = -90; y < y0 - 8; y += FLOOR * 2) k.box(0, y, D + 0.7, 40, 0.35, 1.5, { bottom: true }); dressWall(k, r, 60, 48, 140, D, { cell: 2.4, balconies: 5, coolers: 60, pipes: 3, signs: 0 }); }
         });
         if (k.detail) {
-          for (let i = 0; i < 9; i++) { const s = i % 2 ? 1 : -1; car(k, s * (24.6 + (i % 3) * 0.3) + s * 3.2, y0, -38 + i * 9.4, s * 1.45, [[0.10, 0.10, 0.12], [0.30, 0.06, 0.12], [0.06, 0.16, 0.18], [0.34, 0.26, 0.08]][i % 4]); }
-          for (let i = 0; i < 14; i++) metal(k, r() < 0.5 ? RUST : TEAL).box(r.sign() * r.range(27.6, 28.6), y0, r.range(-42, 42), 1.6, r.range(1, 2.6), 2);
+          for (let i = 0; i < 9; i++) { const s = i % 2 ? 1 : -1; car(k, s * (30.6 + (i % 3) * 0.3) + s * 3.2, y0, -38 + i * 9.4, s * 1.45, [[0.10, 0.10, 0.12], [0.30, 0.06, 0.12], [0.06, 0.16, 0.18], [0.34, 0.26, 0.08]][i % 4]); }
+          for (let i = 0; i < 14; i++) metal(k, r() < 0.5 ? RUST : TEAL).box(r.sign() * r.range(33.8, 34.8), y0, r.range(-42, 42), 1.6, r.range(1, 2.6), 2);
         }
         for (const s of [-1, 1]) mast(k, s * 40, 150, 10 * s, 46, 0.9);
         tubeRing(k, all, 151, AMBER, 1.6, 0.3, 0.6); k.at(0, 0, 0, 0, () => { plain(k, CONC).prism(rect(50, 40), 150, 168); roof(k).cap(rect(50, 40), 168); });
@@ -173,9 +173,10 @@ export const PIECES = {
 
   // Open square with rings of light on its floor and a projector mast to fly round on either side.
   plaza: {
-    room: (t) => [[...at(t, 1712, 0, 0), 150, 150]],
+    room: (t) => [[...at(t, 1735, 0, 0), 150, 150]],
     draw(k, track) {
-      k.at(...frame(track, 1712), () => {
+      const [mx, , mz] = spot(track, 1774, 20, 0), [cx, cy, cz, cyaw] = frame(track, 1735), dx = mx - cx, dz = mz - cz;
+      k.at(cx, cy, cz, cyaw, () => {
         const y = -40, disc = ngon(76, 36);
         k.use(K.ROOF, { tint: [0.15, 0.15, 0.17] }).cap(disc, y); plain(k, CONC).prism(disc, y - 5, y); homes(k, CONC, 14, 2.4).prism(ngon(68, 36), DEEP, y - 5);
         [[74, MAGENTA, 1.8], [58, WARM, 0.9], [42, CYAN, 1.6], [24, MAGENTA, 1.5]].forEach(([q, slot, g]) => tubeRing(k, ngon(q, 48), y + 0.15, slot, g, 0.22, 0));
@@ -197,11 +198,12 @@ export const PIECES = {
           });
         }
         crowd(k, r, 150, (q) => { const a = q() * 6.3, d = q() < 0.6 ? q.range(58, 63) : q.range(28, 56); return [Math.cos(a) * d, y, Math.sin(a) * d]; });
-        k.at(27, y, 0, 0, () => {
+        k.at(dx * Math.cos(cyaw) - dz * Math.sin(cyaw), y, dx * Math.sin(cyaw) + dz * Math.cos(cyaw), 0, () => {
+          solidOnly(k, () => k.prism(ngon(4.4, 14), 0, 112, { to: ngon(1.4, 14) }));
           plain(k, DARK).prism(ngon(9, 6), 0, 3, { to: ngon(7, 6) }); roof(k).cap(ngon(7, 6), 3);
-          metal(k, PALE).prism(ngon(4.6, 6), 3, 62, { to: ngon(2.2, 6) }).prism(ngon(2.2, 6), 62, 112, { to: ngon(0.5, 6) });
-          for (let i = 0; i < 3; i++) k.at(0, 0, 0, (i * Math.PI * 2) / 3, () => { metal(k, DARK); const fin = [[3, 3, 0.35], [9, 3, 0.35], [2.6, 84, 0.2], [1.6, 84, 0.2]]; k.quad([[3, 3, 0.35], [9, 3, 0.35], [2.6, 88, 0.2], [1.4, 88, 0.2]], [[0, 0], [6, 0], [1, 85], [0, 85]], { solid: true }); k.quad([[9, 3, -0.35], [3, 3, -0.35], [1.4, 88, -0.2], [2.6, 88, -0.2]], [[0, 0], [6, 0], [1, 85], [0, 85]], { solid: true }); neon(k, CYAN, 1.8).bar([fin[1][0], 3, 0], [2.6, 88, 0], 0.22); });
-          for (const [h, q] of [[34, 8], [52, 6.4], [70, 5]]) tubeRing(k, ngon(q, 24), h, MAGENTA, 2, 0.24, 0);
+          metal(k, PALE).prism(ngon(4.6, 6), 3, 62, { to: ngon(2.2, 6), solid: false }).prism(ngon(2.2, 6), 62, 112, { to: ngon(0.5, 6), solid: false });
+          for (let i = 0; i < 3; i++) k.at(0, 0, 0, (i * Math.PI * 2) / 3, () => { metal(k, DARK); const fin = [[3, 3, 0.35], [9, 3, 0.35], [2.6, 84, 0.2], [1.6, 84, 0.2]]; k.quad([[3, 3, 0.35], [9, 3, 0.35], [2.6, 88, 0.2], [1.4, 88, 0.2]], [[0, 0], [6, 0], [1, 85], [0, 85]]); k.quad([[9, 3, -0.35], [3, 3, -0.35], [1.4, 88, -0.2], [2.6, 88, -0.2]], [[0, 0], [6, 0], [1, 85], [0, 85]]); neon(k, CYAN, 1.8).bar([fin[1][0], 3, 0], [2.6, 88, 0], 0.22); });
+          for (const [h, q] of [[16, 9], [30, 7.4], [44, 5.8]]) tubeRing(k, ngon(q, 24), h, MAGENTA, 2, 0.24, 0);
           mast(k, 0, 112, 0, 16, 0.4); k.lamp(0, 52, 0, 30, MAGENTA, 0.4); k.lamp(0, 34, 0, 24, CYAN, 0.35);
         });
       });
@@ -266,7 +268,7 @@ export const PIECES = {
           tops.forEach(([cx, w, h], i) => {
             const p = shift(rect(w, 30 - (i % 2) * 4), cx, 0), f = 15 - (i % 2) * 2 + 0.2;
             (i % 2 ? homes(k, CONC, i, 2.2) : offices(k, DARK, 40 + i, 1.8)).prism(p, DEEP, h); k.at(cx, 0, 0, 0, () => rooftop(k, r, w, 30 - (i % 2) * 4, h, { masts: 2, water: 1 })); fins(k, p, -60, h, 4.5, 0.6, i % 2 ? CONC : DARK);
-            for (let y = h - 14; y > -70; y -= 17) { lit(k, { slot: WARM, w: 1.5 }).box(cx, y, f + 0.7, w - 3, 0.28, 0.2, { bottom: true }); if (k.detail && (y | 0) % 2) k.lamp(cx, y, f + 1, 14, WARM, 0.22); }
+            for (let y = h - 14; y > -70; y -= 17) { lit(k, { slot: WARM, w: 1.5 }).box(cx, y, f + 0.7, w - 3, 0.28, 0.2, { bottom: true }); if (k.detail && (y | 0) % 2) k.lamp(cx, y, f + 1, 14, WARM, 0.12); }
             if (k.detail) { plain(k, PALE); for (let y = -60; y < h - 6; y += FLOOR * 3) k.box(cx, y, f - 0.2, w - 6, 0.4, 1.8, { bottom: true }); k.at(cx, 0, f - 0.2, 0, () => dressWall(k, r, w, -40, h - 8, 0, { cell: 2.2, balconies: i % 2 ? 4 : 0, coolers: i % 2 ? 50 : 8, pipes: 2, signs: 2 })); }
           });
           blade(k, -31, 40, 15, 0, 74, 7, AMBER, 0.31); blade(k, 9, 10, 13, 0, 60, 6, MAGENTA, 0.83); screen(k, 28, 40, 15.2, 0, 30, 52, e > 0 ? 0.02 : 0.2);
@@ -283,16 +285,16 @@ export const PIECES = {
       k.at(...frame(track, 3060), () => {
         for (const e of [-1, 1]) {
           const p = shift(rect(24, 24), e * 49, 0);
-          plain(k, CONC).prism(p, DEEP, 44, { to: shift(rect(20, 20), e * 49, 0) }); roof(k).cap(shift(rect(20, 20), e * 49, 0), 44);
-          for (const [a, b] of [[-5, -5], [5, 4]]) { metal(k, RUST).prism(shift(ngon(2.6, 14), e * 49 + a, b), 44, 78, { smooth: true, to: shift(ngon(2.1, 14), e * 49 + a, b) }); neon(k, AMBER, 1.6); k.lamp(e * 49 + a, 79, b, 18, AMBER, 0.5); tubeRing(k, shift(ngon(2.1, 14), e * 49 + a, b), 77, AMBER, 1.5, 0.2, 0.05); }
-          for (let y = 30; y > -60; y -= 15) { lit(k, { slot: AMBER, w: 1.1 }).box(e * 49, y, 11.4 + 0.02 * (44 - y), 9, 0.4, 0.3, { bottom: true }); }
+          plain(k, CONC).prism(p, DEEP, 57, { to: shift(rect(20, 20), e * 49, 0) }); roof(k).cap(shift(rect(20, 20), e * 49, 0), 57);
+          for (const [a, b] of [[-5, -5], [5, 4]]) { metal(k, RUST).prism(shift(ngon(2.6, 14), e * 49 + a, b), 57, 91, { smooth: true, to: shift(ngon(2.1, 14), e * 49 + a, b) }); neon(k, AMBER, 1.6); k.lamp(e * 49 + a, 92, b, 18, AMBER, 0.5); tubeRing(k, shift(ngon(2.1, 14), e * 49 + a, b), 90, AMBER, 1.5, 0.2, 0.05); }
+          for (let y = 45; y > -60; y -= 15) { lit(k, { slot: AMBER, w: 1.1 }).box(e * 49, y, 11.4 + 0.02 * (57 - y), 9, 0.4, 0.3, { bottom: true }); }
         }
-        for (const [y, z, q, tint] of [[32, -5, 1.9, RUST], [32, 0, 1.5, TEAL], [32, 5, 2.1, SAND], [37, -2.4, 1.2, PALE], [37, 2.6, 1.3, RUST]]) { metal(k, tint).tube([[-40, y, z], [40, y, z]], q, 12); metal(k, DARK); for (let x = -36; x <= 36; x += 12) k.tube([[x - 0.35, y, z], [x + 0.35, y, z]], q + 0.28, 12); }
-        solidOnly(k, () => k.box(0, 29.8, 0, 80, 9, 14, { solid: true, bottom: true }));
-        metal(k, PALE); for (let x = -36; x < 36; x += 8) for (const z of [-7.4, 7.4]) k.bar([x, 28.6, z], [x + 4, 40, z], 0.22).bar([x + 4, 40, z], [x + 8, 28.6, z], 0.22);
-        for (const z of [-7.4, 7.4]) k.bar([-40, 28.6, z], [40, 28.6, z], 0.4).bar([-40, 40, z], [40, 40, z], 0.4);
-        lit(k, { slot: AMBER, w: 1.5 }); for (let x = -30; x <= 30; x += 12) { k.box(x, 28, 7.4, 3, 0.35, 0.4, { bottom: true }); k.lamp(x, 27.6, 7.6, 9, AMBER, 0.6); }
-        wideSign(k, 0, 41.5, 6, 0, 28, 6, MAGENTA, 0.83);
+        for (const [y, z, q, tint] of [[45, -5, 1.9, RUST], [45, 0, 1.5, TEAL], [45, 5, 2.1, SAND], [50, -2.4, 1.2, PALE], [50, 2.6, 1.3, RUST]]) { metal(k, tint).tube([[-40, y, z], [40, y, z]], q, 12); metal(k, DARK); for (let x = -36; x <= 36; x += 12) k.tube([[x - 0.35, y, z], [x + 0.35, y, z]], q + 0.28, 12); }
+        solidOnly(k, () => k.box(0, 42.8, 0, 80, 9, 14, { solid: true, bottom: true }));
+        metal(k, PALE); for (let x = -36; x < 36; x += 8) for (const z of [-7.4, 7.4]) k.bar([x, 41.6, z], [x + 4, 53, z], 0.22).bar([x + 4, 53, z], [x + 8, 41.6, z], 0.22);
+        for (const z of [-7.4, 7.4]) k.bar([-40, 41.6, z], [40, 41.6, z], 0.4).bar([-40, 53, z], [40, 53, z], 0.4);
+        lit(k, { slot: AMBER, w: 1.5 }); for (let x = -30; x <= 30; x += 12) { k.box(x, 41, 7.4, 3, 0.35, 0.4, { bottom: true }); k.lamp(x, 40.6, 7.6, 9, AMBER, 0.6); }
+        wideSign(k, 0, 54.5, 6, 0, 28, 6, MAGENTA, 0.83);
       });
     },
   },
@@ -333,9 +335,9 @@ export const PIECES = {
 
   // A standing ring to fly through, the last thing before the crown.
   halo: {
-    room: (t) => [[...at(t, 3268, 0, 0), 96, 26]],
+    room: (t) => [[...at(t, 3322, 0, 0), 96, 26]],
     draw(k, track) {
-      const n = 48, R = 33, [x, y, z, yaw] = frame(track, 3268);
+      const n = 48, R = 33, [x, y, z, yaw] = frame(track, 3322);
       k.at(x, y + 8, z, yaw, () => {
         const ring = (r, d) => Array.from({ length: n }, (_, i) => [Math.cos((i / n) * Math.PI * 2) * r, Math.sin((i / n) * Math.PI * 2) * r, d]);
         const a = ring(R, 3), b = ring(R, -3), c = ring(R + 5.5, 4.2), d = ring(R + 5.5, -4.2);
@@ -388,7 +390,7 @@ export const PIECES = {
           metal(k, PALE).bar([s * 48, 62, Z], [s * 37, 62, Z], 0.8).bar([s * 42, 88, Z], [s * 32, 80, Z], 0.5).bar([s * 53, 30, Z], [s * 30, 41, Z], 0.5);
         }
         const [a, b, c, d] = [ring(R, Z + 2.2), ring(R, Z - 2.2), ring(R + 3, Z + 2.2), ring(R + 3, Z - 2.2)];
-        for (let i = 0; i < 60; i++) { const j = (i + 1) % 60, u = [[0, 0], [1, 0], [1, 1], [0, 1]]; k.use(K.SIGN, { slot: CYAN, w: 1.5, seed: 0.1 }).quad([a[i], c[i], c[j], a[j]].reverse(), [[i, 0], [i, 1], [i + 1, 1], [i + 1, 0]]); metal(k, DARK).quad([c[i], d[i], d[j], c[j]], u).quad([b[i], a[i], a[j], b[j]], u).quad([b[i], b[j], d[j], d[i]], u); }
+        for (let i = 0; i < 60; i++) { const j = (i + 1) % 60, u = [[0, 0], [1, 0], [1, 1], [0, 1]]; k.use(K.SIGN, { slot: CYAN, w: 1.5, seed: 0.1 }).quad([a[j], a[i], c[i], c[j]].reverse(), [[i, 1], [i + 1, 1], [i + 1, 0], [i, 0]].map(([p, q]) => [-p, q])); metal(k, DARK).quad([c[i], d[i], d[j], c[j]], u).quad([b[i], a[i], a[j], b[j]], u).quad([b[i], b[j], d[j], d[i]], u); }
         tubeAt(k, 0, C, Z + 2.4, R, 60, MAGENTA, 0.2); tubeAt(k, 0, C, Z + 2.4, R + 3, 60, WARM, 0.2);
         for (let i = 0; i < 12; i++) k.lamp(Math.cos((i / 12) * 6.283) * R, C + Math.sin((i / 12) * 6.283) * R, Z + 5, 14, i % 3 ? CYAN : MAGENTA, 0.35);
         crowd(k, rng(9), 40, (q) => { const t = q() * 6.3, e = q.range(41, 47); return [Math.cos(t) * e, 0, Math.sin(t) * e]; });

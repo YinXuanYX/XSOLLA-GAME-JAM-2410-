@@ -18,8 +18,8 @@ for (const name of Object.keys(TOWERS)) registerPrefab(`sk_${name}`, () => ({ me
 for (const name of Object.keys(PIECES)) registerPrefab(`sk_${name}`, () => ({ meshes: [], geometry: buildPiece(name, track, false).collision() }));
 
 // Open half width beside the line. The square is wide, and the split needs room on its right.
-const air = (s, side) => (s > 1020 && s < 1510 && side > 0 ? 40 : s > 1610 && s < 1815 ? 76 : s > 505 && s < 620 && side > 0 ? 60 : s > 1960 && s < 2420 ? 34 : 26);
-const needle = track.place(562, 25, 0).toArray();
+const air = (s, side) => (s > 1020 && s < 1510 && side > 0 ? 40 : s > 1610 && s < 1815 ? 76 : s > 575 && s < 700 && side > 0 ? 58 : s > 1960 && s < 2420 ? 34 : 26);
+const needle = track.place(642, 15, 0).toArray();
 export const CITY = layout(track, air, [...rooms(track), [needle[0], needle[2], 0, 26, 26]]);
 
 // Rings in the Cut throw along the alley, because the course itself bends away round the block.
@@ -38,25 +38,26 @@ export default {
   ],
   currents: [{ from: 2378, to: 2700, radius: 34, speed: 92 }],
   relics: [345, 650, 1060, 1510, 1740, 2820, 3010, 3140],
-  // Each one passes a racer who is on the pace, and again a few seconds later for everyone behind.
+  // The next one enters just after one leaves, so whoever you are there is a ride to catch.
   rides: [
-    { from: 262, to: 640, r: -13, u: 27, speed: 84, every: 7, phase: 3.2, kind: 'convoy' },
-    { from: 1040, to: 1490, r: 12, u: 21, speed: 82, every: 8, phase: 1.6, kind: 'maglev' },
-    { from: 1600, to: 1880, r: -9, u: 25, speed: 56, every: 8, phase: 2.6, kind: 'blimp' },
-    { from: 2990, to: 3372, r: 9, u: 26, speed: 84, every: 7, phase: 2.4, kind: 'convoy' },
+    { from: 262, to: 640, r: -9, u: 27, speed: 84, every: 4.7, phase: 1.6, kind: 'convoy' },
+    { from: 1040, to: 1490, r: 13, u: 22, speed: 82, every: 5.7, phase: 4.2, kind: 'maglev' },
+    { from: 1600, to: 1880, r: -9, u: 25, speed: 56, every: 5.2, phase: 0.6, kind: 'blimp' },
+    { from: 2990, to: 3372, r: 9, u: 27, speed: 84, every: 4.8, phase: 2.6, kind: 'convoy' },
   ],
-  // The overclock line: rings off the safe path. They chain, so one leads you into the next.
+  // The overclock line. Each run of rings starts where a lantern already throws you and ends at the
+  // next lantern of the same colour, so you skip one hook and trust the rings.
   pads: [
-    { s: 398, r: -17, u: -4, radius: 6.5, kick: 18 }, { s: 436, r: -18, u: -5, radius: 6.5, kick: 18 }, { s: 474, r: -17, u: -6, radius: 6.5, kick: 18, lift: 6 },
-    { s: 566, r: 44, u: -2, radius: 8, kick: 24, lift: 6 },
-    { s: 862, r: 8, u: -17, radius: 6.5, kick: 18 }, { s: 892, r: 14, u: -18, radius: 6.5, kick: 18 }, { s: 922, r: 13, u: -17, radius: 6.5, kick: 18, lift: 14 },
-    { s: 1690, r: 48, u: -6, radius: 8, kick: 22 }, { s: 1738, r: 46, u: -6, radius: 8, kick: 22, lift: 8 },
+    { s: 398, r: -12, u: -7, radius: 6, kick: 18, lift: 9 }, { s: 436, r: -24, u: -5, radius: 6, kick: 18, lift: 9 }, { s: 472, r: -19, u: -4, radius: 6, kick: 18, lift: 12 },
+    { s: 598, r: 15, u: -5, radius: 6.5, kick: 18, lift: 8 }, { s: 636, r: 34, u: -5, radius: 6.5, kick: 16, lift: 12 },
+    { s: 812, r: -9, u: -5, radius: 6.5, kick: 18, lift: 8 }, { s: 850, r: -22, u: -3, radius: 6.5, kick: 18, lift: 8 }, { s: 888, r: -19, u: -2, radius: 6.5, kick: 18, lift: 12 },
+    { s: 1724, r: 18, u: -5, radius: 7, kick: 22, lift: 8 }, { s: 1777, r: 38, u: -4, radius: 7, kick: 22, lift: 10 },
     { s: 2030, r: 0, u: -13, radius: 7, kick: 10, lift: 20, beat: { every: 2.4, on: 1.5 } }, { s: 2110, r: 0, u: -9, radius: 7, kick: 10, lift: 20, beat: { every: 2.4, on: 1.5, phase: 0.8 } }, { s: 2190, r: 0, u: -9, radius: 7, kick: 10, lift: 20, beat: { every: 2.4, on: 1.5, phase: 1.6 } },
     { s: 2875, r: -36, u: -10, radius: 8, kick: 22, lift: 13, way: CUT }, { s: 3052, r: -114, u: -11, radius: 8, kick: 22, lift: 15, way: CUT }, { s: 3228, r: -67, u: -17, radius: 8, kick: 22, lift: 20, way: CUT },
   ],
   props: [
     ...Object.keys(PIECES).map((name) => [`sk_${name}`, 0, 0, 0, { world: [0, 0, 0] }]),
-    ['sk_needle', 562, 0, 0, { world: [needle[0], needle[1] - 268, needle[2]] }],
+    ['sk_needle', 642, 0, 0, { world: [needle[0], needle[1] - 222, needle[2]] }],
     ...CITY.near.map((t) => [`sk_${t.name}`, t.s, 0, 0, { world: [t.x, t.y, t.z], yaw: t.yaw, scale: t.scale }]),
   ],
   medals: { author: 52, gold: 58, silver: 72, bronze: 100 },

@@ -189,7 +189,7 @@ export class Rides {
       const now = ((((this.clock + phase) % every) + every) % every) * speed;
       for (let j = 0; j < 2; j++) {
         // The one on its way in shares the slot of the one that left.
-        const lead = 190, tail = 230, s = from + (j ? (now + every * speed > to - from + tail ? now - every * speed : now + every * speed) : now);
+        const lead = 190, tail = 180, s = from + (j ? (now + every * speed > to - from + tail ? now - every * speed : now + every * speed) : now);
         const on = mid && s > from - lead && s < to + tail, slot = i * 2 + j, live = s >= from && s <= to;
         const drift = Math.max(0, from - s) / lead + Math.max(0, s - to) / tail, at = this.uniforms.uRide.value[slot];
         if (kind === 'maglev') this.#train(this.#along(s + 9), j, on);

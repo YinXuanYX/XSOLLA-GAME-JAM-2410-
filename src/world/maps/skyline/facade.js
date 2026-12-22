@@ -189,7 +189,7 @@ const BODY = /* glsl */ `
     vec3 m = normalize(n + vec3(wave * 0.10, 0.0, wave * 0.07)), r = reflect(v, m);
     vec3 mirror = opposite(atan(r.x, r.z) * 95.0, vW.y + r.y / max(length(r.xz), 0.05) * 95.0, r, 2.0 + 2.5 * (1.0 - pool));
     float fresnel = 0.03 + 0.97 * pow(1.0 - face, 5.0);
-    col *= mix(0.75, 0.42, pool); rough = mix(0.55, 0.06, pool); bump = wave * 0.012 * pool + fine.b * 0.006 * (1.0 - pool);
+    col *= mix(0.75, 0.42, pool); rough = mix(0.55, 0.17, pool); bump = wave * 0.012 * pool + fine.b * 0.006 * (1.0 - pool);
     float seam = max(stripe(vS.x / 6.0, px.x / 6.0, 0.0, 0.012), stripe(vS.y / 6.0, px.y / 6.0, 0.0, 0.012));
     col *= 1.0 - seam * 0.5;
     glow = mirror * fresnel * mix(0.22, 0.95, pool);
@@ -224,7 +224,7 @@ const BODY = /* glsl */ `
     float bars = stripe(vS.x / 1.6, px.x / 1.6, 0.0, 0.92) * stripe(vS.y / 3.5, px.y / 3.5, 0.0, 0.94), high = vMat.w > 3.5 ? 1.0 : bars * (0.35 + 0.85 * fract(vS.y / 3.5) * fract(vS.y / 3.5));
     glow = (slot > 0.5 ? neon(slot) : vCol.rgb) * vMat.z * high; col = vCol.rgb * 0.2; rough = 0.4;
   } else if (kind == 4) {
-    float rust = smoothstep(0.60, 0.78, broad.r * 0.35 + run * 0.45 + fine.r * 0.30);
+    float rust = smoothstep(0.56, 0.84, broad.r * 0.25 + run * 0.40 + fine.r * 0.35) * 0.6;
     col = mix(col * mix(0.7, 1.1, fine.b), vec3(0.17, 0.070, 0.030) * (0.6 + fine.r), rust * 0.75); rough = mix(0.30 + 0.20 * fine.r, 0.75, rust) - 0.15 * film; metal = 0.55 * (1.0 - rust); bump = fine.r * 0.012 + rust * fine.b * 0.012;
   } else {
     vec2 g = vS / vec2(4.8, 3.2), fw = px / vec2(4.8, 3.2), f = fract(g);

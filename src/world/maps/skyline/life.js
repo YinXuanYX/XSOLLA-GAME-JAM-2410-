@@ -143,7 +143,7 @@ function carp() {
 
 class Holograms {
   constructor(track) {
-    const c = track.place(1712, 0, 0).clone(), g = carp();
+    const c = track.place(1735, 0, 0).clone(), g = carp();
     // radius, height, angular speed, start / length, phase, colour, depth of the weave
     const fish = [[50, 24, 0.125, 0.2, 58, 0, 0, 10], [41, 6, -0.15, 2.4, 44, 2, 1, 8]];
     const r = rng(12);
@@ -152,7 +152,7 @@ class Holograms {
     g.setAttribute('aFish', new THREE.InstancedBufferAttribute(Float32Array.from(fish.flatMap((f) => f.slice(4))), 4));
     g.instanceCount = fish.length;
     this.full = fish.length;
-    this.uniforms = { ...ATMOS, uCentre: { value: c }, uMast: { value: track.place(1712, 27, 0).clone() }, tDetail: { value: detailTexture() } };
+    this.uniforms = { ...ATMOS, uCentre: { value: c }, uMast: { value: track.place(1774, 20, 0).clone() }, tDetail: { value: detailTexture() } };
     this.fish = new THREE.Mesh(g, new THREE.ShaderMaterial(add({
       uniforms: this.uniforms, side: THREE.DoubleSide,
       vertexShader: /* glsl */ `attribute vec4 aRing, aFish; uniform vec3 uCentre, uMast, uClock; varying vec2 vUv; varying vec3 vN, vW; varying float vHue, vFar;
