@@ -191,7 +191,7 @@ export class Run {
       const hit = level.solids.raycast(eye, dir, reach, _hit);
       if (!hit || hit.item.lethal || !hit.item.hookable) return null;
       const d = hit.point.distanceTo(flight.position);
-      if (d > FLIGHT.SURFACE_RANGE) return null;
+      if (d > FLIGHT.SURFACE_RANGE || d < 5) return null;
       hit.distance = d;
       return hit;
     };

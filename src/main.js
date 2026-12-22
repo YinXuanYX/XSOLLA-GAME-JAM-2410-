@@ -53,7 +53,7 @@ for (const a of [avatar, ghostAvatar]) for (const o of [a.object3D, ...a.worldOb
 routeLayers(scene);
 avatar.object3D.traverse((o) => { if (o.isSkinnedMesh && !o.customDepthMaterial) o.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); });
 
-const state = { mode: 'menu', level: null, view: null, run: null, pilot: null, ghost: null, time: 0, clock: new FixedClock(), slow: 1, burst: 0, veiled: false, hint: null, biome: null, thunder: 6, frozen: false };
+const state = { mode: 'menu', level: null, view: null, run: null, pilot: null, ghost: null, time: 0, clock: new FixedClock(), slow: 1, burst: 0, veiled: false, hint: null, biome: null, thunder: 6, frozen: false, lockedAt: 0 };
 const keys = new Set();
 const mouse = { left: false, right: false, burst: false };
 const drawn = new THREE.Vector3(), ghostP = new THREE.Vector3(), ghostV = new THREE.Vector3(), _v = new THREE.Vector3();
@@ -150,6 +150,7 @@ function queuePreview(id) {
 }
 
 function attract() {
+  effects.reset();
   state.run.restart();
   state.pilot = new Pilot(state.run, { skill: 0.92, seed: Math.floor(Math.random() * 1e6) });
   avatar.reset(state.run.flight.position, state.level.spawnYaw);
@@ -187,6 +188,23 @@ async function play(id) {
   restart();
 }
 
+// Starts and respawns look straight at the next lantern, so the first click always lands.
+function faceNext() {
+  const { run, level } = state, p = run.flight.position;
+  const next = level.lanterns.find((l) => l.s > run.s + 14);
+  let yaw = level.track.yaw(run.s + 30), pitch = 0.14;
+  if (next) {
+    const target = level.lanternAt(next, run.clock);
+    for (let i = 0; i < 4; i++) {
+      eyeFor(p, yaw, pitch, input.eye, input.aim);
+      _v.subVectors(target, input.eye);
+      yaw = Math.atan2(-_v.x, -_v.z);
+      pitch = Math.atan2(_v.y, Math.hypot(_v.x, _v.z));
+    }
+  }
+  chase.face(yaw, pitch);
+}
+
 function lockPointer() {
   if (params.has('auto') || document.pointerLockElement) return;
   const p = renderer.domElement.requestPointerLock?.({ unadjustedMovement: true });
@@ -195,6 +213,7 @@ function lockPointer() {
 
 function restart() {
   const { run, level, view } = state;
+  effects.reset();
   run.restart();
   run.drain();
   state.mode = 'playing';
@@ -207,7 +226,7 @@ function restart() {
   const record = save.records[level.course.id];
   state.ghost = record?.ghost ? new Ghost(record.ghost) : null;
   if (state.pilot) state.pilot = new Pilot(run, { skill: Number(params.get('auto')) || 1, seed: 5 });
-  chase.face(level.spawnYaw, 0.16);
+  faceNext();
   chase.camera.fov = chase.settings.fov;
   drawn.copy(run.flight.position);
   avatar.reset(drawn, level.spawnYaw);
@@ -325,7 +344,7 @@ function react(e) {
       avatar.reset(p, e.yaw);
       avatar.setVisible(true);
       drawn.copy(p);
-      if (live) { chase.face(e.yaw, 0.14); audio.respawn(); }
+      if (live) { faceNext(); audio.respawn(); }
       break;
     case 'finish': case 'caught': if (live) complete(e); else state.menuDone = 2.2; break;
   }
@@ -496,7 +515,11 @@ addEventListener('resize', () => {
   pipeline.resize();
 });
 addEventListener('contextmenu', (e) => e.preventDefault());
-addEventListener('mousemove', (e) => { if (document.pointerLockElement && state.mode === 'playing') chase.look(e.movementX, e.movementY); });
+// Chrome can report one huge jump as it grabs the pointer, which would spin the view at the start.
+addEventListener('mousemove', (e) => {
+  if (!document.pointerLockElement || state.mode !== 'playing' || performance.now() - state.lockedAt < 120) return;
+  if (Math.abs(e.movementX) < 500 && Math.abs(e.movementY) < 500) chase.look(e.movementX, e.movementY);
+});
 addEventListener('mousedown', (e) => {
   audio.unlock();
   if (state.mode !== 'playing' || state.pilot) return;
@@ -524,7 +547,10 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); mouse.left = mouse.right = false; });
-document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && state.mode === 'playing' && !state.pilot) pause(); });
+document.addEventListener('pointerlockchange', () => {
+  state.lockedAt = performance.now();
+  if (!document.pointerLockElement && state.mode === 'playing' && !state.pilot) pause();
+});
 
 // Runs the bot to a point on a course and holds the frame. Used by the screenshot tools.
 function seek(id, s, { skill = 1, look = null } = {}) {

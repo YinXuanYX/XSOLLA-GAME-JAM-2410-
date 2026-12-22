@@ -39,7 +39,8 @@ export class AudioEngine {
       if (!this.context && !Context) return;
       this.opened = true;
       this.context ??= new Context({ latencyHint: 0.025 });
-      whenWarm(() => this.build());
+      if (this.live) whenWarm(() => this.build());
+      else this.build();
     }
     if (this.live && this.context.state !== 'running') this.context.resume().catch(() => {});
   }

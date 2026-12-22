@@ -63,6 +63,7 @@ class Rope {
     this.age += dt;
     if (this.state === 'idle') { this.mesh.visible = this.claw.visible = false; return; }
     if (hook.active) this.tip.copy(hook.anchor);
+    else if (this.state === 'out') this.release();
     let reach = 1, wave = 0, fade = 1;
     if (this.state === 'out') {
       reach = Math.min(1, this.age / 0.055);
@@ -93,6 +94,7 @@ class Rope {
     this.position.needsUpdate = true;
     this.mesh.material.uniforms.uLen.value = len;
     this.mesh.material.uniforms.uFade.value = fade;
+    this.claw.scale.setScalar(this.state === 'back' ? reach : 1);
     this.claw.position.copy(_a).addScaledVector(_b, len);
     this.claw.lookAt(_d.copy(this.claw.position).add(_b));
   }
@@ -116,6 +118,11 @@ export class Effects {
     this.rush = new Drift('rush');
     this.root.add(this.sparks, this.rings, this.rush.mesh);
     routeLayers(this.root);
+  }
+
+  // Drops ropes at once, for restarts and course changes.
+  reset() {
+    for (const r of Object.values(this.ropes)) r.state = 'idle';
   }
 
   spray(point, color, { count = 20, speed = 12, size = 0.16, life = 0.5, gravity = 14, normal = null, carry = null, drag = 2 } = {}) {
