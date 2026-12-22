@@ -107,7 +107,7 @@ export class Rides {
         void main() { vec4 ride = uRide[int(aAt.x)]; vec3 dir = uDir[int(aAt.x)]; vQ = position.xy; vK = aAt.y; vec4 mv;
           if (vK < 0.5) { mv = viewMatrix * vec4(ride.xyz, 1.0); mv.xyz += vec3(position.xy, 0.0) * max(9.0, -mv.z * 0.034) + normalize(-mv.xyz) * 2.0; vP = 1.0; }
           else { float run = 8.0 + vK * 13.0; vec3 side = normalize(cross(dir, vec3(0.0, 1.0, 0.0))); vP = (1.0 - vK / ${HORN + 1}.0) * (0.35 + 0.65 * smoothstep(0.55, 1.0, sin(uClock.x * 9.0 - vK * 0.9)));
-            mv = viewMatrix * vec4(ride.xyz + dir * (run + position.y * 3.0) + side * position.x * 3.4, 1.0); }
+            mv = viewMatrix * vec4(ride.xyz + dir * (run + position.y * 3.0) + side * position.x * 3.4, 1.0); vP *= smoothstep(14.0, 60.0, -mv.z); }
           gl_Position = ride.w > 0.01 ? projectionMatrix * mv : vec4(0.0, 0.0, 9.0, 1.0); vP *= ride.w; }`,
       fragmentShader: /* glsl */ `varying vec2 vQ; varying float vK, vP; void main() { vec3 c = vec3(1.0, 0.62, 0.16); float k;
           if (vK < 0.5) { float r = length(vQ); if (r > 1.0) discard; k = pow(1.0 - r, 2.4) * 0.55 + smoothstep(0.05, 0.0, abs(r - 0.42)) * 0.35 + exp(-r * r * 40.0); }

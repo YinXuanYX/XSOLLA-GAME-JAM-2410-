@@ -262,7 +262,7 @@ const BODY = /* glsl */ `
     rough = mix(0.66, 0.40, run) - 0.30 * film; bump = -max(seam, hole) * 0.05 + fine.r * 0.03;
   }
   vec3 spill = lightAt(vW + n * 5.0);
-  glow += col * (bounce * 1.9 + spill * 2.0) + spill * (1.0 - rough) * (0.025 + 0.22 * pow(1.0 - face, 4.0));`;
+  glow += col * (bounce * 1.45 + spill * 2.0) + spill * (1.0 - rough) * (0.025 + 0.22 * pow(1.0 - face, 4.0));`;
 
 const own = { tLight: { value: null }, uLightMin: { value: new THREE.Vector3() }, uLightSize: { value: new THREE.Vector3(1, 1, 1) } };
 // The city's own light, filled in when a level is drawn.

@@ -135,7 +135,7 @@ export const PIECES = {
           neon(k, MAGENTA, 2.0); k.bar([-IN, y0, D + 1], [-IN, y1, D + 1], 0.32).bar([IN, y0, D + 1], [IN, y1, D + 1], 0.32).bar([-IN, y1, D + 1], [IN, y1, D + 1], 0.32);
           neon(k, CYAN, 1.3); k.bar([-IN - 1.6, y0, D + 1], [-IN - 1.6, y1 + 1.6, D + 1], 0.16).bar([IN + 1.6, y0, D + 1], [IN + 1.6, y1 + 1.6, D + 1], 0.16).bar([-IN - 1.6, y1 + 1.6, D + 1], [IN + 1.6, y1 + 1.6, D + 1], 0.16);
           wideSign(k, 0, y1 + 10, D + 0.5, 0, 54, 10, AMBER, 0.41);
-          for (const s of [-1, 1]) { blade(k, s * 54, 44, D, 0, 60, 7, s > 0 ? MAGENTA : CYAN, s > 0 ? 0.31 : 0.72); k.lamp(s * IN, 8, D + 2, 26, MAGENTA, 0.4); }
+          for (const s of [-1, 1]) { blade(k, s * 54, 44, D, 0, 60, 7, s > 0 ? MAGENTA : CYAN, s > 0 ? 0.31 : 0.72); k.lamp(s * IN, 8, D + 2, 22, MAGENTA, 0.2); }
           screen(k, 40, y1 + 34, D + 0.2, 0, 26, 40, 0.02); screen(k, -40, -70, D + 0.2, 0, 26, 40, 0.09);
           if (k.detail) { plain(k, PALE); for (let y = -90; y < y0 - 8; y += FLOOR * 2) k.box(0, y, D + 0.7, 40, 0.35, 1.5, { bottom: true }); dressWall(k, r, 60, 48, 140, D, { cell: 2.4, balconies: 5, coolers: 60, pipes: 3, signs: 0 }); }
         });
@@ -330,7 +330,7 @@ export const PIECES = {
         for (let i = 0; i < 3; i++) k.bar([-6, 30 + i * 4, 0.5], [0, 26.6 + i * 4, 0.5], 0.3).bar([0, 26.6 + i * 4, 0.5], [6, 30 + i * 4, 0.5], 0.3);
         k.lamp(0, 24, 3, 20, MAGENTA, 0.35); k.lamp(-9, 0, 3, 14, MAGENTA, 0.3); k.lamp(9, 0, 0, 14, MAGENTA, 0.3);
         for (const [z, y] of [[-70, 24], [-128, 33], [-196, 34], [-250, 46]]) {
-          metal(k, RUST).box(0, y, z, 22, 0.3, 2.4, { bottom: true, solid: true }); railing(k, [[-11, z + 1.2], [11, z + 1.2], [11, z - 1.2], [-11, z - 1.2]], y + 0.3, 1.1, 2.4); lit(k, { slot: WARM, w: 2 }).box(0, y - 0.2, z, 3, 0.15, 0.4, { bottom: true }); k.lamp(0, y - 1.5, z, 15, WARM, 0.8);
+          metal(k, RUST).box(0, y, z, 22, 0.3, 2.4, { bottom: true, solid: true }); railing(k, [[-11, z + 1.2], [11, z + 1.2], [11, z - 1.2], [-11, z - 1.2]], y + 0.3, 1.1, 2.4); lit(k, { slot: WARM, w: 2 }).box(0, y - 0.2, z, 3, 0.15, 0.4, { bottom: true }); k.lamp(0, y - 1.5, z, 13, WARM, 0.5);
         }
         for (const [z, y] of [[-40, 30], [-100, 38], [-160, 41], [-222, 50]]) metal(k, TEAL).tube([[-11, y, z], [11, y, z]], 0.9, 8);
         for (let i = 0; i < 9; i++) { const z = -20 - i * 30, y = 4 + i * 4.4; neon(k, i % 2 ? MAGENTA : CYAN, 1.5).box(-10.7, y - 14, z, 0.16, 9, 0.16, { bottom: true }); k.lamp(-9.4, y - 9, z, 12, i % 2 ? MAGENTA : CYAN, 0.6); }
