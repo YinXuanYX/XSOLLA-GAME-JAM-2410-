@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
+import { lightTexture } from '../../../render/light.js';
 import { Pass, target } from '../../../render/pass.js';
 import { cloudVolume, detailTexture } from '../../../render/textures.js';
 import { STREET } from './facade.js';
@@ -128,25 +129,10 @@ export class Air {
       this.thick.render(renderer, this.half);
       renderer.setRenderTarget(back);
     };
-    // Low has no depth to march through, so there the smog is a rolling sheet.
-    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(2200, 2200, 56, 56).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-      uniforms: { ...ATMOS, tDetail: scene.tDetail },
-      vertexShader: 'varying vec3 vP; uniform sampler2D tDetail; void main() { vec3 p = position + vec3(cameraPosition.x, -62.0, cameraPosition.z); p.y += (texture2D(tDetail, p.xz * 0.0015).r - 0.5) * 34.0; vP = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
-      fragmentShader: /* glsl */ `varying vec3 vP; uniform sampler2D tDetail; uniform vec3 uHorizon, uMid, uClock; ${STREET}
-        void main() {
-          vec4 n = texture2D(tDetail, vP.xz * 0.0042 + uClock.x * 0.0006), m = texture2D(tDetail, vP.xz * 0.0015);
-          float open = smoothstep(0.62, 0.30, n.r * 0.6 + m.r * 0.45);
-          vec3 c = mix(uMid, uHorizon, 0.4) * 0.5 + cityTint(vP.xz) * (0.06 + open * 0.55);
-          gl_FragColor = vec4(mix(c, uHorizon, smoothstep(120.0, 520.0, distance(cameraPosition, vP))), 1.0);
-        }`,
-    }));
-    this.floor.frustumCulled = false;
   }
 
   setQuality(q) {
     const u = this.thick.uniforms;
-    this.mesh.visible = !q.light;
-    this.floor.visible = q.light;
     this.scale = q.detail ? 0.6 : 0.5;
     u.uSteps.value = q.detail ? 36 : q.ao ? 24 : 15;
     u.uHaze.value = q.detail ? 14 : q.ao ? 10 : 6;
@@ -154,7 +140,6 @@ export class Air {
   }
 
   update(camera, pipeline) {
-    if (pipeline.light) return;
     const { uniforms: u, thick: { uniforms: t } } = this, w = Math.round(pipeline.w * this.scale), h = Math.round(pipeline.h * this.scale);
     if (this.half?.width !== w || this.half.height !== h) { this.half?.dispose(); this.half = target(w, h); u.uHalf.value.set(w, h); }
     u.tThick.value = this.half.texture;
@@ -166,7 +151,28 @@ export class Air {
     t.uEye.value.copy(camera.position);
   }
 
-  dispose() { this.floor.geometry.dispose(); this.floor.material.dispose(); this.volume.dispose(); this.half?.dispose(); this.thick.material.dispose(); }
+  dispose() { this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.volume.dispose(); this.half?.dispose(); this.thick.material.dispose(); }
+}
+
+// Low has no depth to march through, so there the smog is a rolling sheet, coloured once per corner.
+export class SmogSheet {
+  constructor() {
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1300, 1300, 40, 40).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+      uniforms: { ...ATMOS, tDetail: { value: lightTexture() } },
+      vertexShader: /* glsl */ `varying vec2 vUv; varying vec3 vGlow, vTop; varying float vKeep; uniform sampler2D tDetail; uniform vec3 uHorizon, uMid, uClock; ${STREET}
+        void main() {
+          vec3 p = position + vec3(floor(cameraPosition.x / 32.5) * 32.5, -62.0, floor(cameraPosition.z / 32.5) * 32.5); float swell = texture2D(tDetail, p.xz * 0.0015).r;
+          p.y += (swell - 0.5) * 40.0; vUv = p.xz * 0.0052 + uClock.x * 0.0008; vKeep = 1.0 - smoothstep(140.0, 480.0, distance(cameraPosition, p));
+          vGlow = cityTint(p.xz) * smoothstep(0.72, 0.30, swell) * 0.95 * vKeep; vTop = mix(uHorizon, mix(uMid, uHorizon, 0.5) * 0.7 + cityTint(p.xz) * 0.03, vKeep);
+          gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+        }`,
+      fragmentShader: 'varying vec2 vUv; varying vec3 vGlow, vTop; uniform sampler2D tDetail; void main() { float n = texture2D(tDetail, vUv).r; float open = smoothstep(0.66, 0.30, n); gl_FragColor = vec4(vTop * (0.75 + 0.5 * n) + vGlow * open * open, 1.0); }',
+    }));
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 800;
+  }
+
+  dispose() { this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
 }
 
 // Low cloud over the city, lit from underneath by whatever quarter lies below it.

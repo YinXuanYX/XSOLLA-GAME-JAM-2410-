@@ -1,14 +1,19 @@
 import * as THREE from 'three';
 import { rng } from '../../../core/noise.js';
-import { cityLight, cityMaterial, setLightVolume } from './facade.js';
+import { cityMaterial, setLightVolume } from './facade.js';
 import { CITY } from './course.js';
 import { PIECES, buildPiece } from './pieces.js';
 import { buildTower } from './towers.js';
-import { Glows, lightVolume, worldLamps } from './glows.js';
-import { Air, Ceiling } from './air.js';
+import { Glows, LightVolume, worldLamps } from './glows.js';
+import { Air, Ceiling, SmogSheet } from './air.js';
 import { Life } from './life.js';
+import { LiteCity } from './lite.js';
+import { Rides } from './rides.js';
 
-const vp = new THREE.Matrix4(), frustum = new THREE.Frustum(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
+// How far off the line a building may stand and still be seen on Low.
+const SIGHT = 480;
+const kitCentre = (kit) => { const c = new THREE.Vector3(); for (let i = 0; i < kit.pos.length; i += 3) { c.x += kit.pos[i]; c.y += kit.pos[i + 1]; c.z += kit.pos[i + 2]; } return c.multiplyScalar(3 / kit.pos.length); };
+const vp = new THREE.Matrix4(), frustum = new THREE.Frustum(), _y = new THREE.Vector3(0, 1, 0);
 
 // Every copy of one building. Two meshes, close and distant, repacked only when what you see changes.
 class Stock {
@@ -68,49 +73,114 @@ class Stock {
   }
 }
 
-export function createDecor(level) {
-  const root = new THREE.Group(), fx = new THREE.Group(), r = rng(31), byName = new Map(), stocks = [];
-  root.matrixAutoUpdate = fx.matrixAutoUpdate = false;
-  const add = (name, matrix, near) => {
-    if (!byName.has(name)) byName.set(name, []);
-    byName.get(name).push({ matrix, near, flat: new THREE.Vector3().setFromMatrixPosition(matrix).setY(20), inst: [r(), r.range(0.75, 1.3), r(), 0] });
-  };
-  for (const p of level.placements) if (p.name.startsWith('sk_')) add(p.name.slice(3), p.matrix, true);
-  for (const t of CITY.far) add(t.name, new THREE.Matrix4().compose(new THREE.Vector3(t.x, t.y, t.z), new THREE.Quaternion().setFromAxisAngle(_y, t.yaw), new THREE.Vector3().setScalar(t.scale)), false);
-  const lamps = [];
-  for (const [name, items] of byName) {
-    const kits = PIECES[name] ? [buildPiece(name, level.track, true)] : [buildTower(name, true, true), buildTower(name, true, false)];
-    stocks.push(new Stock(kits, items, root, /launch|hollow|plaza|crown/.test(name)));
-    for (const { matrix, near, inst } of items) for (const l of kits[near ? 0 : 1].lamps) lamps.push([matrix, l, inst[2]]);
+// The city as ultra, high and medium draw it: every building in full, lit in the shader.
+class FullCity {
+  constructor(level, stock) {
+    this.root = new THREE.Group();
+    this.fx = new THREE.Group();
+    this.stocks = [];
+    const lamps = [];
+    for (const [name, items] of stock) {
+      const kits = PIECES[name] ? [buildPiece(name, level.track, true)] : [buildTower(name, true, true), buildTower(name, true, false)];
+      this.stocks.push(new Stock(kits, items, this.root, /launch|hollow|plaza|crown/.test(name)));
+      for (const { matrix, near, inst } of items) for (const l of kits[near ? 0 : 1].lamps) lamps.push([matrix, l, inst[2]]);
+    }
+    const world = worldLamps(lamps), volume = new LightVolume(world, level.track.at(level.track.length / 2)).uniforms();
+    setLightVolume(volume);
+    this.glows = new Glows(world);
+    this.air = new Air(volume);
+    this.ceiling = new Ceiling();
+    this.root.add(this.ceiling.mesh);
+    this.fx.add(this.air.mesh, this.glows.mesh);
   }
-  const world = worldLamps(lamps), volume = lightVolume(world, level.track.at(level.track.length / 2));
-  setLightVolume(volume);
-  const glows = new Glows(world), air = new Air(volume), ceiling = new Ceiling(), life = new Life(level.track, cityMaterial());
-  fx.add(air.mesh, glows.mesh, ...life.clear);
-  root.add(air.floor, ceiling.mesh, ...life.solid);
+
+  setQuality(q) {
+    this.reach = q.lod < Infinity ? q.distance : 4000;
+    this.lod = q.lod < Infinity ? 210 : q.detail ? 620 : 380;
+    this.glows.setQuality(q);
+    this.air.setQuality(q);
+  }
+
+  update(camera, pipeline) {
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const s of this.stocks) s.update(camera.position, this.reach, this.lod);
+    this.air.update(camera, pipeline);
+    this.ceiling.update(camera);
+  }
+
+  dispose() {
+    for (const s of this.stocks) for (const m of s.meshes) { m.geometry.dispose(); m.dispose(); }
+    this.air.dispose();
+    this.ceiling.dispose();
+    this.glows.mesh.geometry.dispose();
+    this.glows.mesh.material.dispose();
+  }
+}
+
+// The same plan painted for phones.
+class PhoneCity {
+  constructor(level, stock) {
+    this.fx = new THREE.Group();
+    const parts = [], lamps = [], { track } = level;
+    for (const [name, items] of stock) {
+      const kit = PIECES[name] ? buildPiece(name, track, true, false) : buildTower(name, true, false);
+      for (const { matrix, inst, s, off } of items) {
+        if (off > SIGHT) continue;
+        parts.push({ kit, matrix, inst, s: s ?? track.project(kitCentre(kit), 0, 0, track.length) });
+        for (const l of kit.lamps) lamps.push([matrix, l, inst[2]]);
+      }
+    }
+    const volume = new LightVolume(worldLamps(lamps), track.at(track.length / 2), 12);
+    this.city = new LiteCity(parts, volume.at);
+    this.floor = new SmogSheet(track);
+    this.root = this.city.root;
+    this.root.add(this.floor.mesh);
+  }
+
+  setQuality(q) { this.reach = q.distance; }
+
+  update(camera) { this.city.update(camera.position, this.reach); }
+
+  dispose() { this.city.dispose(); this.floor.dispose(); }
+}
+
+export function createDecor(level) {
+  const root = new THREE.Group(), fx = new THREE.Group(), r = rng(31), stock = new Map(), built = {};
+  const add = (name, matrix, near, s, off = 0) => {
+    if (!stock.has(name)) stock.set(name, []);
+    stock.get(name).push({ matrix, near, s, off, flat: new THREE.Vector3().setFromMatrixPosition(matrix).setY(20), inst: [r(), r.range(0.75, 1.3), r(), 0] });
+  };
+  level.placements.forEach((p, i) => { const name = p.name.slice(3); add(name, p.matrix, true, PIECES[name] ? null : level.course.props[i][1]); });
+  for (const t of CITY.far) add(t.name, new THREE.Matrix4().compose(new THREE.Vector3(t.x, t.y, t.z), new THREE.Quaternion().setFromAxisAngle(_y, t.yaw), new THREE.Vector3().setScalar(t.scale)), false, t.s, t.off);
+  const life = new Life(level.track), rides = new Rides(level);
+  root.add(...life.solid, ...rides.solid);
+  fx.add(...life.clear, ...rides.clear);
+  let city = null;
 
   return {
     root, fx,
+    // Each kind of city is built the first time it is needed, so a phone never pays for the big one.
     setQuality(q) {
-      const material = q.light ? cityLight() : cityMaterial();
-      for (const s of stocks) { for (const m of s.meshes) m.material = material; s.state.fill(255); }
-      life.setMaterial(material);
-      for (const part of [glows, air, life]) part.setQuality(q);
-      ceiling.mesh.visible = !q.light;
+      const kind = q.light ? 'phone' : 'full';
+      const next = built[kind] ??= q.light ? new PhoneCity(level, stock) : new FullCity(level, stock);
+      if (city !== next) {
+        city?.root.removeFromParent();
+        city?.fx.removeFromParent();
+        city = next;
+        root.add(city.root);
+        fx.add(city.fx);
+      }
+      rides.material = q.light ? null : cityMaterial();
+      for (const part of [city, life, rides]) part.setQuality(q);
     },
     update(dt, time, run, camera, pipeline) {
-      const q = pipeline.quality;
-      camera.updateMatrixWorld();
-      frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      const reach = q.light ? q.distance : q.lod < Infinity ? q.distance : 4000, lod = q.light ? 60 : q.lod < Infinity ? 210 : q.detail ? 620 : 380;
-      for (const s of stocks) s.update(camera.position, reach, lod);
-      air.update(camera, pipeline);
-      ceiling.update(camera);
-      life.update(time, camera.position);
+      city.update(camera, pipeline);
+      life.update(camera.position);
+      rides.update(dt, time, run, camera.position);
     },
     dispose() {
-      for (const s of stocks) for (const m of s.meshes) { m.geometry.dispose(); m.dispose(); }
-      for (const part of [air, ceiling, life]) part.dispose();
+      for (const part of [...Object.values(built), life, rides]) part.dispose();
     },
   };
 }

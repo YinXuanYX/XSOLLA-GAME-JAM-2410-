@@ -370,8 +370,8 @@ function ledge4(k, p, q, y, h) {
   plain(k, DARK); k.quad([[p[0] + n.x, y, p[2] + n.z], [q[0] + n.x, y, q[2] + n.z], [q[0] + n.x, y + h, q[2] + n.z], [p[0] + n.x, y + h, p[2] + n.z]], [[0, 0], [60, 0], [60, h], [0, h]]);
 }
 
-export function buildPiece(name, track, full) {
-  const k = new Kit(full, true);
+export function buildPiece(name, track, full, detail = true) {
+  const k = new Kit(full, detail);
   PIECES[name].draw(k, track);
   return k;
 }

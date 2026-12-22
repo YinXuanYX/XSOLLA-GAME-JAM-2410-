@@ -2,12 +2,9 @@ import * as THREE from 'three';
 import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
 import { detailTexture } from '../../../render/textures.js';
 import { rng } from '../../../core/noise.js';
-import { CYAN, K, Kit, WARM, rect, scale, shift } from './kit.js';
-import { DARK, PALE, lit, metal, neon } from './parts.js';
-import { railCurve } from './pieces.js';
+import { K, Kit, rect, scale, shift } from './kit.js';
 
 const N = 256, ROADS = 7;
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _t = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _e = new THREE.Euler();
 const add = (a) => ({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...a });
 
 // Every road as one row of points, so the graphics card can drive the cars.
@@ -63,8 +60,8 @@ class Traffic {
       for (let i = 0; i < n; i++) cars.push([row, side + r.range(-1.2, 1.2), up + r.range(-0.8, 0.8), r(), from, to - from, (i + r.range(-0.3, 0.3)) / n, (dir * speed * r.range(0.97, 1.03)) / len]);
     };
     // Under and over the race, then the high roads across the whole city.
-    for (const [from, to] of [[20, 815], [975, 1600], [2470, 3240]]) for (const [side, up, dir] of [[-15, -30, 1], [-9, -30, 1], [9, -34, -1], [15, -34, -1]]) stream(0, from / L, to / L, side, up, dir, 21, 38);
-    for (const [from, to] of [[20, 800], [980, 1900], [2790, 3300]]) for (const [side, up, dir] of [[-13, 76, 1], [13, 82, -1]]) stream(0, from / L, to / L, side, up, dir, 26, 46);
+    for (const [from, to] of [[20, 815], [975, 1600], [2470, 2700]]) for (const [side, up, dir] of [[-15, -30, 1], [-9, -30, 1], [9, -34, -1], [15, -34, -1]]) stream(0, from / L, to / L, side, up, dir, 21, 38);
+    for (const [from, to] of [[20, 800], [980, 1540], [2790, 3300]]) for (const [side, up, dir] of [[-13, 76, 1], [13, 82, -1]]) stream(0, from / L, to / L, side, up, dir, 26, 46);
     for (let row = 1; row < ROADS; row++) for (const [side, up, dir] of [[-7, 0, 1], [-3, 4, 1], [4, 0, -1], [8, 4, -1]]) stream(row, 0, 1, side, up, dir, 15, 44);
     this.count = cars.length;
     const lane = new THREE.InstancedBufferAttribute(Float32Array.from(cars.flatMap((c) => c.slice(0, 4))), 4), car = new THREE.InstancedBufferAttribute(Float32Array.from(cars.flatMap((c) => c.slice(4))), 4);
@@ -112,55 +109,6 @@ class Traffic {
   }
 
   dispose() { this.uniforms.tRoads.value.dispose(); this.bodies.geometry.dispose(); this.bodies.material.dispose(); }
-}
-
-// One wagon of the maglev. The nose is the same wagon drawn to a point.
-function wagon(nose) {
-  const k = new Kit(), L = 21, a = [[-1.7, 0.4], [1.7, 0.4], [2.0, 1.5], [1.75, 3.2], [1.0, 3.9], [-1.0, 3.9], [-1.75, 3.2], [-2.0, 1.5]];
-  const cuts = nose ? [[10.5, 1, 0], [-3, 1, 0], [-7, 0.86, -0.1], [-9.6, 0.56, -0.2], [-11, 0.22, -0.2]] : [[10.3, 1, 0], [-10.3, 1, 0]];
-  for (let i = 0; i < cuts.length - 1; i++) for (let j = 0; j < 8; j++) {
-    const e = (j + 1) % 8, [z0, s0, d0] = cuts[i], [z1, s1, d1] = cuts[i + 1], at = (p, z, s, d) => [p[0] * s, 0.4 + (p[1] - 0.4) * s + d, z], len = z0 - z1;
-    if ((j === 2 || j === 6) && i === 0) { k.use(K.LIT, { tint: [1.0, 0.86, 0.66], w: 1.35, h: 3 }); }
-    else if (j === 1 || j === 7) metal(k, [0.50, 0.52, 0.55]); else metal(k, j === 0 ? DARK : [0.42, 0.44, 0.47]);
-    const q = [at(a[e], z0, s0, d0), at(a[j], z0, s0, d0), at(a[j], z1, s1, d1), at(a[e], z1, s1, d1)];
-    k.quad([q[1], q[2], q[3], q[0]].reverse(), [[0, 2.2], [len, 2.2], [len, 0.2], [0, 0.2]]);
-  }
-  for (const s of [-1, 1]) neon(k, CYAN, 1.7).bar([s * 2.02, 1.5, nose ? 10.3 : 10.2], [s * 2.02, 1.5, nose ? -3 : -10.2], 0.07);
-  metal(k, DARK).box(0, 0.6, 10.4, 2.8, 2.9, 0.5);
-  if (nose) { neon(k, WARM, 3).box(0, 0.75, -10.9, 1.5, 0.22, 0.3); k.lamp(0, 0.8, -12, 10, WARM, 1); }
-  return k.geometry();
-}
-
-class Train {
-  constructor(track, material) {
-    this.curve = railCurve(track);
-    this.length = this.curve.getLength();
-    this.cars = 8;
-    this.trains = 2;
-    this.meshes = [true, false].map((nose) => {
-      const n = this.trains * (nose ? 2 : this.cars - 2), mesh = new THREE.InstancedMesh(wagon(nose), material, n);
-      mesh.geometry.setAttribute('aInst', new THREE.InstancedBufferAttribute(Float32Array.from({ length: n * 4 }, (_, i) => [0.31, 1.4, 0, 0][i % 4]), 4));
-      mesh.frustumCulled = false;
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      return mesh;
-    });
-  }
-
-  update(time) {
-    const loop = this.length + 420, span = 21.4;
-    for (let t = 0; t < this.trains; t++) {
-      const head = ((time * 82 + (t * loop) / this.trains) % loop);
-      for (let c = 0; c < this.cars; c++) {
-        const s = head - c * span, u = Math.min(1, Math.max(0, s / this.length)), nose = c === 0 || c === this.cars - 1, mesh = this.meshes[nose ? 0 : 1];
-        const i = nose ? t * 2 + (c ? 1 : 0) : t * (this.cars - 2) + c - 1;
-        this.curve.getPointAt(u, _p); this.curve.getTangentAt(u, _t);
-        _p.y += 0.6;
-        _q.setFromEuler(_e.set(Math.asin(_t.y) * (c && nose ? -1 : 1), Math.atan2(-_t.x, -_t.z) + (c && nose ? Math.PI : 0), 0, 'YXZ'));
-        mesh.setMatrixAt(i, _m.compose(_p, _q, _s.setScalar(s > 0 && s < this.length ? 1 : 0)));
-      }
-    }
-    for (const m of this.meshes) m.instanceMatrix.needsUpdate = true;
-  }
 }
 
 // Carp made of light, swimming round the projector in the square.
@@ -226,7 +174,11 @@ class Holograms {
             float ray = 0.5 + 0.5 * cos((vUv.x - 1.1) * 90.0); c = mix(a, b, vUv.y); k = (0.10 + 0.42 * ray * ray) * (1.0 - vUv.y * 0.62) + smoothstep(0.93, 1.0, vUv.y) * 0.30;
           } else {
             vec2 q = vec2(vUv.x * 26.0, vUv.y * 24.0); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 e = fract(q) - vec2(0.0, 0.5); float scale = smoothstep(0.62, 0.50, abs(length(e * vec2(1.0, 1.1)) - 0.52) * 4.0 + 0.3);
-            float patches = smoothstep(0.49, 0.56, texture2D(tDetail, vec2(vUv.x * 0.42 + vHue * 0.3, abs(vUv.y - 0.25) * 0.55)).r);
+            #ifdef LIGHT
+              float patches = smoothstep(-0.1, 0.2, sin(vUv.x * 17.0 + vHue * 2.0) + sin(vUv.y * 12.6 + vUv.x * 9.0) * 0.6);
+            #else
+              float patches = smoothstep(0.49, 0.56, texture2D(tDetail, vec2(vUv.x * 0.42 + vHue * 0.3, abs(vUv.y - 0.25) * 0.55)).r);
+            #endif
             c = mix(vec3(0.75, 0.70, 0.72), a * 1.25, patches); k = 0.10 + 0.20 * scale + rim * 0.95; c = mix(c, b, rim * 0.6);
             vec2 eye = vec2((vUv.x - 0.085) * 9.0, (abs(vUv.y - 0.25) - 0.18) * 9.0); float o = length(eye); k = mix(k, 1.4 * smoothstep(0.16, 0.12, o) * smoothstep(0.05, 0.09, o), smoothstep(0.20, 0.18, o));
           }
@@ -237,6 +189,15 @@ class Holograms {
     })));
     this.fish.frustumCulled = false;
     this.fish.renderOrder = 4;
+  }
+
+  setQuality(q) {
+    const m = this.fish.material;
+    this.fish.geometry.instanceCount = q.light ? 2 : this.full;
+    if (!!m.defines.LIGHT === !!q.light) return;
+    if (q.light) m.defines.LIGHT = 1; else delete m.defines.LIGHT;
+    m.side = q.light ? THREE.FrontSide : THREE.DoubleSide;
+    m.needsUpdate = true;
   }
 }
 
@@ -264,52 +225,22 @@ class Beams {
   }
 }
 
-// A slow advertising ship, one bright side for each half of the city.
-function blimp() {
-  const k = new Kit(), n = 18, m = 16, L = 74, R = 13, at = (i, j) => { const t = i / n, a = (j / m) * Math.PI * 2, r = Math.sin(Math.PI * (0.02 + 0.96 * t)) ** 0.55 * (1 - 0.22 * t) * R; return [Math.cos(a) * r, Math.sin(a) * r, (t - 0.5) * L]; };
-  metal(k, [0.20, 0.21, 0.24]);
-  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const q = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)], nn = q.map(([x, y, z]) => { const v = new THREE.Vector3(x, y, z * 0.12).normalize(); return v.toArray(); }); k.quad(q, [[j * 5, i * 4], [j * 5 + 5, i * 4], [j * 5 + 5, i * 4 + 4], [j * 5, i * 4 + 4]], { normals: nn }); }
-  for (const a of [0.25, 0.75, 1.25, 1.75]) { const c = Math.cos(a * Math.PI), s = Math.sin(a * Math.PI), p = [[c * 5, s * 5, 26], [c * 16, s * 16, 33], [c * 16, s * 16, 40], [c * 3, s * 3, 38]]; metal(k, PALE).quad(p, [[0, 0], [9, 0], [9, 9], [0, 9]]); k.quad([...p].reverse(), [[0, 0], [9, 0], [9, 9], [0, 9]]); }
-  metal(k, DARK).box(0, -16.4, -4, 5, 3.6, 22, { bottom: true }); lit(k, { slot: WARM, w: 1.2, h: 3 }).box(0, -15.2, -4, 5.1, 1.3, 21, { bottom: false, top: false });
-  for (const s of [-1, 1]) k.at(s * 12.6, 0, -1, (s * Math.PI) / 2, () => { metal(k, DARK).box(0, -8, 0, 42, 16, 0.8, { bottom: true }); k.use(K.SCREEN, { w: 40, h: 14.4, seed: s > 0 ? 0.02 : 0.14 }).panel(0, -7.2, 0.6, 40, 14.4, 40, 14.4, false); });
-  for (let i = 1; i < n; i += 4) neon(k, WARM, 2).box(...at(i, m * 0.75), 0.8, 0.5, 0.8);
-  return k.geometry();
-}
-
 export class Life {
-  constructor(track, material) {
+  constructor(track) {
     this.traffic = new Traffic(track);
-    this.train = new Train(track, material);
     this.holo = new Holograms(track);
     this.beams = new Beams(track);
-    this.ship = new THREE.InstancedMesh(blimp(), material, 1);
-    this.ship.geometry.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array([0, 1, 0.1, 0]), 4));
-    this.ship.frustumCulled = false;
-    this.centre = track.place(1500, 0, 0).clone();
-    this.solid = [this.traffic.bodies, ...this.train.meshes, this.ship];
+    this.solid = [this.traffic.bodies];
     this.clear = [this.traffic.lights, this.holo.fish, this.beams.mesh];
   }
 
-  setMaterial(m) { for (const mesh of [...this.train.meshes, this.ship]) mesh.material = m; }
-
   setQuality(q) {
     this.traffic.setQuality(q);
-    this.holo.fish.geometry.instanceCount = q.flat ? 2 : q.light ? 5 : this.holo.full;
-    this.beams.mesh.visible = !q.flat;
+    this.holo.setQuality(q);
+    this.beams.mesh.visible = !q.light;
   }
 
-  update(time, eye) {
-    this.train.update(time);
-    const a = time * 0.012 + 0.9;
-    _p.set(this.centre.x + Math.cos(a) * 300, 196 + Math.sin(time * 0.2) * 3, this.centre.z + Math.sin(a) * 420);
-    _q.setFromEuler(_e.set(0, Math.atan2(Math.sin(a) * 300, -Math.cos(a) * 420), Math.sin(time * 0.17) * 0.02, 'YXZ'));
-    this.ship.setMatrixAt(0, _m.compose(_p, _q, _s.setScalar(1)));
-    this.ship.instanceMatrix.needsUpdate = true;
-    this.holo.fish.visible = this.holo.uniforms.uCentre.value.distanceTo(eye) < 900;
-  }
+  update(eye) { this.holo.fish.visible = this.holo.uniforms.uCentre.value.distanceTo(eye) < 900; }
 
-  dispose() {
-    for (const m of [...this.train.meshes, this.ship]) { m.geometry.dispose(); m.dispose(); }
-    this.traffic.dispose();
-  }
+  dispose() { this.traffic.dispose(); }
 }

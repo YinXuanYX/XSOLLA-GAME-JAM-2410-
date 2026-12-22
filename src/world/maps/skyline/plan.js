@@ -35,11 +35,11 @@ export function layout(track, air, taken) {
     const c = Math.cos(b.yaw), s = Math.sin(b.yaw), x = Math.abs(dx * c - dz * s) - b.w / 2, z = Math.abs(dx * s + dz * c) - b.d / 2;
     return Math.hypot(Math.max(x, 0), Math.max(z, 0)) >= p.air + spare && Math.max(x, z) > 0;
   });
-  const add = (name, x, z, yaw, k, top, list, s) => {
+  const add = (name, x, z, yaw, k, top, list, s, off = 0) => {
     const t = TOWERS[name], b = footprint(x, z, yaw, t.w * k, t.d * k);
     if (!clear(b, list === near ? -0.5 : 26) || !placed.every((p) => apart(b, p, 5))) return false;
     placed.push(b);
-    list.push({ name, x, y: Math.min(top - t.h * k, -96), z, yaw, scale: k, s });
+    list.push({ name, x, y: Math.min(top - t.h * k, -96), z, yaw, scale: k, s, off });
     return true;
   };
 
@@ -68,7 +68,7 @@ export function layout(track, air, taken) {
     if (d > 1150 || (d > 420 && r() < 0.35) || (d > 760 && r() < 0.4)) continue;
     const kind = d < 170 ? r.pick(REST.slice(0, 9)) : r.pick(REST), name = kind === 'arco' ? kind : kind + r.pick(['', '2', '3']), k = d > 420 ? r.range(1.1, 1.6) : r.range(0.9, 1.25);
     const crowd = Math.sin(px * 0.006 + 1.3) * Math.sin(pz * 0.0047) * 60;
-    add(name, px, pz, r.pick([0, 1, 2, 3]) * Math.PI / 2 + Math.sin(pz * 0.002) * 0.3, k, 30 + crowd + r.range(0, 150) + 130 * r() ** 4 + (d > 420 ? 40 : 0), d < 150 ? near : far, s);
+    add(name, px, pz, r.pick([0, 1, 2, 3]) * Math.PI / 2 + Math.sin(pz * 0.002) * 0.3, k, 30 + crowd + r.range(0, 150) + 130 * r() ** 4 + (d > 420 ? 40 : 0), d < 150 ? near : far, s, d);
   }
   return { near, far };
 }

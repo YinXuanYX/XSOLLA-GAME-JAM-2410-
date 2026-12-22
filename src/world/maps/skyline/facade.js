@@ -1,7 +1,5 @@
 import * as THREE from 'three';
-import { ATMOS } from '../../../render/atmosphere.js';
 import { surface } from '../../../render/surfaces.js';
-import { lightTexture } from '../../../render/light.js';
 import { VOLUME_GLSL } from './glows.js';
 import { glyphTexture, windowTexture } from './textures.js';
 
@@ -251,7 +249,7 @@ export function cityRecipe() {
 }
 
 const VARY = 'attribute vec4 aMat, aCol, aInst;\nvarying vec4 vMat, vCol, vInst;\n';
-let full, light;
+let full;
 
 // The whole city is one material: what a face is made of travels in its vertices.
 export function cityMaterial() {
@@ -265,52 +263,4 @@ export function cityMaterial() {
   };
   full.customProgramCacheKey = () => 'sk-city';
   return full;
-}
-
-// The same buildings for phones: one texture read for the windows, no light sources.
-export function cityLight() {
-  return light ??= new THREE.ShaderMaterial({
-    uniforms: { ...ATMOS, ...cityRecipe().uniforms(), tDetail: { value: lightTexture() } },
-    vertexShader: /* glsl */ `${VARY}
-      varying vec2 vS; varying vec3 vLit; varying float vHaze;
-      uniform vec3 uFogParams, uRange, uSunDir; uniform sampler2D tDetail; ${STREET}
-      void main() {
-        vec4 p = modelMatrix * instanceMatrix * vec4(position, 1.0); vec3 n = normalize(mat3(instanceMatrix) * normal);
-        vS = uv; vMat = aMat; vCol = aCol; vInst = aInst;
-        float d = distance(cameraPosition, p.xyz);
-        vHaze = mix(min(0.80, d * uFogParams.x * 0.9), 1.0, smoothstep(uRange.x, uRange.y, d));
-        float low = exp(-max(p.y + 66.0, 0.0) / 46.0);
-        vLit = aCol.rgb * (mix(vec3(0.10, 0.09, 0.12), vec3(0.16, 0.20, 0.32), n.y * 0.5 + 0.5) + max(0.0, dot(n, uSunDir)) * vec3(0.20, 0.24, 0.36) + cityTint(p.xz) * low * (0.9 - 0.7 * n.y) * 0.8);
-        gl_Position = projectionMatrix * viewMatrix * p;
-      }`,
-    fragmentShader: /* glsl */ `
-      varying vec2 vS; varying vec3 vLit; varying float vHaze;
-      uniform sampler2D tDetail; uniform vec3 uHorizon, uMid, uClock;
-      ${SHARED}
-      void main() {
-        int kind = int(vMat.x + 0.5); float slot = floor(vCol.a * 8.0 + 0.5), seed = vInst.x + vMat.y * 0.173;
-        vec3 c = vLit;
-        if (kind == 1 || kind == 2 || kind == 9 || kind == 11) {
-          bool pane = kind == 2 || kind == 11;
-          vec2 cell = vS / vMat.zw, id = floor(cell), f = cell - id, seat = floor(vec2(seed * 251.0, seed * 97.0));
-          vec2 fw = max(abs(dFdx(cell)), abs(dFdy(cell)));
-          vec4 w = textureGrad(tWin, (id + 0.5 + seat) / 256.0, dFdx(cell) / 256.0, dFdy(cell) / 256.0);
-          float hole = pane ? stripe(cell.x, fw.x, 0.05, 0.95) * stripe(cell.y, fw.y, 0.2, 0.97) : stripe(cell.x, fw.x, 0.18, 0.82) * stripe(cell.y, fw.y, 0.26, 0.84);
-          vec3 lit = lampTone(w.b) * max((pane ? w.g : w.r) - 0.05, 0.0) * vInst.y * (0.62 + 0.38 * f.y);
-          c = mix(c, uMid * 0.20 + lit * 0.80, hole);
-          if (kind == 11) c += neon(slot) * stripe(vS.x / 14.0, max(abs(dFdx(vS.x)), abs(dFdy(vS.x))) / 14.0, 0.0, 0.05) * (0.4 + pow(fract(vS.y / 190.0 - uClock.x * 0.42), 6.0));
-        } else if (kind == 5 || kind == 8) c = (slot > 0.5 ? neon(slot) : vCol.rgb) * min(vMat.z, 1.15) + 0.06;
-        else if (kind == 6) {
-          vec2 id = floor(vS), g = glyphAt(id, vS - id, floor(seed * 60.0), dFdx(vS), dFdy(vS));
-          float s = smoothstep(0.38, 0.62, g.g); vec3 t = slot > 0.5 ? neon(slot) : vCol.rgb;
-          c = fract(seed * 5.0) > 0.62 ? mix(t * 0.8, vec3(0.01), s) : t * (s + 0.05) + 0.25 * s;
-        } else if (kind == 7) c = picture(vS / vMat.zw, vMat.zw, seed, uClock.x + seed * 31.0);
-        else if (kind == 3 || kind == 10) {
-          float pool = smoothstep(0.42, 0.60, texture2D(tDetail, vS * 0.03).r);
-          c = mix(c, uMid * 0.8 + 0.01, pool * 0.6);
-          if (kind == 10) c = mix(c, vec3(0.5, 0.46, 0.38), step(abs(length(vS) - vMat.z * 0.82), 0.45) * 0.7);
-        } else c *= 0.55 + 0.9 * texture2D(tDetail, vS * 0.03).r;
-        gl_FragColor = vec4(mix(c, uHorizon, vHaze), 1.0);
-      }`,
-  });
 }
