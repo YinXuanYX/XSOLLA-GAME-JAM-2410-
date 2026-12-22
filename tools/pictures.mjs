@@ -1,0 +1,36 @@
+// Takes the vote pictures for the lobby from the game itself.
+// npx vite --port 3105 --strictPort
+// node tools/pictures.mjs [id...]
+import puppeteer from 'puppeteer-core';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+
+// Where the bot stops, and how far the view turns from there.
+const SHOTS = { 1: [640, [0.1, 0.02]], 2: [470, [0.12, 0.16]], 3: [1090, [-0.1, 0.05]] };
+const ids = process.argv.slice(2).map(Number).filter((id) => SHOTS[id]);
+const out = new URL('../public/maps/', import.meta.url);
+mkdirSync(out, { recursive: true });
+const browser = await puppeteer.launch({
+  executablePath: process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome'].find(existsSync),
+  headless: 'new', args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11'], defaultViewport: { width: 1280, height: 720 },
+});
+try {
+  const page = await browser.newPage();
+  await page.evaluateOnNewDocument(() => localStorage.setItem('aerohook.v5', JSON.stringify({ settings: { quality: 'ultra' } })));
+  await page.goto('http://localhost:3105/?fixed', { waitUntil: 'load' });
+  await page.waitForFunction(() => window.game?.state.run && !document.getElementById('boot'), { timeout: 60000 });
+  for (const id of ids.length ? ids : Object.keys(SHOTS)) {
+    const [s, look] = SHOTS[id];
+    const data = await page.evaluate((id, s, look) => {
+      game.seek(Number(id), s, { look });
+      const small = document.createElement('canvas');
+      small.width = 640;
+      small.height = 360;
+      game.pipeline.render(game.state.time);
+      const g = small.getContext('2d');
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(game.renderer.domElement, 0, 0, 640, 360);
+      return small.toDataURL('image/webp', 0.82);
+    }, id, s, look);
+    writeFileSync(new URL(`${id}.webp`, out), Buffer.from(data.split(',')[1], 'base64'));
+  }
+} finally { await browser.close(); }

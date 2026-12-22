@@ -1,5 +1,5 @@
 import './touch.css';
-import { CONTROLS, hit, normalise, orientationOf, resolve } from './layout.js';
+import { CONTROLS, hit, normalise, orientationOf, resolve, usable } from './layout.js';
 import { controlHtml, put } from './touch-art.js';
 
 const DEAD_ZONE = 0.12;
@@ -18,6 +18,7 @@ export class Touch {
   #nodes;
   #knob;
   #shown = {};
+  #mode = 'solo';
 
   constructor({ onLook, onPress }) {
     this.onLook = onLook;
@@ -56,6 +57,16 @@ export class Touch {
     this.#nodes.burst.dataset.charges = charges;
   }
 
+  // 'solo', 'race' or 'watch'. It decides which controls are there.
+  setMode(mode) {
+    if (mode === this.#mode) return;
+    this.#mode = mode;
+    this.release();
+    this.#place();
+  }
+
+  setItem(item) { this.#nodes.item.querySelector('.slot').dataset.item = item ?? ''; }
+
   release() {
     this.#fingers.clear();
     this.#sync();
@@ -68,7 +79,7 @@ export class Touch {
     if (!width || !height) return;
     const layout = this.#layout;
     for (const id of BUTTONS) {
-      this.#nodes[id].classList.toggle('is-hidden', Boolean(layout[id].hidden));
+      this.#nodes[id].classList.toggle('is-hidden', !usable(id, layout[id], this.#mode));
       put(this.#nodes[id], resolve(id, layout[id], width, height));
     }
     for (const id of READOUTS) {
@@ -85,7 +96,7 @@ export class Touch {
 
   #under({ x, y }) {
     const { left, top, width, height } = this.#box;
-    return hit(this.#layout, width, height, x - left, y - top);
+    return hit(this.#layout, width, height, x - left, y - top, this.#mode);
   }
 
   #down(e) {

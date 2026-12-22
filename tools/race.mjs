@@ -1,6 +1,7 @@
 // Plays real races in real browsers against the race server of the dev site.
 // npx vite --port 3105 --strictPort
 // node tools/race.mjs [--people 3] [--races 1] [--map 5] [--url http://localhost:3105/] [--shots dir] [--every 8] [--quality low]
+// --trouble also cuts a connection mid race, sends in a latecomer, and makes someone quit.
 // Every page is flown by a bot (?auto). The run fails on any page error, a stuck phase, or browsers that disagree about the result.
 import puppeteer from 'puppeteer-core';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -45,6 +46,29 @@ const until = async (what, test, ms) => {
   throw new Error(`timed out: ${what}`);
 };
 
+// Everything that goes wrong in real rooms, in one race.
+async function trouble(pages) {
+  const [host, second, third] = pages, racing = async (page) => (await look(page))?.stage === 'race';
+  await until('the race to begin', () => racing(second), 60000);
+  await sleep(4000);
+  const before = await look(second);
+  await second.evaluate(() => game.race.link.socket.close());
+  await until('the dropped racer to be back', async () => { const now = await look(second); return now?.stage === 'race' && now.trip !== undefined && (await second.evaluate(() => game.race.link.state)) === 'online'; }, 8000);
+  await sleep(1500);
+  const after = await look(second);
+  if (after.s <= before.s) problems.push('the dropped racer lost their place on the course');
+  const seat = await look(host);
+  if (!seat.order.includes(await second.evaluate(() => game.race.id))) problems.push('the others no longer see the dropped racer');
+  const late = await person(7);
+  await late.evaluate((c) => game.race.enter(c), before.code);
+  const guest = await until('the latecomer to watch', async () => { const now = await look(late); return now?.stage === 'watch' && (await late.evaluate(() => game.race.live.watching)) !== null && now; }, 25000).catch(() => null);
+  console.log(`  dropped at ${before.s} m, back at ${after.s} m. latecomer ${guest ? `watches from ${guest.s} m` : 'saw nothing'}`);
+  await third.evaluate(() => game.race.act('leave'));
+  await until('the quitter to be out', async () => (await look(third)) === null, 5000);
+  pages.splice(pages.indexOf(third), 1);
+  await late.close();
+}
+
 try {
   const pages = [];
   for (let i = 0; i < people; i++) pages.push(await person(i));
@@ -60,6 +84,7 @@ try {
     const { round } = await look(host);
     for (const page of pages) await page.evaluate((m) => { if (m) game.race.act('vote', { map: m }); game.race.act('ready', { on: true }); }, map);
     let phase = 'lobby', last = Date.now(), seen = [];
+    if (n === 0 && process.argv.includes('--trouble')) await trouble(pages);
     await until('the results', async () => {
       const now = await look(host);
       if (now.phase !== phase) { phase = now.phase; seen.push(phase); last = 0; }
