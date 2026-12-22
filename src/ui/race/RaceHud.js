@@ -60,7 +60,6 @@ export class RaceHud {
   #length = 1;
   #clock = 0;
   #rows = SEATS;
-  #item = null;
   #seen = 0;
 
   constructor() {
@@ -209,7 +208,6 @@ export class RaceHud {
   }
 
   #hold(item) {
-    this.#item = item ?? null;
     const { name, line } = ITEMS[item] ?? {};
     this.$('.held .slot').dataset.item = item ?? '';
     this.$('.held').classList.toggle('is-full', Boolean(name));
@@ -218,8 +216,6 @@ export class RaceHud {
     this.$('.held-text span').innerHTML = `<i data-on="touch">${name}. </i>${line}`;
     replay(this.$('.held-text span'), [{ opacity: 1 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }], { duration: 3600, fill: 'forwards' });
   }
-
-  get item() { return this.#item; }
 
   // The first frame is already fully there, so the number lands on the call and only then settles.
   count(n) {

@@ -48,8 +48,6 @@ export class RaceUI {
     root.querySelector('.results').after(this.lobby.el, this.stage.el, this.table.el, this.lost);
     this.lobby.set.invite(this.#inviteLabel);
     watchPictures(root);
-    // A tray closes when the player touches anything else.
-    root.addEventListener('pointerdown', (e) => { if (!e.target.closest('.tray')) this.#tray(false); }, true);
   }
 
   // ---- what the game calls ----
@@ -67,20 +65,26 @@ export class RaceUI {
     for (const p of room.players) this.#known.set(p.id, p);
     this.finder.rest();
     this.link('online');
-    const screen = SCREEN[room.phase], flying = screen === 'game';
-    if (screen === 'lobby') {
-      if (was?.phase !== 'lobby') this.lobby.enter();
-      this.lobby.render(room, this.#context);
-    } else if (screen === 'table') this.table.render(room, { ...this.#context, playerOf: (id) => this.#known.get(id) ?? NOBODY });
-    else if (screen === 'stage' || this.#started !== room.round) this.#host.biome(room.phase === 'draw' && room.tied ? '' : this.#course?.biome);   // a tie must not give the winner away by its colours
-
     // Until `start` is called for this race there is nothing to fly yet, so the title card stays.
-    if (screen === 'stage' || (flying && this.#started !== room.round)) {
-      this.#show('stage');
-      this.stage.render(room, this.#context);
-    } else if (flying) this.#fly();
-    else this.#show(screen);
-    if (screen === 'lobby') this.#keepFocus();
+    const screen = SCREEN[room.phase] === 'game' && this.#started !== room.round ? 'stage' : SCREEN[room.phase];
+    switch (screen) {
+      case 'lobby':
+        if (was?.phase !== 'lobby') this.lobby.enter();
+        this.lobby.render(room, this.#context);
+        this.#show(screen);
+        this.#keepFocus();
+        break;
+      case 'stage':
+        // The colours of a map would give the winner of a tie away.
+        this.#host.biome(room.phase === 'draw' && room.tied ? '' : this.#course?.biome);
+        this.#show(screen);
+        this.stage.render(room, this.#context);
+        break;
+      case 'game': this.#fly(); break;
+      case 'table':
+        this.table.render(room, { ...this.#context, playerOf: (id) => this.#known.get(id) ?? NOBODY });
+        this.#show(screen);
+    }
     this.#tick();
   }
 
@@ -89,6 +93,8 @@ export class RaceUI {
     this.#started = this.#room?.round ?? 0;
     this.#host.root.dataset.race = '';
     this.#watch(null);
+    this.#jam(false);
+    this.#item(null);
     this.#host.touch.setMode('race');
     this.hud.start({ course, players, me, length });
     if (['grid', 'race'].includes(this.#room?.phase)) this.#fly();

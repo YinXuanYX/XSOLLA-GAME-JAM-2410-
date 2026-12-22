@@ -452,7 +452,8 @@
 .ah-ui .table-time { display: flex; align-items: baseline; gap: 1.1rem; margin: 1.6rem 0 1.9rem; font: 600 1.28rem/1 var(--face); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ah-ui .table-time b { font: italic 700 2.7rem/1 var(--face); }
 .ah-ui .table-cup header { display: flex; align-items: center; justify-content: space-between; margin-bottom: .9rem; }
-.ah-ui .table-cup h3 { font: italic 600 1.7rem/1 var(--face); }
+.ah-ui .table-cup h3 { font: italic 600 1.55rem/1 var(--face); }
+.ah-ui .table-cup .cup-ticks i { width: 1rem; }
 .ah-ui .trs { position: relative; height: calc(var(--row) * var(--count, 8) + .5rem); padding-top: .5rem; border-top: 1px solid rgb(255 255 255 / .45); font: 600 1.42rem/1 var(--face); font-variant-numeric: tabular-nums; }
 .ah-ui .trs li { position: absolute; left: 0; right: 0; height: var(--row); transform: translate3d(0, calc(var(--at) * var(--row)), 0); }
 .ah-ui .table-cup .tr { transition: transform .75s cubic-bezier(.5, 0, .1, 1); }

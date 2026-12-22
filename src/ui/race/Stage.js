@@ -52,7 +52,6 @@ export class Stage {
 
   get items() { return [this.$('.stage-leave')]; }
 
-  // Returns true when a new map has come up.
   render(room, { me, courses }) {
     const course = courses[room.map], drawing = room.phase === 'draw', key = `${room.code} ${room.round} ${room.map}`, tied = drawing && room.tied?.length > 1 ? room.tied : null;
     const fresh = key !== this.#key;
@@ -78,7 +77,6 @@ export class Stage {
     }
     this.$('.stage-why').textContent = this.#why(room, courses, tied);
     this.#paintReady(room, me);
-    return fresh;
   }
 
   tick(now) {

@@ -22,7 +22,7 @@ const cardHtml = (id, course) => `<button class="map" data-act="race-vote" data-
   <span class="map-mine">${tick()}Your vote</span></button>`;
 
 const seatHtml = (p) => `<li class="seat" data-id="${p.id}">${chip(p)}<span class="seat-name"></span><span class="seat-tag"></span><span class="seat-emote"></span>
-  <span class="seat-points"></span><span class="seat-ready">${tick()}</span></li>`;
+  <span class="seat-points"></span><span class="seat-ready" role="img">${tick()}</span></li>`;
 
 export class Lobby {
   #seats = new Map();
