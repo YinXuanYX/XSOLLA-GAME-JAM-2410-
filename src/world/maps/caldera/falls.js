@@ -63,8 +63,10 @@ export class Falls {
         void main() {
           vF = aFlow; vec3 p = position;
           #ifdef LIGHT
-            float w = aFlow.y * 3.1 - uClock.x * 3.1 / aFlow.w; vClot = 0.18 * sin(w * 2.3 + aFlow.x * 0.5) + 0.14 * sin(w * 5.1); vW = p; vN = normal;
+            float w = aFlow.y * 3.1 - uClock.x * 3.1 / aFlow.w; vClot = 0.12 * sin(w * 2.3 + aFlow.x * 0.5) + 0.07 * sin(w * 5.1 + aFlow.x); vW = p; vN = normal;
             p += normal * vClot * 4.0 * smoothstep(0.02, 0.5, aFlow.z) * min(aFlow.w, 2.0);
+            // The plain crater wall is coarser than the one these streams were laid on.
+            if (aFlow.w > 2.0) p += normalize(cameraPosition - p) * 24.0;
             gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); return;
           #endif
           float age = (aFlow.y - uClock.x) / aFlow.w, free = smoothstep(0.02, 0.5, aFlow.z);

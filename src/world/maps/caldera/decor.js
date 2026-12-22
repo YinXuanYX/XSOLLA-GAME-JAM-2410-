@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ATMOS, MOODS } from '../../../render/atmosphere.js';
 import { rng } from '../../../core/noise.js';
 import { OreLine, Vents, Wake } from './breath.js';
 import { Bombs, Draft, Fountains, Sparks, SITES } from './fire.js';
@@ -12,6 +13,7 @@ import { Crater, VENT, runs } from './wall.js';
 
 const HOLE = new THREE.Vector3(0.46, 0.66, -0.76).normalize();
 const JETS = [1, 2, 3];
+const DIM = [0.105, 0.066, 0.066], OPEN = [5000, 6000, 0];
 
 export class Decor {
   constructor(level) {
@@ -71,9 +73,12 @@ export class Decor {
     this.smoke.mesh.geometry.instanceCount = q.particles < 1 ? Math.round(this.smoke.count * 0.7) : this.smoke.count;
     this.sparks.mesh.geometry.instanceCount = Math.round(this.sparks.count * (q.light ? 0.12 : q.particles));
     if (this.light !== !!q.light) { this.light = !!q.light; this.stale = true; }
+    this.#clearAir();
+    this.near = q.lod < Infinity ? q.distance : 0;
   }
 
   update(dt, time, run, camera, pipeline) {
+    this.#air();
     if (this.stale) {
       this.stale = false;
       this.unbake?.();
@@ -91,6 +96,18 @@ export class Decor {
     this.lake.uniforms.uBreath.value = run.time;
     this.#warm(run.skim ?? 0, pipeline);
     this.#shine(time, camera.position);
+  }
+
+  // The crater and the cone stay in view at every quality, so only phones fade things out early, and they
+  // fade to the dim red of the lake's haze.
+  #air() {
+    if (this.light) ATMOS.uHorizon.value.set(DIM);
+    else if (this.near) ATMOS.uRange.value.set(OPEN);
+  }
+
+  #clearAir() {
+    ATMOS.uHorizon.value.set(MOODS.ember.horizon);
+    if (this.near) ATMOS.uRange.value.set([this.near * 0.56, this.near, 0]);
   }
 
   // A blast lights the rock round it, and the three nearest vents also throw clots of lava.
@@ -128,6 +145,7 @@ export class Decor {
   }
 
   dispose() {
+    this.#clearAir();
     for (const part of [this.lake, this.falls, this.sky, this.crater, this.vents, this.ore]) part.dispose();
     this.unbake?.();
     LAVA.uFirePower.value.fill(0);
