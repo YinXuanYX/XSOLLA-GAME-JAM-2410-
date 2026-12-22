@@ -322,7 +322,7 @@
 .ah-ui :is(.race-hud, .race-top) { position: absolute; inset: 0; opacity: 0; visibility: hidden; font-family: var(--face); font-variant-numeric: tabular-nums; }
 .ah-ui[data-race][data-screen="game"] :is(.race-hud, .race-top) { opacity: 1; visibility: visible; transition: opacity .25s; }
 .ah-ui[data-race] .gates { visibility: hidden; }
-.ah-ui .race-hud :is(.plate, .runner, .rank) { will-change: transform; }
+.ah-ui .race-hud :is(.plate, .runner, .way-done, .meter > i) { will-change: transform; }
 .ah-ui .race-shade { position: absolute; inset: 0; background: radial-gradient(26rem 11rem at 50% 100%, rgb(var(--ink) / .46), rgb(var(--ink) / .28) 45%, rgb(var(--ink) / .07) 80%, transparent), radial-gradient(30rem 34rem at 0 0, rgb(var(--ink) / .52), rgb(var(--ink) / .34) 45%, rgb(var(--ink) / .08) 82%, transparent); }
 
 .ah-ui .place { position: absolute; left: 4rem; top: calc(var(--safe-t) + 1.5rem); display: flex; align-items: flex-start; opacity: 0; transform-origin: 0 100%; font-style: italic; font-weight: 700; line-height: .8; }

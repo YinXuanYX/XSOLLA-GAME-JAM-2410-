@@ -557,7 +557,7 @@ function updateHud(dt) {
   target.sync = Boolean(attached && h[attached].lantern.side === attached && h[attached].time < 0.25);
   Object.assign(hud, {
     time: run.time, speed: run.flight.speed, flow: run.flow, charges: run.charges, maxCharges: 3, gate: run.nextGate, totalGates: level.gates.length,
-    distance: Math.round(run.farthest), threat: run.threat, best: race.active ? null : record?.best ?? null, left: h.left.active, right: h.right.active,
+    distance: Math.round(run.farthest), threat: run.threat, best: race.active ? null : record?.best ?? null, left: h.left.active, right: h.right.active, light: pipeline.quality.light,
   });
   ui.update(dt, hud);
 }

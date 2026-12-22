@@ -23,10 +23,11 @@ export function billboards(count, fragment, extra = {}) {
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
   g.setIndex([0, 1, 2, 0, 2, 3]);
-  const attr = (n) => new THREE.InstancedBufferAttribute(new Float32Array(count * n), n).setUsage(THREE.DynamicDrawUsage);
-  g.setAttribute('aPos', attr(3));
-  g.setAttribute('aTint', attr(4));
-  g.setAttribute('aSize', attr(2));
+  // One buffer for all three, so moving them is one upload.
+  const data = new THREE.InstancedInterleavedBuffer(new Float32Array(count * 9), 9).setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute('aPos', new THREE.InterleavedBufferAttribute(data, 3, 0));
+  g.setAttribute('aTint', new THREE.InterleavedBufferAttribute(data, 4, 3));
+  g.setAttribute('aSize', new THREE.InterleavedBufferAttribute(data, 2, 7));
   g.instanceCount = count;
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms: { ...ATMOS }, vertexShader: BILLBOARD, fragmentShader: `uniform vec3 uClock; varying vec2 vQ; varying vec4 vTint; ${fragment}`,

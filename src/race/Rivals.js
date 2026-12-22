@@ -13,7 +13,7 @@ const FAR = 320, LEAVE = 1.1;
 // Distance from the eye, triangle size in metres.
 const DETAIL = [[120, 0.055], [30, 0.021]];
 // On Low a pose lasts a little longer the smaller it is on the screen: [distance, seconds].
-const HOLD = [[60, 0.05], [25, 0.025]], UNSEEN = 0.1;
+const HOLD = [[45, 0.05], [15, 0.025]], UNSEEN = 0.1;
 const SIDES = ['left', 'right'];
 const _v = new THREE.Vector3(), _m = new THREE.Vector3();
 
