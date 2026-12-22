@@ -19,10 +19,10 @@ export default {
   tagline: 'Stone teeth, green water, no brakes.', deathY: 1.7, sight: 430,
   path,
   lanterns: [
-    ...beat(62, 200, 69, { r: 9 }), ...beat(264, 456, 64, { start: 'left', u: 18.5, r: 7 }), ...beat(520, 850, 66, { start: 'left', r: 4.5, u: 17 }), ...beat(916, 1102, 62, { start: 'left', u: 16, r: 6 }), { s: 1164, side: 'left', r: 5, u: 17 }, { s: 1226, side: 'right', r: 1, u: 19 },
-    ...beat(1284, 1524, 60, { start: 'left', inward: true, r: 9, u: 17 }), { s: 1584, side: 'left', r: -2, u: 15 }, { s: 1645, side: 'right', r: 4, u: 13 },
-    { s: 1704, side: 'left', r: 6, u: 12 },
-    ...beat(1990, 2122, 66, { start: 'right', r: 5 }), ...beat(2186, 2842, 65.6, { start: 'left', u: 18.5, r: 6 }), ...beat(2904, 3294, 65, { start: 'right', r: 7, u: 16 }),
+    ...beat(62, 200, 69, { start: 'right', r: 9 }), ...beat(264, 456, 64, { start: 'left', u: 18.5, r: 7 }), ...beat(520, 850, 66, { start: 'left', r: 4.5, u: 17 }), ...beat(916, 1102, 62, { start: 'left', u: 16, r: 6 }), { s: 1164, side: 'left', r: 5, u: 17 }, { s: 1226, side: 'right', r: 1, u: 19 },
+    ...beat(1284, 1524, 60, { start: 'left', inward: true, r: 9, u: 17 }), { s: 1584, side: 'right', r: 2, u: 15 }, { s: 1645, side: 'left', r: 3, u: 13 },
+    { s: 1704, side: 'right', r: 5, u: 12 },
+    ...beat(1990, 2122, 66, { start: 'left', r: 5 }), ...beat(2186, 2842, 65.6, { start: 'right', u: 18.5, r: 6 }), ...beat(2904, 3294, 65, { start: 'left', r: 7, u: 16 }),
   ],
   gates: [
     { s: 235 }, { s: 450 }, { s: 655, radius: 15 }, { s: 880 }, { s: 1120 }, { s: 1330, radius: 23 }, { s: 1520, radius: 21 }, { s: 1690, radius: 19 },
@@ -44,7 +44,7 @@ export default {
   ],
   rides: [
     { kind: 'kite', from: 205, to: 452, r: -26, u: 4, speed: 46, every: 9, phase: 5.6 },
-    { kind: 'pod', from: 2236, to: 2830, r: 31, u: -1.4, speed: 52, every: 12.5, phase: 5 },
+    { kind: 'pod', from: 2236, to: 2830, r: 35, u: -1.4, speed: 52, every: 12.5, phase: 5 },
     { kind: 'pod', from: 2570, to: 2830, r: -99, u: -1.2, speed: 44, every: 6.5, phase: 2 },
   ],
   props: [
