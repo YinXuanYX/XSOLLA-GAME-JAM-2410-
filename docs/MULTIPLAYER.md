@@ -46,18 +46,42 @@ Flight constants stay frozen. Everything above works through Flow, wind, boosts 
 
 | Phase | Ends when |
 | --- | --- |
-| lobby | Open room: 20 s after the first person is in, 3 s once every person is ready, and never under 8 s after someone joins. Private room: the host starts it, or everyone is ready, with a timer only between the races of a cup |
+| lobby | Open room: 20 s after the first person is in, 3 s once every person is ready, and never under 8 s after someone joins, ready or not. Private room: at once when the host starts it, or 3 s after everyone is ready, with a timer of 20 s only between the races of a cup |
 | draw | Time |
-| load | Every person has sent `loaded`, or time |
+| load | Every person has sent `loaded`, or time. Right after the server starts it also waits for the server's own copy of the map |
 | grid | `startAt` |
-| race | Everyone is home, or `LAST_CALL_MS` after the first person or bot finishes, or 240 s |
+| race | Everyone is home, or `LAST_CALL_MS` after the first person or bot finishes, or 240 s. A finish made in time may arrive 0.4 s late |
 | results | Time |
 
 - Someone who arrives after `lobby` watches until the next one.
 - A dropped player keeps the seat for 20 s and comes back with their token. A racer who leaves mid-race is out.
 - The host is the person who has been there longest. A room with no people closes.
-- Grid: random for the first race, then the points leader starts last.
-- A cup ends after `CUP_RACES`. Its last results phase has `cup.over: true` and then points go back to zero.
+- Grid: random for the first race, then the points leader starts last. It is drawn when `load` begins, because the game builds the map around its own slot.
+- A cup ends after `CUP_RACES`. Its last results phase has `cup.over: true` and then points and wins go back to zero.
+- A host whose connection dropped is passed over until they are back. `bots` changed during a race counts from the next lobby.
+- Quick race picks the fullest open room in `lobby` or `results`, or opens one. In an open room it does nothing.
+- A name or colour that cannot be had is not an error. The room shows what you got: no two people share a colour, and an empty name keeps the old one.
+- Someone who does nothing for 15 minutes is taken out with `gone: closed`.
+
+### Seats
+
+- Ids fit in one byte. People get 1 to 239 across the whole server, and each room numbers its bots from 240.
+- People take eight seats at most. Bots fill a room to six racers, with at least three of them while there are seats, and step aside for people in the lobby. They never come or go during a race, so with late watchers `players` can be longer than eight.
+- `players` is who is in the room now. A person who leaves is gone from it at once, while `grid` and `results` can still name them. Remember the names you have seen.
+- Closing the socket with code 1000 is leaving. Any other way of losing it keeps the seat for 20 s.
+- When a second tab takes the seat over, the first one gets `gone: replaced` and then a new `welcome`. It stays connected as somebody new.
+- After `error: version`, and after `error: busy` in answer to `hello`, the server hangs up.
+
+### Votes, fairness and results
+
+- Only people's votes count. Bots cheer for the people's favourite a few seconds later and take that back while people are level, so the card with the most votes is always the one that wins or is in the lot. Without votes it is any map but the last one.
+- Gates count in order. After a dropped connection the next gate may skip ahead.
+- A gate or finish that nobody could have flown, or that lies in the future, is ignored. A finish that arrives more than 2.5 s late is pulled to the latest time the server can believe, or keeps its time if it was sent within 5 s of coming back.
+- Results: finishers by time, then those still flying by distance, then those who left. Without a finish `time` is null and `gained` is 0.
+- `wins` counts races won in this cup and splits level points.
+- A bolt or pulse passes over anyone who is home, out or disconnected.
+- A racer who has sent no motion for 2 s is shown to the others as fallen (`FLAG.dead`) until they are back.
+- Bots fly the same `Racer` with the same keys as a person. They ease off when they are ahead of the people and try harder when behind, by cruising slower or faster, and the easier ones may fumble a hook. They are never moved or given speed.
 
 ### Game to server
 
@@ -101,14 +125,15 @@ Flight constants stay frozen. Everything above works through Flow, wind, boosts 
 
 ```js
 room = {
-  type: 'room', code: 'KITE', open: true, host: 2, phase: 'lobby', round: 3, // round goes up with every race
+  type: 'room', code: 'KITE', open: true, host: 2, phase: 'lobby', round: 3, // round goes up when `draw` begins, 0 before the first
   endsAt: 1766400000000 | null,          // server time the phase ends, null when untimed
   cup: { race: 2, of: 4, over: false }, bots: 'mixed',
   maps: [5, 6, 7, 1, 2, 3],              // what can be voted for
-  players: [{ id, name, color, bot, ready, vote, points, wins, online, racing }], // racing: has a place in this race
+  players: [{ id, name, color, bot, ready, vote, points, wins, online, racing }], // racing: has a place in this race, set from `draw` on.
+                                         // ready: in `load` it means the map is built. Bots are always ready
   map: 5 | null, tied: [5, 6] | null,    // from `draw` on. tied lists what the lot was drawn from
-  startAt: 1766400000000 | null, grid: [4, 2, 7],  // grid: ids in slot order
-  results: [{ id, place, time: 61.2 | null, gained: 10 }],
+  startAt: 1766400000000 | null, grid: [4, 2, 7],  // startAt: from `grid` on. grid: ids in slot order, from `load` on, [] before
+  results: [{ id, place, time: 61.2 | null, gained: 10 }],  // [] until `results`
 }
 ```
 
@@ -214,4 +239,9 @@ lastCall()  drawTick(progress)  podium(place)
 
 ## Hosting
 
-Static files as before, plus one Node process behind nginx at `/race`. See `server/README.md`.
+Static files as before, plus one Node process behind nginx at `/race`. `server/README.md` has the setup, the nginx block, the limits and what it costs.
+
+- `npm run dev` and `npm run preview` carry the race server on their own port. `npm run race` runs it alone, and only there does `GET /race/health` answer.
+- `attachRace` also takes `origins` (default `RACE_ORIGINS`), and `levels`, `now`, `phases` and `limits` for tests.
+- The server flies its bots over its own copy of every map in `RACE_LIST`, built once when it starts, or in dev when the first room opens. A map that fails to build is left out of `maps`. Restart it after changing a course.
+- `VERSION` must match on both sides, so deploy the server and the page together: `RACE_DIR=/opt/aero-race` makes `tools/deploy.sh` do both.
