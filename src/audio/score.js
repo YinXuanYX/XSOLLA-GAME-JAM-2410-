@@ -1,4 +1,4 @@
-import { LAYER_NAMES, arrange, fanfare, layerLevel } from './arrangement.js';
+import { LAYER_NAMES, arrange, layerLevel } from './arrangement.js';
 import { glide } from './mixer.js';
 import { MOODS, STEPS_PER_BAR, chordAt, parseChord } from './theory.js';
 
@@ -194,11 +194,13 @@ export class Score {
     this.finale = { start: now + 0.1 };
   }
 
-  celebrate(medal) {
-    this.resolve();
+  celebrate(notes) {
     const { mixer } = this;
+    // A second celebration quiets the calm that followed the first.
+    if (this.finale && mixer.context.currentTime > this.player.start) this.finale = null;
+    this.resolve();
     const start = mixer.context.currentTime + 0.1;
-    for (const note of fanfare(medal)) {
+    for (const note of notes) {
       const drum = note.midi === null;
       playNote(mixer, mixer.music, { ...note, at: start + note.at, vel: note.vel * FINALE_LEVEL, verb: drum ? 0.3 : 0.45, echo: drum ? 0 : 0.15 }, this.rand);
     }

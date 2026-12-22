@@ -30,6 +30,7 @@ import { AudioEngine } from '/src/audio/AudioEngine.js';
 
 const RATE = 48000;
 const FRAME = 1 / 30;
+const ITEMS = ['gale', 'bolt', 'pulse', 'ward'];
 const engine = new AudioEngine();
 const $ = (id) => document.getElementById(id);
 let chain = 0;
@@ -53,10 +54,17 @@ const effects = {
   'mote trail': () => { for (let i = 0; i < 20; i++) setTimeout(() => engine.mote(i), i * 100); },
   burst: () => engine.burst(), 'near miss': () => engine.nearMiss(0.8), crash: () => engine.crash(), fall: () => engine.fall(), respawn: () => engine.respawn(),
   'thunder near': () => engine.thunder(0, 150), 'thunder far': () => engine.thunder(1, 1200), whale: () => engine.whale(),
+  '3 2 1 go': () => { for (const n of [3, 2, 1, 0]) setTimeout(() => engine.count(n), (3 - n) * 1000); },
+  launch: () => engine.launch(), tow: () => engine.tow(), slingshot: () => engine.slingshot(), relic: () => engine.relic(),
+  draw: () => { for (let i = 0; i < 24; i++) setTimeout(() => engine.drawTick(i / 23), 60 * i + 4 * i * i); },
+  ...Object.fromEntries(ITEMS.flatMap((kind) => [[`item ${kind}`, () => engine.item(kind)], [`use ${kind}`, () => engine.useItem(kind, 1)], [`use ${kind} far`, () => engine.useItem(kind, 0.2)]])),
+  'struck bolt': () => engine.struck('bolt'), 'struck pulse': () => engine.struck('pulse'), blocked: () => engine.blocked(),
+  'place up': () => engine.place(true), 'place down': () => engine.place(false), 'last call': () => engine.lastCall(),
   'ui move': () => engine.uiMove(), 'ui select': () => engine.uiSelect(),
 };
 for (const [name, action] of Object.entries(effects)) button('effects', name, action);
 for (const medal of ['none', 'bronze', 'silver', 'gold', 'author']) button('effects', `finish ${medal}`, () => { state = 'finished'; engine.finish(medal); });
+for (const place of [1, 2, 3, 6]) button('effects', `podium ${place}`, () => { state = 'finished'; engine.podium(place); });
 
 const held = { left: false, right: false };
 for (const side of ['left', 'right']) {
@@ -104,6 +112,7 @@ function analyse(buffer, from, to) {
   const channels = [0, 1].map((c) => buffer.getChannelData(c).subarray(Math.floor(from * RATE), Math.floor(to * RATE)));
   const n = channels[0].length;
   let peak = 0; let sum = 0; let dc = 0; let jump = 0; let click = 0; let clickAt = 0; let mid = 0; let side = 0; let weighted = 0; let slope = 0; let quiet = 0;
+  const windows = new Float64Array(Math.ceil(n / 9600));
   for (const x of channels) {
     let total = 0;
     for (let i = 0; i < n; i++) {
@@ -113,7 +122,7 @@ function analyse(buffer, from, to) {
       if (i) { const d = x[i] - x[i - 1]; jump = Math.max(jump, Math.abs(d)); slope += d * d; }
     }
     dc = Math.max(dc, Math.abs(total / n));
-    for (const v of weigh(x)) weighted += v * v;
+    weigh(x).forEach((v, i) => { weighted += v * v; windows[Math.floor(i / 9600)] += (v * v) / 9600; });
     // A click is one bend in the waveform far sharper than everything within 2 ms of it.
     const bend = new Float32Array(n);
     for (let i = 2; i < n; i++) bend[i] = Math.abs(x[i] - 2 * x[i - 1] + x[i - 2]);
@@ -134,6 +143,7 @@ function analyse(buffer, from, to) {
   const round = (x, d = 1) => Number(x.toFixed(d));
   return {
     peak: round(db(peak)), rms: round(db(Math.sqrt(sum / (2 * n)))), lufs: round(-0.691 + 10 * Math.log10(weighted / n + 1e-12)),
+    loudest: round(-0.691 + 10 * Math.log10(Math.max(...windows) + 1e-12)), // over 200 ms
     dc: Number(dc.toExponential(1)), jump: round(jump, 3), click: round(click), clickAt: round(clickAt, 3),
     brightness: Math.round((RATE / (2 * Math.PI)) * Math.sqrt(slope / Math.max(sum, 1e-12))), width: round(Math.sqrt(side / Math.max(mid, 1e-12)), 2), silent: round(quiet / Math.floor(n / 4800), 2),
     bands: bands(channels[0]).join(' '),
@@ -200,13 +210,24 @@ window.SCENARIOS = [
     ['sync left', 'hookHit', 'left', { sync: true }], ['sync right', 'hookHit', 'right', { sync: true }],
     ['release slow', 'hookRelease', 'left', 15], ['release fast', 'hookRelease', 'right', 80],
     ['gate first', 'gate', 0, 12], ['gate last', 'gate', 11, 12], ['mote', 'mote', 4], ['burst', 'burst'], ['near miss', 'nearMiss', 0.8],
-    ['crash', 'crash'], ['fall', 'fall'], ['respawn', 'respawn'], ['ui move', 'uiMove'], ['ui select', 'uiSelect'],
+    ['crash', 'crash'], ['fall', 'fall'], ['respawn', 'respawn'], ['ui move', 'uiMove'], ['count 3', 'count', 3], ['count 2', 'count', 2], ['count 1', 'count', 1], ['count go', 'count', 0],
+    ['launch', 'launch'], ['tow', 'tow'], ['slingshot', 'slingshot'], ['relic', 'relic'], ['draw tick 0', 'drawTick', 0], ['draw tick 1', 'drawTick', 1],
+    ...ITEMS.map((kind) => [`item ${kind}`, 'item', kind]),
+    ...ITEMS.flatMap((kind) => [1, 0.5, 0].map((near) => [`use ${kind} ${near}`, 'useItem', kind, near])),
+    ['struck bolt', 'struck', 'bolt'], ['struck pulse', 'struck', 'pulse'], ['blocked', 'blocked'],
+    ['place up', 'place', true], ['place down', 'place', false], ['last call', 'lastCall'], ['ui select', 'uiSelect'],
   ].map(([name, ...event]) => ({ ...EFFECT, name, events: [[0.1, ...event]], from: 0.1, to: 1.6 })),
   { ...EFFECT, name: 'mote trail', seconds: 4, events: Array.from({ length: 30 }, (_, i) => [0.1 + i * 0.1, 'mote', i]), from: 0.1 },
   { ...EFFECT, name: 'thunder near', seconds: 8, events: [[0.1, 'thunder', 0, 150]], from: 0.1 },
   { ...EFFECT, name: 'thunder far', seconds: 9, events: [[0.1, 'thunder', 0.5, 1200]], from: 0.7 },
   { ...EFFECT, name: 'whale', seconds: 9, events: [[0.1, 'whale']], from: 0.1 },
   ...['none', 'bronze', 'gold', 'author'].map((medal) => ({ ...MUSIC, name: `finish ${medal}`, seconds: 6, flight: { state: 'running' }, events: [[0.5, 'finish', medal], [0.5, 'state', 'finished']], from: 0.6 })),
+  ...[1, 2, 3, 6].map((place) => ({ ...MUSIC, name: `podium ${place}`, seconds: 6, flight: { state: 'running' }, events: [[0.5, 'podium', place], [0.5, 'state', 'finished']], from: 0.6 })),
+  { name: 'full speed', mood: 'ember', energy: 1, seconds: 12, from: 2, flight: { ...FULL, speed: 85 } },
+  {
+    name: 'worst race', mood: 'ember', energy: 1, seconds: 12, from: 1, flight: { ...FULL, speed: 90, left: true, right: true },
+    events: Array.from({ length: 44 }, (_, i) => [1 + i * 0.23, ...[['struck', 'pulse'], ['useItem', 'bolt', 1], ['hookHit', 'left', { sync: true }], ['blocked'], ['count', 0], ['slingshot'], ['burst'], ['useItem', 'pulse', 1]][i % 8]]),
+  },
   {
     name: 'worst case', mood: 'storm', energy: 1, seconds: 12, from: 1, flight: { ...FULL, speed: 90, left: true, right: true },
     events: Array.from({ length: 40 }, (_, i) => [1 + i * 0.25, ['burst', 'crash', 'gate', 'hookHit', 'thunder'][i % 5], ...[[], [], [i % 12, 12], ['left', { sync: true }], [0, 50]][i % 5]]),

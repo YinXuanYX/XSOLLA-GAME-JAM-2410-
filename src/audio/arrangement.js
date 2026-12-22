@@ -374,13 +374,19 @@ export function arrange(moodName, stepIndex, energy = 1, rand = Math.random) {
   return notes;
 }
 
+const scorer = () => {
+  const notes = [];
+  const note = (inst, midi, vel, at, length, pan = 0) => notes.push({ inst, midi, vel, at, length, pan });
+  const swell = (inst, midis, at, length, vel) => midis.forEach((m, i) => note(inst, m, vel, at, length, spread(i, midis.length, 0.7)));
+  return { notes, note, swell };
+};
+
 export const MEDALS = ['none', 'bronze', 'silver', 'gold', 'author'];
 
 // Every course ends in D major on the theme. Each medal adds players. Times and lengths in seconds.
 export function fanfare(medal) {
   const tier = Math.max(0, MEDALS.indexOf(medal));
-  const notes = [];
-  const note = (inst, midi, vel, at, length, pan = 0) => notes.push({ inst, midi, vel, at, length, pan });
+  const { notes, note, swell } = scorer();
   const theme = tier
     ? [[57, 0, 0.2], [62, 0.2, 0.2], [64, 0.4, 0.2], [69, 0.6, 0.75], [66, 1.4, 0.36], [74, 1.8, 2.6]]
     : [[57, 0, 0.5], [62, 0.35, 0.5], [64, 0.7, 0.6], [62, 1.25, 2]];
@@ -392,7 +398,6 @@ export function fanfare(medal) {
     if (tier >= 4) note('glass', midi + 24, 0.4, at, 3, 0.35);
   }
   const end = tier ? 1.8 : 1.25;
-  const swell = (inst, midis, at, length, vel) => midis.forEach((m, i) => note(inst, m, vel, at, length, spread(i, midis.length, 0.7)));
   swell('choir', [57, 62, 66, 69], end, 3.4, tier >= 3 ? 0.9 : 0.5);
   note('sub', 38, 0.8, end, 3);
   if (tier) {
@@ -414,5 +419,57 @@ export function fanfare(medal) {
     [86, 90, 93, 98, 93, 98].forEach((m, i) => note('glass', m, 0.36, end + 0.5 + i * 0.12, 3, spread(i, 6, 0.8)));
     [2.4, 2.7, 3.0].forEach((at) => note('taiko', null, 0.55, at, 1, -0.1));
   }
+  return notes;
+}
+
+// The end of a race, also in D major. First place gets a herald's call into the theme, second and
+// third a warm one, and everybody else a kind word. Times and lengths in seconds.
+export function podium(place) {
+  const rank = place >= 1 ? Math.min(4, Math.floor(place)) : 4;
+  const { notes, note, swell } = scorer();
+  if (rank === 1) {
+    const call = [[57, 0, 0.11], [57, 0.13, 0.11], [57, 0.26, 0.11], [62, 0.4, 0.26], [64, 0.7, 0.26], [69, 1, 0.55], [66, 1.6, 0.26], [74, 1.9, 2.7]];
+    for (const [midi, at, length] of call) {
+      note('brass', midi, 0.95, at, length, 0.1);
+      note('horn', midi - 12, 0.6, at, length, -0.3);
+      note('flute', midi + 12, 0.6, at, length, 0.25);
+      if (at >= 0.4) note('glass', midi + 24, 0.4, at, 3, 0.35);
+    }
+    swell('brass', [50, 57, 62], 0.4, 0.5, 0.45);
+    swell('brass', [52, 57, 61], 1, 0.8, 0.45);
+    swell('brass', [50, 57, 66], 1.9, 2.4, 0.55);
+    swell('choir', [57, 62, 66, 69, 74, 78], 1.9, 3.6, 0.8);
+    swell('strings', [62, 66, 69, 74], 1.9, 3.2, 0.5);
+    [0, 0.13, 0.26].forEach((at) => note('snare', null, 0.6, at, 1, 0.1));
+    [0.4, 1, 1.9, 2.5, 2.8, 3.1].forEach((at, i) => note('taiko', null, i < 3 ? 0.9 : 0.6, at, 1, -0.1));
+    [1.4, 1.5, 1.6, 1.7, 1.8].forEach((at, i) => note('taikoMid', null, 0.4 + i * 0.12, at, 1, 0.2));
+    note('cymbal', null, 0.6, 0.4, 4, -0.2);
+    note('cymbal', null, 0.9, 1.9, 4, 0.2);
+    note('boom', null, 0.8, 1.9, 3);
+    note('sub', 38, 0.8, 1.9, 3);
+    [74, 78, 81, 86, 90, 93, 98].forEach((m, i) => note('harp', m, 0.5, 1.95 + i * 0.06, 2.5, spread(i, 7, 0.7)));
+    return notes;
+  }
+  const warm = rank < 4;
+  const line = [
+    [[62, 0, 0.26], [64, 0.28, 0.26], [69, 0.56, 0.6], [66, 1.2, 0.26], [69, 1.5, 2.4]],
+    [[62, 0, 0.28], [66, 0.3, 0.28], [64, 0.6, 0.4], [62, 1.05, 2.2]],
+    [[69, 0, 0.5], [66, 0.32, 0.5], [64, 0.64, 0.5], [62, 0.96, 1.8]],
+  ][rank - 2];
+  const end = line.at(-1)[1];
+  for (const [midi, at, length] of line) {
+    note('harp', midi + 12, 0.8, at, 2.5, -0.15);
+    note('marimba', midi, 0.6, at, 1, 0.2);
+    if (warm) note('horn', midi, 0.85, at, length, 0.1);
+    if (rank === 2) note('flute', midi + 12, 0.6, at, length, 0.25);
+  }
+  swell('choir', [57, 62, 66, 69], end, 3, warm ? 0.7 : 0.55);
+  note('sub', 38, 0.75, end, 2.6);
+  if (warm) {
+    swell('strings', [50, 57, 62, 66], end, 2.8, 0.5);
+    note('taiko', null, rank === 2 ? 0.85 : 0.65, end, 1);
+    [74, 78, 81, 86].slice(0, 6 - rank).forEach((m, i) => note('harp', m, 0.5, end + 0.06 + i * 0.08, 2.5, spread(i, 4, 0.6)));
+  }
+  if (rank === 2) note('cymbal', null, 0.6, end, 4, 0.2);
   return notes;
 }
