@@ -4,7 +4,7 @@ import { detailTexture } from '../../../render/textures.js';
 import { smoothstep } from '../../../core/noise.js';
 import { EMBER_GLSL, HEAT_GLSL, LAKE, LAVA } from './lava.js';
 
-const CELL = 3.2, RING = 30;
+const CELL = 3.6, RING = 28;
 
 // Distance from every rock that stands in the lake, so the crust can break and ripple round it.
 // R falls from 1 at the rock to 0 at RING metres, G marks places where something hot pours in.
@@ -26,7 +26,7 @@ function shoreMap(level, hot) {
   };
   for (const { prefab, matrix, item } of level.placements) {
     if (item.sphere.center.y - item.sphere.radius > LAKE || prefab.name === 'throat') continue;
-    const g = prefab.geometry, p = g.attributes.position, idx = g.index, n = idx ? idx.count : p.count;
+    const g = (prefab.light ?? prefab).geometry, p = g.attributes.position, idx = g.index, n = idx ? idx.count : p.count;
     for (let i = 0; i < n; i += 3) {
       const at = (k, out) => out.fromBufferAttribute(p, idx ? idx.getX(i + k) : i + k).applyMatrix4(matrix);
       at(0, a); at(1, b); at(2, c);

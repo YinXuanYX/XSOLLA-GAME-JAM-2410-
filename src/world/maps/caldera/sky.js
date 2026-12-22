@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
 import { cloudVolume, detailTexture } from '../../../render/textures.js';
 import { Pass, target } from '../../../render/pass.js';
+import { worley3 } from '../../../core/noise.js';
 import { EMBER_GLSL } from './lava.js';
 
 const FRAG = /* glsl */ `
@@ -131,11 +132,24 @@ void main() {
   gl_FragColor = vec4(c + uClock.y * 0.10 + dither * 0.006, 1.0);
 }`;
 
+// The clouds' noise takes a phone seconds to work out, and one picture of the plume does not need it that fine.
+function smallVolume(n = 32) {
+  const data = new Uint8Array(n * n * n * 2);
+  for (let z = 0, i = 0; z < n; z++) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const big = 1 - worley3((x / n) * 4, (y / n) * 4, (z / n) * 4, 4)[0], small = 1 - worley3((x / n) * 9, (y / n) * 9, (z / n) * 9, 9)[0];
+    data[i++] = Math.min(1, Math.max(0, big * 0.62 + small * 0.30)) * 255;
+    data[i++] = Math.min(1, Math.max(0, small * 0.9 + 0.05)) * 255;
+  }
+  const map = new THREE.Data3DTexture(data, n, n, n);
+  Object.assign(map, { format: THREE.RGFormat, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, wrapR: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, unpackAlignment: 1, needsUpdate: true });
+  return map;
+}
+
 // Drawn over the stock sky at the same depth, so it only ever fills what nothing else covers.
 export class EmberSky {
   constructor(vent, hole) {
     this.uniforms = {
-      ...ATMOS, tDetail: { value: detailTexture() }, tVolume: { value: cloudVolume() }, uInvViewProj: { value: new THREE.Matrix4() },
+      ...ATMOS, tDetail: { value: detailTexture() }, tVolume: { value: null }, uInvViewProj: { value: new THREE.Matrix4() },
       uEye: { value: new THREE.Vector3() }, uVent: { value: vent }, uHole: { value: hole }, uBolt: { value: new THREE.Vector4() }, uSteps: { value: 34 },
     };
     const vertexShader = (z) => /* glsl */ `
@@ -168,11 +182,13 @@ export class EmberSky {
     this.mesh.material = q.light ? this.plain : this.full;
     this.mesh.renderOrder = q.light ? 899 : 901;
     this.card.visible = q.light;
+    if (!q.light) this.uniforms.tVolume.value = cloudVolume();
   }
 
   bake(renderer) {
     if (this.pictures.tPanorama.value) return;
-    const before = renderer.getRenderTarget(), eye = this.uniforms.uEye.value.clone(), { uVent, uEye, uSteps } = this.uniforms;
+    const before = renderer.getRenderTarget(), eye = this.uniforms.uEye.value.clone(), { uVent, uEye, uSteps, tVolume } = this.uniforms, puffs = smallVolume();
+    tVolume.value = puffs;
     this.made = [[1024, 256, 'PANORAMA'], [384, 384, 'PORTRAIT']].map(([w, h, way]) => {
       const map = target(w, h), pass = new Pass(FRAG, this.uniforms, { defines: { [way]: 1 } });
       map.texture.wrapS = way === 'PANORAMA' ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
@@ -183,6 +199,8 @@ export class EmberSky {
       return map;
     });
     uEye.value.copy(eye);
+    puffs.dispose();
+    tVolume.value = null;
     this.pictures.tPanorama.value = this.made[0].texture;
     this.pictures.tPortrait.value = this.made[1].texture;
     renderer.setRenderTarget(before);
