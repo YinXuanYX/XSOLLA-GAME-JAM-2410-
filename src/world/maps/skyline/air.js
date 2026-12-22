@@ -135,8 +135,8 @@ export class Air {
 
   setQuality(q) {
     const u = this.thick.uniforms;
-    this.scale = q.detail ? 0.6 : 0.5;
-    u.uSteps.value = q.detail ? 36 : q.ao ? 18 : 13;
+    this.scale = q.detail ? 0.6 : 0.44;
+    u.uSteps.value = q.detail ? 36 : q.ao ? 16 : 12;
     u.uHaze.value = q.detail ? 14 : q.ao ? 8 : 6;
     this.uniforms.uMirror.value = q.ao ? 1 : 0;
   }

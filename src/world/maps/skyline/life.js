@@ -102,7 +102,7 @@ class Traffic {
   }
 
   setQuality(q) {
-    const n = Math.round(this.count * (q.flat ? 0.22 : q.light ? 0.34 : q.lod < Infinity ? 0.75 : 1));
+    const n = Math.round(this.count * (q.flat ? 0.22 : q.light ? 0.34 : q.lod < Infinity ? 0.6 : q.detail ? 1 : 0.8));
     this.lights.geometry.instanceCount = n;
     this.bodies.geometry.instanceCount = q.flat ? 0 : n;
     this.bodies.visible = !q.flat;

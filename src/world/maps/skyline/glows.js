@@ -87,5 +87,5 @@ export class Glows {
     this.mesh.renderOrder = 2;
   }
 
-  setQuality(q) { this.uniforms.uReach.value = q.lod < Infinity ? 900 : 1700; }
+  setQuality(q) { this.uniforms.uReach.value = q.lod < Infinity ? 800 : q.detail ? 1700 : 1200; }
 }

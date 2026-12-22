@@ -36,11 +36,13 @@ vec2 glyphAt(vec2 id, vec2 f, float roll, vec2 dx, vec2 dy) {
   float k = floor(hash2(id + roll * 17.0) * 64.0);
   return textureGrad(tGlyph, (vec2(mod(k, 8.0), floor(k / 8.0)) + clamp(f, 0.02, 0.98)) / 8.0, dx / 8.0, dy / 8.0).rg;
 }
+// Texture reads inside a branch name their own detail level. Otherwise the compiler runs every branch for
+// every pixel.
 // Moving pictures for the big screens. q runs 0..1, size is in metres.
 vec3 eyePicture(vec2 p, float seed, float t, vec3 a, vec3 b) {
   vec2 look = vec2(sin(t * 0.7) + sin(t * 0.31) * 0.6, sin(t * 0.43)) * vec2(0.05, 0.02), e = p - look;
   float open = 0.20 + 0.10 * smoothstep(-0.97, -0.80, sin(t * 0.9 + seed * 9.0)), lid = open * (1.0 - pow(abs(p.x) / 0.47, 2.2));
-  float r = length(e), ang = atan(e.y, e.x), white = smoothstep(0.012, -0.012, abs(p.y) - lid), fibre = texture2D(tDetail, vec2(ang * 0.95, r * 1.3 - t * 0.02)).r;
+  float r = length(e), ang = atan(e.y, e.x), white = smoothstep(0.012, -0.012, abs(p.y) - lid), fibre = textureLod(tDetail, vec2(ang * 0.95, r * 1.3 - t * 0.02), 1.0).r;
   vec3 iris = mix(a, b, smoothstep(0.08, 0.19, r + fibre * 0.08)) * (0.35 + 1.5 * fibre) * smoothstep(0.20, 0.185, r) * smoothstep(0.066, 0.078, r);
   iris += vec3(1.3) * smoothstep(0.030, 0.018, length(e - vec2(-0.055, 0.06)));
   vec3 c = mix(a * 0.05 + b * 0.02, mix(vec3(0.30, 0.34, 0.40), iris, smoothstep(0.205, 0.195, r)), white);
@@ -48,20 +50,20 @@ vec3 eyePicture(vec2 p, float seed, float t, vec3 a, vec3 b) {
   return c + b * 0.35 * smoothstep(0.02, 0.0, abs(abs(p.y) - 0.40 - 0.02 * sin(p.x * 20.0 + t * 3.0)));
 }
 vec3 sunPicture(vec2 p, float t, vec3 a, vec3 b) {
-  float w = texture2D(tDetail, p * 0.17 + vec2(t * 0.010, -t * 0.016)).r, u = texture2D(tDetail, p * 0.31 + w * 0.6 + t * 0.007).r;
+  float w = textureLod(tDetail, p * 0.17 + vec2(t * 0.010, -t * 0.016), 1.0).r, u = textureLod(tDetail, p * 0.31 + w * 0.6 + t * 0.007, 1.0).r;
   vec3 c = mix(a * 0.75, b * 0.6, smoothstep(0.36, 0.62, u)) * smoothstep(0.18, 0.60, w + u * 0.4);
   float cut = step(0.30, fract(p.y * 13.0 - t * 0.25)) + step(0.06, p.y);
   return mix(c * 0.55, mix(vec3(1.25, 0.70, 0.28), a * 1.3, smoothstep(0.22, -0.20, p.y)), smoothstep(0.262, 0.255, length(p - vec2(0.0, 0.06))) * min(cut, 1.0));
 }
-vec3 textPicture(vec2 p, float seed, float t, vec3 a, vec3 b) {
-  vec2 g = p * 5.2 + vec2(0.0, t * 0.55), id = floor(g), s = glyphAt(id, g - id, seed, dFdx(g), dFdy(g));
+vec3 textPicture(vec2 p, vec2 dx, vec2 dy, float seed, float t, vec3 a, vec3 b) {
+  vec2 g = p * 5.2 + vec2(0.0, t * 0.55), id = floor(g), s = glyphAt(id, g - id, seed, dx * 5.2, dy * 5.2);
   vec3 c = mix(b, a, step(0.62, hash2(id * 1.7))) * smoothstep(0.42, 0.58, s.g) * (0.45 + 0.75 * hash2(id + floor(t * 1.5)));
   return mix(c, a * 0.95 * (1.0 - smoothstep(0.42, 0.58, s.g)), step(0.90, hash1(id.y * 3.1 + seed))) + a * 0.04;
 }
-vec3 markPicture(vec2 p, float seed, float t, vec3 a, vec3 b) {
+vec3 markPicture(vec2 p, vec2 dx, vec2 dy, float seed, float t, vec3 a, vec3 b) {
   float r = length(p), rings = 0.0;
   for (int i = 0; i < 4; i++) { float k = fract(t * 0.10 + float(i) * 0.25); rings += smoothstep(0.018, 0.0, abs(r - k * 0.62)) * (1.0 - k); }
-  vec2 g = p * 2.3 + 0.5, s = glyphAt(vec2(floor(t * 0.4), seed * 40.0), g, 0.0, dFdx(g), dFdy(g));
+  vec2 g = p * 2.3 + 0.5, s = glyphAt(vec2(floor(t * 0.4), seed * 40.0), g, 0.0, dx * 2.3, dy * 2.3);
   float big = smoothstep(0.44, 0.56, s.g) * step(abs(g.x - 0.5), 0.5) * step(abs(g.y - 0.5), 0.5);
   return mix(b * 0.10 + b * rings * 1.1, vec3(1.0, 0.85, 0.80) * 1.1, big) + a * 0.5 * smoothstep(0.8, 0.0, r) * (1.0 - big) * 0.4;
 }
@@ -76,24 +78,24 @@ vec3 bowlPicture(vec2 p, float t, vec3 a, vec3 b) {
   return c;
 }
 vec3 carpPicture(vec2 p, float t, vec3 a, vec3 b) {
-  float ring = length(p - vec2(0.12, -0.18)); vec3 c = b * (0.05 + 0.10 * texture2D(tDetail, p * 0.35 + t * 0.012).r) + b * 0.25 * smoothstep(0.02, 0.0, abs(ring - fract(t * 0.14) * 0.6)) * (1.0 - fract(t * 0.14));
+  float ring = length(p - vec2(0.12, -0.18)); vec3 c = b * (0.05 + 0.10 * textureLod(tDetail, p * 0.35 + t * 0.012, 1.0).r) + b * 0.25 * smoothstep(0.02, 0.0, abs(ring - fract(t * 0.14) * 0.6)) * (1.0 - fract(t * 0.14));
   for (int i = 0; i < 2; i++) {
     float w = -t * 0.45 + float(i) * 3.14159; vec2 o = p - vec2(cos(w), sin(w)) * 0.21, f = vec2(sin(w), -cos(w)); float u = dot(o, f), v = dot(o, vec2(-f.y, f.x)) + 0.035 * sin(u * 16.0 + t * 5.0 + float(i)) * smoothstep(0.10, -0.22, u) + u * u * 1.4;
     float body = 0.072 * sqrt(max(0.0, 1.0 - pow((u - 0.02) / 0.17, 2.0))), tail = step(u, -0.13) * step(-0.27, u) * step(abs(v), (-0.11 - u) * 0.62) * step((-0.20 - u) * 0.8, abs(v));
     float fin = step(abs(u - 0.05 + abs(v) * 0.6), 0.028) * step(abs(v), 0.14);
-    vec3 skin = mix(vec3(1.0, 0.92, 0.86), i == 0 ? vec3(1.0, 0.36, 0.08) : a, smoothstep(0.47, 0.53, texture2D(tDetail, vec2(u, v) * 0.9 + float(i) * 0.4).r));
+    vec3 skin = mix(vec3(1.0, 0.92, 0.86), i == 0 ? vec3(1.0, 0.36, 0.08) : a, smoothstep(0.47, 0.53, textureLod(tDetail, vec2(u, v) * 0.9 + float(i) * 0.4, 1.0).r));
     c = mix(c, skin * 0.55, max(tail, fin)); c = mix(c, skin, smoothstep(0.006, -0.006, abs(v) - body));
   }
   return c;
 }
-vec3 picture(vec2 q, vec2 size, float seed, float t) {
+vec3 picture(vec2 q, vec2 dx, vec2 dy, vec2 size, float seed, float t) {
   float aspect = size.x / size.y, pick = floor(fract(seed) * 6.0);
-  vec2 p = (q - 0.5) * vec2(aspect, 1.0) * (aspect < 1.0 ? 1.0 / aspect : 1.0);
+  vec2 fit = vec2(aspect, 1.0) * (aspect < 1.0 ? 1.0 / aspect : 1.0), p = (q - 0.5) * fit; dx *= fit; dy *= fit;
   vec3 a = neon(1.0), b = neon(2.0), c;
   if (pick < 0.5) c = eyePicture(p, seed, t, a, b);
   else if (pick < 1.5) c = sunPicture(p, t, a, b);
-  else if (pick < 2.5) c = textPicture(p, seed, t, a, b);
-  else if (pick < 3.5) c = markPicture(p, seed, t, a, b);
+  else if (pick < 2.5) c = textPicture(p, dx, dy, seed, t, a, b);
+  else if (pick < 3.5) c = markPicture(p, dx, dy, seed, t, a, b);
   else if (pick < 4.5) c = bowlPicture(p, t, a, b);
   else c = carpPicture(p, t, a, b);
   return c;
@@ -115,7 +117,7 @@ vec3 opposite(float x, float y, vec3 r, float lod) {
   float plot = floor(x / 37.0), h = hash1(plot + 5.0), top = 24.0 + 190.0 * h * h, gap = smoothstep(0.02, 0.05, abs(fract(x / 37.0) - 0.5) * -1.0 + 0.47);
   vec4 w = textureLod(tWin, vec2(x / 3.4 + plot * 19.0, y / 3.7) / 256.0, lod);
   vec3 front = vec3(0.012, 0.016, 0.030) + lampTone(w.b) * pow(w.r, 1.5) * 0.85;
-  float sign = smoothstep(0.60, 0.72, texture2D(tDetail, vec2(x, y * 0.45) * 0.0062).r);
+  float sign = smoothstep(0.60, 0.72, textureLod(tDetail, vec2(x, y * 0.45) * 0.0062, 1.0).r);
   front += neon(1.0 + floor(h * 2.99)) * sign * 0.75;
   return mix(skyBase(r), front, gap * smoothstep(top + 3.0, top - 3.0, y));
 }
@@ -149,7 +151,7 @@ const BODY = /* glsl */ `
   vec3 T = normalize(vec3(n.z, 0.0, -n.x) + vec3(1e-5, 0.0, 0.0)), B = cross(n, T);
   vec2 px = max(abs(dFdx(vS)), abs(dFdy(vS)));
   float slot = floor(vCol.a * 8.0 + 0.5), seed = vInst.x + vMat.y * 0.173, face = clamp(-dot(v, n), 0.0, 1.0);
-  vec2 sx = dFdx(vS), sy = dFdy(vS);
+  vec2 sx = dFdx(vS), sy = dFdy(vS), wx = dFdx(vW.xz), wy = dFdy(vW.xz);
   vec4 broad = texture2D(tDetail, vS * 0.017 + seed), fine = vec4(0.5);
   if (dist < 300.0) fine = mix(textureGrad(tDetail, vS * 0.19 + seed, sx * 0.19, sy * 0.19), fine, smoothstep(180.0, 300.0, dist));
   float run = clamp(texture2D(tDetail, vec2(vS.x * 0.23 + seed, vS.y * 0.012)).r * 0.75 + fine.r * 0.25, 0.0, 1.0);
@@ -164,7 +166,8 @@ const BODY = /* glsl */ `
     vec2 size = vMat.zw, cell = vS / size, fw = px / size, id = floor(cell), f = cell - id, seat = floor(vec2(seed * 251.0, seed * 97.0));
     float wide = pane ? 3.0 : 1.0, style = fract(vInst.x * 3.7 + vMat.y * 0.61);
     vec2 group = vec2(cell.x / wide, cell.y), gid = floor(group);
-    vec4 w = textureGrad(tWin, (gid + 0.5 + seat) / 256.0, dFdx(group) / 256.0, dFdy(group) / 256.0);
+    vec2 per = 1.0 / (size * vec2(wide, 1.0) * 256.0);
+    vec4 w = textureGrad(tWin, (gid + 0.5 + seat) / 256.0, sx * per, sy * per);
     vec4 lo = pane ? vec4(0.045, 0.20, 0.955, 0.975) : kind == 9 ? vec4(0.10, 0.10, 0.90, 0.90) : style < 0.4 ? vec4(0.17, 0.27, 0.83, 0.84) : style < 0.7 ? vec4(0.07, 0.33, 0.93, 0.82) : vec4(0.24, 0.17, 0.76, 0.88);
     float hole = stripe(cell.x, fw.x, lo.x, lo.z) * stripe(cell.y, fw.y, lo.y, lo.w);
     vec3 d = vec3(dot(v, T), dot(v, B), max(-dot(v, n), 0.07));
@@ -210,7 +213,7 @@ const BODY = /* glsl */ `
       glow += neon(slot) * rib * (0.30 + 2.6 * pow(wave, 9.0)) + neon(slot) * hole * 0.10 * pow(wave, 5.0);
     }
   } else if (kind == 3 || kind == 10) {
-    float pool = smoothstep(0.46, 0.56, broad.r * 0.62 + texture2D(tDetail, vW.xz * 0.055).r * 0.42 + (kind == 10 ? -0.02 : 0.03));
+    float pool = smoothstep(0.46, 0.56, broad.r * 0.62 + textureGrad(tDetail, vW.xz * 0.055, wx * 0.055, wy * 0.055).r * 0.42 + (kind == 10 ? -0.02 : 0.03));
     float near = 1.0 - smoothstep(12.0, 70.0, dist), wave = near > 0.0 ? ripples(vW.xz, uClock.x) * near : 0.0;
     vec3 m = normalize(n + vec3(wave * 0.10, 0.0, wave * 0.07)), r = reflect(v, m);
     vec3 mirror = opposite(atan(r.x, r.z) * 95.0, vW.y + r.y / max(length(r.xz), 0.05) * 95.0, r, 2.0 + 2.5 * (1.0 - pool));
@@ -232,7 +235,7 @@ const BODY = /* glsl */ `
     glow = mix(c, vec3(1.0), pow(face, 3.0) * 0.30) * gain * buzz; col = c * 0.2; rough = 0.3;
   } else if (kind == 6) {
     vec2 id = floor(vS), f = vS - id;
-    vec2 g = glyphAt(id, f, floor(seed * 60.0) + floor(uClock.x * 0.11 + hash2(id + 4.0)), dFdx(vS), dFdy(vS));
+    vec2 g = glyphAt(id, f, floor(seed * 60.0) + floor(uClock.x * 0.11 + hash2(id + 4.0)), sx, sy);
     float w = clamp(max(px.x, px.y) * 1.6, 0.03, 0.4), s = smoothstep(0.5 - w, 0.5 + w, mix(g.r, g.g, step(0.5, fract(seed * 9.0))));
     vec3 c = slot > 0.5 ? neon(slot) : vCol.rgb;
     float buzz = hash2(id + seed * 50.0) > 0.93 ? step(0.25, fract(sin(floor(uClock.x * 9.0) * 78.2) * 437.5)) : 1.0;
@@ -242,7 +245,7 @@ const BODY = /* glsl */ `
   } else if (kind == 7) {
     vec2 q = vS / vMat.zw;
     float t = uClock.x + seed * 31.0, dots = 3.2, tear = step(0.985, hash2(vec2(floor(q.y * 24.0), floor(t * 9.0)))) * 0.03;
-    vec3 c = picture(q + vec2(tear, 0.0), vMat.zw, vInst.x * 5.3 + vMat.y * 7.1, t);
+    vec3 c = picture(q + vec2(tear, 0.0), sx / vMat.zw, sy / vMat.zw, vMat.zw, vInst.x * 5.3 + vMat.y * 7.1, t);
     float led = stripe(vS.x * dots, px.x * dots, 0.12, 0.88) * stripe(vS.y * dots, px.y * dots, 0.12, 0.88) * 1.7;
     vec2 e = smoothstep(vec2(0.0), vec2(0.02), q) * smoothstep(vec2(0.0), vec2(0.02), 1.0 - q);
     glow = c * led * e.x * e.y * 0.95; col = vec3(0.015); rough = 0.25;
