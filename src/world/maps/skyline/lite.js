@@ -76,9 +76,10 @@ function paint() {
   return tiles;
 }
 
-let material = null;
-export function liteMaterial() {
-  return material ??= new THREE.ShaderMaterial({
+// Copies and single meshes need different programs, and one material would swap between them all frame long.
+const materials = [];
+export function liteMaterial(copies = false) {
+  return materials[Number(copies)] ??= new THREE.ShaderMaterial({
     uniforms: { ...ATMOS, tCity: { value: paint() } },
     vertexShader: /* glsl */ `
       attribute vec4 aCol; uniform vec3 uFogParams, uRange, uHorizon;
