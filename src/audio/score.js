@@ -1,10 +1,13 @@
-import { LAYER_NAMES, arrange, fanfare, layerLevel } from './arrangement.js';
+import { LAYER_NAMES, arrange, layerLevel } from './arrangement.js';
 import { glide } from './mixer.js';
 import { MOODS, STEPS_PER_BAR, chordAt, parseChord } from './theory.js';
 
 const HORIZON = 0.4;
 const CALM_AFTER_FINALE = 4.4;
 const FINALE_LEVEL = 0.75;
+// Who must be heard when a light budget has no room for the whole band.
+const SOLOISTS = ['brass', 'choir', 'sub', 'horn', 'harp', 'taiko'];
+const seat = ({ inst }) => (SOLOISTS.includes(inst) ? SOLOISTS.indexOf(inst) : SOLOISTS.length);
 
 // `cutoff` is the lowpass at velocity 0 and 1, `ring` the longest a decaying note may last.
 const INSTRUMENTS = {
@@ -19,25 +22,31 @@ const INSTRUMENTS = {
   harp: { gain: 0.4, ring: 2, cutoff: [900, 9000] },
   pizz: { gain: 0.58, cutoff: [600, 5200] },
   glass: { gain: 0.3, ring: 1.7, release: 0.8 },
+  saw: { gain: 0.42, attack: 0.03, release: 0.25, cutoff: [600, 4200], vibrato: 0.004 },
+  brass: { gain: 0.6, attack: 0.045, release: 0.22, cutoff: [400, 3000], vibrato: 0.003 },
+  pluck: { gain: 0.46, release: 0.12, cutoff: [500, 6500] },
+  marimba: { gain: 0.5, ring: 0.75, release: 0.3 },
 };
 
 const DRUM_GAIN = {
   kick: 0.62, frame: 0.34, taiko: 0.52, taikoMid: 0.46, slap: 0.46, boom: 0.5, snare: 0.36, hat: 0.13, shaker: 0.12, rim: 0.12, cymbal: 0.22,
+  clap: 0.24, conga: 0.34, congaLow: 0.34, anvil: 0.1,
 };
 
 // Reverb and echo sends, and how far each layer's filter opens between low and high energy.
+// `spare` is the share of a light budget's voices a layer leaves for the ones that matter more.
 const LAYER_MIX = {
-  pad: { level: 1, verb: 0.5, echo: 0, cutoff: [1500, 5200], sway: 500 },
-  bass: { level: 1, verb: 0.02, echo: 0, cutoff: [400, 2200] },
-  pulse: { level: 1, verb: 0.16, echo: 0.12, cutoff: [1500, 6500] },
-  arp: { level: 1, verb: 0.3, echo: 0.3, cutoff: [2400, 12000], sway: 300 },
-  perc: { level: 1, verb: 0.2, echo: 0.04, cutoff: [16000, 16000] },
-  drums: { level: 1, verb: 0.16, echo: 0, cutoff: [16000, 16000] },
+  pad: { level: 1, verb: 0.5, echo: 0, cutoff: [1500, 5200], sway: 500, spare: 0.12 },
+  bass: { level: 1, verb: 0.02, echo: 0, cutoff: [400, 2200], spare: 0.04 },
+  pulse: { level: 1, verb: 0.16, echo: 0.12, cutoff: [1500, 6500], spare: 0.16 },
+  arp: { level: 1, verb: 0.3, echo: 0.3, cutoff: [2400, 12000], sway: 300, spare: 0.2 },
+  perc: { level: 1, verb: 0.2, echo: 0.04, cutoff: [16000, 16000], spare: 0.24 },
+  drums: { level: 1, verb: 0.16, echo: 0, cutoff: [16000, 16000], spare: 0.04 },
   lead: { level: 1.25, verb: 0.38, echo: 0.24, cutoff: [6000, 11000] },
   hint: { level: 1.25, verb: 0.5, echo: 0.34, cutoff: [7000, 7000] },
 };
 
-const MOOD_LEVEL = { menu: 0.7, dawn: 0.54, storm: 0.5, night: 0.56 };
+const MOOD_LEVEL = { menu: 0.7, dawn: 0.54, storm: 0.5, night: 0.56, neon: 0.54, ember: 0.46, tide: 0.53 };
 
 const stepSeconds = (mood) => 60 / MOODS[mood].bpm / 4;
 
@@ -116,6 +125,7 @@ class Player {
             owner: this,
             at: at + note.late + human,
             length: note.beats * length * 4,
+            spare: LAYER_MIX[note.layer].spare,
             vel: note.vel * (0.93 + rand() * 0.14),
           }, rand);
         }
@@ -135,10 +145,10 @@ class Player {
   }
 }
 
-function playNote(mixer, out, { inst, midi, vel, at, length, pan, verb, echo, owner }, rand = Math.random) {
+function playNote(mixer, out, { inst, midi, vel, at, length, pan, verb, echo, owner, spare }, rand = Math.random) {
   if (midi === null) {
     return mixer.play(inst, {
-      out, owner, kind: 'music', at, pan, verb, echo,
+      out, owner, spare, kind: 'music', at, pan, verb, echo,
       gain: DRUM_GAIN[inst] * vel ** 1.3,
       rate: 0.975 + rand() * 0.05,
       filter: vel < 0.7 ? 2500 + 14000 * vel : undefined,
@@ -147,7 +157,7 @@ function playNote(mixer, out, { inst, midi, vel, at, length, pan, verb, echo, ow
   const { sample = inst, gain, attack = 0, release = 0.3, cutoff, vibrato, ring } = INSTRUMENTS[inst];
   const source = mixer.bank.pitched(sample, midi);
   return mixer.play(source, {
-    out, owner, kind: 'music', at, pan, verb, echo, attack, release, vibrato,
+    out, owner, spare, kind: 'music', at, pan, verb, echo, attack, release, vibrato,
     gain: gain * vel,
     length: source.loop ? length : ring && Math.min(ring, length + 0.4),
     filter: cutoff && cutoff[0] * (cutoff[1] / cutoff[0]) ** vel,
@@ -187,13 +197,18 @@ export class Score {
     this.finale = { start: now + 0.1 };
   }
 
-  celebrate(medal) {
-    this.resolve();
+  celebrate(notes) {
     const { mixer } = this;
-    const start = mixer.context.currentTime + 0.1;
-    for (const note of fanfare(medal)) {
+    const now = mixer.context.currentTime;
+    // In a race the podium can follow the finish line at once. It takes over from that fanfare and from the calm after it.
+    if (this.party) mixer.release(this.party, now, 0.08);
+    this.party = {};
+    this.finale = null;
+    this.resolve();
+    const start = now + 0.1;
+    for (const note of [...notes].sort((a, b) => seat(a) - seat(b))) {
       const drum = note.midi === null;
-      playNote(mixer, mixer.music, { ...note, at: start + note.at, vel: note.vel * FINALE_LEVEL, verb: drum ? 0.3 : 0.45, echo: drum ? 0 : 0.15 }, this.rand);
+      playNote(mixer, mixer.music, { ...note, owner: this.party, at: start + note.at, vel: note.vel * FINALE_LEVEL, verb: drum ? 0.3 : 0.45, echo: drum ? 0 : 0.15 }, this.rand);
     }
   }
 
