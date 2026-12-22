@@ -5,7 +5,7 @@ import { startCourt, temple } from './ruins.js';
 import { bridge, hut, jetty, junk, sampan } from './village.js';
 import { TEETH, arch, mountainParts, needle, ridge, startRock, tooth } from './karst.js';
 
-const BRIDGE = 36;
+const BRIDGE = 54;
 const rock = (build, extra) => () => {
   const geometry = build();
   return { meshes: [{ kind: 'karst', geometry }], geometry, coarse: 3.6, clearance: 16, ...extra };

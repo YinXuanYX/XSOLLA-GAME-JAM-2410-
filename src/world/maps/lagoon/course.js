@@ -57,7 +57,7 @@ export default {
     at('tooth2', 70, 84, 0, { yaw: 1.1 }), at('tooth1', 96, -66, 0, { yaw: 2.2 }), at('tooth3', 170, -150, 0, { yaw: 0.4 }), at('tooth4', 205, 98, 0, { yaw: 3 }),
     at('tooth5', 250, -104), at('tooth7', 330, 165, 0, { yaw: 1.2 }), at('tooth2', 395, -128, 0, { yaw: 4, scale: 1.1 }), at('tooth6', 455, 62, 0, { yaw: 1 }),
     at('tooth4', 505, -62, 0, { yaw: 0.6 }), at('tooth1', 520, 56, 0, { yaw: 5, scale: 1.15 }), at('tooth3', 560, 170, 0, { yaw: 2.6 }),
-    fixed('needle', 655, [-36, 0, -650], { yaw: 0.06 }), at('tooth4', 640, 118, 0, { yaw: 2.4 }), at('tooth2', 660, -132, 0, { yaw: 5.2 }),
+    at('bridge', 510, -5, 47, { fixed: true }), fixed('needle', 655, [-36, 0, -650], { yaw: 0.06 }), at('tooth4', 640, 118, 0, { yaw: 2.4 }), at('tooth2', 660, -132, 0, { yaw: 5.2 }),
     at('tooth1', 745, -52, 0, { yaw: 1.5 }), at('tooth5', 770, 58, 0, { yaw: 2 }), at('tooth4', 815, 74, 0, { yaw: 4.4, scale: 1.1 }), at('tooth2', 830, -88, 0, { yaw: 0.4 }),
 
     at('tooth3', 1840, -112, 0, { yaw: 3.3 }), at('tooth7', 1870, 105, 0, { yaw: 1.7, scale: 1.1 }), at('tooth4', 1985, -58, 0, { yaw: 1.2, scale: 1.05 }), at('tooth2', 1985, 62, 0, { yaw: 2.9 }),
