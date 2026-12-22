@@ -11,7 +11,7 @@ uniform vec3 uEye, uVent, uHole; uniform vec4 uBolt; uniform float uSteps;
 ${SKY_GLSL}${EMBER_GLSL}
 const float TALL = 2700.0;
 vec2 spine(float h) { float k = h / 1000.0; return vec2(95.0, 60.0) * k * k; }
-float girth(float h) { return 118.0 + h * 0.20 + 360.0 * smoothstep(800.0, 1900.0, h) + 40.0 * exp(-h / 130.0); }
+float girth(float h) { return 118.0 + h * 0.20 + 520.0 * smoothstep(850.0, 2300.0, h) + 40.0 * exp(-h / 130.0); }
 
 float puff(vec3 q, float lod) {
   float h = q.y, r = girth(h), t = uClock.x;
@@ -22,7 +22,7 @@ float puff(vec3 q, float lod) {
   float mid = textureLod(tVolume, q * 0.0052 + vec3(0.2, -t * 0.014, 0.6), lod).r;
   float tiny = textureLod(tVolume, q * 0.0165 + vec3(0.0, -t * 0.030, 0.0), lod).g;
   float lump = min(r, 330.0);
-  return -skin + (big - 0.58) * lump * 1.5 + (mid - 0.58) * lump * 0.62 + (tiny - 0.58) * lump * 0.15 - smoothstep(1500.0, 2600.0, h) * 460.0;
+  return -skin + (big - 0.58) * lump * 1.5 + (mid - 0.58) * lump * 0.62 + (tiny - 0.58) * lump * 0.15;
 }
 float boltAt(float h, float seed) {
   return (texture2D(tDetail, vec2(h * 0.0011 + seed, seed * 3.1)).r - 0.5) * 260.0 + (texture2D(tDetail, vec2(h * 0.0036, seed * 1.7)).r - 0.5) * 70.0 + (texture2D(tDetail, vec2(h * 0.012, seed * 2.9)).b - 0.5) * 9.0;
@@ -66,7 +66,7 @@ void main() {
   vec3 o = uEye - uVent;
   vec2 q = d.xz; float a = dot(q, q);
   vec2 axis = spine(700.0);
-  float b = dot(o.xz - axis, q), far = b * b - a * (dot(o.xz - axis, o.xz - axis) - 980.0 * 980.0);
+  float b = dot(o.xz - axis, q), far = b * b - a * (dot(o.xz - axis, o.xz - axis) - 1150.0 * 1150.0);
   if (far > 0.0 && b < 0.0) {
     float s = sqrt(far), t0 = max((-b - s) / a, 0.0), t1 = (-b + s) / a;
     if (abs(d.y) > 0.0001) { float y0 = -o.y / d.y, y1 = (TALL - o.y) / d.y; t0 = max(t0, min(y0, y1)); t1 = min(t1, max(y0, y1)); }
@@ -89,7 +89,7 @@ void main() {
           if (dn > 0.0) {
             float r = girth(w.y), open = clamp((dn - puff(w + sun * r * 0.34, 1.0)) / (r * 0.34) * 0.9 + 0.35, 0.0, 1.3);
             float under = clamp((dn - puff(w - vec3(0.0, r * 0.30, 0.0), 1.0)) / (r * 0.30) * 0.9 + 0.30, 0.0, 1.2);
-            float near = exp(-w.y / 210.0), k = 1.0 - exp(-dn * 0.055);
+            float near = exp(-w.y / 210.0), k = (1.0 - exp(-dn * 0.055)) * (1.0 - smoothstep(1050.0, 2500.0, w.y) * 0.93);
             vec3 lit = vec3(0.030, 0.029, 0.034) + vec3(0.20, 0.235, 0.30) * open * open * 0.95;
             lit += vec3(1.0, 0.27, 0.055) * under * (near * 2.4 + exp(-w.y / 900.0) * 0.16);
             lit += ember(0.95 * near * near) * 0.5;

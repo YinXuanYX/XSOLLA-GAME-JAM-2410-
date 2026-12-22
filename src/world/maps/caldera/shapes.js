@@ -130,24 +130,38 @@ export function scree({ seed = 1, count = 46, radius = 16, size = 2.6 }) {
   return crease(join(parts), 0.45);
 }
 
-// Broad table rock with a flat top at y = 0.
-export function mesa({ seed = 1, radius = 60, depth = 90, segs = 84, rows = 26, squash = 0.7, flare = 0.5 }) {
-  const o = seed * 5.9, out = [];
-  const rim = (cx, cz) => radius * (1 + 0.34 * fbm3(cx * 1.4 + o, 1, cz * 1.4, 3) * 1.6);
+// Broad table rock with a level top at y = 0 and cliffs of jointed columns. Points are spread evenly
+// along the rim, so a long ridge is as crisp at its ends as in the middle.
+export function mesa({ seed = 1, radius = 60, depth = 90, step = 4.2, rows = 26, squash = 0.7, flare = 0.4, columns: slim = 7, ragged = 1 }) {
+  const o = seed * 5.9, out = [], rim = [];
+  const lobes = (a) => radius * (1 + 0.30 * fbm3(Math.cos(a) * 1.3 + o, 1, Math.sin(a) * 1.3, 3) * 1.6);
+  const fine = Array.from({ length: 721 }, (_, i) => { const a = (i / 720) * TAU, r = lobes(a); return [Math.cos(a) * r, -Math.sin(a) * r * squash]; });
+  const run = [0];
+  for (let i = 1; i <= 720; i++) run.push(run[i - 1] + Math.hypot(fine[i][0] - fine[i - 1][0], fine[i][1] - fine[i - 1][1]));
+  const segs = Math.round(run[720] / step);
+  for (let i = 0, j = 0; i < segs; i++) {
+    const want = (i / segs) * run[720];
+    while (run[j + 1] < want) j++;
+    const f = (want - run[j]) / (run[j + 1] - run[j] || 1), a = fine[j], b = fine[j + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    rim.push([lerp(a[0], b[0], f), lerp(a[1], b[1], f), -(b[1] - a[1]) / l, (b[0] - a[0]) / l]);
+  }
+  // Outward is whichever side points away from the middle.
+  for (const p of rim) if (p[0] * p[2] + p[1] * p[3] < 0) { p[2] *= -1; p[3] *= -1; }
   for (let k = 0; k <= rows; k++) {
-    const t = k / rows, y = -depth * (1 - t);
-    out.push(Array.from({ length: segs }, (_, i) => {
-      const a = (i / segs) * TAU, cx = Math.cos(a), cz = -Math.sin(a), q = radius * 0.05;
-      const fin = ridged3(cx * 3.1 + o, y * 0.014, cz * 3.1, 3) - 0.46, crag = ridged3(cx * q + o, y * 0.05, cz * q, 4) - 0.42;
-      const [d1, d2] = worley3(cx * radius * 0.1 + o, y * 0.08, cz * radius * 0.1);
-      const ledge = Math.floor(t * 4 + fin) * 0.04;
-      const r = rim(cx, cz) * (1 + (1 - t) * flare - ledge + (fin * 0.26 + crag * 0.36 + (clamp((d2 - d1) * 1.6, 0, 1) - 0.42) * 0.12) * smoothstep(1, 0.93, t));
-      return [cx * r, y, cz * r * squash];
+    const t = k / rows, y = -depth * (1 - t), down = 1 - t;
+    out.push(rim.map(([x, z, nx, nz]) => {
+      const bay = ridged3(x * 0.016 + o, 2, z * 0.016, 3) - 0.46;
+      const col = worley3(x / slim + o, 0.5 + Math.floor(y / 19 + bay * 3) * 1.7, z / slim), joint = clamp((col[1] - col[0]) * 2.6, 0, 1);
+      const stand = noise3(Math.round(x / slim) * 1.9 + o, Math.floor(y / 14 + bay * 4) * 2.3, Math.round(z / slim) * 2.1);
+      const crag = ridged3(x * 0.045 + o, y * 0.04, z * 0.045, 3) - 0.44, bed = Math.floor(down * 4.4 + bay * 1.8) / 4.4;
+      const push = depth * flare * (bed * 0.62 + down * down * 0.5) + (bay * 24 + crag * 9 * ragged) * smoothstep(0, 0.1, down) + (joint - 0.9) * 2.6 + stand * 2.4 * ragged;
+      const chip = t > 0.93 ? -Math.max(0, stand + 0.2) * 5 * ragged : 0;
+      return [x + nx * push, y + chip + (t > 0.93 ? crag * 3 * ragged : 0), z + nz * push];
     }));
   }
   const lip = out.at(-1);
-  for (const [f, y] of [[0.96, 0.7], [0.8, 0.9], [0.45, 1]]) out.push(lip.map((p) => [p[0] * f, y + noise3(p[0] * 0.2 * f, o, p[2] * 0.2 * f) * 0.35, p[2] * f]));
-  return loft(out, { capStart: [0, -depth, 0], capEnd: [0, 1, 0] });
+  for (const [f, y] of [[0.965, 0.4], [0.86, 0.9], [0.6, 0.6], [0.3, 0.9]]) out.push(lip.map((p) => [p[0] * f, y + (noise3(p[0] * 0.07 * f + o, 3, p[2] * 0.07 * f) * 2.4 + noise3(p[0] * 0.3 * f, o, p[2] * 0.3 * f) * 0.5) * ragged, p[2] * f]));
+  return loft(out, { capStart: [0, -depth, 0], capEnd: [0, 0.9, 0] });
 }
 
 // Basalt columns with stepped, broken heads. `step` is how tall one broken shelf is.
@@ -413,40 +427,31 @@ export function cog({ radius = 30, teeth = 22, thick = 8, spokes = 6, missing = 
   return iron(parts);
 }
 
-// The anvil. Its striking face is flat at y = 0, 46 m deep and about 110 m long, horn toward -X.
-export function anvil({ length = 122, width = 48, thick = 25 }) {
-  const parts = [], rows = [], n = 34, corner = 0.16;
-  const ring = (x, half, top, bottom) => {
-    const c = Math.min(half, (top - bottom) / 2) * corner + 0.5, pts = [];
-    for (const [sx, sy] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) for (let k = 0; k <= 2; k++) {
-      const a = (k / 2) * (Math.PI / 2), u = sx * sy > 0 ? Math.sin(a) : Math.cos(a), v = sx * sy > 0 ? Math.cos(a) : Math.sin(a);
-      pts.push([x, (sy > 0 ? top - c : bottom + c) + sy * c * v, sx * (half - c + c * u)]);
-    }
-    return pts;
-  };
-  for (let k = 0; k <= n; k++) {
-    const t = k / n, x = (t - 0.5) * length - 4, horn = clamp((-24 - x) / 41, 0, 1), heel = clamp((x - 40) / 17, 0, 1);
-    const half = (width / 2) * Math.sqrt(Math.max(0.006, 1 - horn ** 1.9));
-    const step = x < -20 && x > -28 ? 1 : 0;
-    const top = horn > 0 ? -2.6 - horn * 1.8 : step ? -2.6 : 0;
-    rows.push(ring(x, half, top, top - lerp(thick, 3.5, horn ** 1.4) + heel * 9));
+// The anvil. Its striking face is flat at y = 0 and 48 m deep. The horn points toward -X, the heel hangs over at +X.
+export function anvil({ width = 48 } = {}) {
+  const half = width / 2, parts = [], soft = (x, z, k, n = 36) => (y, sx, sz, at = 0) => Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * TAU, c = Math.cos(a), s = Math.sin(a), q = 1 / Math.pow(Math.abs(c) ** k + Math.abs(s) ** k, 1 / k);
+    return [c * q * x * sx + at, y, -s * q * z * sz];
+  });
+  const face = soft(40, half, 9), body = soft(31, 21, 6);
+  parts.push(loft([face(-12.5, 0.97, 0.95, 26), face(-11.6, 1, 0.99, 26), face(-1, 1, 1, 26), face(-0.3, 0.992, 0.985, 26), face(0, 0.97, 0.965, 26)], { capStart: [26, -12.5, 0], capEnd: [26, 0, 0] }));
+  parts.push(move(block(13, 9.5, width * 0.86, 0.9, 0.25, 3), -19.5, -7.6, 0));
+  // Horn: a cone laid on its side, its top line rising a little to the tip.
+  const horn = [];
+  for (let k = 0; k <= 20; k++) {
+    const t = k / 20, r = Math.sqrt(Math.max(0, 1 - t ** 1.75)) + 0.012, x = -24 - t * 58, top = -3 + t * 3.4;
+    horn.push(Array.from({ length: 30 }, (_, i) => { const a = (i / 30) * TAU, c = Math.cos(a), s = Math.sin(a); return [x, top - 10.2 * r + s * 10.2 * r * (s < 0 ? 1.12 : 1), c * half * 0.84 * r]; }));
   }
-  parts.push(loft(rows, { capStart: [rows[0][0][0] - 1, -5.6, 0], capEnd: [rows[n][0][0], -8, 0] }));
-  const waist = [];
-  for (const [y, x, z] of [[-20, 46, 21], [-27, 36, 17], [-36, 29, 13.5], [-46, 32, 15], [-54, 43, 21], [-58, 54, 28], [-59, 58, 31], [-70, 58, 31]].reverse()) {
-    waist.push(Array.from({ length: 28 }, (_, i) => {
-      const a = (i / 28) * TAU, c = Math.cos(a), s = Math.sin(a), q = 1 / Math.pow(Math.abs(c) ** 5 + Math.abs(s) ** 5, 0.2);
-      return [c * q * x + 6, y, -s * q * z];
-    }));
-  }
-  parts.push(loft(waist, { capStart: [6, -70, 0], capEnd: [6, -20, 0] }));
-  // Face plate, tool holes, foot bolts and a band of worn lettering.
+  parts.push(loft(horn, { capStart: [-24, -12, 0], capEnd: [-83, 0.3, 0] }));
+  parts.push(loft([[-72, 1.78, 1.5, 6], [-60, 1.78, 1.5, 6], [-58.6, 1.72, 1.45, 6], [-55, 1.5, 1.24, 6], [-48, 1.08, 0.88, 6], [-41, 0.80, 0.68, 6], [-34, 0.74, 0.64, 6], [-27, 0.84, 0.72, 8], [-20, 1.04, 0.90, 9], [-14, 1.14, 1.0, 10], [-11.5, 1.16, 1.02, 10]].map(([y, sx, sz, at]) => body(y, sx, sz, at)), { capStart: [6, -72, 0], capEnd: [10, -11.5, 0] }));
   for (const s of [-1, 1]) {
-    parts.push(move(block(64, 2.2, 1.1, 0.3), 8, -3.2, s * (width / 2 + 0.25)), move(block(58, 1.2, 1.1, 0.3), 8, -17.5, s * (width / 2 + 0.25)));
-    for (let k = 0; k < 13; k++) if (k % 5 !== 3) parts.push(move(block(1, 6.5 - (k % 3) * 1.2, 0.9, 0.15), -14 + k * 3.7, -10, s * (width / 2 + 0.3), 0, 0, ((k * 7) % 5 - 2) * 0.16), move(block(3 - (k % 2), 0.9, 0.9, 0.15), -14 + k * 3.7, -10 + ((k * 5) % 4 - 1.5) * 1.9, s * (width / 2 + 0.3), 0, 0, ((k * 3) % 4 - 1.5) * 0.4));
-    for (const x of [-46, -20, 32, 58]) parts.push(move(new THREE.CylinderGeometry(3, 3.4, 5, 8), x, -57, s * 24), move(new THREE.CylinderGeometry(1.7, 1.7, 9, 10), x, -56, s * 24));
+    parts.push(move(block(74, 1.6, 1.0, 0.3), 25, -2.6, s * (half + 0.1)), move(block(74, 1.1, 1.0, 0.3), 25, -10.4, s * (half + 0.1)));
+    // Worn letters, each as tall as a house.
+    for (let k = 0; k < 15; k++) if (k % 5 !== 3) parts.push(move(block(0.8, 5 - (k % 3) * 0.9, 0.9, 0.15), -6 + k * 4.2, -6.5, s * (half + 0.2), 0, 0, ((k * 7) % 5 - 2) * 0.16), move(block(2.6 - (k % 2), 0.75, 0.9, 0.15), -6 + k * 4.2, -6.5 + ((k * 5) % 4 - 1.5) * 1.3, s * (half + 0.2), 0, 0, ((k * 3) % 4 - 1.5) * 0.4));
+    for (const x of [-40, -16, 28, 52]) parts.push(move(new THREE.CylinderGeometry(3, 3.4, 4, 8), x, -57.5, s * 25), move(new THREE.CylinderGeometry(1.6, 1.6, 9, 10), x, -56, s * 25));
   }
-  return iron(parts, 0.55);
+  parts.push(move(new THREE.TorusGeometry(2.6, 0.5, 6, 20), 58, 0.05, 6, Math.PI / 2));
+  return iron(parts, 0.5);
 }
 
 // The sword nobody finished, lying across the face. Its middle is still hot.
@@ -489,9 +494,11 @@ export function dais({ radius = 27, seed = 3 }) {
     }
   }
   metal.push(move(new THREE.TorusGeometry(radius * 0.8, 0.5, 6, 72), 0, -0.36, 0, Math.PI / 2));
+  // A channel of light runs round the floor between the third and fourth courses.
+  const inlay = new THREE.RingGeometry(1.2 + 4 * 4.25 - 0.28, 1.2 + 4 * 4.25 + 0.28, 90).rotateX(-Math.PI / 2).translate(0, 0.015, 0);
   for (let i = 0; i < 8; i++) { const a = ((i + 0.5) / 8) * TAU; metal.push(move(block(6.5, 0.7, 1.2, 0.12), Math.cos(a) * radius * 0.7, -0.26, -Math.sin(a) * radius * 0.7, 0, a, 0)); }
-  const rock = mesa({ seed: 8, radius: radius * 1.02, depth: 88, squash: 1, flare: 0.4, segs: 64, rows: 22 }).translate(0, -2.2, 0);
-  return { stone: stone(stones), iron: iron(metal), rock };
+  const rock = mesa({ seed: 8, radius: radius * 0.98, depth: 88, squash: 1, flare: 0.2, rows: 24, ragged: 0.45 }).translate(0, -3, 0);
+  return { stone: stone(stones, 0.5, [inlay]), iron: iron(metal), rock };
 }
 
 // Hollow lava tube along a line of points: arched roof, flow ledges on the walls, skylights.
@@ -507,7 +514,7 @@ export function tube({ seed = 1, points, radius = 27, wall = 15, segs = 60, skyl
     let s = (k / n) * length, a = (i / segs) * TAU;
     for (const h of skylights) {
       const [d, dx, dy] = gap(s, a, h);
-      if (d < 1 || d > 1 + 5 / h.size) continue;
+      if (d < 1 - 3.4 / h.size || d > 1 + 3 / h.size) continue;
       s = h.at * length + dx / d; a = h.turn + (dy / d / around) * TAU;
     }
     return [s, a];

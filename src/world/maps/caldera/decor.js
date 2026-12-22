@@ -105,7 +105,7 @@ export class Decor {
   #warm(skim, { scene }) {
     this.hemi ??= scene.children.find((o) => o.isHemisphereLight);
     if (!this.hemi || this.light) return;
-    this.hemi.groundColor.setRGB(0.62 + 2.1 * skim, 0.20 + 0.62 * skim, 0.065 + 0.13 * skim);
+    this.hemi.groundColor.setRGB(0.46 + 2.2 * skim, 0.155 + 0.66 * skim, 0.055 + 0.14 * skim);
   }
 
   // Hands the nearest columns of light to the rock shaders.

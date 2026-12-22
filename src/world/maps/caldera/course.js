@@ -1,6 +1,6 @@
 import { Track } from '../../track.js';
 import { beat } from '../beat.js';
-import { registerTube } from './prefabs.js';
+import { SKYLIGHTS, registerTube } from './prefabs.js';
 
 const LAKE_Y = -34;
 
@@ -14,7 +14,8 @@ const path = [
 
 // The tube follows the line a little above it, which is where people fly.
 const TUBE = [1968, 2262], track = new Track(path);
-registerTube('throat', Array.from({ length: 14 }, (_, i) => track.place(TUBE[0] + ((TUBE[1] - TUBE[0]) * i) / 13, 0, 6).clone()));
+const pour = (at, r, dir, width) => { const s = TUBE[0] + (TUBE[1] - TUBE[0]) * at, out = track.right(s).clone().multiplyScalar(dir); return { at: track.place(s, r, 30).toArray(), dir: [out.x, 0, out.z], width, thick: 1.3, speed: 1.2 }; };
+registerTube('throat', Array.from({ length: 14 }, (_, i) => track.place(TUBE[0] + ((TUBE[1] - TUBE[0]) * i) / 13, 0, 6).clone()), [pour(SKYLIGHTS[0].at, -20, 1, 7), pour(SKYLIGHTS[2].at, -19, 1, 6)]);
 
 // The mountain breathes. Every vent blows on the same beat, and the breath runs down the course about
 // as fast as a good racer flies, so whoever catches one is in step for the next.
@@ -89,7 +90,7 @@ export default {
     ['fang3', 3070, -68, -24, { yaw: 1 }], ['pillar2', 3160, -56, -28, { fixed: true, yaw: 1 }], ['pillar3', 3160, 56, -28, { fixed: true, yaw: 2 }], ['pillar1', 3256, -62, -38, { fixed: true, yaw: 1 }], ['pillar2', 3256, 62, -38, { fixed: true, yaw: 4 }],
     ['chainSpan', 3256, 0, 60],
     // The Anvil.
-    ['anvil', 9999, 0, -20, { ahead: 92 }], ['blade', 9999, 0, -20, { ahead: 108, yaw: 0.06 }], ['anvilRock', 9999, 0, -65, { ahead: 104 }], ['hammer', 9999, 96, -52, { ahead: 96, yaw: 0.7, tilt: 0.5, fixed: true }],
+    ['anvil', 9999, 0, -20, { ahead: 92, fixed: true }], ['blade', 9999, 14, -16.5, { ahead: 106, yaw: 0.05, pitch: 0.62, fixed: true }], ['anvilRock', 9999, 0, -65, { ahead: 104 }], ['hammer', 9999, 96, -52, { ahead: 96, yaw: 0.7, tilt: 0.5, fixed: true }],
     ['pillar1', 9999, -118, -40, { ahead: 60, fixed: true }], ['pillar3', 9999, 122, -40, { ahead: 150, fixed: true }],
   ],
   vistas: [

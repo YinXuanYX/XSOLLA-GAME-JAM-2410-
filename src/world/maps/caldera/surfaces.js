@@ -12,7 +12,9 @@ const low = (albedo, { reach = 48, power = 9 } = {}) => ({
 const mask = (from, to, value) => `smoothstep(${from.toFixed(2)}, ${to.toFixed(2)}, ${value})`;
 
 // Three sizes of broken rock: the cliff, the ledge you could stand on, the edge you could cut a hand on.
-const ROCK = (size) => /* glsl */ `
+const FACET = (k) => /* glsl */ `{ vec3 f = normalize(cross(dFdx(vW), dFdy(vW))); n = normalize(mix(n, dot(f, n) < 0.0 ? -f : f, ${k.toFixed(2)})); }
+`;
+const ROCK = (size) => /* glsl */ `${FACET(0.55)}
   float h = vW.y - LAKE, eye = distance(cameraPosition, vW), close = 1.0 - smoothstep(35.0, 150.0, eye);
   vec4 a = tri(vW, n, ${(0.0105 * size).toFixed(5)}), b = tri(vW, n, ${(0.052 * size).toFixed(5)});
   vec3 push = vec3(0.0);
@@ -47,7 +49,7 @@ export default {
   cinderRock: { ...own, ...low('mix(vec3(0.050,0.047,0.055), vec3(0.15,0.145,0.15), smoothstep(0.35,0.85,n.y) * 0.8 + t * 0.2)'), body: /* glsl */ `${ROCK(1)}${ASH(0.54, 0.80)}
     col = rock; glow = molten(vW, shade, rock, 1.0 - rough);
     ${FISSURES}` },
-  craterWall: { ...own, ...low('mix(vec3(0.036,0.036,0.046), vec3(0.085,0.085,0.10), smoothstep(0.3,0.8,n.y) * 0.8 + t * 0.2)', { reach: 80 }), body: /* glsl */ `
+  craterWall: { ...own, ...low('mix(vec3(0.036,0.036,0.046), vec3(0.085,0.085,0.10), smoothstep(0.3,0.8,n.y) * 0.8 + t * 0.2)', { reach: 80 }), body: /* glsl */ `${FACET(0.45)}
     float h = vW.y - LAKE;
     vec4 a = tri(vW, n, 0.0021), b = tri(vW, n, 0.011);
     vec3 push = vec3(0.0);
@@ -68,7 +70,7 @@ export default {
     float cavity = r1.b * 0.5 + r2.b * 0.5;
     float ledge = smoothstep(0.80, 0.98, sin(vW.y * 1.15 + a.r * 5.0) * 0.5 + 0.5);
     vec3 rock = mix(uRockA, uRockB, smoothstep(0.3, 0.75, b.r * 0.5 + cavity * 0.5)) * mix(0.20, 1.30, smoothstep(0.26, 0.74, cavity));
-    rock = mix(rock, uRockC, smoothstep(0.50, 0.70, a.a) * 0.75);
+    rock = mix(rock, uRockC, smoothstep(0.54, 0.72, a.a) * 0.5);
     float glass = smoothstep(0.46, 0.62, drip.r + (r2.a - 0.5) * 0.3);
     rock = mix(rock, vec3(0.012, 0.010, 0.011), glass * 0.8) * (1.0 + ledge * 0.5);
     shade = normalize(n + push); rough = mix(0.85, 0.24, glass);
@@ -112,7 +114,7 @@ export default {
     push += (across * (fract(tone * 9.1) - 0.5) + vec3(0.0, fract(tone * 5.3) - 0.5, 0.0)) * 0.13 * side;
     float cavity = r1.b * 0.5 + r2.b * 0.5;
     vec3 rock = mix(uMarbleDark, uMarble, clamp(a.r * 0.45 + tone * 0.42 + b.b * 0.2 - 0.14, 0.0, 1.0)) * mix(0.45, 1.25, smoothstep(0.3, 0.7, cavity));
-    rock = mix(rock, uRockC * 1.2, ${mask(0.5, 0.68, 'a.a * 0.7 + b.a * 0.3')} * 0.45);
+    rock = mix(rock, uRockC, ${mask(0.54, 0.70, 'a.a * 0.7 + b.a * 0.3')} * 0.35);
     rock *= 1.0 + worn * 0.35 * (1.0 - mortar);
     float soot = texture2D(tDetail, vec2((abs(n.x) > abs(n.z) ? vW.z : vW.x) * 0.045, vW.y * 0.006)).r;
     rock *= mix(1.0, 0.30, smoothstep(0.44, 0.72, soot * 0.7 + a.a * 0.35)) * (1.0 - mortar * 0.80) * (1.0 - gone * 0.72);
@@ -124,7 +126,7 @@ export default {
     float vein = smoothstep(0.62, 0.78, a.r * 0.6 + a.a * 0.5) * exp(-h / 42.0);
     glow += ember(mortar * vein * 0.60);
     glow += ember((0.95 - cavity * 0.8) * exp(-h * 0.5 + 0.35)) * smoothstep(8.0, 0.0, h);
-    if (vS.x > 9000.0) { col = vec3(0.02); glow = ember(0.62 + 0.10 * sin(uClock.x * 5.1 + vW.y + vW.x) * sin(uClock.x * 2.3 + vW.z)) * 1.1; }` },
+    if (vS.x > 9000.0) { col = vec3(0.02); glow = ember(0.46 + 0.07 * sin(uClock.x * 5.1 + vW.y + vW.x) * sin(uClock.x * 2.3 + vW.z)) * 1.2; }` },
   forgeIron: { ...own, ...low('mix(vec3(0.045,0.043,0.050), vec3(0.11,0.066,0.048), t * t)', { power: 11 }), body: /* glsl */ `
     float h = vW.y - LAKE, eye = distance(cameraPosition, vW);
     vec4 a = tri(vW, n, 0.03), b = tri(vW, n, 0.15);

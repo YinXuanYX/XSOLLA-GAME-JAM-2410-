@@ -32,8 +32,8 @@ const RECIPES = {
   anvil: () => solid('forgeIron', S.anvil({})),
   blade: () => solid('hotIron', S.blade({})),
   hammer: () => solid('forgeIron', S.hammer({}), { coarse: 1.4 }),
-  anvilRock: () => solid('cinderRock', S.mesa({ seed: 5, radius: 104, depth: 70, squash: 0.62, segs: 110, rows: 28 }), { coarse: 3.4 }),
-  ridge: () => solid('cinderRock', S.mesa({ seed: 7, radius: 112, depth: 74, squash: 0.32, segs: 150, rows: 34, flare: 0.22 }), ROCK),
+  anvilRock: () => solid('cinderRock', S.mesa({ seed: 5, radius: 104, depth: 66, squash: 0.62, rows: 14, flare: 0.3 }), { coarse: 3.4 }),
+  ridge: () => solid('cinderRock', S.mesa({ seed: 7, radius: 112, depth: 74, squash: 0.30, rows: 30, flare: 0.16, step: 3.6 }), ROCK),
   shelf: () => solid('cinderRock', S.mesa({ seed: 2, radius: 46, depth: 74, squash: 0.8 }), ROCK),
   fang1: () => solid('cinderRock', S.spires({ seed: 1, radius: 15, height: 78, satellites: 5 }), ROCK),
   fang2: () => solid('cinderRock', S.spires({ seed: 2, radius: 19, height: 116, satellites: 5, lean: 0.12 }), ROCK),
@@ -50,6 +50,8 @@ const RECIPES = {
 };
 for (const [name, build] of Object.entries(RECIPES)) registerPrefab(name, build);
 
-export function registerTube(name, points) {
-  registerPrefab(name, () => solid('lavaTube', S.tube({ seed: 3, points, skylights: [{ at: 0.27, turn: 1.9, size: 13 }, { at: 0.47, turn: 1.25, size: 17 }, { at: 0.70, turn: 1.75, size: 12 }] }), { coarse: 2.4 }));
+// `at` is how far along the tube a skylight opens, `turn` where on the roof. Lava pours through some of them.
+export const SKYLIGHTS = [{ at: 0.26, turn: 1.95, size: 13 }, { at: 0.48, turn: 1.25, size: 17 }, { at: 0.72, turn: 1.8, size: 12 }];
+export function registerTube(name, points, falls) {
+  registerPrefab(name, () => solid('lavaTube', S.tube({ seed: 3, points, skylights: SKYLIGHTS }), { coarse: 2.4, falls }));
 }

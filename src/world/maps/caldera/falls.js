@@ -84,6 +84,8 @@ export class Falls {
           float skin = smoothstep(0.44, 0.62, strand + (a - 0.5) * 0.5);
           float T = mix(0.88, 0.64, vF.z) - skin * mix(0.34, 0.40, vF.z) - rim * rim * 0.16 + vClot * 0.22 + smoothstep(0.42, 0.30, strand) * 0.14;
           if (vF.w > 2.0) T = mix(0.86, 0.56, vF.z) - smoothstep(0.42, 0.60, a * 0.6 + b * 0.4) * 0.42 - rim * 0.3;
+          float vein = texture2D(tDetail, vec2(age * 0.23 + c * 0.1, x * 1.65 + a * 0.3)).a, clot = texture2D(tDetail, vec2(x * 0.42, age * 0.95)).b;
+          if (vF.w < 2.0) T += (vein - 0.5) * 0.34 + (clot - 0.5) * 0.30 - smoothstep(0.55, 1.0, abs(vF.x) / (5.0 + vF.z * 3.0)) * 0.12;
           vec3 col = ember(max(T, 0.22));
           #ifdef LIGHT
             col *= 0.6;

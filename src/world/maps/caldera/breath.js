@@ -87,8 +87,9 @@ export class Vents {
         void main() {
           float face = abs(dot(normalize(vN), normalize(cameraPosition - vW)));
           float n = texture2D(tDetail, vec2(atan(vN.z, vN.x) * 0.6366, vW.y * 0.021 - uClock.x * 1.5)).r;
-          float body = smoothstep(0.02, 0.75, face) * smoothstep(mix(0.24, 0.72, vJ.x * vJ.x), 1.05, n * 0.7 + vJ.y * 0.6 + 0.15) * vJ.w;
-          float T = mix(0.86, 1.1, vJ.z) - vJ.x * mix(0.42, 0.26, vJ.z) - (1.0 - face) * 0.14 + (n - 0.5) * 0.36;
+          float n2 = texture2D(tDetail, vec2(atan(vN.z, vN.x) * 1.9 + vJ.y * 0.3, vW.y * 0.063 - uClock.x * 2.7)).r;
+          float body = smoothstep(0.02, 0.70, face) * smoothstep(mix(0.22, 1.02, vJ.x * vJ.x), mix(0.62, 1.20, vJ.x), n * 0.62 + n2 * 0.38 + vJ.y * 0.45) * vJ.w;
+          float T = mix(0.86, 1.1, vJ.z) - vJ.x * mix(0.42, 0.26, vJ.z) - (1.0 - face) * 0.14 + (n - 0.5) * 0.34 + (n2 - 0.5) * 0.36;
           vec3 col = ember(max(T, 0.2));
           #ifdef LIGHT
             col *= 0.6;
