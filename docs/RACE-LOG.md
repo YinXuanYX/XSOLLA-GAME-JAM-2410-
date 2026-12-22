@@ -32,7 +32,7 @@ Maps must also be fun, each with its own special mechanic:
 8. [x] Azure Teeth (`race/lagoon`, merged). Low about 1.1x course 1, 56 calls, 245k triangles. High 1.25x
 9. [ ] Merge all, real races with `tools/race.mjs`, pictures for maps 1 to 3 in `public/maps`
 9b. [x] Reviews of the mode itself. Break it: 2 critical, 7 major, 16 minor, all fixed, its tests are now `tests/server-fair.test.mjs` and `tests/break/`. Play it: fun 6, clarity 6. Problems 1 to 6 and 8 to 10 done, measured with `tools/matches.mjs`. Open: 7 (waiting time, only results shortened), additions 4 and 5 (revenge, awards)
-10. [ ] Unbiased review by fresh agents who built nothing and get no builder notes: multiplayer feature, playability of each map, looks of each map
+10. [ ] Unbiased review of the maps, running: looks, playability, and performance (this one also fixes, branch `race/fast`)
 11. [ ] Fix what they find, then a second fresh review of the fixes
 12. [ ] Improvement backlog below
 13. [ ] README, final report
@@ -41,6 +41,9 @@ Maps must also be fun, each with its own special mechanic:
 
 | Slice | Agent id | Worktree |
 | --- | --- | --- |
+| review: looks | a06487f9fdb6e7dd9 | .claude/worktrees/agent-a06487f9fdb6e7dd9 |
+| review: how maps play | a4ceea6ee48225294 | .claude/worktrees/agent-a4ceea6ee48225294 |
+| performance, `race/fast` | a524da73c6d63ec95 | .claude/worktrees/agent-a524da73c6d63ec95 |
 
 All five hit the usage limit at about 1:10 and were resumed at 5:47. Tell workers to be economical: five at once use up a five hour window in about an hour.
 
