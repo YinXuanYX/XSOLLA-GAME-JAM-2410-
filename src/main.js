@@ -1,615 +1,623 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass }     from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass }      from 'three/addons/postprocessing/OutputPass.js';
-import { CONFIG } from './config.js';
-import { PhysicsWorld } from './PhysicsWorld.js';
-import { PlayerController } from './PlayerController.js';
-import { CameraController } from './CameraController.js';
-import { GrappleSystem } from './GrappleSystem.js';
-import { LevelGenerator } from './LevelGenerator.js';
-import { UIManager } from './UIManager.js';
-import { AudioSynth } from './AudioSynth.js';
+import { FLIGHT, SEA_Y, COLORS } from './core/constants.js';
+import { clamp } from './core/noise.js';
+import { FixedClock } from './core/clock.js';
+import { Atmosphere, MOODS, blendMood } from './render/atmosphere.js';
+import { Pipeline, QUALITY, routeLayers } from './render/pipeline.js';
+import { shareAtmosphere } from './render/atmosphere.js';
+import { COURSES, COURSE_LIST } from './world/courses.js';
+import { Level } from './world/level.js';
+import { LevelView } from './world/view.js';
+import { PLAYER_UNIFORM, dress } from './world/foliage.js';
+import { prefab } from './world/prefabs.js';
+import { PALETTES, surface } from './render/surfaces.js';
+import { Lightning } from './world/scenery.js';
+import { sideColor } from './world/markers.js';
+import baked from './world/baked.json';
+import { Run } from './game/run.js';
+import { Pilot, eyeFor } from './game/pilot.js';
+import { ChaseCamera, Director } from './game/camera.js';
+import { Effects } from './game/effects.js';
+import { Ghost, Recorder, Save, medalFor, nextMedal } from './game/save.js';
+import { Avatar } from './actors/Avatar.js';
+import { AudioEngine } from './audio/AudioEngine.js';
+import { UI } from './ui/UI.js';
 
-/**
- * ============================================================================
- * AERO-HOOK // MASTER GAME ENTRY POINT & FSM GAME LOOP (VERSION 4.0)
- * ============================================================================
- */
+const params = new URLSearchParams(location.search);
+const GOLD = new THREE.Color(COLORS.GOLD), WHITE = new THREE.Color(1, 0.96, 0.88);
+const BIOMES = ['dawn', 'storm', 'night'];
+const BIOME_SPAN = 1800;
 
-// 1. Three.js Core Scene & Perspective Camera
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(CONFIG.COLORS.SKY_BOTTOM);
-scene.fog = new THREE.FogExp2(CONFIG.COLORS.FOG, 0.0048);
-
-const camera = new THREE.PerspectiveCamera(
-  CONFIG.CAMERA.BASE_FOV,
-  window.innerWidth / window.innerHeight,
-  0.1,
-  1200
-);
-
-// 2. High-Performance WebGL Renderer with Shadows & Tone Mapping
-const renderer = new THREE.WebGLRenderer({
-  antialias: true,
-  logarithmicDepthBuffer: true,
-  powerPreference: 'high-performance',
-});
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false, depth: false });
+renderer.debug.checkShaderErrors = import.meta.env.DEV;
 renderer.shadowMap.enabled = true;
+renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+document.getElementById('stage').append(renderer.domElement);
 
-const container = document.getElementById('game-container') || document.body;
-container.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.3, 6000);
+const atmosphere = new Atmosphere(scene, renderer);
+const pipeline = new Pipeline(renderer, scene, camera);
+const chase = new ChaseCamera(camera);
+const director = new Director(camera);
+const effects = new Effects();
+const avatar = new Avatar();
+const ghostAvatar = new Avatar({ ghost: true });
+const audio = new AudioEngine();
+const save = new Save();
+const recorder = new Recorder();
+const lightning = new Lightning();
+scene.add(shareAtmosphere(effects.root), lightning.mesh);
+for (const a of [avatar, ghostAvatar]) for (const o of [a.object3D, ...a.worldObjects]) scene.add(routeLayers(shareAtmosphere(o)));
+routeLayers(scene);
+avatar.object3D.traverse((o) => { if (o.isSkinnedMesh && !o.customDepthMaterial) o.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); });
 
-// 2b. Post-Processing Pipeline (UnrealBloomPass + OutputPass)
-export const composer = new EffectComposer(renderer);
-composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-composer.addPass(new RenderPass(scene, camera));
+const state = { mode: 'menu', level: null, view: null, run: null, pilot: null, ghost: null, time: 0, clock: new FixedClock(), slow: 1, burst: 0, veiled: false, hint: null, biome: null, thunder: 6, frozen: false };
+const keys = new Set();
+const mouse = { left: false, right: false, burst: false };
+const drawn = new THREE.Vector3(), ghostP = new THREE.Vector3(), ghostV = new THREE.Vector3(), _v = new THREE.Vector3();
+const input = { yaw: 0, pitch: 0, moveX: 0, moveZ: 0, left: false, right: false, burst: false, eye: new THREE.Vector3(), aim: new THREE.Vector3() };
 
-export const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(window.innerWidth, window.innerHeight),
-  CONFIG.BLOOM?.STRENGTH ?? 0.45,
-  CONFIG.BLOOM?.RADIUS ?? 0.30,
-  CONFIG.BLOOM?.THRESHOLD ?? 0.72
-);
-bloomPass.threshold = 0.72;
-bloomPass.strength = 0.45;
-bloomPass.radius = 0.30;
-composer.addPass(bloomPass);
-composer.addPass(new OutputPass());
-
-// 3. Directional & Atmospheric Lighting
-const hemiLight = new THREE.HemisphereLight(
-  CONFIG.COLORS.SKY_TOP,
-  CONFIG.COLORS.SKY_BOTTOM,
-  0.85
-);
-scene.add(hemiLight);
-
-const sunLight = new THREE.DirectionalLight(0xfff7ed, 1.4);
-sunLight.position.set(70, 140, 60);
-sunLight.castShadow = true;
-sunLight.shadow.mapSize.width = 2048;
-sunLight.shadow.mapSize.height = 2048;
-sunLight.shadow.camera.near = 10;
-sunLight.shadow.camera.far = 400;
-sunLight.shadow.camera.left = -60;
-sunLight.shadow.camera.right = 60;
-sunLight.shadow.camera.top = 60;
-sunLight.shadow.camera.bottom = -60;
-sunLight.shadow.bias = -0.0004;
-scene.add(sunLight);
-
-const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.4);
-fillLight.position.set(-60, -40, -50);
-scene.add(fillLight);
-
-// Subtle rim light from above-behind camera so gunmetal cyber-suit catches crisp specular highlights
-const playerRimLight = new THREE.DirectionalLight(0xd8f0ff, 1.8);
-playerRimLight.position.set(0, 30, 40);
-scene.add(playerRimLight);
-scene.add(playerRimLight.target);
-
-// Subtle front-fill light to illuminate chest plates and reactor core details
-const playerFillLight = new THREE.DirectionalLight(0x5088aa, 0.9);
-playerFillLight.position.set(0, 10, -20);
-scene.add(playerFillLight);
-scene.add(playerFillLight.target);
-
-// 4. Subsystem Instantiations
-export const physicsWorld = new PhysicsWorld();
-export const levelGen = new LevelGenerator(scene, physicsWorld);
-export const player = new PlayerController(scene, physicsWorld);
-export const cameraCtrl = new CameraController(camera, renderer.domElement);
-export const grapple = new GrappleSystem(scene, camera, player, CONFIG);
-export const ui = new UIManager();
-export const audio = new AudioSynth();
-
-if (typeof window !== 'undefined') {
-  window.game = {
-    physicsWorld,
-    levelGen,
-    player,
-    cameraCtrl,
-    grapple,
-    ui,
-    audio,
-    get gameState() { return gameState; },
-    triggerCourseClear,
-    restartCourse,
-    switchCourse,
-  };
+for (const id of [1, 2, 3]) {
+  const t = baked[id]?.time;
+  if (t) COURSES[id].medals = { author: round(t * 1.05), gold: round(t * 1.22), silver: round(t * 1.55), bronze: round(t * 2.3) };
 }
+function round(v) { return Math.round(v * 10) / 10; }
 
-// 5. Game State Machine (FSM)
-// States: 'MENU', 'READY', 'RUNNING', 'DYING', 'DEAD', 'FINISHING', 'FINISHED'
-export let gameState = 'MENU';
-export let finishAnimStartTime = 0;
-export let pendingFinishData = null;
-export let currentCourseId = 1;
-export let runStartTime = 0;
-export let runElapsedTime = 0;
-export let maxEndlessDistance = 0;
-export let deathStartTime = 0;
-export let deathOverlayShownTime = 0;
+const ui = new UI({
+  onStart: (id) => play(id),
+  onRestart: () => restart(),
+  onResume: () => resume(),
+  onMenu: () => menu(),
+  onSettings: (s) => { save.settings = { ...s }; save.write(); applySettings(); },
+  onHover: (id) => { audio.uiMove(); if (state.mode === 'menu' && Number.isFinite(id)) queuePreview(id); },
+  onSelect: () => { audio.unlock(); audio.uiSelect(); },
+});
 
-// Input State
-const keys = {
-  KeyW: false,
-  KeyA: false,
-  KeyS: false,
-  KeyD: false,
-};
-
-// Global context menu prevention for right-click grapple (Mouse2)
-window.addEventListener('contextmenu', (e) => e.preventDefault());
-
-/**
- * Initializes and unlocks Web Audio on first user gesture.
- */
-function unlockAudio() {
-  audio.init();
-}
-window.addEventListener('click', unlockAudio, { once: true });
-window.addEventListener('keydown', unlockAudio, { once: true });
-
-/**
- * Triggers the player death sequence into the 'DYING' state.
- * Releases grapple lines, plays death audio, cuts wind/reel sounds,
- * and shatters the player avatar into 32 Red/Blue octahedron shards.
- *
- * @param {string} [reason='Void Fall'] Cause of death for diagnostics
- */
-export function triggerPlayerDeath(reason = 'Void Fall') {
-  if (gameState === 'DYING' || gameState === 'DEAD') return;
-
-  console.warn(`[AERO-HOOK] Player death: ${reason} at pos: (${player.body.position.x.toFixed(1)}, ${player.body.position.y.toFixed(1)}, ${player.body.position.z.toFixed(1)})`);
-  gameState = 'DYING';
-  deathStartTime = performance.now();
-  deathOverlayShownTime = 0;
-  grapple.releaseAll();
-  audio.playDeath();
-  audio.updateWindAndReel(0, false, false);
-  player.triggerExplosion();
-}
-
-/**
- * Backward-compatible death trigger alias.
- */
-export function triggerDeath(reason = 'Void Fall') {
-  triggerPlayerDeath(reason);
-}
-
-/**
- * Enters the 'FINISHING' state when the player is captured by the Black Hole.
- * The speedrun time is frozen at this exact moment; the implosion/supernova
- * animation does not count toward it. The win overlay opens once it completes.
- */
-export function triggerCourseClear() {
-  if (gameState !== 'RUNNING') return;
-
-  const nowMs = performance.now();
-  const finalTimeMs = nowMs - runStartTime;
-  runElapsedTime = finalTimeMs / 1000;
-
-  gameState = 'FINISHING';
-  finishAnimStartTime = nowMs;
-  pendingFinishData = {
-    time: runElapsedTime,
-    courseId: currentCourseId,
-    course: levelGen.currentCourse,
-    medal: ui.calculateMedal(currentCourseId, runElapsedTime),
-  };
-
-  grapple.releaseAll();
-  player.body.velocity.set(0, 0, 0);
-  player.body.force.set(0, 0, 0);
-  if (player.body.angularVelocity) player.body.angularVelocity.set(0, 0, 0);
-
-  levelGen.triggerBlackHoleExplosion();
-  audio.playBlackHoleExplosion ? audio.playBlackHoleExplosion() : audio.playCourseClear();
-  audio.updateWindAndReel(0, false, false);
-}
-
-/**
- * Instantly resets course back to 'READY' state in < 50ms without reloading the page.
- *
- * @param {boolean} [recenterCamera=true]
- */
-export function restartCourse(recenterCamera = true) {
-  deathStartTime = 0;
-  deathOverlayShownTime = 0;
-  finishAnimStartTime = 0;
-  pendingFinishData = null;
-  levelGen.resetBlackHole();
-  grapple.reset();
-  player.reset(0, 3, 0);
-
-  if (recenterCamera) {
-    cameraCtrl.reset(0, 0.28); // Aim upwards towards arch/monolith for immediate grapple feedback
+function applySettings() {
+  const s = save.settings;
+  Object.assign(chase.settings, { sensitivity: s.sensitivity, invertY: s.invertY, fov: s.fov, shake: s.shake });
+  audio.setVolumes(s);
+  const q = QUALITY[s.quality] ?? QUALITY.high;
+  if (pipeline.quality !== q || !pipeline.w) {
+    pipeline.dynamic = 1;
+    pipeline.setQuality(q);
+    atmosphere.setShadowQuality(q.shadow, 150);
   }
+  state.adaptive = s.quality === 'auto' && !params.has('fixed');
+}
 
-  runStartTime = 0;
-  runElapsedTime = 0;
-  maxEndlessDistance = 0;
-  gameState = 'READY';
+function setBiome(name) {
+  state.biome = name;
+  atmosphere.setMood(MOODS[name]);
+  pipeline.setMood(MOODS[name]);
+}
 
-  ui.hideOverlay();
-  ui.updateHUD({
-    speed: 0,
-    leftActive: false,
-    rightActive: false,
-    targetInfo: null,
-    elapsedTime: 0,
-    courseId: currentCourseId,
-    distanceTraveled: 0,
-    sessionStatus: 'READY',
+const levels = new Map();
+function load(id) {
+  if (state.level?.course.id === id) return;
+  state.view?.dispose();
+  if (!levels.has(id)) levels.set(id, new Level(COURSES[id], baked[id]));
+  const level = levels.get(id);
+  setBiome(level.course.biome);
+  const view = new LevelView(level, { density: pipeline.quality.grass });
+  scene.add(view.root);
+  pipeline.clouds.setCourse(level.track.outline());
+  Object.assign(state, { level, view, run: new Run(level) });
+  lightning.life = 0;
+  lightning.update(0);
+  pipeline.avg = undefined;
+  pipeline.hold = 150;
+  compile();
+}
+
+// Programs depend on where they draw, so compile against the game's own target.
+function compile() {
+  renderer.setRenderTarget(pipeline.a);
+  camera.layers.enableAll();
+  const done = renderer.compileAsync(scene, camera);
+  camera.layers.set(0);
+  return done;
+}
+
+// Builds the shaders of every biome behind the boot screen, so no course hitches on first sight.
+async function warmUp() {
+  const kit = new THREE.Group(), dot = new THREE.TetrahedronGeometry(0.01);
+  dot.setAttribute('color', new THREE.BufferAttribute(new Float32Array(dot.attributes.position.count * 3), 3));
+  for (const kind of ['terrain', 'marble', 'statue', 'basalt', 'basaltRock', 'cave', 'gold', 'copper', 'glow', 'crystal', 'thorn']) {
+    const mesh = new THREE.Mesh(dot, surface(kind));
+    mesh.receiveShadow = true;
+    kit.add(mesh);
+  }
+  for (const mood of ['dawn', 'night']) kit.add(dress({ prefab: prefab('island4') }, PALETTES[mood], 0.01));
+  kit.position.y = -400;
+  scene.add(kit);
+  await Promise.race([compile(), new Promise((r) => setTimeout(r, 9000))]);
+  kit.removeFromParent();
+}
+
+let previewTimer = 0;
+function queuePreview(id) {
+  clearTimeout(previewTimer);
+  if (id === 4 || state.level?.course.id === id) return;
+  previewTimer = setTimeout(async () => {
+    if (state.mode !== 'menu') return;
+    await ui.veil(true);
+    if (state.mode === 'menu') { load(id); attract(); }
+    ui.veil(false);
+  }, 450);
+}
+
+function attract() {
+  state.run.restart();
+  state.pilot = new Pilot(state.run, { skill: 0.92, seed: Math.floor(Math.random() * 1e6) });
+  avatar.reset(state.run.flight.position, state.level.spawnYaw);
+  avatar.setVisible(true);
+  ghostAvatar.setVisible(false);
+  state.view.reset();
+  director.cut();
+}
+
+function menu() {
+  state.mode = 'menu';
+  if (document.pointerLockElement) document.exitPointerLock();
+  if (state.level?.endless || !state.level) load(1);
+  attract();
+  audio.setMood('menu');
+  ui.showMenu({ courses: COURSE_LIST, records: save.records, settings: save.settings });
+}
+
+async function play(id) {
+  if (state.loading) return;
+  state.loading = true;
+  clearTimeout(previewTimer);
+  audio.unlock();
+  lockPointer();
+  if (state.level?.course.id !== id) {
+    state.veiled = true;
+    await ui.veil(true);
+  }
+  load(id);
+  state.loading = false;
+  state.mode = 'playing';
+  state.pilot = params.has('auto') ? new Pilot(state.run, { skill: Number(params.get('auto')) || 1, seed: 5 }) : null;
+  audio.setMood(state.level.course.biome);
+  ui.showGame(state.level.course);
+  restart();
+}
+
+function lockPointer() {
+  if (params.has('auto') || document.pointerLockElement) return;
+  const p = renderer.domElement.requestPointerLock?.({ unadjustedMovement: true });
+  p?.catch?.(() => renderer.domElement.requestPointerLock()?.catch?.(() => {}));
+}
+
+function restart() {
+  const { run, level, view } = state;
+  run.restart();
+  run.drain();
+  state.mode = 'playing';
+  state.slow = 1;
+  state.clock.reset();
+  state.hint = null;
+  if (level.endless && state.biome !== 'dawn') { setBiome('dawn'); view.recolour('dawn', 'dawn', 0); }
+  view.reset();
+  recorder.clear();
+  const record = save.records[level.course.id];
+  state.ghost = record?.ghost ? new Ghost(record.ghost) : null;
+  if (state.pilot) state.pilot = new Pilot(run, { skill: Number(params.get('auto')) || 1, seed: 5 });
+  chase.face(level.spawnYaw, 0.16);
+  chase.camera.fov = chase.settings.fov;
+  drawn.copy(run.flight.position);
+  avatar.reset(drawn, level.spawnYaw);
+  avatar.setVisible(true);
+  ghostAvatar.setVisible(Boolean(state.ghost));
+  if (state.ghost) ghostAvatar.reset(drawn, level.spawnYaw);
+  ui.showGame(level.course);
+  ui.hint(null);
+  cover(false);
+  lockPointer();
+}
+
+function pause() {
+  if (state.mode !== 'playing') return;
+  state.mode = 'paused';
+  mouse.left = mouse.right = false;
+  if (document.pointerLockElement) document.exitPointerLock();
+  ui.showPause();
+}
+
+function resume() {
+  state.mode = 'playing';
+  ui.showGame(state.level.course);
+  lockPointer();
+}
+
+function cover(on) {
+  if (state.veiled === on) return;
+  state.veiled = on;
+  ui.veil(on);
+}
+
+function readInput() {
+  if (state.pilot) return;
+  chaseEye();
+  input.yaw = chase.yaw;
+  input.pitch = chase.pitch;
+  const has = (...codes) => codes.some((c) => keys.has(c));
+  input.moveX = (has('KeyD', 'ArrowRight') ? 1 : 0) - (has('KeyA', 'ArrowLeft') ? 1 : 0);
+  input.moveZ = (has('KeyW', 'ArrowUp') ? 1 : 0) - (has('KeyS', 'ArrowDown') ? 1 : 0);
+  input.left = mouse.left || has('KeyQ');
+  input.right = mouse.right || has('KeyE');
+  input.burst = mouse.burst;
+}
+
+// The aim ray starts at the camera, turned to where the mouse points right now.
+function chaseEye() {
+  const cp = Math.cos(chase.pitch);
+  input.aim.set(-Math.sin(chase.yaw) * cp, Math.sin(chase.pitch), -Math.cos(chase.yaw) * cp);
+  if (state.mode === 'playing' && chase.eye.lengthSq()) input.eye.copy(chase.eye);
+  else eyeFor(state.run.flight.position, chase.yaw, chase.pitch, input.eye, input.aim);
+}
+
+function simulate(dt) {
+  const { run } = state;
+  readInput();
+  const alpha = state.clock.advance(dt * state.slow, (step) => {
+    const command = state.pilot ? state.pilot.step(step) : input;
+    run.step(step, command);
+    if (state.mode === 'playing' && run.state === 'running') recorder.sample(run.time, run.flight.position);
+    input.burst = mouse.burst = false;
   });
+  drawn.lerpVectors(run.flight.previous, run.flight.position, alpha);
 }
 
-/**
- * Switches the active course preset, regenerates chunks, and resets player.
- *
- * @param {number} presetId 1, 2, 3, or 4
- */
-export function switchCourse(presetId = 1) {
-  if (presetId < 1 || presetId > 4) return;
-  currentCourseId = presetId;
+const PRAISE = ['Sync', 'Sync', 'In rhythm', 'In rhythm', 'Flowing', 'Flowing', 'Perfect line'];
 
-  levelGen.loadCourse(presetId);
-  ui.setCourse(presetId);
-  restartCourse(true);
-}
-
-// 6. Hazard Body Contact Listener
-player.body.addEventListener('collide', (event) => {
-  if (gameState !== 'RUNNING' && gameState !== 'READY') return;
-  const otherBody = event.body;
-  if (
-    otherBody?.userData?.type === 'HAZARD' ||
-    levelGen.hazardBodies.includes(otherBody)
-  ) {
-    triggerPlayerDeath('Contact with orange neon lava hazard tile');
-  }
-});
-
-// 7. Input Event Listeners
-window.addEventListener('keydown', (e) => {
-  if (e.code in keys) {
-    keys[e.code] = true;
-  }
-
-  // [R] Quick Restart
-  if (e.code === 'KeyR') {
-    restartCourse();
-  }
-
-  // [1-4] Course Presets Switcher
-  if (e.code === 'Digit1') switchCourse(1);
-  if (e.code === 'Digit2') switchCourse(2);
-  if (e.code === 'Digit3') switchCourse(3);
-  if (e.code === 'Digit4') switchCourse(4);
-
-  // [Enter] or [Space] on Menu to Launch
-  if (gameState === 'MENU' && (e.code === 'Enter' || e.code === 'Space')) {
-    requestPointerLockAndLaunch();
-  }
-});
-
-window.addEventListener('keyup', (e) => {
-  if (e.code in keys) {
-    keys[e.code] = false;
-  }
-});
-
-window.addEventListener('mousedown', (e) => {
-  unlockAudio();
-
-  // If in overlay menu, clicking requests pointer lock and begins course
-  if (gameState === 'MENU') {
-    requestPointerLockAndLaunch();
-    return;
-  }
-
-  // If in the DYING animation, ignore clicks so the shatter explosion plays out cleanly
-  if (gameState === 'DYING' || gameState === 'FINISHING') {
-    return;
-  }
-
-  // If in DEAD or FINISHED overlay, allow restart on click with a 250ms debouncing delay
-  if (gameState === 'DEAD' || gameState === 'FINISHED') {
-    if (performance.now() - deathOverlayShownTime < 250) {
-      return;
-    }
-    if (!document.pointerLockElement) {
-      document.body.requestPointerLock();
-    }
-    restartCourse();
-    return;
-  }
-
-  // PointerLock check: only fire hooks when mouse is locked
-  if (!document.pointerLockElement) {
-    document.body.requestPointerLock();
-    return;
-  }
-
-  if (gameState === 'READY' || gameState === 'RUNNING') {
-    const side = e.button === 0 ? 'left' : (e.button === 2 ? 'right' : null);
-    if (!side) return;
-
-    const attached = grapple.tryFireHook(side, levelGen.grappleableMeshes);
-    if (attached) {
-      audio.playHookFire(side);
-      audio.playHookHit();
-
-      // Successful hook attachment immediately starts the speedrun timer
-      if (gameState === 'READY') {
-        gameState = 'RUNNING';
-        runStartTime = performance.now();
+function react(e) {
+  const { run, view, level } = state, p = run.flight.position, live = state.mode === 'playing', v = run.flight.velocity;
+  switch (e.type) {
+    case 'fire': if (live) audio.hookFire(e.side); break;
+    case 'hook': {
+      effects.ropes[e.side].attach(e.point);
+      const color = sideColor(e.side);
+      effects.spray(e.point, color, { count: e.sync ? 26 : 16, normal: e.lantern ? null : e.normal, speed: e.sync ? 16 : 11 });
+      effects.ring(e.point, e.sync ? WHITE : color, e.sync ? 9 : 4.5, e.sync ? 0.5 : 0.35);
+      if (e.lantern) view.lanterns.flare(e.lantern);
+      if (live) {
+        audio.hookHit(e.side, { sync: e.sync });
+        chase.shake(0.12);
+        chase.kick = Math.min(1, chase.kick + 0.16);
+        if (e.sync && e.chain % 5 === 0) ui.toast(`${PRAISE[Math.min(6, e.chain / 5)]} ×${e.chain}`, 'sync');
       }
+      break;
     }
-  }
-});
-
-window.addEventListener('mouseup', (e) => {
-  const side = e.button === 0 ? 'left' : (e.button === 2 ? 'right' : null);
-  if (side) {
-    grapple.releaseHook(side);
-  }
-});
-
-// Pointer Lock State Changes
-document.addEventListener('pointerlockchange', () => {
-  if (document.pointerLockElement) {
-    if (gameState === 'MENU') {
-      gameState = 'READY';
-      restartCourse(false);
+    case 'release': effects.ropes[e.side].release(); if (live) audio.hookRelease(e.side, e.speed); break;
+    case 'gate': {
+      if (e.hit) view.gates.hit(e.index);
+      if (e.hit) effects.spray(p, GOLD, { count: 46, speed: 24, carry: _v.copy(v).multiplyScalar(0.7), size: 0.2, life: 0.8, gravity: 6 });
+      if (!live) break;
+      if (e.hit) { audio.gate(e.index, e.total); chase.kick = 1; chase.shake(0.18); }
+      const best = save.records[level.course.id]?.splits?.[e.index];
+      if (!level.endless) ui.split({ index: e.index + 1, total: e.total, delta: best === undefined ? null : e.time - best });
+      break;
     }
-  }
-});
-
-function requestPointerLockAndLaunch() {
-  document.body.requestPointerLock();
-  if (gameState === 'MENU') {
-    gameState = 'READY';
-    restartCourse(false);
+    case 'mote': if (live) audio.mote(e.chain); effects.spray(p, GOLD, { count: 3, speed: 5, carry: _v.copy(v).multiplyScalar(0.85), size: 0.09, life: 0.4, gravity: 0 }); break;
+    case 'burst':
+      state.burst = 1;
+      effects.ring(p, WHITE, 11, 0.4);
+      effects.spray(p, WHITE, { count: 34, speed: 20, size: 0.14, life: 0.5, gravity: 0 });
+      if (live) { audio.burst(); chase.kick = 1; chase.shake(0.45); }
+      break;
+    case 'leap': if (live) audio.hookRelease('left', 50); effects.ring(p, WHITE, 5, 0.35); break;
+    case 'empty': if (live) ui.toast('No Burst. Build Flow.', 'warn'); break;
+    case 'charge': if (live) ui.toast('Burst ready', 'flow'); break;
+    case 'near': if (live) { audio.nearMiss(e.strength); chase.shake(0.2); ui.toast('Close call', 'near'); } break;
+    case 'crash': if (live) { audio.crash(); chase.shake(Math.min(0.9, e.strength / 60)); } effects.spray(p, WHITE, { count: 18, speed: 12 }); break;
+    case 'die':
+      avatar.setVisible(false);
+      effects.spray(e.position, WHITE, { count: 60, speed: 18, size: 0.3, life: 0.9, gravity: 4, carry: _v.copy(e.velocity).multiplyScalar(0.25) });
+      effects.ring(e.position, e.cause === 'thorn' ? sideColor('left') : WHITE, 16, 0.6);
+      if (live) { e.cause === 'thorn' ? audio.crash() : audio.fall(); chase.shake(0.7); }
+      break;
+    case 'respawn':
+      avatar.reset(p, e.yaw);
+      avatar.setVisible(true);
+      drawn.copy(p);
+      if (live) { chase.face(e.yaw, 0.14); audio.respawn(); }
+      break;
+    case 'finish': case 'caught': if (live) complete(e); else state.menuDone = 2.2; break;
   }
 }
 
-// 8. Bind UI DOM Action Buttons
-const btnPlay = document.getElementById('btn-play');
-if (btnPlay) btnPlay.addEventListener('click', requestPointerLockAndLaunch);
+function complete(e) {
+  const { run, level } = state, { course } = level;
+  const value = level.endless ? Math.round(e.distance) : run.time;
+  const before = save.records[course.id];
+  const ghost = level.endless ? null : recorder.data.slice();
+  const { better, medal } = save.submit(course, value, run.splits.slice(), ghost);
+  const shown = level.endless ? medalFor(course, value) : medal;
+  state.mode = 'finishing';
+  state.slow = 0.22;
+  audio.finish(shown);
+  effects.ring(run.flight.position, GOLD, 30, 1);
+  setTimeout(() => {
+    if (state.mode !== 'finishing') return;
+    state.mode = 'results';
+    if (document.pointerLockElement) document.exitPointerLock();
+    ui.hint(null);
+    ui.showResults({
+      course, time: run.time, best: before?.best ?? null, isBest: better, medal: shown, nextMedal: nextMedal(course, value),
+      splits: run.splits.map((time, i) => ({ time, delta: before?.splits?.[i] === undefined ? null : time - before.splits[i] })),
+      topSpeed: run.topSpeed, bestFlow: run.bestFlow, falls: run.falls, motes: run.motes, totalMotes: level.motes.length,
+      distance: Math.round(run.farthest), nextCourseId: course.id < 4 ? course.id + 1 : 1,
+    });
+  }, level.endless ? 900 : 1500);
+}
 
-const btnRetry = document.getElementById('btn-retry');
-if (btnRetry) btnRetry.addEventListener('click', () => restartCourse());
+function hints() {
+  const { run, level } = state;
+  if (save.records[level.course.id] && !level.endless) return;
+  let text = null;
+  for (const h of level.hints) if (run.s >= h.s && run.s < h.s + 190) text = h.text;
+  if (run.state === 'finished') text = null;
+  if (text !== state.hint) ui.hint(state.hint = text);
+}
 
-const btnClearRetry = document.getElementById('btn-clear-retry');
-if (btnClearRetry) btnClearRetry.addEventListener('click', () => restartCourse());
+// The endless course walks through all three places as the storm chases you.
+function drift(s) {
+  const f = Math.max(0, s) / BIOME_SPAN, i = Math.floor(f), t = clamp((f - i - 0.8) / 0.2, 0, 1);
+  const a = BIOMES[i % 3], b = BIOMES[(i + 1) % 3], key = `${i}:${Math.round(t * 60)}`;
+  if (key === state.driftKey) return;
+  state.driftKey = key;
+  const mood = blendMood(MOODS[a], MOODS[b], t);
+  atmosphere.setMood(mood, { environment: Math.round(t * 60) % 10 === 0 });
+  pipeline.setMood(mood);
+  state.view.recolour(a, b, t);
+  state.biome = t === 0 ? a : `${a}-${b}`;
+  if (t === 0 && state.mode === 'playing' && state.musicBiome !== a) audio.setMood(state.musicBiome = a);
+}
 
-const btnNextCourse = document.getElementById('btn-next-course');
-if (btnNextCourse) {
-  btnNextCourse.addEventListener('click', () => {
-    const nextId = (currentCourseId % 4) + 1;
-    switchCourse(nextId);
+const hud = { target: { locked: false, x: 0, y: 0, side: null, sync: false, distance: 0, kind: null } };
+function updateHud(dt) {
+  const { run, level } = state, h = run.flight.hooks, record = save.records[level.course.id];
+  const L = run.targets.left, R = run.targets.right;
+  const t = [L, R].filter((x) => x.kind).sort((a, b) => b.score - a.score || (a.kind === 'lantern' ? -1 : 1))[0];
+  const target = hud.target;
+  target.locked = Boolean(t) && run.state !== 'dead' && !(h.left.active && h.right.active);
+  if (target.locked) {
+    _v.copy(t.point).project(camera);
+    target.locked = _v.z < 1;
+    target.x = (_v.x * 0.5 + 0.5) * innerWidth;
+    target.y = (-_v.y * 0.5 + 0.5) * innerHeight;
+    target.side = t.lantern?.side ?? null;
+    target.kind = t.kind;
+    target.distance = t.distance;
+  }
+  const attached = h.left.lantern ? 'left' : h.right.lantern ? 'right' : null;
+  target.sync = Boolean(attached && h[attached].lantern.side === attached && h[attached].time < 0.25);
+  Object.assign(hud, {
+    time: run.time, speed: run.flight.speed, flow: run.flow, charges: run.charges, maxCharges: 3, gate: run.nextGate, totalGates: level.gates.length,
+    distance: Math.round(run.farthest), threat: run.threat, best: record?.best ?? null, left: h.left.active, right: h.right.active,
+  });
+  ui.update(dt, hud);
+}
+
+const avatarState = { position: drawn, velocity: null, yaw: 0, pitch: 0, hooks: null, grounded: false, flow: 0, burst: 0 };
+const ghostState = { position: ghostP, velocity: ghostV, yaw: 0, pitch: 0, hooks: { left: { active: false, anchor: new THREE.Vector3() }, right: { active: false, anchor: new THREE.Vector3() } }, grounded: false, flow: 0, burst: 0 };
+
+function frame(dt) {
+  const { run, level, view } = state;
+  state.time += dt;
+  if (state.mode !== 'paused') {
+    simulate(dt);
+    for (const e of run.drain()) react(e);
+  }
+  const live = state.mode === 'playing' || state.mode === 'finishing' || state.mode === 'results';
+  const step = state.mode === 'paused' ? 0 : dt * state.slow;
+  const { flight } = run;
+
+  if (state.mode === 'menu') {
+    director.update(dt, drawn, flight.velocity, level, run.s, state.time);
+    if (run.state === 'finished' && (state.menuDone -= dt) < 0) attract();
+  } else if (state.mode !== 'paused') {
+    if (state.pilot) {
+      chase.yaw += clamp(Math.atan2(Math.sin(state.pilot.yaw - chase.yaw), Math.cos(state.pilot.yaw - chase.yaw)), -0.2, 0.2) * Math.min(1, dt * 14);
+      chase.pitch += (state.pilot.pitch * 0.85 - chase.pitch) * Math.min(1, dt * 12);
+    }
+    if (state.mode === 'results') chase.yaw += dt * 0.10;
+    if (run.state !== 'dead') chase.update(dt, drawn, flight.velocity, level.solids, state.time);
+    if (run.state === 'dead') {
+      camera.lookAt(flight.position);
+      cover(run.deadTimer > 0.42);
+    } else cover(false);
+  }
+
+  state.burst = Math.max(0, state.burst - step * 1.8);
+  Object.assign(avatarState, { velocity: flight.velocity, yaw: chase.yaw, pitch: chase.pitch, hooks: flight.hooks, grounded: flight.grounded, flow: run.flow, burst: state.burst });
+  if (state.mode === 'menu') { avatarState.yaw = state.pilot.yaw; avatarState.pitch = state.pilot.pitch; }
+  if (step > 0) avatar.update(step, avatarState);
+  if (state.ghost && live) {
+    const on = state.ghost.sample(run.time, ghostP, ghostV) && ghostP.distanceTo(drawn) > 5;
+    ghostAvatar.setVisible(on);
+    if (on && step > 0) ghostAvatar.update(step, ghostState);
+  }
+  effects.update(step, { muzzle: (side, out) => avatar.getMuzzle(side, out), hooks: flight.hooks, eye: camera.position, velocity: state.mode === 'menu' ? _zero : flight.velocity });
+  PLAYER_UNIFORM.value.set([drawn.x, drawn.y - 1, drawn.z]);
+  view.update(step, state.time, run, camera, pipeline);
+  if (level.endless) drift(run.s);
+
+  weather(dt);
+  atmosphere.update(dt, state.time, camera, _v.copy(camera.position).addScaledVector(camera.getWorldDirection(_dir).setY(0).normalize(), atmosphere.shadowRadius * 0.62).setY(drawn.y - 8));
+  const speed = flight.speed;
+  pipeline.rush = state.mode === 'playing' ? Math.min(1.25, Math.max(0, (speed - 42) / 46)) * 0.8 + state.burst * 0.5 : 0;
+  pipeline.final.uniforms.uVignette.value = 0.30 + (level.endless ? run.threat * 0.5 : 0);
+  pipeline.render(state.time);
+
+  if (state.mode === 'playing') { hints(); updateHud(dt); }
+  audio.update(dt, {
+    speed: state.mode === 'menu' ? 12 : speed, flow: run.flow, left: live && flight.hooks.left.active, right: live && flight.hooks.right.active, altitude: drawn.y - SEA_Y,
+    state: state.mode === 'menu' ? 'menu' : state.mode === 'paused' ? 'paused' : state.mode === 'results' || state.mode === 'finishing' ? 'finished' : run.state === 'dead' ? 'dead' : run.state === 'ready' ? 'ready' : 'running',
   });
 }
+const _zero = new THREE.Vector3(), _dir = new THREE.Vector3();
 
-const pill1 = document.getElementById('pill-course-1');
-const pill2 = document.getElementById('pill-course-2');
-const pill3 = document.getElementById('pill-course-3');
-const pill4 = document.getElementById('pill-course-4');
-if (pill1) pill1.addEventListener('click', () => switchCourse(1));
-if (pill2) pill2.addEventListener('click', () => switchCourse(2));
-if (pill3) pill3.addEventListener('click', () => switchCourse(3));
-if (pill4) pill4.addEventListener('click', () => switchCourse(4));
+function weather(dt) {
+  lightning.update(dt);
+  if (!state.biome?.startsWith('storm')) return;
+  if ((state.thunder -= dt) > 0) return;
+  state.thunder = 3.5 + Math.random() * 7;
+  strike(300 + Math.random() * 1500, (Math.random() - 0.5) * 1.5);
+}
 
-// Resize Handler
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
+function strike(distance, offset) {
+  camera.getWorldDirection(_dir);
+  const heading = Math.atan2(_dir.x, -_dir.z) + offset, power = 1.1 - distance / 2600;
+  lightning.strike(camera.position, heading, distance);
+  atmosphere.flash(power, heading);
+  setTimeout(() => atmosphere.flash(power * 0.6), 110);
+  if (state.mode !== 'menu') audio.thunder(distance / 700, distance);
+}
+
+let last = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  const ms = now - last;
+  last = now;
+  if (state.frozen) return;
+  if (state.adaptive && ms < 100 && document.visibilityState === 'visible') pipeline.adapt(ms, state.budget);
+  frame(Math.min(0.1, ms / 1000));
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
-  const pr = Math.min(window.devicePixelRatio, 2);
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(pr);
-  composer.setPixelRatio(pr);
-  composer.setSize(window.innerWidth, window.innerHeight);
-  bloomPass.resolution.set(window.innerWidth, window.innerHeight);
+  pipeline.resize();
 });
+addEventListener('contextmenu', (e) => e.preventDefault());
+addEventListener('mousemove', (e) => { if (document.pointerLockElement && state.mode === 'playing') chase.look(e.movementX, e.movementY); });
+addEventListener('mousedown', (e) => {
+  audio.unlock();
+  if (state.mode !== 'playing' || state.pilot) return;
+  if (!document.pointerLockElement) return lockPointer();
+  if (e.button === 0) mouse.left = true;
+  if (e.button === 2) mouse.right = true;
+  if (e.button === 1) mouse.burst = true;
+});
+addEventListener('mouseup', (e) => {
+  if (e.button === 0) mouse.left = false;
+  if (e.button === 2) mouse.right = false;
+});
+addEventListener('keydown', (e) => {
+  if (e.defaultPrevented) return;
+  audio.unlock();
+  if (state.mode === 'finishing' && e.code === 'KeyR') return restart();
+  if (state.mode !== 'playing') return;
+  if (['Space', 'ArrowUp', 'ArrowDown', 'Tab'].includes(e.code)) e.preventDefault();
+  if (e.repeat) return;
+  keys.add(e.code);
+  if (e.code === 'Space') mouse.burst = true;
+  if (e.code === 'KeyR') restart();
+  if (e.code === 'KeyF') state.run.reset();
+  if (e.code === 'Escape' || e.code === 'KeyP') pause();
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => { keys.clear(); mouse.left = mouse.right = false; });
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && state.mode === 'playing' && !state.pilot) pause(); });
 
-// Load Course 1 initially
-levelGen.loadCourse(1);
-ui.setCourse(1);
-ui.showOverlay('MENU');
-
-// 9. Master requestAnimationFrame Loop
-let lastTime = performance.now();
-
-export function animate(now) {
-  requestAnimationFrame(animate);
-
-  const dt = Math.min((now - lastTime) / 1000, 0.1);
-  lastTime = now;
-
-  // 1. Menu State: Slow cinematic camera orbit around player on start pad
-  if (gameState === 'MENU') {
-    cameraCtrl.yaw += dt * 0.22;
-    cameraCtrl.pitch = -0.18;
-    cameraCtrl.update(dt, player.mesh.position, 0, levelGen.grappleableMeshes);
-    player.updateVisuals(dt, cameraCtrl.yaw, grapple.hooks);
-    levelGen.update(dt, player.body.position, now * 0.001);
-    composer.render();
-    return;
+// Runs the bot to a point on a course and holds the frame. Used by the screenshot tools.
+function seek(id, s, { skill = 1, look = null } = {}) {
+  load(id);
+  state.mode = 'playing';
+  ui.showGame(state.level.course);
+  state.run.restart();
+  state.pilot = new Pilot(state.run, { skill, seed: 5 });
+  avatar.reset(state.run.flight.position, state.level.spawnYaw);
+  avatar.setVisible(true);
+  chase.face(state.level.spawnYaw, 0.16);
+  for (let i = 0; i < 60000 && state.run.s < s && state.run.state !== 'finished' && state.run.state !== 'over'; i++) {
+    if (state.run.s > s - 130) frameSim(1 / 60); else { state.run.step(FLIGHT.STEP, state.pilot.step(FLIGHT.STEP)); state.run.drain(); chase.yaw = state.pilot.yaw; chase.pitch = state.pilot.pitch * 0.85; }
   }
-
-  // 2. Dying State: Red/Blue 32-shard explosion plays for 1150ms before DEAD overlay
-  if (gameState === 'DYING') {
-    player.updateVisuals(dt, cameraCtrl.yaw, grapple.hooks);
-    grapple.updateVisuals(levelGen.grappleableMeshes, dt);
-    levelGen.updateAbyss(dt, now * 0.001, player.body.position);
-    cameraCtrl.update(dt, player.mesh.position, 0, levelGen.grappleableMeshes);
-
-    ui.updateHUD({
-      speed: 0,
-      leftActive: false,
-      rightActive: false,
-      targetInfo: null,
-      elapsedTime: runElapsedTime,
-      courseId: currentCourseId,
-      distanceTraveled: maxEndlessDistance,
-      sessionStatus: 'DYING',
-    });
-
-    const deathDelay = CONFIG.FX?.DEATH_DELAY_MS || 1150;
-    if (now - deathStartTime >= deathDelay) {
-      gameState = 'DEAD';
-      deathOverlayShownTime = now;
-      ui.showOverlay('DEAD', {
-        time: runElapsedTime,
-        courseId: currentCourseId,
-        course: levelGen.currentCourse,
-      });
-    }
-
-    composer.render();
-    return;
-  }
-
-  // 2b. Finishing State: Black Hole implosion + supernova plays before the FINISHED overlay
-  if (gameState === 'FINISHING') {
-    if (player.updateSuction && levelGen.finishGate) player.updateSuction(dt, levelGen.finishGate);
-    player.updateVisuals(dt, cameraCtrl.yaw, grapple.hooks);
-    grapple.updateVisuals(levelGen.grappleableMeshes, dt);
-    levelGen.updateAbyss(dt, now * 0.001, player.body.position);
-    cameraCtrl.update(dt, levelGen.finishGate, 0, levelGen.grappleableMeshes);
-
-    ui.updateHUD({
-      speed: 0,
-      leftActive: false,
-      rightActive: false,
-      targetInfo: null,
-      elapsedTime: runElapsedTime,
-      courseId: currentCourseId,
-      distanceTraveled: maxEndlessDistance,
-      sessionStatus: 'FINISHING',
-    });
-
-    if (now - finishAnimStartTime >= (CONFIG.FX?.FINISHING_DELAY_MS || 1350)) {
-      gameState = 'FINISHED';
-      deathOverlayShownTime = now;
-      ui.showOverlay('FINISHED', pendingFinishData);
-    }
-
-    composer.render();
-    return;
-  }
-
-  // 3. Physics & Player Sub-steps
-  if (gameState === 'READY' || gameState === 'RUNNING') {
-    grapple.fixedUpdate(dt);
-    player.fixedUpdate(dt, keys, cameraCtrl.yaw);
-    physicsWorld.step(dt);
-
-    // Leaving Start Pad cylinder (r > 8.0m) triggers RUNNING state
-    if (gameState === 'READY') {
-      const horizontalDist = Math.hypot(player.body.position.x, player.body.position.z);
-      if (horizontalDist > 8.0) {
-        gameState = 'RUNNING';
-        runStartTime = performance.now();
-      }
-    }
-
-    // Update live timer when RUNNING
-    if (gameState === 'RUNNING') {
-      runElapsedTime = (performance.now() - runStartTime) / 1000;
-    }
-
-    // Void Fall Instant Death Check
-    if (player.body.position.y < CONFIG.LEVEL.VOID_DEATH_Y) {
-      triggerPlayerDeath(`Void Fall (fell to ${player.body.position.y.toFixed(1)}m below lava limit)`);
-    }
-
-    // Hazard collision check (via LevelGenerator sphere-to-box volume test)
-    if (levelGen.checkHazardCollision(player.body.position, CONFIG.PHYSICS.PLAYER_RADIUS)) {
-      triggerPlayerDeath('Contact with orange neon hazard volume');
-    }
-
-    // Finish Gate Passage Check (Courses 1-3)
-    if (currentCourseId !== 4 && gameState === 'RUNNING') {
-      const gate = levelGen.finishGate;
-      if (gate && gate.mesh && !gate.exploding) {
-        const dx = player.body.position.x - gate.x;
-        const dy = player.body.position.y - gate.y;
-        const dz = player.body.position.z - gate.z;
-        const inCaptureSphere = Math.hypot(dx, dy, dz) < 28.0;
-        const passedGatePlane = player.body.position.z <= gate.z && Math.hypot(dx, dy) <= gate.radius;
-        if (inCaptureSphere || passedGatePlane) {
-          triggerCourseClear();
-        }
-      }
-    }
-
-    // Endless Mode Chunk Spawner & Distance Tracker
-    if (currentCourseId === 4 && gameState === 'RUNNING') {
-      const currentDist = Math.abs(player.body.position.z);
-      maxEndlessDistance = Math.max(maxEndlessDistance, currentDist);
-      levelGen.updateEndless(player.body.position.z);
-    }
-  }
-
-  // 4. Visual & Audio Synchronizations
-  const playerSpeed = player.getSpeed();
-  player.updateVisuals(dt, cameraCtrl.yaw, grapple.hooks);
-  cameraCtrl.update(dt, player.mesh.position, playerSpeed, levelGen.grappleableMeshes);
-  grapple.updateVisuals(levelGen.grappleableMeshes, dt);
-  levelGen.update(dt, player.body.position, now * 0.001);
-
-  // Position specular rim light and front fill light relative to player for crisp suit highlights
-  playerRimLight.position.set(
-    player.mesh.position.x,
-    player.mesh.position.y + 14,
-    player.mesh.position.z + 20
-  );
-  playerRimLight.target.position.copy(player.mesh.position);
-  playerRimLight.target.updateMatrixWorld();
-
-  playerFillLight.position.set(
-    player.mesh.position.x - 8,
-    player.mesh.position.y + 10,
-    player.mesh.position.z - 16
-  );
-  playerFillLight.target.position.copy(player.mesh.position);
-  playerFillLight.target.updateMatrixWorld();
-
-  // Sync HUD telemetry
-  ui.updateHUD({
-    speed: playerSpeed,
-    leftActive: grapple.isHookActive('left'),
-    rightActive: grapple.isHookActive('right'),
-    targetInfo: grapple.targetInfo,
-    elapsedTime: runElapsedTime,
-    courseId: currentCourseId,
-    distanceTraveled: maxEndlessDistance,
-    sessionStatus: gameState,
-  });
-
-  // Sync procedural wind and reel turbine audio
-  audio.updateWindAndReel(
-    playerSpeed,
-    grapple.isHookActive('left'),
-    grapple.isHookActive('right')
-  );
-
-  // 5. Render Master Scene (Post-Processing Bloom Pipeline)
-  composer.render();
+  if (look) { chase.yaw += look[0]; chase.pitch += look[1]; chase.update(0.016, drawn, state.run.flight.velocity, state.level.solids, state.time); }
+  state.frozen = true;
+  const keep = state.mode;
+  for (let i = 0; i < 24; i++) hold(1 / 60);
+  state.mode = keep;
+  return { s: state.run.s, speed: state.run.flight.speed, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
 }
 
-// Start game loop
-requestAnimationFrame(animate);
+function frameSim(dt) {
+  state.time += dt;
+  simulate(dt);
+  for (const e of state.run.drain()) react(e);
+  chase.yaw += Math.atan2(Math.sin(state.pilot.yaw - chase.yaw), Math.cos(state.pilot.yaw - chase.yaw)) * 0.24;
+  chase.pitch += (state.pilot.pitch * 0.85 - chase.pitch) * 0.2;
+  chase.update(dt, drawn, state.run.flight.velocity, state.level.solids, state.time);
+  Object.assign(avatarState, { velocity: state.run.flight.velocity, yaw: chase.yaw, pitch: chase.pitch, hooks: state.run.flight.hooks, grounded: state.run.flight.grounded, flow: state.run.flow, burst: state.burst = Math.max(0, state.burst - dt * 1.8) });
+  avatar.update(dt, avatarState);
+  effects.update(dt, { muzzle: (side, out) => avatar.getMuzzle(side, out), hooks: state.run.flight.hooks, eye: camera.position, velocity: state.run.flight.velocity });
+}
 
-console.log('⚡ AERO-HOOK Master Loop Running');
+function hold(dt) {
+  state.view.update(dt, state.time, state.run, camera, pipeline);
+  atmosphere.update(dt, state.time, camera, _v.copy(camera.position).addScaledVector(camera.getWorldDirection(_dir).setY(0).normalize(), atmosphere.shadowRadius * 0.62).setY(drawn.y - 8));
+  if (state.level.endless) drift(state.run.s);
+  pipeline.rush = Math.min(1.25, Math.max(0, (state.run.flight.speed - 42) / 46)) * 0.8;
+  pipeline.render(state.time);
+  updateHud(dt);
+}
+
+// Free look from any point beside the course: s along, r right, u up, then yaw and pitch offsets.
+function view(id, s, r = 0, u = 6, yaw = 0, pitch = 0, fov = 65) {
+  load(id);
+  state.frozen = true;
+  avatar.setVisible(false);
+  state.run.restart();
+  state.run.s = s;
+  state.level.track.place(s, r, u, camera.position);
+  camera.rotation.set(pitch, state.level.track.yaw(s) + yaw, 0, 'YXZ');
+  camera.fov = fov;
+  camera.updateProjectionMatrix();
+  drawn.copy(camera.position);
+  for (let i = 0; i < 24; i++) {
+    state.time += 1 / 60;
+    state.view.update(1 / 60, state.time, state.run, camera, pipeline);
+    atmosphere.update(1 / 60, state.time, camera, _v.copy(camera.position).addScaledVector(camera.getWorldDirection(_dir).setY(0).normalize(), atmosphere.shadowRadius * 0.62).setY(drawn.y - 8));
+    if (state.level.endless) drift(s);
+    pipeline.rush = 0;
+    pipeline.render(state.time);
+  }
+  return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+}
+
+// Plays n real frames as fast as the GPU allows and returns the cost of each part in milliseconds.
+function bench(id = 1, from = 200, n = 90) {
+  seek(id, from);
+  const gl = renderer.getContext(), px = new Uint8Array(4), sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  const total = [];
+  sync();
+  for (let i = 0; i < n; i++) { const t = performance.now(); frame(1 / 60); sync(); total.push(performance.now() - t); }
+  total.sort((a, b) => a - b);
+  return { median: total[n >> 1], p95: total[Math.floor(n * 0.95)], size: [pipeline.w, pipeline.h], calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+}
+
+window.game = { bench, strike, lightning, state, play, menu, restart, seek, view, chase, pipeline, atmosphere, renderer, scene, camera, audio, ui, save, avatar, THREE };
+
+applySettings();
+// Learn the display rate, but never wait on a tab that is in the background.
+const hz = await new Promise((done) => {
+  const stamps = [];
+  const tick = (t) => { stamps.push(t); stamps.length < 12 ? requestAnimationFrame(tick) : done(1000 / ((stamps.at(-1) - stamps[1]) / (stamps.length - 2))); };
+  requestAnimationFrame(tick);
+  setTimeout(() => done(60), 900);
+});
+state.budget = hz > 100 ? 11 : 1000 / Math.min(62, Math.max(50, hz));
+load(Number(params.get('course')) || 1);
+await warmUp();
+if (params.has('course')) await play(Number(params.get('course')));
+else menu();
+document.getElementById('boot').classList.add('done');
+setTimeout(() => document.getElementById('boot')?.remove(), 900);
+last = performance.now();
+requestAnimationFrame(loop);

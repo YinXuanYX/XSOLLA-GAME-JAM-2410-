@@ -1,0 +1,147 @@
+// Authored courses. `path` is the racing line. Everything else is placed by distance along it:
+// s metres along, r metres right, u metres up. The bot in tools/pilot.mjs flies every one.
+
+const beat = (from, to, gap, opts = {}) => {
+  const out = [];
+  let side = opts.start ?? 'left';
+  for (let s = from; s <= to + 0.01; s += gap) {
+    out.push({ s, side, r: opts.r, u: opts.u, ...opts.each });
+    side = side === 'left' ? 'right' : 'left';
+  }
+  return out;
+};
+
+const firstLight = {
+  id: 1, name: 'First Light', biome: 'dawn', endless: false,
+  tagline: 'Learn the rhythm. Red, blue, release.',
+  path: [
+    [0, 3, 0], [0, 10, -95], [20, 14, -190], [62, 10, -290], [98, 14, -395], [92, 26, -500], [52, 30, -605],
+    [0, 28, -705], [-44, 44, -800], [-66, 74, -895], [-62, 96, -985], [-40, 92, -1070], [-16, 50, -1150], [8, 0, -1232],
+    [34, -12, -1320], [74, -6, -1412], [62, 0, -1512], [12, 2, -1602], [-30, 10, -1700], [-28, 26, -1808],
+    [0, 40, -1910], [20, 50, -2010], [20, 54, -2110],
+  ],
+  lanterns: [
+    ...beat(62, 500, 73), ...beat(575, 960, 70), { s: 1030, side: 'left', u: 13 },
+    ...beat(1345, 1860, 71, { start: 'left', u: 13 }), ...beat(1935, 2150, 70, { start: 'right' }),
+  ],
+  gates: [
+    { s: 235 }, { s: 470 }, { s: 700 }, { s: 905 }, { s: 1090, radius: 17 }, { s: 1365, radius: 16 }, { s: 1590 }, { s: 1800 }, { s: 1995 },
+    { s: -14, finish: true, radius: 21 },
+  ],
+  currents: [{ from: 1100, to: 1335, radius: 30, speed: 90 }],
+  hints: [
+    { s: 0, text: 'Aim at the <b class="l">red lantern</b>. Hold <kbd>LMB</kbd> to fly to it.' },
+    { s: 48, text: 'Let go near it, then hold <kbd>RMB</kbd> on the <b class="r">blue</b> one.' },
+    { s: 190, text: 'Matching colours is a <b>Sync</b>. Syncs, motes and rings fill your Flow.' },
+    { s: 420, text: 'Flow earns <b>Burst</b>. Press <kbd>Space</kbd> to launch where you look.' },
+    { s: 1040, text: 'Let go. Ride the wind down.' },
+  ],
+  props: [
+    ['plateau', 0, 0, -4.4],
+    ['archway', 27, 0, -6.6, { scale: 0.92 }], ['columnBroken', 6, -13, -5.6], ['column', 14, 14.5, -5.4], ['columnStump', -10, 12, -5.4], ['wall2', -7, -14.5, -5.2, { yaw: 1.2 }],
+    ['island1', 95, -62, -26], ['island4', 118, 50, -30, { yaw: 2 }], ['stack2', 158, -44, 2], ['island3', 205, 96, -34, { yaw: 1 }], ['island6', 178, 34, -26],
+    ['column', 208, 88, -30, { scale: 1.1 }], ['columnBroken', 214, 100, -29.5], ['archwayRuin', 224, 92, -30, { yaw: 0.6 }],
+    ['island2', 270, -56, -20, { yaw: 4 }], ['stack1', 305, 38, 4], ['island5', 345, -78, -36, { yaw: 2 }], ['obelisk', 345, -78, -34],
+    ['arch1', 398, 0, -20, { scale: 1.12 }], ['island4', 440, -66, -14, { yaw: 1 }], ['stack3', 452, 48, 12],
+    ['arch3', 522, 2, -20, { scale: 1.08, tilt: 0.04 }], ['island1', 560, 70, -30, { yaw: 3 }], ['island6', 590, -36, -24],
+    ['greatArch', 655, 0, -30], ['island7', 690, 118, -52, { yaw: 1 }], ['rotunda', 690, 118, -46, { scale: 1.15 }], ['island5', 735, -84, -48],
+    ['stack4', 770, 48, 22, { scale: 1.3 }], ['stack2', 822, -50, 14, { scale: 1.5 }],
+    ['island7', 905, -86, -26, { yaw: 2.2, waterfall: 1 }], ['island3', 930, 74, -20, { yaw: 5, waterfall: 1 }], ['island2', 985, -48, -18, { waterfall: 1 }],
+    ['archway', 1045, 0, -22, { scale: 1.25 }], ['island5', 1048, 0, -29, { scale: 0.95, yaw: 0.5, waterfall: 1 }],
+    ['stack4', 1135, 58, 40, { scale: 1.7 }], ['stack3', 1160, -54, 44, { scale: 1.7 }], ['stack1', 1215, 50, 38, { scale: 1.8 }], ['stack2', 1245, -46, 34, { scale: 1.6 }],
+    ['arch2', 1318, 0, -16, { scale: 1.05 }],
+    ['stack1', 1395, 40, 30, { scale: 1.2 }], ['stack3', 1432, -34, 24, { scale: 1.1 }], ['stack2', 1476, 38, 34, { scale: 1.2 }], ['island6', 1505, -48, -12],
+    ['stack4', 1530, -38, 28], ['stack1', 1566, 34, 20, { scale: 1.1 }], ['arch1', 1622, 0, -22], ['stack2', 1668, -40, 30, { scale: 1.2 }], ['stack3', 1700, 44, 22],
+    ['island2', 1740, 72, -40, { yaw: 1 }], ['island1', 1775, -84, -34, { yaw: 2 }], ['colossus', 1880, -58, -62, { yaw: 0.5, scale: 1.35 }],
+    ['island3', 1850, 92, -40, { yaw: 2 }], ['archwayRuin', 1852, 88, -36, { yaw: 1.2, scale: 1.2 }], ['island4', 1955, 58, -26],
+    ['greatArch', 2040, 0, -38, { scale: 0.92 }], ['obelisk', 2082, -34, -20], ['obelisk', 2082, 34, -20],
+    ['island7', 9999, 0, -34, { yaw: 0.2, scale: 1.15, ahead: 84 }], ['rotunda', 9999, 0, -32, { scale: 1.35, ahead: 88 }], ['obelisk', 9999, -30, -36, { ahead: 40 }], ['obelisk', 9999, 30, -36, { ahead: 40 }],
+    ['island4', 2110, -58, -28], ['island4', 2110, 60, -30, { yaw: 2 }],
+  ],
+  vistas: [['island7', 620, -420, -40, 2.4], ['island3', 900, 460, -20, 3], ['island7', 1500, 380, -60, 2.6], ['island5', 1500, -420, -30, 3.2], ['island7', 2500, -260, 10, 3], ['island3', 2650, 330, 0, 3.4], ['stack4', 300, -330, 60, 3.4], ['stack2', 1100, -360, 90, 3.6], ['stack3', 2000, 420, 70, 3.8]],
+};
+
+const helix = (cx, cz, radius, y0, y1, a0, turns, steps) => Array.from({ length: steps + 1 }, (_, i) => {
+  const t = i / steps, a = a0 + turns * Math.PI * 2 * t;
+  return [cx + Math.cos(a) * radius, y0 + (y1 - y0) * t, cz + Math.sin(a) * radius];
+});
+
+const SPIRE = [0, -640];
+const stormcrown = {
+  id: 2, name: 'Stormcrown', biome: 'storm', endless: false,
+  tagline: 'Climb the tower. Then fall off it.',
+  path: [
+    [0, 3, 0], [0, 8, -90], [-26, 4, -185], [-18, 2, -285], [30, 6, -375], [78, 14, -455], [98, 22, -545],
+    ...helix(...SPIRE, 92, 32, 178, -0.05, 1.42, 17),
+    [-150, 186, -720], [-215, 150, -760], [-262, 70, -810], [-300, 0, -870], [-336, -14, -955], [-330, -4, -1055],
+    [-280, 6, -1145], [-236, 14, -1240], [-250, 24, -1345], [-300, 34, -1440], [-318, 44, -1545], [-300, 52, -1650], [-296, 54, -1750],
+  ],
+  lanterns: [
+    ...beat(62, 520, 72), ...beat(592, 1440, 62, { inward: true, r: 9, u: 17 }), { s: 1496, side: 'left', u: 12 },
+    ...beat(1808, 2800, 71, { start: 'right' }),
+  ],
+  gates: [
+    { s: 230 }, { s: 445 }, { s: 655 }, { s: 850 }, { s: 1045 }, { s: 1240 }, { s: 1432 }, { s: 1560, radius: 18 }, { s: 1830, radius: 17 },
+    { s: 2040 }, { s: 2250 }, { s: 2450 }, { s: 2660 }, { s: -14, finish: true, radius: 21 },
+  ],
+  currents: [{ from: 1570, to: 1800, radius: 34, speed: 95 }],
+  hints: [{ s: 520, text: 'Circle the tower. Keep hooking the inside.' }, { s: 1470, text: 'Drop.' }],
+  props: [
+    ['basaltPad', 0, 0, -4.6], ['basalt1', 40, -26, -30], ['basalt1', 44, 27, -34], ['basalt3', 100, -42, -26], ['basalt4', 128, 46, -30], ['basalt2', 172, -38, -20],
+    ['basalt3', 205, 42, -20], ['archStorm', 262, 0, -26], ['basalt4', 318, -52, -24], ['basalt2', 330, 38, -22], ['basalt1', 385, 32, -16], ['basalt3', 410, -44, -20], ['basalt2', 480, 46, -16], ['basalt4', 520, -60, -14],
+    ['spire', null, SPIRE[0], -10, { world: [SPIRE[0], -10, SPIRE[1]] }],
+    ['shard3', 640, 21, -12, { ring: true }], ['shard2', 780, 22, -10, { ring: true }], ['shard1', 905, 21, 14, { ring: true }], ['shard3', 1010, 22, -11, { ring: true }], ['shard2', 1150, 22, 13, { ring: true }], ['shard1', 1262, 21, -11, { ring: true }], ['shard3', 1390, 22, -12, { ring: true }],
+    ['airship', 1540, 74, 6, { yaw: 0.7 }],
+    ['basalt4', 1700, 62, 0, { scale: 1.6 }], ['basalt3', 1735, -64, -6, { scale: 1.7 }], ['basalt4', 1790, -52, -12, { scale: 1.3 }], ['basalt2', 1812, 44, -12, { scale: 1.3 }],
+    ['archStorm', 1868, 0, -20], ['basalt3', 1930, -40, -8], ['basalt2', 1965, 40, -8], ['airship', 2030, -68, 8, { yaw: 0.15 }], ['basalt4', 2085, 50, -18], ['basalt1', 2120, -34, -10], ['basalt3', 2165, -46, -14],
+    ['airship', 2190, 74, 20, { yaw: -0.25 }], ['basalt2', 2262, -42, -8], ['archStorm', 2320, 0, -30, { scale: 1.1 }], ['basalt4', 2372, 54, -16], ['basalt3', 2410, -52, -10],
+    ['basaltPad', 9999, 0, -30, { scale: 2, ahead: 74 }], ['rotunda', 9999, 0, -30, { scale: 1.2, ahead: 74 }], ['basalt3', 2560, -48, -10], ['basalt4', 2610, 56, -20], ['basalt2', 2700, -44, -16], ['archStorm', 2770, 0, -30, { scale: 1.1 }], ['basalt3', 2830, 52, -14], ['basalt1', 2470, -34, -18], ['basalt1', 2470, 34, -18],
+  ],
+  vistas: [['spire', 200, -620, -60, 1.3], ['spire', 1300, 900, -120, 1.6], ['basalt4', 700, 420, 30, 4], ['basalt3', 1500, -520, 40, 5], ['basalt4', 2300, 420, 20, 5], ['basalt4', 2700, -260, 40, 5], ['basalt2', 2900, 200, 20, 6], ['spire', 3200, -520, -80, 1.2]],
+};
+
+const moonwake = {
+  id: 3, name: 'Moonwake', biome: 'night', endless: false,
+  tagline: 'Thread the crystal dark. Chase the whale.',
+  path: [
+    [0, 3, 0], [0, 10, -95], [-24, 16, -190], [-20, 12, -290], [24, 6, -380], [70, 8, -470], [86, 18, -565], [60, 26, -655], [16, 22, -745],
+    [-6, 10, -840], [10, -4, -935], [52, -8, -1030], [100, -4, -1125], [128, 4, -1225], [120, 14, -1330], [78, 24, -1425], [30, 40, -1510],
+    [0, 66, -1590], [-14, 96, -1665], [-6, 118, -1750], [20, 112, -1840], [48, 78, -1920], [66, 36, -2000], [64, 14, -2090], [30, 14, -2190],
+    [-8, 22, -2285], [-20, 32, -2385], [0, 42, -2480], [10, 46, -2580],
+  ],
+  lanterns: [
+    ...beat(62, 350, 71), ...beat(420, 760, 60, { r: 9, u: 11 }), ...beat(830, 1360, 72, { start: 'left', each: { sway: 7 } }),
+    ...beat(1430, 1790, 62), { s: 1862, side: 'left', u: 11 }, ...beat(2150, 2620, 68, { start: 'right' }),
+  ],
+  gates: [
+    { s: 235 }, { s: 415, radius: 15 }, { s: 740, radius: 15 }, { s: 960 }, { s: 1185 }, { s: 1395 }, { s: 1625 }, { s: 1800 }, { s: 1925, radius: 17 },
+    { s: 2185, radius: 16 }, { s: 2390 }, { s: -14, finish: true, radius: 21 },
+  ],
+  currents: [{ from: 1935, to: 2140, radius: 30, speed: 92 }],
+  hints: [{ s: 380, text: 'Tight turns. Tap, release, tap.' }, { s: 800, text: 'These lanterns drift. Lead them.' }, { s: 1395, text: 'Black briars kill. Everything else is safe.' }],
+  props: [
+    ['plateau', 0, 0, -4.4], ['crystal2', 12, -14, -4.8], ['crystal1', 20, 15, -4.8], ['archway', 30, 0, -6.6, { scale: 0.92 }],
+    ['island1', 100, 58, -28], ['island4', 130, -46, -24], ['crystal3', 130, -46, -22], ['stack2', 170, 42, 6], ['island2', 225, -62, -22], ['stack3', 262, 46, 14], ['island6', 300, -40, -20], ['crystal2', 300, -40, -19], ['stack1', 345, 38, 6],
+    ['tunnel1', 392, 0, 0, { tunnel: [400, 738] }],
+    ['crystal1', 470, 17, -14, { tilt: 0.5 }], ['crystal2', 520, -18, -13, { tilt: -0.5 }], ['crystal1', 575, 19, -12, { tilt: 0.6 }], ['crystal3', 640, -21, -13, { tilt: -0.6 }], ['crystal1', 700, 18, -14, { tilt: 0.5 }],
+    ['island5', 800, 74, -34], ['stack4', 850, -52, 10], ['island3', 930, -92, -36], ['stack2', 1010, 48, 8], ['island1', 1090, 90, -40], ['stack3', 1160, -50, 8], ['island4', 1240, 62, -30], ['crystal3', 1240, 62, -28], ['stack1', 1310, -44, 14],
+    ['arch3', 1395, 0, -22, { scale: 1.1 }], ['thorns2', 1530, -17, 2], ['stack4', 1540, 46, 40, { scale: 1.5 }], ['thorns2', 1566, 16, 10], ['stack2', 1600, -44, 40, { scale: 1.6 }], ['thorns1', 1738, -16, -4], ['stack3', 1720, 46, 50, { scale: 1.7 }],
+    ['island2', 1800, -58, -20], ['island5', 1850, 4, -32, { scale: 0.9 }], ['archway', 1848, 0, -25, { scale: 1.25 }],
+    ['stack4', 1945, 52, 40, { scale: 1.7 }], ['stack1', 1975, -50, 36, { scale: 1.8 }], ['stack2', 2060, 48, 30, { scale: 1.6 }],
+    ['arch2', 2150, 0, -20, { scale: 1.02 }], ['stack3', 2240, 40, 22], ['thorns2', 2312, 17, -2], ['island4', 2325, -52, -24], ['crystal2', 2325, -52, -22], ['thorns1', 2362, -17, 5], ['thorns2', 2535, 17, 0], ['arch1', 2430, 0, -22, { scale: 1.05 }], ['stack1', 2490, -38, 20], ['island1', 2530, 72, -34],
+    ['island7', 9999, 0, -34, { scale: 1.15, ahead: 84 }], ['rotunda', 9999, 0, -32, { scale: 1.35, ahead: 88 }], ['crystal3', 9999, -34, -34, { ahead: 52, scale: 1.4 }], ['crystal3', 9999, 34, -34, { ahead: 52, scale: 1.4 }], ['obelisk', 2600, -32, -20], ['obelisk', 2600, 32, -20],
+  ],
+  vistas: [['island7', 500, -480, -40, 2.6], ['island3', 1000, 520, -30, 3.4], ['stack4', 1500, -380, 80, 4], ['island7', 2100, 460, -30, 3], ['island5', 2700, -360, 0, 3.4], ['stack2', 2900, 320, 120, 4.6], ['island7', 3100, 60, 30, 3.4]],
+  whale: { from: 820, to: 1420, r: -64, u: -14 },
+};
+
+export const COURSES = {
+  1: { ...firstLight, medals: { author: 40, gold: 46, silver: 58, bronze: 80 } },
+  2: { ...stormcrown, medals: { author: 46, gold: 53, silver: 67, bronze: 95 } },
+  3: { ...moonwake, medals: { author: 50, gold: 58, silver: 74, bronze: 105 } },
+  4: {
+    id: 4, name: 'Stormchase', biome: 'dawn', endless: true, tagline: 'The storm is behind you. How far?',
+    medals: { author: 9000, gold: 6000, silver: 3500, bronze: 1500 },
+  },
+};
+export const COURSE_LIST = Object.values(COURSES);

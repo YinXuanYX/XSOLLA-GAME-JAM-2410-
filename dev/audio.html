@@ -1,0 +1,204 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Audio test</title>
+<style>
+  body { font: 15px/1.5 system-ui; max-width: 900px; margin: 32px auto; padding: 0 16px; background: #10151d; color: #dfe6ee; }
+  button { margin: 3px; padding: 7px 12px; border: 1px solid #3b4a5e; border-radius: 6px; background: #1c2531; color: inherit; font: inherit; }
+  button:hover { background: #2a3646; }
+  label { display: grid; grid-template-columns: 90px 1fr 60px; gap: 12px; align-items: center; }
+  h2 { font-size: 16px; margin: 22px 0 6px; }
+  td, th { padding: 2px 12px 2px 0; text-align: right; font-variant-numeric: tabular-nums; }
+  td:first-child, th:first-child { text-align: left; }
+</style>
+<h1>Audio test</h1>
+<h2>Mood</h2><div id="moods"></div>
+<h2>State</h2><div id="states"></div>
+<h2>Flight</h2>
+<label>Speed <input id="speed" type="range" min="0" max="95" value="0"><output></output></label>
+<label>Flow <input id="flow" type="range" min="0" max="1" step="0.01" value="0"><output></output></label>
+<label>Altitude <input id="altitude" type="range" min="0" max="300" value="100"><output></output></label>
+<p>Hold to reel: <button id="left">Left</button><button id="right">Right</button></p>
+<h2>Effects</h2><div id="effects"></div>
+<h2>Volume</h2>
+<label>Master <input id="master" type="range" min="0" max="1" step="0.01" value="1"><output></output></label>
+<label>Music <input id="music" type="range" min="0" max="1" step="0.01" value="1"><output></output></label>
+<label>Effects <input id="sfx" type="range" min="0" max="1" step="0.01" value="1"><output></output></label>
+<h2>Levels</h2><button id="run">Render and measure every scenario</button>
+<table id="table"></table>
+<script type="module">
+import { AudioEngine } from '/src/audio/AudioEngine.js';
+
+const RATE = 48000;
+const FRAME = 1 / 30;
+const engine = new AudioEngine();
+const $ = (id) => document.getElementById(id);
+let chain = 0;
+let gate = 0;
+let state = 'menu';
+
+const button = (parent, text, action) => {
+  const el = document.createElement('button');
+  el.textContent = text;
+  el.onclick = () => { engine.unlock(); action(); };
+  $(parent).append(el);
+};
+for (const mood of ['menu', 'dawn', 'storm', 'night']) button('moods', mood, () => engine.setMood(mood));
+for (const name of ['menu', 'ready', 'running', 'paused', 'dead', 'finished']) button('states', name, () => { state = name; });
+const effects = {
+  'fire L': () => engine.hookFire('left'), 'fire R': () => engine.hookFire('right'),
+  'hit L': () => engine.hookHit('left', { sync: false }), 'hit R': () => engine.hookHit('right', { sync: false }),
+  'sync L': () => engine.hookHit('left', { sync: true }), 'sync R': () => engine.hookHit('right', { sync: true }),
+  'release L': () => engine.hookRelease('left', Number($('speed').value)), 'release R': () => engine.hookRelease('right', Number($('speed').value)),
+  gate: () => engine.gate(gate++ % 14, 14), mote: () => engine.mote(chain++),
+  'mote trail': () => { for (let i = 0; i < 20; i++) setTimeout(() => engine.mote(i), i * 100); },
+  burst: () => engine.burst(), 'near miss': () => engine.nearMiss(0.8), crash: () => engine.crash(), fall: () => engine.fall(), respawn: () => engine.respawn(),
+  'thunder near': () => engine.thunder(0, 150), 'thunder far': () => engine.thunder(1, 1200), whale: () => engine.whale(),
+  'ui move': () => engine.uiMove(), 'ui select': () => engine.uiSelect(),
+};
+for (const [name, action] of Object.entries(effects)) button('effects', name, action);
+for (const medal of ['none', 'bronze', 'silver', 'gold', 'author']) button('effects', `finish ${medal}`, () => { state = 'finished'; engine.finish(medal); });
+
+const held = { left: false, right: false };
+for (const side of ['left', 'right']) {
+  $(side).onpointerdown = () => { engine.unlock(); held[side] = true; };
+  addEventListener('pointerup', () => { held[side] = false; });
+}
+for (const id of ['master', 'music', 'sfx']) $(id).oninput = () => engine.setVolumes({ [id]: Number($(id).value) });
+
+let last = performance.now();
+requestAnimationFrame(function frame(time) {
+  document.querySelectorAll('label').forEach((label) => { label.querySelector('output').value = label.querySelector('input').value; });
+  engine.update((time - last) / 1000, { speed: Number($('speed').value), flow: Number($('flow').value), altitude: Number($('altitude').value), ...held, state });
+  last = time;
+  requestAnimationFrame(frame);
+});
+
+const db = (x) => 20 * Math.log10(Math.max(1e-9, x));
+
+function biquad(x, [b0, b1, b2, a1, a2]) {
+  const y = new Float32Array(x.length);
+  let x1 = 0; let x2 = 0; let y1 = 0; let y2 = 0;
+  for (let i = 0; i < x.length; i++) {
+    y[i] = b0 * x[i] + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+    x2 = x1; x1 = x[i]; y2 = y1; y1 = y[i];
+  }
+  return y;
+}
+// ITU-R BS.1770 weighting at 48 kHz.
+const weigh = (x) => biquad(biquad(x, [1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585]), [1, -2, 1, -1.99004745483398, 0.99007225036621]);
+
+function analyse(buffer, from, to) {
+  const channels = [0, 1].map((c) => buffer.getChannelData(c).subarray(Math.floor(from * RATE), Math.floor(to * RATE)));
+  const n = channels[0].length;
+  let peak = 0; let sum = 0; let dc = 0; let jump = 0; let click = 0; let clickAt = 0; let mid = 0; let side = 0; let weighted = 0; let slope = 0; let quiet = 0;
+  for (const x of channels) {
+    let total = 0;
+    for (let i = 0; i < n; i++) {
+      peak = Math.max(peak, Math.abs(x[i]));
+      sum += x[i] * x[i];
+      total += x[i];
+      if (i) { const d = x[i] - x[i - 1]; jump = Math.max(jump, Math.abs(d)); slope += d * d; }
+    }
+    dc = Math.max(dc, Math.abs(total / n));
+    for (const v of weigh(x)) weighted += v * v;
+    // A click is one bend in the waveform far sharper than everything within 2 ms of it.
+    const bend = new Float32Array(n);
+    for (let i = 2; i < n; i++) bend[i] = Math.abs(x[i] - 2 * x[i - 1] + x[i - 2]);
+    for (let i = 100; i < n - 100; i++) {
+      if (bend[i] < 0.02) continue;
+      let near = 0;
+      for (let k = -96; k <= 96; k++) if (Math.abs(k) > 2) near = Math.max(near, bend[i + k]);
+      const ratio = bend[i] / (near + 0.002);
+      if (ratio > click) { click = ratio; clickAt = from + i / RATE; }
+    }
+  }
+  for (let i = 0; i < n; i++) { const [l, r] = [channels[0][i], channels[1][i]]; mid += (l + r) ** 2; side += (l - r) ** 2; }
+  for (let i = 0; i + 4800 <= n; i += 4800) {
+    let block = 0;
+    for (let k = 0; k < 4800; k++) block += channels[0][i + k] ** 2 + channels[1][i + k] ** 2;
+    if (Math.sqrt(block / 9600) < 0.0003) quiet++;
+  }
+  const round = (x, d = 1) => Number(x.toFixed(d));
+  return {
+    peak: round(db(peak)), rms: round(db(Math.sqrt(sum / (2 * n)))), lufs: round(-0.691 + 10 * Math.log10(weighted / n + 1e-12)),
+    dc: Number(dc.toExponential(1)), jump: round(jump, 3), click: round(click), clickAt: round(clickAt, 3),
+    brightness: Math.round((RATE / (2 * Math.PI)) * Math.sqrt(slope / Math.max(sum, 1e-12))), width: round(Math.sqrt(side / Math.max(mid, 1e-12)), 2), silent: round(quiet / Math.floor(n / 4800), 2),
+  };
+}
+
+// Plays the engine frame by frame inside an offline context, exactly as the game loop would.
+window.render = async ({ seconds, mood = 'dawn', energy, flight = {}, events = [], volumes, tweak }) => {
+  const context = new OfflineAudioContext(2, Math.ceil(seconds * RATE), RATE);
+  const offline = new AudioEngine({ context });
+  offline.setMood(mood);
+  if (volumes) offline.setVolumes(volumes);
+  offline.unlock();
+  if (energy !== undefined) offline.score.energy = energy;
+  if (tweak) new Function('engine', tweak)(offline);
+  const queue = events.map((event) => [...event]).sort((a, b) => a[0] - b[0]);
+  let voices = 0;
+  const step = (t) => {
+    while (queue.length && queue[0][0] <= t + 1e-6) {
+      const [, method, ...args] = queue.shift();
+      if (method === 'state') [flight.state] = args;
+      else if (method === 'flight') Object.assign(flight, args[0]);
+      else offline[method](...args);
+    }
+    offline.update(FRAME, { speed: 0, flow: 0, left: false, right: false, altitude: 100, state: 'running', ...flight });
+    const sounding = [...offline.mixer.voices.music, ...offline.mixer.voices.world].filter((voice) => voice.end > context.currentTime);
+    voices = Math.max(voices, sounding.length);
+  };
+  step(0);
+  for (let t = FRAME; t < seconds; t += FRAME) context.suspend(t).then(() => { step(t); context.resume(); });
+  const started = performance.now();
+  const buffer = await context.startRendering();
+  return { buffer, voices, load: (performance.now() - started) / 1000 / seconds };
+};
+
+window.measure = async (scenario) => {
+  const { buffer, voices, load } = await window.render(scenario);
+  window.lastBuffer = buffer;
+  return { name: scenario.name, ...analyse(buffer, scenario.from ?? 0, scenario.to ?? scenario.seconds), voices, load: Number(load.toFixed(3)) };
+};
+
+const MUSIC = { volumes: { sfx: 0 } };
+const EFFECT = { volumes: { music: 0 }, seconds: 3, flight: { state: 'ready' } };
+const FULL = { speed: 74, flow: 0.9 };
+window.SCENARIOS = [
+  { ...MUSIC, name: 'music menu', mood: 'menu', seconds: 30, from: 2, flight: { state: 'menu' } },
+  ...['dawn', 'storm', 'night'].flatMap((mood) => [
+    { ...MUSIC, name: `music ${mood} low`, mood, energy: 0.08, seconds: 20, from: 2, flight: { speed: 5 } },
+    { ...MUSIC, name: `music ${mood} mid`, mood, energy: 0.5, seconds: 20, from: 2, flight: { speed: 45, flow: 0.28 } },
+    { ...MUSIC, name: `music ${mood} high`, mood, energy: 1, seconds: 20, from: 2, flight: { ...FULL } },
+  ]),
+  ...[0, 20, 45, 75, 95].map((speed) => ({ name: `wind ${speed} m/s`, volumes: { music: 0 }, seconds: 10, from: 2, flight: { speed } })),
+  ...['left', 'right'].map((side) => ({ name: `reel ${side}`, volumes: { music: 0 }, seconds: 3, from: 0.2, flight: { state: 'running', [side]: true } })),
+  ...[
+    ['fire left', 'hookFire', 'left'], ['fire right', 'hookFire', 'right'],
+    ['hit left', 'hookHit', 'left', { sync: false }], ['hit right', 'hookHit', 'right', { sync: false }],
+    ['sync left', 'hookHit', 'left', { sync: true }], ['sync right', 'hookHit', 'right', { sync: true }],
+    ['release slow', 'hookRelease', 'left', 15], ['release fast', 'hookRelease', 'right', 80],
+    ['gate first', 'gate', 0, 12], ['gate last', 'gate', 11, 12], ['mote', 'mote', 4], ['burst', 'burst'], ['near miss', 'nearMiss', 0.8],
+    ['crash', 'crash'], ['fall', 'fall'], ['respawn', 'respawn'], ['ui move', 'uiMove'], ['ui select', 'uiSelect'],
+  ].map(([name, ...event]) => ({ ...EFFECT, name, events: [[0.1, ...event]], from: 0.1, to: 1.6 })),
+  { ...EFFECT, name: 'mote trail', seconds: 4, events: Array.from({ length: 30 }, (_, i) => [0.1 + i * 0.1, 'mote', i]), from: 0.1 },
+  { ...EFFECT, name: 'thunder near', seconds: 8, events: [[0.1, 'thunder', 0, 150]], from: 0.1 },
+  { ...EFFECT, name: 'thunder far', seconds: 9, events: [[0.1, 'thunder', 0.5, 1200]], from: 0.7 },
+  { ...EFFECT, name: 'whale', seconds: 9, events: [[0.1, 'whale']], from: 0.1 },
+  ...['none', 'bronze', 'gold', 'author'].map((medal) => ({ ...MUSIC, name: `finish ${medal}`, seconds: 6, flight: { state: 'running' }, events: [[0.5, 'finish', medal], [0.5, 'state', 'finished']], from: 0.6 })),
+  {
+    name: 'worst case', mood: 'storm', energy: 1, seconds: 12, from: 1, flight: { ...FULL, speed: 90, left: true, right: true },
+    events: Array.from({ length: 40 }, (_, i) => [1 + i * 0.25, ['burst', 'crash', 'gate', 'hookHit', 'thunder'][i % 5], ...[[], [], [i % 12, 12], ['left', { sync: true }], [0, 50]][i % 5]]),
+  },
+];
+
+$('run').onclick = async () => {
+  $('table').innerHTML = '';
+  for (const scenario of window.SCENARIOS) {
+    const row = await window.measure(structuredClone(scenario));
+    if (!$('table').rows.length) $('table').insertRow().innerHTML = Object.keys(row).map((key) => `<th>${key}</th>`).join('');
+    $('table').insertRow().innerHTML = Object.values(row).map((value) => `<td>${value}</td>`).join('');
+  }
+};
+window.ready = true;
+</script>

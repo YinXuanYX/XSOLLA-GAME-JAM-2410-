@@ -1,17 +1,21 @@
 {
   "name": "aero-hook",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test test_camera_controller.js test_config_v2.js test_config_v3.js test_final_integration.js test_grapple_physics.js test_grapple_system.js test_grapple_targeting.js test_level_generator.js test_phase1b_integration.js test_player_controller.js test_ui_and_audio.js test_v2_features.js test_v3_features.js"
+    "test": "node --test tests/*.test.mjs",
+    "pilot": "node tools/pilot.mjs",
+    "bake": "node tools/pilot.mjs --bake"
   },
   "dependencies": {
-    "cannon-es": "^0.20.0",
-    "three": "^0.160.0"
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "three": "^0.160.0",
+    "three-mesh-bvh": "^0.7.8"
   },
   "devDependencies": {
     "puppeteer-core": "^25.16.0",

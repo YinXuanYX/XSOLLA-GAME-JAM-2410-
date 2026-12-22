@@ -1,0 +1,275 @@
+// Courier preview. With no parameters it plays a scripted loop.
+//   pose=idle|run|slide|left|right|dual|swing|release|fall|rise|apex|dive|steep|turn|burst   freeze one pose
+//   view=game|back|front|side|left|three|top|face|pack|feet   t=seconds simulated before freezing   fps=60
+//   sheet=pose,pose&views=view,view   contact sheet      mood=day|storm|night   ghost=1   flow=0..1
+//   fov=75  yaw=degrees  dist=metres  bg=sky|cloud|grass  turntable=1
+import * as THREE from 'three';
+import { Avatar } from '../src/actors/Avatar.js';
+
+const params = new URLSearchParams(location.search);
+const num = (k, d) => (params.has(k) ? Number(params.get(k)) : d);
+const mood = params.get('mood') || 'day';
+const flow = num('flow', 0.4);
+const fps = num('fps', 60);
+
+const MOODS = {
+  day: { top: 0x3f8fdc, mid: 0xa9d3f0, low: 0xf6ecd6, sun: 0xffe6bd, sunI: 3.4, sky: 0xbfdcf7, ground: 0xa79a80, hemi: 1.5 },
+  storm: { top: 0x2c2950, mid: 0x6d6797, low: 0xb79fb4, sun: 0xd9c4ff, sunI: 1.5, sky: 0x9b93cf, ground: 0x3b3650, hemi: 1.3 },
+  night: { top: 0x071026, mid: 0x1d3b63, low: 0x5b86a5, sun: 0xbfd8ff, sunI: 1.5, sky: 0x5a82b8, ground: 0x26384c, hemi: 1.1 },
+}[mood];
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(num('dpr', Math.min(devicePixelRatio, 2)));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.info.autoReset = false;
+document.body.append(renderer.domElement);
+
+const scene = new THREE.Scene();
+const backdrop = params.get('bg') || 'sky';
+const sky = new THREE.Mesh(new THREE.SphereGeometry(400, 32, 24), new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  depthWrite: false,
+  uniforms: { top: { value: new THREE.Color(MOODS.top) }, mid: { value: new THREE.Color(MOODS.mid) }, low: { value: new THREE.Color(MOODS.low) } },
+  vertexShader: 'varying vec3 d; void main() { d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 low; varying vec3 d;
+    void main() {
+      vec3 c = d.y > 0.0 ? mix(mid, top, smoothstep(0.0, 0.7, d.y)) : mix(mid, low, smoothstep(0.0, -0.25, d.y));
+      gl_FragColor = vec4(c, 1.0);
+      #include <colorspace_fragment>
+    }`,
+}));
+sky.frustumCulled = false;
+if (backdrop === 'sky') scene.add(sky);
+else scene.background = new THREE.Color(backdrop === 'cloud' ? 0xf7f8fa : 0x6f9a45);
+
+const sun = new THREE.DirectionalLight(MOODS.sun, MOODS.sunI);
+const sunOffset = new THREE.Vector3(7, 11, 6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 40 });
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.015;
+scene.add(sun, sun.target, new THREE.HemisphereLight(MOODS.sky, MOODS.ground, MOODS.hemi));
+
+const floor = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 0.5, 64), new THREE.MeshStandardMaterial({ color: 0xe6dfd2, roughness: 0.8 }));
+floor.receiveShadow = true;
+scene.add(floor);
+
+const avatar = new Avatar({ ghost: params.has('ghost') });
+scene.add(avatar.object3D, ...avatar.worldObjects);
+
+const state = {
+  position: new THREE.Vector3(), velocity: new THREE.Vector3(), yaw: 0, pitch: 0, grounded: false, flow, burst: 0,
+  hooks: { left: { active: false, anchor: new THREE.Vector3() }, right: { active: false, anchor: new THREE.Vector3() } },
+};
+const ropes = ['left', 'right'].map((side) => {
+  const line = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1, 6), new THREE.MeshBasicMaterial({ color: side === 'left' ? 0xff3b4e : 0x2f9bff }));
+  scene.add(line);
+  return line;
+});
+
+const hook = (side, x, y, z) => {
+  const h = state.hooks[side];
+  if (!h.active) h.anchor.set(x, y, z).add(state.position);
+  h.active = true;
+};
+const pulse = (t, start) => (t >= start ? Math.max(0, 1 - (t - start) / 0.6) : 0);
+
+// Each pose sets velocity and hooks from its own clock. Hooks are anchored once, relative to where they fired.
+const POSES = {
+  idle: () => { state.grounded = true; },
+  run: () => { state.grounded = true; state.velocity.set(0, 0, -6); },
+  slide: () => { state.grounded = true; state.velocity.set(0, 0, -22); },
+  left: (t) => { state.velocity.set(-4, 3, -42); hook('left', -14, 14, -40 - 42 * num('t', 1)); },
+  right: (t) => { state.velocity.set(4, 3, -42); hook('right', 14, 14, -40 - 42 * num('t', 1)); },
+  dual: () => { state.velocity.set(0, 6, -55); hook('left', -11, 14, -40 - 55 * num('t', 1)); hook('right', 11, 14, -40 - 55 * num('t', 1)); },
+  swing: (t) => { state.velocity.set(-18 * Math.sin(t * 1.2), -6, -30); hook('left', -10, 24, -30 - 30 * num('t', 1)); },
+  release: (t) => { state.velocity.set(-2, 6, -40); if (t < 0.75) hook('left', -10, 14, -50); else state.hooks.left.active = false; },
+  fall: () => { state.velocity.set(0, -26, -5); },
+  rise: () => { state.velocity.set(0, 17, -9); },
+  apex: () => { state.velocity.set(0, 0.5, -8); },
+  dive: () => { state.velocity.set(0, -8, -80); },
+  steep: () => { state.velocity.set(0, -50, -50); },
+  turn: (t) => { const a = t * 1.5; state.velocity.set(-Math.sin(a) * 45, 0, -Math.cos(a) * 45); state.yaw = a; },
+  burst: (t) => { state.velocity.set(0, 0, -62); state.burst = pulse(t, num('t', 1) - num('phase', 0.14)); },
+};
+
+const VIEWS = {
+  game: { offset: [0.65, 1.8, 6.5], fov: 78 },
+  wide: { offset: [0.65, 1.8, 6.5], fov: 98 },
+  back: { offset: [0, 0.5, 3.4], fov: 40 },
+  front: { offset: [0, 0.3, -3.4], fov: 40 },
+  side: { offset: [3.6, 0.2, 0], fov: 40 },
+  left: { offset: [-3.6, 0.2, 0], fov: 40 },
+  three: { offset: [2.1, 0.9, 2.7], fov: 40 },
+  frontq: { offset: [-1.9, 0.5, -2.7], fov: 40 },
+  top: { offset: [0, 4, 0.5], fov: 40 },
+  face: { offset: [-0.5, 0.85, -1.1], fov: 40, look: [0, 0.62, 0] },
+  nape: { offset: [0.35, 0.95, 1.2], fov: 40, look: [0, 0.5, 0] },
+  pack: { offset: [0.3, 0.55, 1.4], fov: 40, look: [0, 0.3, 0] },
+  feet: { offset: [0.8, -0.4, 1.2], fov: 40, look: [0, -0.7, 0] },
+  hand: { offset: [-0.9, 0.2, -0.5], fov: 40, look: [-0.2, 0, 0] },
+};
+
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 900);
+const look = new THREE.Vector3();
+const spin = new THREE.Quaternion();
+const up = new THREE.Vector3(0, 1, 0);
+
+function aimCamera(name, aspect, turn = 0) {
+  const v = VIEWS[name];
+  spin.setFromAxisAngle(up, state.yaw + THREE.MathUtils.degToRad(num('yaw', 0)) + turn);
+  camera.position.fromArray(v.offset).multiplyScalar(params.has('dist') ? num('dist', 1) / Math.hypot(...v.offset) : 1).applyQuaternion(spin).add(state.position);
+  if (v.look) camera.lookAt(look.fromArray(v.look).applyQuaternion(spin).add(state.position));
+  else if (name === 'game' || name === 'wide') camera.lookAt(look.set(0.65, 1.0, -20).applyQuaternion(spin).add(state.position));
+  else camera.lookAt(state.position);
+  camera.fov = num('fov', v.fov);
+  camera.aspect = aspect;
+  camera.updateProjectionMatrix();
+}
+
+const muzzle = new THREE.Vector3();
+function step(dt) {
+  state.position.addScaledVector(state.velocity, dt);
+  avatar.update(dt, state);
+  sun.position.copy(state.position).add(sunOffset);
+  sun.target.position.copy(state.position);
+  sky.position.copy(state.position);
+  floor.visible = state.grounded;
+  floor.position.copy(state.position).y -= 1.25;
+  ropes.forEach((rope, i) => {
+    const side = i ? 'right' : 'left';
+    rope.visible = state.hooks[side].active;
+    if (!rope.visible) return;
+    avatar.getMuzzle(side, muzzle);
+    const { anchor } = state.hooks[side];
+    rope.scale.y = muzzle.distanceTo(anchor);
+    rope.position.lerpVectors(muzzle, anchor, 0.5);
+    rope.quaternion.setFromUnitVectors(up, look.subVectors(anchor, muzzle).normalize());
+  });
+}
+
+function begin() {
+  state.position.set(0, 0, 0);
+  state.velocity.set(0, 0, 0);
+  state.yaw = 0;
+  state.burst = 0;
+  state.grounded = false;
+  state.hooks.left.active = state.hooks.right.active = false;
+  avatar.reset(state.position, 0);
+}
+
+function settle(pose, seconds) {
+  begin();
+  const n = Math.round(seconds * fps);
+  for (let i = 1; i <= n; i++) {
+    POSES[pose](i / fps);
+    step(1 / fps);
+  }
+}
+
+function render(x, y, w, h) {
+  renderer.setViewport(x, y, w, h);
+  renderer.setScissor(x, y, w, h);
+  renderer.setScissorTest(true);
+  renderer.render(scene, camera);
+}
+
+function report() {
+  const g = avatar.body.geometry;
+  // Count what the courier alone costs in the main pass.
+  const others = scene.children.filter((o) => o.isMesh && !avatar.worldObjects.includes(o));
+  others.forEach((o) => { o.visible = false; });
+  settle('dive', 1);
+  others.forEach((o) => { o.visible = false; });
+  aimCamera('game', 16 / 9);
+  renderer.shadowMap.enabled = false;
+  renderer.info.reset();
+  renderer.render(scene, camera);
+  renderer.shadowMap.enabled = true;
+  others.forEach((o) => { o.visible = true; });
+  window.__stats = {
+    bodyTriangles: g.index.count / 3,
+    bodyVertices: g.attributes.position.count,
+    scarfTriangles: avatar.scarf.mesh.geometry.index.count / 3,
+    drawCalls: renderer.info.render.calls,
+    triangles: renderer.info.render.triangles,
+  };
+}
+report();
+
+if (params.has('sheet')) {
+  const poses = params.get('sheet').split(',');
+  const views = (params.get('views') || 'game,back,three,side,front').split(',');
+  const w = innerWidth / views.length;
+  const h = innerHeight / poses.length;
+  poses.forEach((pose, r) => {
+    settle(pose, num('t', 1));
+    views.forEach((view, c) => {
+      aimCamera(view, w / h);
+      render(c * w, innerHeight - (r + 1) * h, w, h);
+    });
+  });
+  window.__ready = true;
+} else if (params.has('pose')) {
+  const pose = params.get('pose');
+  settle(pose, num('t', 1));
+  const frame = (ms) => {
+    aimCamera(params.get('view') || 'game', innerWidth / innerHeight, params.has('turntable') ? ms * 0.0006 : 0);
+    render(0, 0, innerWidth, innerHeight);
+    window.__ready = true;
+    if (params.has('turntable')) requestAnimationFrame(frame);
+  };
+  frame(0);
+} else {
+  playLoop();
+}
+
+function playLoop() {
+  const label = document.getElementById('label');
+  const goal = new THREE.Vector3();
+  // [name, seconds, on enter, target velocity]
+  const beats = [
+    ['idle', 3.2, () => begin(), [0, 0, 0], true],
+    ['run', 1.6, null, [0, 0, -7], true],
+    ['hook left', 1.1, () => hook('left', -14, 22, -60), [-14, 14, -40]],
+    ['hook right', 1.1, () => { release(); hook('right', 14, 18, -62); }, [14, 8, -48]],
+    ['dual', 1.2, () => { release(); hook('left', -12, 14, -90); hook('right', 12, 14, -90); }, [0, 10, -66]],
+    ['rise', 0.8, () => release(), [0, 16, -20]],
+    ['fall', 2.0, null, [0, -30, -8]],
+    ['dive', 2.2, null, [0, -14, -80]],
+    ['burst', 1.4, () => { state.burst = 1; }, [6, 0, -85]],
+    ['turn', 1.8, () => hook('left', -40, 12, -50), [-60, 4, -30]],
+    ['glide', 1.4, () => release(), [0, 2, -24]],
+  ];
+  function release() {
+    state.hooks.left.active = state.hooks.right.active = false;
+  }
+  let i = -1;
+  let clock = 0;
+  let last = performance.now();
+  const frame = (now) => {
+    const dt = Math.min(0.05, Math.max(0, now - last) / 1000);
+    last = now;
+    clock -= dt;
+    if (clock <= 0) {
+      i = (i + 1) % beats.length;
+      clock = beats[i][1];
+      state.grounded = !!beats[i][4];
+      beats[i][2]?.();
+      label.textContent = beats[i][0];
+    }
+    goal.fromArray(beats[i][3]);
+    state.velocity.lerp(goal, 1 - Math.exp(-4 * dt));
+    if (state.grounded) state.velocity.y = 0;
+    state.burst = Math.max(0, state.burst - dt * 1.6);
+    step(dt);
+    aimCamera(params.get('view') || 'game', innerWidth / innerHeight);
+    render(0, 0, innerWidth, innerHeight);
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}

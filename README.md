@@ -1,79 +1,62 @@
 # AERO-HOOK
 
-> High-speed 3D momentum parkour time-trial game built with Three.js, cannon-es, and procedural Web Audio API.
+Sling yourself through the sky with two grappling hooks. Runs in the browser on Three.js. Every model, texture, sound and song is generated in code.
 
-Aero-Hook is a high-octane third-person grappling hook traversal experience built from scratch for the web. Traverse suspended sci-fi monoliths, neon citadels, and treacherous abyss hazards across procedural time-trial courses using independent dual linear-pull grappling hooks.
-
----
-
-## 🎮 Controls
-
-| Action | Input |
-|---|---|
-| **Left Grapple Hook** | `Left Click` (Mouse 0) |
-| **Right Grapple Hook** | `Right Click` (Mouse 2) |
-| **Air Strafe / Influence** | `W` / `A` / `S` / `D` |
-| **Look / Aim** | Mouse (Pointer Lock) |
-| **Instant Restart** | `R` |
-| **Course Selection** | Number keys `1` - `4` (or HUD pills) |
-| **Pause / Release Mouse** | `ESC` |
-
----
-
-## ✨ Features
-
-- **Dual-Hook Physics**: Independent left/right high-tension winches that pull and slingshot the player while conserving 100% directional momentum on release.
-- **Procedural 3D World**: Flat-shaded obsidian architecture, wide neon stripes, floating monoliths, rising magma embers, and a 3D singularity black hole finish gate.
-- **Zero Asset Dependencies**: 100% procedural geometry and real-time synthesized sound effects using the browser's native Web Audio API (no external MP3s or GLTF model downloads).
-- **Comprehensive Test Suite**: Automated unit and integration testing covering physics, camera controller, level generator, UI, and audio subsystems.
-
----
-
-## 🚀 Getting Started
-
-### Prerequisites
-
-- Node.js (v18 or higher recommended)
-- npm
-
-### Installation
+## Play
 
 ```bash
-# Clone the repository
-git clone https://github.com/YinXuanYX/XSOLLA-GAME-JAM-2410-.git
-cd XSOLLA-GAME-JAM-2410-
-
-# Install dependencies
 npm install
-```
-
-### Development Server
-
-```bash
 npm run dev
 ```
 
-Open `http://localhost:3000` in your browser.
+Open http://localhost:3000 in a desktop browser with a mouse.
 
-### Run Tests
+| Action | Input |
+| --- | --- |
+| Left hook, right hook | Hold left mouse button, hold right mouse button (or Q, E) |
+| Steer in the air | W A S D |
+| Burst (spends a charge), leap from the ground | Space or middle mouse button |
+| Back to the last gate | F |
+| Restart | R |
+| Pause | Esc |
+
+## How it plays
+
+- Hooks reel you straight in. Let go and you keep all your speed.
+- Red and blue lanterns mark the line. Any solid surface also works.
+- Hooking a lantern with the matching colour is a Sync. Syncs, gates, motes and near misses build Flow. Flow earns Burst charges.
+- Gates are checkpoints. Falling costs about a second, not the run.
+- You race your own best run as a ghost.
+
+| Course | Place |
+| --- | --- |
+| First Light | Grass islands and marble ruins at dawn |
+| Stormcrown | A climb around one giant tower, then the drop |
+| Moonwake | Crystal cave, aurora and a sky whale |
+| Stormchase | Endless. A storm wall hunts you |
+
+## How it is built
+
+`docs/REWORK.md` has the design and the module contract.
+
+| Folder | Holds |
+| --- | --- |
+| `src/core` | Flight, collision, fixed clock, noise |
+| `src/world` | Courses, level building, geometry, scenery, set pieces |
+| `src/render` | Atmosphere, volumetric clouds, post-processing, surface shaders |
+| `src/game` | Rules of a run, bot, camera, effects, saves |
+| `src/actors`, `src/audio`, `src/ui` | Hero, sound, interface |
+
+Physics runs at a fixed 120 steps per second, so a 60 Hz and a 165 Hz screen fly the same arcs.
+
+## Editing a course
+
+Courses are data in `src/world/courses.js`. After changing one, run:
 
 ```bash
+npm run bake     # a bot flies the empty course, then the level is built around that line
+npm run pilot    # four skill levels fly every course and report falls, missed gates and times
 npm test
 ```
 
-### Production Build
-
-```bash
-npm run build
-```
-
-The compiled output will be generated in the `dist/` folder, ready for static hosting.
-
----
-
-## 🛠 Tech Stack
-
-- **Rendering**: [Three.js](https://threejs.org/) (r160)
-- **Physics**: [cannon-es](https://github.com/pmndrs/cannon-es) (0.20.0)
-- **Audio**: Web Audio API (Procedural Synthesizer)
-- **Bundler**: [Vite](https://vitejs.dev/) (5.x)
+`npm run bake` rewrites `src/world/baked.json`, which places gates, motes and medal times.
