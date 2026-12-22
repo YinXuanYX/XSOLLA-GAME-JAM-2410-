@@ -105,7 +105,7 @@ export class Fountains {
   }
 }
 
-const BOMBS = 13, TRAIL = 30;
+const BOMBS = 11, TRAIL = 42;
 
 // Bombs thrown from the cone, each dragging a trail of smoke across the sky.
 export class Bombs {
@@ -130,7 +130,7 @@ export class Bombs {
           bool head = aBomb.y < 0.5;
           if (head && now > T) return;
           p += vec3(2.0, 1.4, 1.0) * old + (vec3(aSeed.x, aSeed.y, aSeed.z) - 0.5) * old * 2.6;
-          float size = head ? 5.2 : 3.4 + old * 4.6;
+          float size = head ? 5.2 : 5.6 + old * 5.0;
           vK.w = head ? 2.0 : (1.0 - smoothstep(0.0, 5.0, old)) * smoothstep(0.0, 0.6, at);
           vec4 mv = viewMatrix * vec4(p, 1.0); mv.xy += position.xy * size; vW = p;
           gl_Position = projectionMatrix * mv;

@@ -12,7 +12,7 @@ const low = (albedo, reach = 22) => ({
     + vec3(1.15,0.30,0.02) * exp(-${AT} * 0.42)`,
 });
 const ROCKY = 'mix(vec3(0.034,0.033,0.040), vec3(0.125,0.122,0.130), smoothstep(0.45,0.9,n.y) * 0.85 + t * 0.15)';
-const PLAIN = `uv.x < 0.5 ? mix(vec3(0.052,0.048,0.052), vec3(0.13,0.127,0.135), smoothstep(0.5,0.95,n.y) * 0.8 + t * 0.25)
+const PLAIN = `uv.x < 0.5 ? mix(vec3(0.052,0.048,0.052), vec3(0.088,0.086,0.094), smoothstep(0.5,0.95,n.y) * 0.8 + t * 0.25)
   : uv.x < 1.5 ? mix(vec3(0.034,0.034,0.040), vec3(0.090,0.046,0.030), t) : ${ROCKY}`;
 const mask = (from, to, value) => `smoothstep(${from.toFixed(2)}, ${to.toFixed(2)}, ${value})`;
 
