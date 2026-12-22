@@ -51,12 +51,12 @@ export class Spray {
       vertexShader: /* glsl */ `uniform vec3 uAt, uGo, uClock; uniform float uPower; varying vec2 vQ; varying float vA, vTail; varying vec3 vW;
         void main() {
           float back = position.z, up = position.y, side = position.x, wob = sin(back * 19.0 - uClock.x * 17.0 + side * 2.0) * 0.16 * back;
-          vec3 across = vec3(-uGo.z, 0.0, uGo.x); float long = side == 0.0 ? 15.0 : 21.0;
-          vec3 p = vec3(uAt.x, 0.05, uAt.z) - uGo * (back * long - 1.2);
-          float crest = side == 0.0 ? 4.6 * sin(min(1.0, back * 1.25) * 3.1416) * (1.0 - 0.35 * back) : 2.5 * smoothstep(0.0, 0.18, back) * pow(1.0 - back, 0.75);
+          vec3 across = vec3(-uGo.z, 0.0, uGo.x); float reach = side == 0.0 ? 15.0 : 21.0;
+          vec3 p = vec3(uAt.x, 0.05, uAt.z) - uGo * (back * reach - 5.5);
+          float crest = side == 0.0 ? 4.6 * sin(min(1.0, back * 1.25) * 3.1416) * (1.0 - 0.35 * back) : 3.1 * smoothstep(0.0, 0.30, back) * pow(1.0 - back, 0.6);
           p.y += up * crest * uPower * (1.0 + wob);
-          p += across * (side * (0.35 + back * 4.4 + up * (1.0 + back * 2.2)) + (side == 0.0 ? wob * 2.0 : 0.0));
-          vQ = vec2(back * long * 0.16, up); vTail = 1.0 - abs(side); vA = uPower * smoothstep(0.0, 0.06, back) * smoothstep(1.0, 0.45, back); vW = p;
+          p += across * (side * (0.25 + back * 8.5 + up * (0.5 + back * 4.5)) + (side == 0.0 ? wob * 2.0 : 0.0));
+          vQ = vec2(back * reach * 0.16, up); vTail = 1.0 - abs(side); vA = uPower * smoothstep(0.0, 0.06, back) * smoothstep(1.0, 0.45, back); vW = p;
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
       fragmentShader: /* glsl */ `varying vec2 vQ; varying float vA, vTail; varying vec3 vW; uniform sampler2D tDetail; ${SKY_GLSL} ${FOAM}
@@ -74,7 +74,7 @@ export class Spray {
       vertexShader: /* glsl */ `attribute vec4 aSeed; uniform vec3 uAt, uGo; uniform float uPower; varying vec2 vQ; varying vec4 vS; varying float vA; varying vec3 vW; uniform vec3 uClock;
         void main() {
           float life = 0.35 + 0.55 * aSeed.w, age = fract(uClock.x / life + aSeed.x) * life, s = sign(aSeed.y - 0.5), out1 = 1.0 + 9.0 * aSeed.z;
-          vec3 across = vec3(-uGo.z, 0.0, uGo.x), p = vec3(uAt.x, 0.1, uAt.z) - uGo * (age * 58.0 - 1.0 - 2.0 * aSeed.z);
+          vec3 across = vec3(-uGo.z, 0.0, uGo.x), p = vec3(uAt.x, 0.1, uAt.z) - uGo * (age * 46.0 - 5.0 - 3.0 * aSeed.z);
           p += across * s * (0.4 + out1 * age) + vec3(0.0, (4.0 + 11.0 * fract(aSeed.x * 7.7)) * age - 13.0 * age * age, 0.0);
           float k = age / life, size = mix(0.07, 0.62 * aSeed.z + 0.16, k) * step(0.0, p.y + 0.2);
           vec4 mv = viewMatrix * vec4(p, 1.0); mv.xy += position.xy * size;
