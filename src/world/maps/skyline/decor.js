@@ -95,8 +95,8 @@ class FullCity {
   }
 
   setQuality(q) {
-    this.reach = q.lod < Infinity ? q.distance : 4000;
-    this.lod = q.lod < Infinity ? 210 : q.detail ? 620 : 380;
+    this.reach = q.lod < Infinity ? q.distance : q.detail ? 4000 : 2800;
+    this.lod = q.lod < Infinity ? 210 : q.detail ? 560 : 280;
     this.glows.setQuality(q);
     this.air.setQuality(q);
   }

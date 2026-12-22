@@ -126,13 +126,16 @@ const BODY = /* glsl */ `
   vec3 T = normalize(vec3(n.z, 0.0, -n.x) + vec3(1e-5, 0.0, 0.0)), B = cross(n, T);
   vec2 px = max(abs(dFdx(vS)), abs(dFdy(vS)));
   float slot = floor(vCol.a * 8.0 + 0.5), seed = vInst.x + vMat.y * 0.173, face = clamp(-dot(v, n), 0.0, 1.0);
-  vec4 broad = texture2D(tDetail, vS * 0.017 + seed), fine = texture2D(tDetail, vS * 0.19 + seed);
+  vec2 sx = dFdx(vS), sy = dFdy(vS);
+  vec4 broad = texture2D(tDetail, vS * 0.017 + seed), fine = vec4(0.5);
+  if (dist < 300.0) fine = mix(textureGrad(tDetail, vS * 0.19 + seed, sx * 0.19, sy * 0.19), fine, smoothstep(180.0, 300.0, dist));
   float run = clamp(texture2D(tDetail, vec2(vS.x * 0.23 + seed, vS.y * 0.012)).r * 0.75 + fine.r * 0.25, 0.0, 1.0);
   float low = exp(-max(vW.y + 66.0, 0.0) / 46.0);
   vec3 bounce = cityTint(vW.xz) * low * (0.75 - 0.6 * n.y);
   float close = 1.0 - smoothstep(70.0, 170.0, dist), age = fract(vInst.x * 7.3);
   col = vCol.rgb * mix(0.55, 0.95, broad.r) * mix(0.80, 1.10, fine.b) * mix(vec3(0.72, 0.80, 0.92), vec3(1.20, 1.04, 0.88), age);
-  float film = close * smoothstep(0.50, 0.72, texture2D(tDetail, vec2(vS.x * 0.61 + seed, vS.y * 0.035 + uClock.x * 0.022)).a);
+  float film = 0.0;
+  if (close > 0.0) film = close * smoothstep(0.50, 0.72, textureGrad(tDetail, vec2(vS.x * 0.61 + seed, vS.y * 0.035 + uClock.x * 0.022), sx * vec2(0.61, 0.035), sy * vec2(0.61, 0.035)).a);
   if (kind == 1 || kind == 2 || kind == 9 || kind == 11) {
     bool pane = kind == 2 || kind == 11;
     vec2 size = vMat.zw, cell = vS / size, fw = px / size, id = floor(cell), f = cell - id, seat = floor(vec2(seed * 251.0, seed * 97.0));
@@ -164,7 +167,7 @@ const BODY = /* glsl */ `
     vec2 tilt = (vec2(hash2(id + seat), hash2(id + seat + 9.0)) - 0.5) * (pane ? 0.030 : 0.05) * (1.0 - smoothstep(200.0, 500.0, dist));
     vec3 m = normalize(n + T * tilt.x + B * tilt.y + (fine.r - 0.5) * 0.02 * close * B), r = reflect(v, m);
     float away = max(dot(r, n), 0.10), path = 58.0 / away, lod = 0.8 + log2(1.0 + (dist + path) * 0.0011), fresnel = (pane ? 0.11 : 0.05) + 0.89 * pow(1.0 - face, 5.0);
-    vec3 hit = vW + r * path, mirror = dist < 420.0 ? opposite(dot(hit, T), hit.y, r, lod) : skyBase(r) * 0.6 + 0.01;
+    vec3 hit = vW + r * path, mirror = dist < 300.0 ? opposite(dot(hit, T), hit.y, r, lod) : skyBase(r) * 0.6 + 0.01;
     // Frames in the plane of the glass, then the reveal round it.
     vec2 rim = 0.055 / (size * (lo.zw - lo.xy)); float bar = pane ? 0.0 : max(step(min(h.x, 1.0 - h.x), rim.x), step(min(h.y, 1.0 - h.y), rim.y));
     if (!pane && kind != 9) bar = max(bar, max(step(abs(h.x - 0.5), rim.x * 0.5), step(abs(h.y - 0.74), rim.y * 0.5) * step(0.5, style)));

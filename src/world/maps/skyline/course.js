@@ -36,6 +36,10 @@ export default {
     { s: 235 }, { s: 470 }, { s: 700 }, { s: 925 }, { s: 1160 }, { s: 1390 }, { s: 1620 }, { s: 1850 }, { s: 2090, radius: 18 }, { s: 2335, radius: 19 },
     { s: 2540, radius: 24 }, { s: 2730, radius: 21 }, { s: 2950, radius: 19 }, { s: 3180, radius: 17 }, { s: -14, finish: true, radius: 21 },
   ],
+  hints: [
+    { s: 180, text: 'Gold hooks <b>ride</b>. Grab one and it slings you ahead.' }, { s: 320, text: 'Violet rings throw you forward. They sit off the safe line.' },
+    { s: 1900, text: 'Straight up the glass.' }, { s: 2300, text: 'Drop.' }, { s: 2620, text: 'Left is <b>the Cut</b>. Right is safe.' },
+  ],
   currents: [{ from: 2378, to: 2700, radius: 34, speed: 92 }],
   relics: [345, 650, 1060, 1510, 1740, 2820, 3010, 3140],
   // The next one enters just after one leaves, so whoever you are there is a ride to catch.
