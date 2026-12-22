@@ -49,7 +49,7 @@ export default {
   ],
   props: [
     fixed('startRock', 0), fixed('startCourt', 0, [0, 18.6, 0]), fixed('galleon', 1985, [18, 11.5, -1592], { yaw: 0.10 }), fixed('temple', 3318, [0, 2.6, -2962]), ...Array.from({ length: MOUNTAIN_PARTS }, (_, i) => fixed(`mountain${i}`, i < 4 ? 880 + i * 62 : lapAt(((i - 3.5) / 8) * Math.PI * 2))),
-    ...SHOALS.map((box, i) => fixed(`shoal${i}`, [330, 980, 2250, 2600, 3300][i])),
+    ...SHOALS.map((box, i) => fixed(`shoal${i}`, [330, 690, 980, 1400, 2040, 2350, 2620, 3120, 3300][i])),
 
     // The fishing village, both sides of the line, porches toward the water between.
     ...[[0, 206, -43, 1.45], [1, 224, -56, 1.9], [2, 250, -45, 1.2], [1, 276, -60, 0.6], [0, 298, -44, 1.7], [2, 326, -58, 2.0], [1, 344, -42, 1.4], [0, 376, -54, 1.1],
