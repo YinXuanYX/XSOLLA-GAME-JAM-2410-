@@ -12,7 +12,8 @@ export const LIMITS = {
   sockets: 24, roomsEach: 6,                // for one address: a class or an office can share one
   hello: 10000, idle: 15 * 60000,           // ms to say hello, ms without doing anything
   talk: { rate: 12, burst: 40 }, motion: { rate: 40, burst: 60 },
-  abuse: 400,                               // refused messages in a row before we hang up
+  abuse: { rate: 5, burst: 400 },           // refused messages before we hang up
+  guess: { rate: 0.2, burst: 12 },          // wrong room codes from one address
   behind: 32 * 1024, stuck: 1024 * 1024,    // unsent bytes at which motion is skipped, and at which we hang up
 };
 const ERRORS = {
@@ -23,6 +24,7 @@ const ERRORS = {
 };
 const steady = () => Math.round(performance.timeOrigin + performance.now()); // never jumps when the system clock is set
 const JOINABLE = ['lobby', 'results'];
+const SHARING = 180; // seconds: on a phone, sending the invite in another app cuts the line of a private lobby
 
 // Everyone who is connected, and every room. A `client` is one socket, a `person` is a seat that outlives it.
 export class Hub {
@@ -33,6 +35,7 @@ export class Hub {
     this.byId = new Map();
     this.rooms = new Map();   // by code
     this.lastId = 0;
+    this.guesses = new Map();
   }
 
   get stats() { return { rooms: this.rooms.size, players: [...this.clients].filter((c) => c.person).length }; }
@@ -47,7 +50,7 @@ export class Hub {
 
   // socket: { send(data), close(code), kill(), bufferedAmount }
   open(socket, address) {
-    const now = this.now(), client = { socket, address, person: null, since: now, refused: 0, talk: bucket(this.limits.talk, now), motion: bucket(this.limits.motion, now) };
+    const now = this.now(), client = { socket, address, person: null, since: now, abuse: bucket(this.limits.abuse, now), talk: bucket(this.limits.talk, now), motion: bucket(this.limits.motion, now) };
     this.clients.add(client);
     return client;
   }
@@ -60,10 +63,9 @@ export class Hub {
       const allowed = take(binary ? client.motion : client.talk, now);
       const message = allowed && !binary ? readMessage(data) : null;
       if (!allowed || !(binary || message)) {
-        if (++client.refused > this.limits.abuse) this.#hangUp(client, 1008);
+        if (!take(client.abuse, now)) this.#hangUp(client, 1008);
         return;
       }
-      client.refused = 0;
       if (binary) return person?.room?.motion(person.id, data);
       if (message.type === 'ping') return this.#tell(client, { type: 'pong', t: message.t, now });
       if (message.type === 'hello') return this.#hello(client, message);
@@ -120,8 +122,11 @@ export class Hub {
     return true;
   }
 
+  // Seats count against an address, not sockets, or cutting the line would be a way to hold many.
   #newPerson(address) {
-    const id = this.#newId();
+    let same = 0;
+    for (const p of this.people.values()) if (p.address === address) same++;
+    const id = same < this.limits.sockets ? this.#newId() : 0;
     if (!id) return null;
     const person = { id, token: randomBytes(18).toString('base64url'), client: null, room: null, address };
     this.people.set(person.token, person);
@@ -165,7 +170,11 @@ export class Hub {
   join(person, code) {
     const room = this.rooms.get(code);
     if (person.room && person.room === room) return;
-    if (!room) return this.#refuse(person.client, 'no-room');
+    const { address } = person, guess = this.guesses.get(address) ?? bucket(this.limits.guess, this.now());
+    if (!room || guess.left < 1) {
+      this.guesses.set(address, guess);
+      return this.#refuse(person.client, take(guess, this.now()) ? 'no-room' : 'busy');
+    }
     if (room.full) return this.#refuse(person.client, 'full');
     this.#enter(person, room);
   }
@@ -227,9 +236,10 @@ export class Hub {
   tick() {
     const now = this.now(), { hello, idle } = this.limits;
     for (const room of [...this.rooms.values()]) this.#guard(room, () => room.tick());
+    for (const [address, guess] of this.guesses) if (now - guess.at > 120000) this.guesses.delete(address);
     for (const client of [...this.clients]) if (!client.person && now - client.since > hello) this.#hangUp(client, 1008);
     for (const person of [...this.people.values()]) {
-      if (!person.client) { if (now - person.lostAt >= AWAY * 1000) this.leave(person); }
+      if (!person.client) { if (now - person.lostAt >= (person.room && !person.room.open && person.room.phase === 'lobby' ? SHARING : AWAY) * 1000) this.leave(person); }
       else if (person.room && now - person.activeAt > idle) this.leave(person, 'closed');
     }
   }

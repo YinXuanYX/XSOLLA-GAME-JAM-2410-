@@ -12,9 +12,9 @@ const LENGTH = PHASES.results.ms / 1000;
 const FLIGHT = 620, STAGGER = 55;
 const SCRAPS = 46;
 
-const raceRow = (row, player) => `<li class="tr" data-id="${row.id}">${chip(player)}<span class="tr-name">${escapeHtml(player.name)}</span>
+const raceRow = (row, player) => `<li class="tr" data-id="${Number(row.id)}">${chip(player)}<span class="tr-name">${escapeHtml(player.name)}</span>
   <span class="tr-time">${row.time === null ? 'Not home' : row.gap ? `+${row.gap.toFixed(2)}` : formatTime(row.time)}</span><b class="tr-gain">${row.gained ? `+${row.gained}` : ''}</b></li>`;
-const cupRow = (row, player) => `<li class="tr" data-id="${row.id}">${chip(player)}<span class="tr-name">${escapeHtml(player.name)}<span class="tr-crown">${crown()}</span></span><b class="tr-total">${row.before}</b></li>`;
+const cupRow = (row, player) => `<li class="tr" data-id="${Number(row.id)}">${chip(player)}<span class="tr-name">${escapeHtml(player.name)}<span class="tr-crown">${crown()}</span></span><b class="tr-total">${row.before}</b></li>`;
 const places = (rows) => rows.map((_, i) => `<li class="tr-place" style="--at:${i}" aria-hidden="true">${i + 1}</li>`).join('');
 
 // The race on the left, the cup on the right, and the middle free for the podium behind them.

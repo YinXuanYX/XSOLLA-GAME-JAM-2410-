@@ -12,6 +12,10 @@ const EARLY = 0.35, LATE = 2.5;  // seconds a clock may be ahead, a message may 
 export const AWAY = 20;          // seconds a dropped player's seat is kept
 const AFK = 10;                  // seconds without progress after which bots stop waiting for a person
 const RELIC_NEAR = 160;          // metres
+const WIDE = 75;                 // metres before a gate at which passing it already counts, with some to spare
+const ASTRAY = 300;              // metres from the course beyond which a position is made up
+const TRAIL = { every: 0.1, keep: 300 }; // what we remember of a person's way, half a minute of it
+const CHEER = 2000;              // ms the last one home gets to enjoy it
 const STALE = 2;                 // seconds without motion after which a person is taken out of the air
 const GLIDE = 1.5;               // seconds a bot sails on behind the line
 const RESENT = 5;                // seconds a returning player has to report what happened while they were away
@@ -27,22 +31,24 @@ export class Race {
     this.least = quickest(level);
     this.entries = new Map(racers.map(({ id, slot, character }) => [id, {
       id, here: true, out: false, time: null, gates: 0, gateAt: 0, gap: false, backAt: -Infinity,
-      item: null, taken: new Set(), snap: null, s: 0, best: 0, movedAt: 0, hitAt: -Infinity, hits: new Set(),
+      item: null, taken: new Set(), snap: null, trail: [], s: 0, best: 0, movedAt: 0, hitAt: -Infinity, hits: new Set(),
       body: { id, position: level.gridAt(slot).clone(), velocity: new Vector3(), s: 0, out: !character },
       slot, character, bot: null,
     }]));
     this.list = [...this.entries.values()];
+    this.now = now;
+    this.callEnds = Infinity;  // server time of the last call, fixed by the first one home
+    this.homeAt = -Infinity;
     for (const e of this.list) {
       if (e.character) e.bot = new Bot({ level, slot: e.slot, rivals: this.list.filter((o) => o !== e).map((o) => o.body), character: e.character, random });
     }
   }
 
-  get over() { return this.list.every((e) => e.out || e.time !== null); }
+  get over() { return this.list.every((e) => e.out || e.time !== null) && this.now - this.homeAt >= CHEER; }
 
   // Server time at which the race is called off.
   get endsAt() {
-    const first = Math.min(...this.list.map((e) => e.time ?? Infinity));
-    return Math.min(this.startAt + this.limit, this.startAt + Math.round(first * 1000) + LAST_CALL_MS);
+    return Math.min(this.startAt + this.limit, this.callEnds);
   }
 
   // Finishers by time, then those still flying by distance, then those who left.
@@ -82,11 +88,23 @@ export class Race {
     if (e.item) this.tell(id, { type: 'item', kind: e.item });
   }
 
+  // Their page is new and stands on the grid. This puts them back at their last gate.
+  resume(id) {
+    const e = this.#flying(id);
+    if (e?.snap) this.tell(id, { type: 'resume', gates: e.gates, item: e.item });
+  }
+
   move(id, snap, now) {
     const e = this.entries.get(id), late = now - this.startAt - snap.t;
     if (!e || e.out || late < -1500 || late > 10000) return; // anything else is from another race
     snap.id = id;
     snap.s = clamp(snap.s, 0, this.length);
+    if (e.time === null && this.level.track.at(snap.s, _at).distanceTo(_seen.copy(snap.position)) > ASTRAY) return;
+    const t = snap.t / 1000, last = e.trail.at(-1);
+    if (t > 0 && (!last || t - last.t >= TRAIL.every)) {
+      e.trail.push({ t, s: snap.s });
+      if (e.trail.length > TRAIL.keep) e.trail.shift();
+    }
     snap.flags = e.time === null ? snap.flags & ~FLAG.finished : snap.flags | FLAG.finished;
     e.snap = snap;
     e.s = snap.s;
@@ -102,19 +120,27 @@ export class Race {
   finish(id, { t }, now) {
     const e = this.#flying(id), last = this.least.length - 1;
     if (!e || (e.gates < last && !e.gap) || !this.#possible(e, last, t, now)) return;
-    const clock = (now - this.startAt) / 1000;
-    this.#home(e, clamp(t, clock - (now - e.backAt < RESENT * 1000 ? AWAY : LATE), clock));
+    const clock = (now - this.startAt) / 1000, line = this.level.gates[last].s;
+    // Wherever we last saw them short of the line, they still had to fly the rest.
+    const short = e.trail.findLast((p) => p.s < line - WIDE), soonest = short ? short.t + (line - WIDE - short.s) / TOP_SPEED : 0;
+    if (soonest > clock + EARLY) return;
+    this.#home(e, clamp(Math.max(t, soonest), clock - (now - e.backAt < RESENT * 1000 ? AWAY : LATE), clock), now);
   }
 
-  // Nobody passes a gate in the future, or faster than a straight line at full speed.
+  // Nobody passes a gate in the future, faster than a straight line at full speed, or without having flown there.
   #possible(e, index, t, now) {
     const from = e.gates ? this.least[e.gates - 1] : 0;
+    if (!e.snap) return false;
+    const seen = e.trail.findLast((p) => p.t <= t + TRAIL.every) ?? { t: 0, s: 0 };
+    if (seen.s + Math.max(0, t - seen.t) * TOP_SPEED < this.level.gates[index].s - WIDE) return false;
     return t * 1000 <= Math.min(now - this.startAt + EARLY * 1000, this.endsAt - this.startAt) && t - e.gateAt >= this.least[index] - from;
   }
 
-  grab(id, { index }) {
+  // Always answers, or the slot of an honest player would spin for the rest of the race.
+  grab(id, { index }, now) {
     const e = this.#flying(id), relic = this.level.relics[index];
-    if (!e || !relic || e.taken.has(index) || Math.abs(relic.s - e.s) > RELIC_NEAR) return;
+    const flown = e?.snap ? Math.max(0, (now - this.startAt - e.snap.t) / 1000) * TOP_SPEED : 0;
+    if (!e || !relic || e.item || e.taken.has(index) || relic.s < e.s - RELIC_NEAR || relic.s > e.s + flown + RELIC_NEAR) return this.tell(id, { type: 'item', kind: null });
     this.tell(id, { type: 'item', kind: this.#roll(e, index) });
   }
 
@@ -137,17 +163,21 @@ export class Race {
     this.emit({ type: 'gate', id: e.id, index, t });
   }
 
-  #home(e, time) {
+  #home(e, time, now) {
     e.time = Math.round(time * 1000) / 1000;
     e.s = this.length;
     e.body.out = true;
     if (e.snap) e.snap.flags |= FLAG.finished;
-    this.emit({ type: 'finish', id: e.id, t: e.time, place: 1 + this.list.filter((o) => o.time !== null && o.time < e.time).length });
+    this.homeAt = now;
+    this.callEnds = Math.min(this.callEnds, now + LAST_CALL_MS);
+    // A faster time can arrive after a slower one. Then the others hear their new place.
+    for (const o of [e, ...this.list.filter((o) => o.time > e.time)]) this.emit({ type: 'finish', id: o.id, t: o.time, place: 1 + this.list.filter((p) => p.time !== null && p.time < o.time).length });
   }
 
   #roll(e, index) {
     e.taken.add(index);
-    const racing = this.standings().filter((o) => !o.out);
+    // By the furthest point reached, which nobody can talk down.
+    const racing = this.list.filter((o) => !o.out).sort((a, b) => (b.time !== null) - (a.time !== null) || b.best - a.best);
     return (e.item = rollItem(racing.indexOf(e), racing.length, this.random()));
   }
 
@@ -162,9 +192,10 @@ export class Race {
     }
   }
 
-  // Who a relic would hit right now.
+  // Who a relic would hit right now. Someone who is down, or whose tab is hidden, is not worth a bolt.
   targets(e, kind) {
-    const others = this.list.filter((o) => o !== e && !o.out && o.time === null && o.here && (o.bot || o.snap));
+    const up = (o) => (o.bot ? o.bot.racer.state === 'running' : o.snap && !(o.snap.flags & FLAG.dead) && this.tick * DT - o.snap.t / 1000 <= STALE);
+    const others = this.list.filter((o) => o !== e && !o.out && o.time === null && o.here && up(o));
     if (kind === 'pulse') return others.filter((o) => o.body.position.distanceTo(e.body.position) <= PULSE_REACH);
     if (kind !== 'bolt') return [];
     const ahead = others.filter((o) => o.s > e.s && o.s - e.s <= BOLT_REACH);
@@ -175,6 +206,7 @@ export class Race {
 
   // Flies the bots up to `now` in fixed steps. The signal comes at step 0 whatever the caller's rhythm.
   step(now) {
+    this.now = now;
     const goal = Math.min(Math.floor((now - this.startAt) / 1000 / DT), this.tick + MAX_STEPS);
     const bots = this.list.filter((e) => e.bot && (e.time === null || this.tick * DT < e.time + GLIDE));
     if (!bots.length) { this.tick = Math.max(this.tick, goal); this.#track(now); return; }
@@ -206,6 +238,7 @@ export class Race {
     body.position.copy(racer.flight.position);
     body.velocity.copy(racer.flight.velocity);
     body.s = e.s = racer.s;
+    e.best = Math.max(e.best, e.s);
     body.out = racer.state !== 'running';
     if (!racer.events.length) return;
     for (const event of racer.drain()) Race.#heard[event.type]?.(this, e, event);
@@ -222,7 +255,7 @@ export class Race {
     use: (race, e, { kind }) => race.#fire(e, kind),
     blocked: (race, e, { from, kind }) => race.emit({ type: 'blocked', id: e.id, from, kind }),
     gate: (race, e, { index, time }) => race.#pass(e, index, Math.round(time * 1000) / 1000),
-    finish: (race, e, { time }) => race.#home(e, time),
+    finish: (race, e, { time }) => race.#home(e, time, race.now),
   };
 
   // Everyone's latest motion, for the wire. A person we stopped hearing from is sent as fallen, not left hanging in the sky.
@@ -234,6 +267,8 @@ export class Race {
     });
   }
 }
+
+const _at = new Vector3(), _seen = new Vector3();
 
 // The least time in seconds in which each gate can be reached from the grid.
 function quickest(level) {

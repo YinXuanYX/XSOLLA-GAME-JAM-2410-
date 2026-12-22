@@ -104,8 +104,8 @@ test('codes can be said out loud and never come up rude', () => {
 
 test('a dropped player keeps the seat for 20 s and comes back with their token', () => {
   const s = service(), a = s.player('A'), b = s.player('B');
-  a.say('create');
-  b.say('join', { code: codeOf(a) });
+  a.say('quick');
+  b.say('quick');
   const { id, token } = b.last('welcome');
   b.cut();
   assert.equal(a.last('room').players.find((p) => p.id === id).online, false);
@@ -147,8 +147,8 @@ test('closing the game on purpose frees the seat at once', () => {
 
 test('a room closes when the last person is gone, whatever way they went', () => {
   const s = service(), a = s.player('A'), b = s.player('B');
-  a.say('quick');
-  b.say('create');
+  a.say('create');
+  b.say('quick');
   assert.equal(s.rooms, 2);
   a.say('leave');
   assert.equal(a.last('gone').reason, 'left');
@@ -159,6 +159,16 @@ test('a room closes when the last person is gone, whatever way they went', () =>
   s.pass(1100);
   assert.equal(s.rooms, 0);
   assert.deepEqual(s.hub.stats, { rooms: 0, players: 1 });
+});
+
+test('a host who leaves the page to send the invite keeps the private lobby for three minutes', () => {
+  const s = service(), a = s.player('A');
+  a.say('create');
+  const { token } = a.last('welcome'), code = codeOf(a);
+  a.cut();
+  s.pass(170000);
+  assert.equal(s.player('A', { token }).last('welcome').room, code);
+  assert.equal(s.rooms, 1);
 });
 
 test('someone who fell asleep is let go, someone who plays is not', () => {

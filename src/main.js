@@ -101,7 +101,7 @@ function press(action) {
   if (race.active) {
     // A race never stops and never starts over, so Restart takes you to the last gate.
     if (action === 'restart') action = 'gate';
-    if (state.overlay && action !== 'pause') return;
+    if ((state.overlay && action !== 'pause') || (action === 'gate' && !race.flying)) return;
   }
   if (state.mode === 'playing' || (state.mode === 'finishing' && action === 'restart')) PRESS[action]?.();
 }
@@ -356,11 +356,10 @@ function pause() {
 }
 
 function resume() {
-  if (race.active && !state.overlay) return;
   state.overlay = false;
   if (!race.active) state.mode = 'playing';
   ui.showGame(state.level.course);
-  takeOver();
+  if (!race.active || race.flying) takeOver();
 }
 
 function dropInput() {
@@ -828,8 +827,9 @@ const race = new RaceMode({
     menu();
     ui.veil(false);
   },
-  release() {
-    state.overlay = false;
+  // `keep` leaves an open pause menu alone.
+  release({ keep = false } = {}) {
+    if (!keep) state.overlay = false;
     dropInput();
     // Letting the pointer go normally means the player pressed Esc. Here the race did it.
     state.letGo = Boolean(document.pointerLockElement);

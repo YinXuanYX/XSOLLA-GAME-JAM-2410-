@@ -142,9 +142,12 @@ export class Racer extends Run {
   #letGo(side, active) {
     const { rival } = this.tow[side], { flight } = this;
     this.tow[side] = null;
+    // With both hooks on the same rival only the first one slings.
+    const spent = this.clock - (this.rested.get(rival.id) ?? -9) < TOW_REST;
     this.rested.set(rival.id, this.clock);
     if (!active) return;
     flight.release(side);
+    if (spent) return this.emit('release', { side, speed: flight.speed });
     if (rival.plan) flight.boost(_dir.copy(rival.velocity).normalize(), RIDE.boost, RIDE.over);
     else flight.boost(_dir.copy(flight.velocity).normalize(), 10, 9);
     this.emit('release', { side, speed: flight.speed });
@@ -278,6 +281,14 @@ export class Racer extends Run {
     this.chain = 0;
     this.emit('struck', { kind, from });
     return true;
+  }
+
+  // Takes up a race again after `gates` gates.
+  resume(gates) {
+    this.nextGate = gates;
+    this.checkpoint = gates - 1;
+    this.launched = true;
+    this.respawn();
   }
 
   respawn() {

@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 npm run build
 if [ -n "${RACE_DIR:-}" ]; then
   # The server goes first, so a new page never talks to an old one. The old copy runs until the new one is complete.
-  tar -czf - server src package.json package-lock.json | ssh -p "${DEPLOY_PORT:-22}" "$DEPLOY_HOST" "set -e; d='$RACE_DIR'; rm -rf \"\$d.new\"; mkdir -p \"\$d.new\"; tar -xzf - -C \"\$d.new\"; cd \"\$d.new\"; npm ci --omit=dev --no-audit --no-fund --silent; chmod -R u=rwX,go=rX .; cd /; rm -rf \"\$d.old\"; if [ -e \"\$d\" ]; then mv \"\$d\" \"\$d.old\"; fi; mv \"\$d.new\" \"\$d\"; systemctl restart '${RACE_UNIT:-aero-race}'; for i in \$(seq 40); do if curl -fsS 'http://127.0.0.1:${RACE_PORT:-8787}/race/health'; then echo; exit 0; fi; sleep 1; done; echo 'the race server does not answer. The last copy is in '\"\$d.old\" >&2; exit 1"
+  tar -czf - server src package.json package-lock.json | ssh -p "${DEPLOY_PORT:-22}" "$DEPLOY_HOST" "set -e; d='$RACE_DIR'; rm -rf \"\$d.new\"; mkdir -p \"\$d.new\"; tar -xzf - -C \"\$d.new\"; cd \"\$d.new\"; npm ci --omit=dev --no-audit --no-fund --silent; chmod -R u=rwX,go=rX .; cd /; rm -rf \"\$d.old\"; if [ -e \"\$d\" ]; then mv \"\$d\" \"\$d.old\"; fi; mv \"\$d.new\" \"\$d\"; systemctl restart '${RACE_UNIT:-aero-race}'; for i in \$(seq 40); do if curl -fsS 'http://127.0.0.1:${RACE_PORT:-8787}/race/health'; then echo; exit 0; fi; sleep 1; done; echo 'the new race server does not answer, going back to the last one' >&2; if [ -e \"\$d.old\" ]; then rm -rf \"\$d.bad\"; mv \"\$d\" \"\$d.bad\"; mv \"\$d.old\" \"\$d\"; systemctl restart '${RACE_UNIT:-aero-race}'; fi; exit 1"
   echo "race server updated in $DEPLOY_HOST:$RACE_DIR"
 fi
 # Everything else goes up before index.html, so a visitor never gets a page that points at missing files.

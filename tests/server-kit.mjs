@@ -49,6 +49,7 @@ export function table({ open = true, seed = 1, bots, people = [1], maps = levels
     }])),
     // Every gate, then the line at `time` seconds. The clock has to be there already.
     home(id, time = t.flown) {
+      t.at(id, level.track.length - 14);
       t.say(id, 'gate', { index: 0, t: time * 0.3 });
       t.say(id, 'gate', { index: 1, t: time * 0.7 });
       t.say(id, 'finish', { t: time });

@@ -39,6 +39,8 @@ export class RaceMode {
     this.stage = null;     // what the player is doing: null | 'intro' | 'grid' | 'race' | 'watch' | 'podium'
     this.open = false;
     this.error = null;
+    this.rolls = [];
+    this.leaving = false;
     this.live = {
       place: 1, standings: [], item: null, ward: 0, gale: 0, jam: 0, draft: 0, tags: [], incoming: null, lastCall: null, watching: null, finished: false,
     };
@@ -82,6 +84,7 @@ export class RaceMode {
       case 'open': return this.enter();
       case 'close': return this.#quit();
       case 'leave':
+        this.leaving = Boolean(this.room);   // the room keeps talking until it has heard us
         link.send('leave');
         this.#out();
         return this.#home();
@@ -131,9 +134,15 @@ export class RaceMode {
         this.id = m.id;
         // A finish sent into a dying socket is lost, so say it again. The server ignores a repeat.
         if (this.finished && this.stage !== 'podium' && !this.homes.has(this.id)) this.link.send('finish', { t: this.time });
+        this.leaving = false;
+        if (this.room && !m.room) {
+          this.#out();
+          this.error = 'That room is gone. The connection was lost for too long.';
+        }
         return this.#home();
       case 'room': return this.#room(m);
       case 'gone':
+        this.leaving = false;
         if (!this.open) return;
         this.#out();
         this.error = m.reason === 'replaced' ? 'You joined from another tab.' : m.reason === 'closed' ? 'The room closed.' : null;
@@ -144,6 +153,7 @@ export class RaceMode {
         this.#address(null);
         return this.#home();
       case 'item': return this.#item(m.kind);
+      case 'resume': return this.#resume(m);
       case 'strike': return this.#struck(m);
       case 'used': return this.#used(m);
       case 'blocked': { const p = this.#at(m.id); if (p) this.game.effects.ring(p, GOLD, 7, 0.4); return; }
@@ -154,6 +164,7 @@ export class RaceMode {
   }
 
   #room(room) {
+    if (this.leaving) return;
     const before = this.room;
     this.room = room;
     this.error = null;
@@ -170,7 +181,6 @@ export class RaceMode {
 
   #phase(room, before) {
     const { game } = this;
-    this.tick = -1;
     switch (room.phase) {
       case 'lobby':
         this.#clearTrack();
@@ -259,13 +269,15 @@ export class RaceMode {
     if (!this.stage && !this.building) return;
     const { game } = this;
     this.stage = null;
-    this.building = this.loaded = null;
+    this.building = this.loaded = this.resumed = null;
+    game.state.slow = 1;
     this.rivals?.clear();
     this.relics?.dispose();
     this.relics = null;
     this.itemFx?.reset();
     if (this.podium) this.podium.root.visible = false;
     game.avatar.setTeam(null);
+    game.audio.setMood('menu');
     game.attract();
   }
 
@@ -274,6 +286,7 @@ export class RaceMode {
   #startGrid() {
     const { game } = this;
     this.stage = this.racing ? 'grid' : 'watch';
+    this.tick = null;
     this.gridAt = performance.now();
     game.run(this.racer);
     game.stage();
@@ -302,8 +315,14 @@ export class RaceMode {
       this.stage = 'race';
       this.racer.begin();
     }
+    if (this.stage === 'race' && this.resumed) {
+      const { gates, item } = this.resumed;
+      this.resumed = null;
+      if (gates > this.racer.nextGate) this.racer.resume(gates);
+      if (item) { this.racer.item = 'rolling'; this.racer.give(item); }
+    }
     if (this.stage === 'race') {
-      this.racer.time = Math.max(0, now / 1000);
+      if (!this.finished) this.racer.time = Math.max(0, now / 1000);
       this.racer.boon = 1 + CATCH_UP * (this.live.place - 1) / Math.max(1, this.order.length - 1);
       while (this.rolls.length && this.rolls[0].at <= performance.now()) this.#land(this.rolls.shift().kind);
       while (this.strikes.length && this.strikes[0].at <= performance.now()) this.#hit(this.strikes.shift());
@@ -319,7 +338,7 @@ export class RaceMode {
 
   #count(now) {
     const n = Math.ceil(-now / 1000);
-    if (n === this.tick || n > COUNT_FROM || now > 900) return;
+    if (n > COUNT_FROM || now > 900 || (this.tick !== null && n >= this.tick)) return;
     this.tick = n;
     if (n < 0) return;
     this.game.ui.race.count(n);
@@ -400,7 +419,17 @@ export class RaceMode {
   }
 
   #item(kind) { this.rolls.push({ kind, at: Math.max(performance.now(), (this.grabbedAt ?? 0) + ROLL_MS) }); }
-  #land(kind) { this.racer.give(kind); }
+  // Null means the server knows nothing of that relic, so the slot is free again.
+  #land(kind) {
+    if (kind) this.racer.give(kind);
+    else if (this.racer.item === 'rolling') this.racer.item = null;
+  }
+
+  // This page was reloaded in the middle of a race. Back to the last gate, with whatever was in the slot.
+  #resume({ gates, item }) {
+    if (!this.racing || this.finished) return;
+    this.resumed = { gates, item };
+  }
 
   #struck({ from, to, kind }) {
     if (!this.active || !this.itemFx) return;
@@ -439,11 +468,11 @@ export class RaceMode {
 
   // The server's word on who got home. It also starts the last call.
   #arrived({ id, t, place }) {
-    const { ui, audio } = this.game;
+    const { ui, audio } = this.game, first = !this.homes?.size;
     this.homes?.set(id, { t, place });
     if (id === this.id) {
       ui.race.callout({ title: ORDINAL[place] ?? `${place}th`, line: `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`, tone: place <= 3 ? 'good' : 'info' });
-    } else if (place === 1 && this.stage === 'race' && !this.finished) {
+    } else if (first && this.stage === 'race' && !this.finished) {
       ui.race.callout({ title: `${this.#name(id)} is home`, line: '30 seconds left', tone: 'info' });
       audio.lastCall();
     }
@@ -506,7 +535,7 @@ export class RaceMode {
     this.ghost.s = next.s;
     state.view.reset();
     game.chase.face(next.now.yaw, 0.1);
-    game.release();
+    game.release({ keep: true });
   }
 
   // Lends the watched racer's flight to the run the world and camera look at.
@@ -630,7 +659,7 @@ export class RaceMode {
     if (this.stage === 'intro') return;
     this.#send();
     this.#rank();
-    const now = performance.now(), ends = this.room.phase === 'race' && this.homes.size && this.room.endsAt ? (this.room.endsAt - this.link.now()) / 1000 : null;
+    const now = performance.now(), ends = this.room.phase === 'race' && this.room.endsAt ? (this.room.endsAt - this.link.now()) / 1000 : null;
     if (this.incoming && now > this.incoming.until) this.incoming = null;
     Object.assign(live, {
       item: racer.item, ward: clamp(racer.ward / 12, 0, 1), gale: clamp(racer.gale / 2, 0, 1), jam: clamp(racer.jam / 0.9, 0, 1), draft: racer.draft,

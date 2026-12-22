@@ -52,7 +52,7 @@ export function rollItem(rank, racers, roll) {
   return odds.at(-1)[0];
 }
 
-export const cleanName = (raw) => String(raw ?? '').normalize('NFKC').replace(/\s+/g, ' ').replace(/[^\p{L}\p{N} _.\-]/gu, '').replace(/ +/g, ' ').trim().slice(0, NAME_LENGTH).trim();
+export const cleanName = (raw) => String(raw ?? '').normalize('NFKC').replace(/\p{Default_Ignorable_Code_Point}/gu, '').replace(/\s+/g, ' ').replace(/[^\p{L}\p{N} _.\-]/gu, '').replace(/ +/g, ' ').trim().slice(0, NAME_LENGTH).trim();
 export const cleanCode = (raw) => String(raw ?? '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, CODE_LENGTH);
 
 // ---- motion ----

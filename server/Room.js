@@ -4,6 +4,8 @@ import { Race } from './Race.js';
 
 const READY_MS = 3000;    // from everyone being ready to the start
 const JOIN_MS = 8000;     // a newcomer gets at least this long to vote
+const LOBBY_CAP = 40000;  // but newcomers cannot hold a lobby open for longer than this
+const BUILD_MS = 60000;   // a map we still do not have by then is broken
 const GRACE_MS = 400;     // a finish on the last tick may still be on its way
 const EMOTE_MS = 400;
 const FIELD = 6, FEWEST_BOTS = 3, FIRST_BOT = 240;
@@ -24,7 +26,7 @@ const PHASE = {
       const timed = room.open || room.cup.race > 1;
       const end = Math.min(timed ? room.since + room.phases.lobby.ms : Infinity, (room.readyAt ?? Infinity) + READY_MS);
       if (end === Infinity) return null;
-      return room.open ? Math.max(end, room.joinedAt + JOIN_MS) : end;
+      return room.open ? Math.max(end, Math.min(room.joinedAt + JOIN_MS, room.since + LOBBY_CAP)) : end;
     },
     tick(room, now) { room.botsVote(now); },
   },
@@ -50,6 +52,7 @@ const PHASE = {
       for (const p of racers) p.ready = p.bot || p.loaded === room.round;
     },
     ends: (room) => room.since + room.phases.load.ms,
+    tick(room, now) { if (!room.levels.get(room.map) && now > room.since + BUILD_MS) room.go('lobby', now); },
     // Our own copy of the map has to be there too. That only matters right after the server starts.
     done: (room, late) => Boolean(room.levels.get(room.map)) && (late || room.people.every((p) => !p.racing || !p.online || p.ready)),
   },
@@ -103,10 +106,10 @@ const HEARD = {
   ready: { in: ['lobby'], run(room, p, { on }) { p.ready = on; } },
   option: { run(room, p, { bots }) { if (p === room.host && BOT_LEVELS.includes(bots)) { room.bots = bots; room.crew(); } } },
   start: { in: ['lobby'], run(room, p, _, now) { if (p === room.host && !room.open) room.go('draw', now); } },
-  loaded: { run(room, p, { round }) { if (round === room.round) { p.loaded = round; if (room.phase === 'load') p.ready = true; } } },
+  loaded: { run(room, p, { round }) { if (round === room.round) { p.loaded = round; if (room.phase === 'load') p.ready = true; else if (RACING.includes(room.phase)) room.race.resume(p.id); } } },
   gate: { in: RACING, run: (room, p, m, now) => room.race.gate(p.id, m, now) },
   finish: { in: RACING, run: (room, p, m, now) => room.race.finish(p.id, m, now) },
-  grab: { in: RACING, run: (room, p, m) => room.race.grab(p.id, m) },
+  grab: { in: RACING, run: (room, p, m, now) => room.race.grab(p.id, m, now) },
   use: { in: RACING, run: (room, p, m) => room.race.use(p.id, m) },
   blocked: { in: RACING, run: (room, p, m) => room.race.blocked(p.id, m) },
   emote: {

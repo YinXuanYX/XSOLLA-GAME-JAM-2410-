@@ -2,7 +2,8 @@ import { MOTION, PATH, VERSION, packMotion, unpackMotion } from './protocol.js';
 
 const SEAT = 'aerohook.seat';
 const RETRY = [400, 800, 1500, 2500, 4000, 5000, 5000];
-const PINGS = { burst: 6, every: 150, idle: 2500, keep: 14 };
+const PINGS = { burst: 6, every: 150, idle: 1500, keep: 14 };
+const SILENCE = 4500;      // pings are answered three times in this long, so by then the line is dead
 const local = () => performance.timeOrigin + performance.now();
 
 const seat = {
@@ -10,8 +11,9 @@ const seat = {
   write(token) { try { token ? sessionStorage.setItem(SEAT, token) : sessionStorage.removeItem(SEAT); } catch { /* private mode: a drop then loses the seat */ } },
 };
 
+// The address never comes from the link in production: whoever answers there gets to talk to the page.
 export function raceUrl() {
-  const set = new URLSearchParams(location.search).get('server') ?? import.meta.env?.VITE_RACE_SERVER;
+  const set = (import.meta.env?.DEV && new URLSearchParams(location.search).get('server')) || import.meta.env?.VITE_RACE_SERVER;
   return set || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${PATH}`;
 }
 
@@ -71,6 +73,7 @@ export class Link {
     socket.onopen = () => socket.send(JSON.stringify({ type: 'hello', v: VERSION, token: seat.read() ?? undefined, ...this.profile }));
     socket.onmessage = ({ data }) => {
       if (socket !== this.socket) return;
+      this.heardAt = local();
       if (typeof data !== 'string') { const snaps = unpackMotion(data, MOTION.down); if (snaps) this.onMotion(snaps); return; }
       const message = JSON.parse(data);
       if (message.type === 'pong') return this.#clock(message);
@@ -87,6 +90,13 @@ export class Link {
     };
   }
 
+  #redial() {
+    clearInterval(this.pinger);
+    this.socket.onclose = null;
+    this.socket.close();
+    this.#dial();
+  }
+
   #welcome({ token }) {
     seat.write(token);
     this.tries = 0;
@@ -94,7 +104,12 @@ export class Link {
     this.#become('online');
     for (const [type, data] of this.queue.splice(0)) this.send(type, data);
     let sent = 0;
-    const ping = () => this.send('ping', { t: local() });
+    this.heardAt = local();
+    // A phone that changes networks leaves a socket that looks open and says nothing.
+    const ping = () => {
+      if (local() - this.heardAt > SILENCE) return this.#redial();
+      this.send('ping', { t: local() });
+    };
     clearInterval(this.pinger);
     ping();
     this.pinger = setInterval(() => {

@@ -242,8 +242,9 @@ test('results go by finish time, and the last call leaves the rest without one',
   t.home(1, 9);
   assert.equal(t.state.endsAt, t.state.startAt + 9000 + 30000);
   t.home(2, 8.5); // arrived later, flew faster
-  assert.equal(t.heard(1, 'finish').at(-1).place, 1);
-  assert.equal(t.state.endsAt, t.state.startAt + 8500 + 30000);
+  assert.equal(t.heard(1, 'finish').find((m) => m.id === 2).place, 1);
+  assert.equal(t.heard(1, 'finish').filter((m) => m.id === 1).at(-1).place, 2, 'and the slower one hears about it');
+  assert.equal(t.state.endsAt, t.state.startAt + 9000 + 30000, 'the last call that was promised stays');
   t.until('results');
   assert.deepEqual(t.state.results, [
     { id: 2, place: 1, time: 8.5, gained: POINTS[0] }, { id: 1, place: 2, time: 9, gained: POINTS[1] },
@@ -274,7 +275,9 @@ test('a racer who leaves is out, and the race ends without them', () => {
   assert.equal(t.player(2), undefined);
   t.home(1);
   t.home(3);
-  t.pass(50);
+  t.pass(1500);
+  assert.equal(t.room.phase, 'race', 'the last one home gets to see it');
+  t.pass(600);
   assert.equal(t.room.phase, 'results');
   assert.deepEqual(t.state.results.at(-1), { id: 2, place: 3, time: null, gained: 0 });
 });
@@ -414,13 +417,14 @@ test('a relic gives one item, once, and only to someone who is there', () => {
   t.pass(3000);
   t.at(1, 20);
   t.say(1, 'grab', { index: 0 });
-  assert.deepEqual(items(t, 1), [], 'too far away');
+  assert.deepEqual(items(t, 1), [null], 'too far away');
   t.at(1, 245);
   t.say(1, 'grab', { index: 0 });
   t.say(1, 'grab', { index: 0 });
   t.say(1, 'grab', { index: 77 });
-  assert.equal(items(t, 1).length, 1);
-  assert.ok(ITEMS[items(t, 1)[0]]);
+  assert.equal(items(t, 1).length, 4, 'every grab is answered');
+  assert.ok(ITEMS[items(t, 1)[1]]);
+  assert.deepEqual(items(t, 1).slice(2), [null, null]);
   assert.deepEqual(items(t, 2), [], 'nobody else is told');
   t.at(2, 245);
   t.say(2, 'grab', { index: 0 });
@@ -442,6 +446,7 @@ test('nobody can finish too fast, out of order, in the future, or twice', () => 
   t.say(1, 'finish', { t: 2 });
   assert.equal(t.heard(2, 'finish').length, 0, '590 m in two seconds');
   t.pass(8000);
+  t.at(2, 586);
   t.say(2, 'finish', { t: 10 });
   t.say(2, 'gate', { index: 1, t: 10 });
   assert.equal(t.heard(1, 'finish').length, 0, 'no gate was passed');
@@ -471,6 +476,7 @@ test('someone whose line broke in a race flies on from where they are', () => {
   t.pass(6000);
   t.room.back(1);
   assert.deepEqual([t.player(1).online, t.player(1).racing], [true, true]);
+  t.at(1, 586);
   t.say(1, 'gate', { index: 1, t: 8 }); // gate 0 was passed while the line was down
   t.say(1, 'finish', { t: 10 });
   assert.equal(t.heard(2, 'finish')[0].id, 1);

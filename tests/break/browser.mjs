@@ -1,7 +1,7 @@
 // node tests/break/browser.mjs go|crash|pause|watch|leave|reload|deaf|link|leak
 import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
-import { rig, sleep } from './rig.mjs';
+import { PORT, rig, sleep } from './rig.mjs';
 
 const name = process.argv[2], say = (...a) => console.log(name + ':', ...a);
 const screen = () => document.querySelector('.ah-ui').dataset.screen;
@@ -126,7 +126,7 @@ const RUN = {
     const r = await rig({ delay: 150 }), page = await r.open();
     await page.evaluate(() => { game.race.enter(); game.race.act('create'); });
     await r.until(page, () => game.race.room?.phase === 'lobby');
-    const code = await page.evaluate(() => game.race.room.code), { default: WebSocket } = await import('ws'), friend = new WebSocket('ws://127.0.0.1:8821/race');
+    const code = await page.evaluate(() => game.race.room.code), { default: WebSocket } = await import('ws'), friend = new WebSocket(`ws://127.0.0.1:${PORT}/race`);
     await new Promise((d) => friend.on('open', d));
     friend.send(JSON.stringify({ type: 'hello', v: 1, name: 'F', color: 3 })); friend.send(JSON.stringify({ type: 'join', code }));
     let on = 0; const busy = setInterval(() => friend.send(JSON.stringify({ type: 'vote', map: 5 + (on++ % 3) })), 120);
