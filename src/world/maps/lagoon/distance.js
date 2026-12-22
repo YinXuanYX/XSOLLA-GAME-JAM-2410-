@@ -9,13 +9,13 @@ import { locate } from './route.js';
 // The rest of the bay: teeth out to the horizon, drawn from cheap copies of the near ones.
 const KINDS = ['tooth2', 'tooth3', 'tooth4', 'tooth7'];
 
-function far(name) {
+function far(name, bald) {
   const g = simplify(prefab(name).geometry, 5.2), p = g.attributes.position, n = g.attributes.normal, r = rng(name.charCodeAt(5) * 7), idx = g.index, crowns = [];
   const rock = new THREE.BufferGeometry();
   for (const key of ['position', 'normal', 'uv']) rock.setAttribute(key, g.attributes[key].clone());
   rock.setIndex(idx.clone());
   // Trees shrink to lumps of green. uv.x above 1.5 tells the surface they are leaves.
-  for (let i = 0; i < idx.count; i += 3) {
+  for (let i = 0; i < idx.count && !bald; i += 3) {
     const a = idx.getX(i);
     if (n.getY(a) < 0.34 || p.getY(a) < 9 || r() > 0.36) continue;
     const s = 2.8 + 3.0 * r(), lump = new THREE.IcosahedronGeometry(1, 0).scale(s * (1 + 0.4 * r()), s * 0.72, s).rotateY(r() * 6).translate(p.getX(a), p.getY(a) + s * 0.5, p.getZ(a));
@@ -29,23 +29,28 @@ function far(name) {
   return mergeGeometries([rock, ...crowns]);
 }
 
+// Teeth within this many metres of the line wear real plants, the rest painted lumps.
+const PLANTED = 560;
+
 export class Horizon {
   constructor() {
     this.root = new THREE.Group();
-    const r = rng(52), spots = KINDS.map(() => []), all = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    const r = rng(52), spots = Array.from({ length: KINDS.length * 2 }, () => []), all = [], q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    this.planted = [];
     for (let tries = 0; all.length < 92 && tries < 4000; tries++) {
-      const z = 420 - r() * 4700, wide = r(), x = (r() < 0.5 ? -1 : 1) * (240 + 1500 * wide ** 1.7), off = Math.abs(locate(x, z).r), past = Math.max(0, -3140 - z);
-      const px = past > 0 ? (r() - 0.5) * 2400 : x;
-      if ((past === 0 && off < 235) || (past > 0 && past < 150) || (z > 120 && Math.abs(px) < 260)) continue;
+      const z = 420 - r() * 4700, wide = r(), x = (r() < 0.5 ? -1 : 1) * (240 + 1500 * wide ** 1.7), past = Math.max(0, -3140 - z), px = past > 0 ? (r() - 0.5) * 2400 : x, off = past > 0 ? Math.hypot(px, past) : Math.abs(locate(px, z).r);
+      if ((past === 0 && off < 250) || (past > 0 && past < 150) || (z > 120 && Math.abs(px) < 260)) continue;
       const scale = 0.75 + 0.75 * r() + (past ? 0.25 : 0);
       if (all.some(([a, b, s]) => Math.hypot(a - px, b - z) < 62 * (scale + s))) continue;
       all.push([px, z, scale]);
-      spots[Math.floor(r() * KINDS.length)].push(m.compose(new THREE.Vector3(px, -2 - 3 * r(), z), q.setFromAxisAngle(up, r() * 6.283), new THREE.Vector3(scale * (0.9 + 0.3 * r()), scale * (0.75 + 0.45 * r()), scale)).clone());
+      const kind = Math.floor(r() * KINDS.length), close = off < PLANTED, matrix = new THREE.Matrix4().compose(new THREE.Vector3(px, -2 - 3 * r(), z), q.setFromAxisAngle(up, r() * 6.283), new THREE.Vector3(scale * (0.9 + 0.3 * r()), scale * (0.75 + 0.45 * r()), scale));
+      spots[kind + (close ? KINDS.length : 0)].push(matrix);
+      if (close) this.planted.push({ prefab: prefab(KINDS[kind]), matrix });
     }
-    this.sources = KINDS.map(far);
-    KINDS.forEach((_, i) => {
-      const mesh = new THREE.InstancedMesh(this.sources[i], surface('karst', true), spots[i].length);
-      spots[i].forEach((at, k) => mesh.setMatrixAt(k, at));
+    spots.forEach((list, i) => {
+      if (!list.length) return;
+      const mesh = new THREE.InstancedMesh(far(KINDS[i % KINDS.length], i >= KINDS.length), surface('karst', true), list.length);
+      list.forEach((at, k) => mesh.setMatrixAt(k, at));
       mesh.frustumCulled = false;
       this.root.add(mesh);
     });

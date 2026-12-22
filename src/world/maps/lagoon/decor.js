@@ -20,10 +20,10 @@ export function createDecor(level) {
   root.add(sky.root, rides.root);
   fx.add(spray.root, jets.root, rides.fx, falls.root);
   let full = null, lite = null, plants = null, shadow = null, light = false;
-  const planted = () => (plants ??= sow(level, [...beachPlants(), ...figCrown()]));
+  const planted = () => (plants ??= sow(level.placements, [...beachPlants(), ...figCrown()]));
 
   const build = () => {
-    const floor = seafloor(chart), water = new Water(chartTexture(chart, lit)), jungle = new Jungle(planted()), horizon = new Horizon(), flotsam = new Flotsam(), near = new Group();
+    const floor = seafloor(chart), water = new Water(chartTexture(chart, lit)), horizon = new Horizon(), jungle = new Jungle([...planted(), ...sow(horizon.planted)]), flotsam = new Flotsam(), near = new Group();
     near.add(floor, jungle.root, horizon.root, flotsam.root);
     root.add(near);
     fx.add(water.mesh);

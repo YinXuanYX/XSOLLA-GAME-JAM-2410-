@@ -116,9 +116,9 @@ function grow(prefab, bare) {
 }
 
 // Every plant on the map as [kind, matrix elements], in a fixed random order.
-export function sow(level, extra = []) {
+export function sow(placements, extra = []) {
   const list = [], m = new THREE.Matrix4(), r = rng(9);
-  for (const { prefab, matrix } of level.placements) {
+  for (const { prefab, matrix } of placements) {
     if (prefab.meshes[0]?.kind !== 'karst') continue;
     for (const [name, local] of grow(prefab, prefab.bare)) list.push([name, m.multiplyMatrices(matrix, local).elements.slice()]);
   }

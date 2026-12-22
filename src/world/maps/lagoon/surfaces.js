@@ -42,11 +42,14 @@ const KARST = /* glsl */ `
   float crack = mix(1.0, smoothstep(0.0, 0.15, b.g), smoothstep(0.46, 0.62, a.a * 0.5 + b.r * 0.5) * 0.9);
   rock *= mix(0.74, 1.0, crack) * mix(0.80, 1.16, d.b) * mix(0.80, 1.12, d.r);
   vec3 bs = soft(warped * vec3(1.0, 0.36, 1.0), n, 0.047), ds = soft(vW * vec3(1.0, 0.62, 1.0), n, 0.19);
-  bump = (crack * 0.16 + bs.r * 1.7) * wide + ds.r * 0.40 * middle;
+  bump = (crack * 0.16 + bs.r * 1.7) * wide + ds.r * 0.52 * middle;
+  // Pockets the rain has eaten into the face, thick in some places and missing in others.
+  float eaten = smoothstep(0.50, 0.66, a.g * 0.35 + b.a * 0.45 + a.b * 0.3) * steep, pocket = smoothstep(0.66, 0.90, soft(vW * vec3(1.0, 0.72, 1.0) + b.r * 2.0, n, 0.052).g) * eaten * wide;
+  rock *= 1.0 - 0.58 * pocket; bump -= pocket * 0.55;
   if (near > 0.01) {
     vec4 grain = tri(warped, n, 0.71);
     rock *= 1.0 + (grain.r - 0.5) * 0.62 * near;
-    bump += soft(warped, n, 0.71).r * 0.075 * near;
+    bump += soft(warped, n, 0.71).r * 0.115 * near;
   }
   // Plants take every shelf the rain can reach.
   vec4 g = tri(vW, vec3(0.0, 1.0, 0.0), 0.021);
