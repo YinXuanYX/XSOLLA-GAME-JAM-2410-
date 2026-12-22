@@ -137,7 +137,7 @@ test('sockets meant for someone else are left alone, and oversized messages end 
 
 test('the dev server carries races and its own live reload on one port', async () => {
   const { createServer: createVite } = await import('vite');
-  const vite = await createVite({ configFile: new URL('../vite.config.js', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), logLevel: 'silent', server: { port: 38127, host: '127.0.0.1', hmr: true }, optimizeDeps: { noDiscovery: true, include: [] } });
+  const vite = await createVite({ configFile: new URL('../vite.config.js', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), logLevel: 'silent', server: { port: 0, host: '127.0.0.1', hmr: true }, optimizeDeps: { noDiscovery: true, include: [] } });
   const first = (ws) => new Promise((done, fail) => { ws.on('message', (data) => done(JSON.parse(data).type)); ws.on('error', fail); ws.on('open', () => ws.protocol || ws.send(JSON.stringify({ type: 'hello', v: VERSION, name: 'Ann', color: 0 }))); });
   const sockets = [];
   try {
