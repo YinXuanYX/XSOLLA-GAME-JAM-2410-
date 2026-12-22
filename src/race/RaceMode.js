@@ -34,7 +34,7 @@ export class RaceMode {
   constructor(game) {
     this.game = game;
     this.profile = readProfile();
-    this.link = new Link({ onMessage: (m) => this.#hear(m), onMotion: (snaps) => this.#motion(snaps), onState: () => this.#home() });
+    this.link = new Link({ onMessage: (m) => this.#hear(m), onMotion: (snaps) => this.#motion(snaps), onState: (state) => this.#linked(state) });
     this.room = null;
     this.stage = null;     // what the player is doing: null | 'intro' | 'grid' | 'race' | 'watch' | 'podium'
     this.open = false;
@@ -59,6 +59,16 @@ export class RaceMode {
     this.#home();
   }
 
+  // The link retries on its own. Only when it gives up does the player lose the room.
+  #linked(state) {
+    if (this.room && state === 'connecting') this.game.ui.toast('Connection lost. Trying again', 'warn');
+    if (this.room && state === 'offline') {
+      this.#out();
+      this.error = 'You lost the connection to the race.';
+    }
+    this.#home();
+  }
+
   #home() {
     if (!this.open || this.room) return;
     const { state } = this.link;
@@ -80,12 +90,17 @@ export class RaceMode {
         try { localStorage.setItem(PROFILE, JSON.stringify(this.profile)); } catch { /* private mode */ }
         return link.send('profile', this.profile);
       case 'quick': case 'create': case 'join':
+        this.#fill();
         link.open(this.profile);
         return link.send(action, data);
+      case 'ready': this.#fill(); return link.send(action, data);
       case 'watch': return this.#follow(data.step);
       default: return link.send(action, data);
     }
   }
+
+  // Phones only go full screen during a tap, and nobody taps as the race begins.
+  #fill() { if (this.game.ui.input === 'touch') this.game.takeOver(); }
 
   #quit() {
     this.link.close();
