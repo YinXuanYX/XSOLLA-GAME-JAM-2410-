@@ -46,8 +46,9 @@ export class Table {
 
   render(room, { me, courses, playerOf }) {
     this.#endsAt = room.endsAt;
-    if (!room.results || room.round === this.#key) return;
-    this.#key = room.round;
+    const key = `${room.code} ${room.round}`;
+    if (key === this.#key) return;
+    this.#key = key;
     const cup = this.#cup = room.cup, rows = this.#rows = raceRows(room), lead = cupRows(rows)[0], champ = playerOf(lead?.id);
     this.#step = this.#share = null;
     this.$('.table-mine').innerHTML = mineHtml(rows, me, playerOf, courses[room.map]?.name ?? '');

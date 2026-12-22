@@ -54,7 +54,7 @@ export class Stage {
 
   // Returns true when a new map has come up.
   render(room, { me, courses }) {
-    const course = courses[room.map], drawing = room.phase === 'draw', key = `${room.round} ${room.map}`, tied = drawing && room.tied?.length > 1 ? room.tied : null;
+    const course = courses[room.map], drawing = room.phase === 'draw', key = `${room.code} ${room.round} ${room.map}`, tied = drawing && room.tied?.length > 1 ? room.tied : null;
     const fresh = key !== this.#key;
     this.#endsAt = room.endsAt;
     if (fresh) {
