@@ -142,6 +142,8 @@ onRace(action, data)
 // 'emote' { index }   'watch' { step }   step is -1 or 1, who to follow while watching
 ```
 
+Every one of these is a press. 'vote' has `map: null` when the player takes a vote back. 'leave' comes after a second press, and the game answers at once with `home(...)` or `close()`. On 'close' the UI is already back on the title.
+
 ```js
 ui.race.home({ profile: { name, color }, link, error, code })
 // link: 'connecting' | 'online' | 'offline'. error: text or null. code: prefilled from an invite link, or null
@@ -165,13 +167,22 @@ ui.race.frame(dt, live)                          // every drawn frame in grid an
 // }
 ui.race.callout({ title, line, tone })   // big centre text for 1.4 s. tone: 'good' | 'bad' | 'info'
 ui.race.emote(id, index)                 // over that racer's plate in a race, beside their name in the lobby
+ui.race.link(state)                      // optional, in a room: 'online' | 'connecting' | 'offline'. Anything but online shows a notice outside the race
 ui.race.close()                          // leaves every race screen
 ui.showPause({ race: true })             // Resume, Settings, Edit controls, Leave race. The race goes on behind it
 ```
 
+- `home` may be called again for every change. It keeps the focus and a name that is being typed. With a `code` and no `error` it shows that the join is under way.
+- `start` belongs to the current `room.round`. Until it is called for that round, `grid` and `race` keep the title card up, so a late arrival never sees an empty HUD.
+- In `load`, `ready` on a player says that their map is built. In `results`, `points` already includes `gained`. The points fly over after 3.6 s and the cup table sorts itself.
+- A row in `standings` may also have `left: true` (gone for good, `out` alone reads as down for a moment) and `state`: 'ward', 'gale' or 'jam', shown as an icon beside a rival.
+- The draw moves 16 cards along `16 * (1 - (1 - t) ** 2.2)`, the curve `drawTick` follows.
+- The results stay at the sides and leave the middle of the picture to the podium. Only the name of a cup champion sits at the top.
+- `ui.race` handles its own keys on the capture phase and calls `preventDefault`: R for ready, 1 to 6 for emotes in a room and in a race, left and right (or A and D) while `watching` is set. All other keys in a race stay with the game.
 - `ui.showGame(course)` still shows the normal HUD. The race HUD sits on top of it. `data-race` on `.ah-ui` is set from `start` to `close`.
 - Map pictures are `maps/<id>.webp`, 640 by 360, in `public/maps`. A card without one still looks finished.
-- Touch gets one more control, `item`, shown only in a race. `onPress('item')`. The key is C. Emotes are keys 1 to 6 and a small wheel or tray on touch.
+- Touch gets one more control, `item`, shown only in a race. `onPress('item')`. The key is C. Emotes are keys 1 to 6. On touch the Restart button becomes the emote button in a race and opens a tray, so `onPress('restart')` never fires there. While watching, only Pause and emotes are left.
+- `node dev/race.check.mjs` plays every screen in a browser. `dev/race.html` shows each one on its own.
 
 ### `src/audio/AudioEngine.js` additions
 

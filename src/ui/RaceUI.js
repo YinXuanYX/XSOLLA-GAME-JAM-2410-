@@ -1,0 +1,328 @@
+import './race.css';
+import { EMOTES } from '../net/protocol.js';
+import { Home } from './race/Home.js';
+import { Lobby } from './race/Lobby.js';
+import { RaceHud } from './race/RaceHud.js';
+import { Stage } from './race/Stage.js';
+import { Table } from './race/Table.js';
+import { watchPictures } from './race/art.js';
+import { boxToward } from './race/logic.js';
+
+const SCREEN = { lobby: 'lobby', draw: 'stage', load: 'stage', grid: 'game', race: 'game', results: 'table' };
+const WAYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down' };
+const CONFIRM_MS = 3000;
+const NOBODY = { name: 'Someone', color: 7 };
+
+// Every race screen and the race HUD. It draws what it is given and reports what was pressed.
+// host: the few things only UI can do, such as changing the screen and moving the focus.
+export class RaceUI {
+  #host;
+  #room = null;
+  #context = { me: null, now: Date.now, courses: {}, invite: '' };
+  #known = new Map();
+  #started = null;
+  #loop = 0;
+  #sure = null;
+  #trayTimer = 0;
+  #pausedPlace = null;
+  #watched = null;
+  #jammed = false;
+  #held;
+
+  constructor(host) {
+    this.#host = host;
+    const emit = (action, data) => host.emit(action, data);
+    this.finder = new Home(emit);
+    this.lobby = new Lobby();
+    this.stage = new Stage();
+    this.table = new Table();
+    this.hud = new RaceHud();
+    this.lost = Object.assign(document.createElement('p'), { className: 'race-lost', textContent: 'Connection lost. Trying again' });
+    this.lost.setAttribute('role', 'status');
+    addEventListener('resize', () => this.hud.measure());
+  }
+
+  // Places the screens in the page. UI calls it once.
+  mount(root) {
+    root.querySelector('.menu .logo').before(this.finder.el);
+    root.querySelector('.results').after(this.lobby.el, this.stage.el, this.table.el, this.lost);
+    this.lobby.set.invite(this.#inviteLabel);
+    watchPictures(root);
+  }
+
+  // ---- what the game calls ----
+
+  home(state = {}) {
+    this.#drop();
+    this.finder.show(state);
+    this.#host.menu('race');
+  }
+
+  room(room, context = {}) {
+    const was = this.#room;
+    this.#room = room;
+    Object.assign(this.#context, context);
+    for (const p of room.players) this.#known.set(p.id, p);
+    this.finder.rest();
+    this.link('online');
+    // Until `start` is called for this race there is nothing to fly yet, so the title card stays.
+    const screen = SCREEN[room.phase] === 'game' && this.#started !== room.round ? 'stage' : SCREEN[room.phase];
+    switch (screen) {
+      case 'lobby':
+        if (was?.phase !== 'lobby') this.lobby.enter();
+        this.lobby.render(room, this.#context);
+        this.#show(screen);
+        this.#keepFocus();
+        break;
+      case 'stage':
+        // The colours of a map would give the winner of a tie away.
+        this.#host.biome(room.phase === 'draw' && room.tied ? '' : this.#course?.biome);
+        this.#show(screen);
+        this.stage.render(room, this.#context);
+        break;
+      case 'game': this.#fly(); break;
+      case 'table':
+        this.table.render(room, { ...this.#context, playerOf: (id) => this.#known.get(id) ?? NOBODY });
+        this.#show(screen);
+    }
+    this.#tick();
+  }
+
+  start({ course, players, me, length }) {
+    for (const p of players) this.#known.set(p.id, p);
+    this.#started = this.#room?.round ?? 0;
+    this.#host.root.dataset.race = '';
+    this.#watch(null);
+    this.#jam(false);
+    this.#item(null);
+    this.#host.touch.setMode('race');
+    this.hud.start({ course, players, me, length });
+    if (['grid', 'race'].includes(this.#room?.phase)) this.#fly();
+  }
+
+  count(n) { this.hud.count(n); }
+
+  frame(dt, live) {
+    if (!this.on) return;
+    if (this.#host.screen === 'pause') {
+      if (live.place !== this.#pausedPlace) this.#host.pauseLine(this.placeText(this.#pausedPlace = live.place));
+      return;
+    }
+    if (this.#host.screen !== 'game') return;
+    this.#watch(live.watching ?? null);
+    this.#jam(live.jam > 0);
+    this.#item(live.item);
+    this.hud.frame(dt, live);
+  }
+
+  callout(message) { this.hud.callout(message); }
+
+  emote(id, index) {
+    const at = { lobby: this.lobby, table: this.table }[this.#host.screen] ?? this.hud;
+    at.emote(id, index);
+  }
+
+  // The connection while in a room: 'online', 'connecting' or 'offline'. Anything but online shows a notice.
+  link(state) { this.lost.classList.toggle('on', state !== 'online'); }
+
+  close() {
+    const { screen } = this.#host;
+    this.#drop();
+    if (['lobby', 'stage', 'table'].includes(screen) || (screen === 'menu' && this.#host.view === 'race')) this.#host.menu('title');
+  }
+
+  // ---- what UI asks ----
+
+  get on() { return 'race' in this.#host.root.dataset; }
+
+  placeText(place) { return place ? `${place} of ${this.#room?.players.filter((p) => p.racing).length || place}` : ''; }
+
+  // What the arrow keys can reach, or null when the screen is not one of these.
+  items(screen, view) {
+    if (screen === 'menu') return view === 'race' ? this.finder.items : null;
+    return { lobby: this.lobby, stage: this.stage, table: this.table }[screen]?.items ?? null;
+  }
+
+  act(act, { dataset }) {
+    const room = this.#room, me = room?.players.find((p) => p.id === this.#context.me);
+    const { emit } = this.#host;
+    switch (act) {
+      case 'race-open': return emit('open');
+      case 'race-close': return this.#back();
+      case 'race-quick': case 'race-create': case 'race-join': return this.finder.press(act.slice(5));
+      case 'race-colour': return this.finder.colour(Number(dataset.colour));
+      case 'race-vote': { const map = Number(dataset.map); return emit('vote', { map: me?.vote === map ? null : map }); }
+      case 'race-ready': return emit('ready', { on: !me?.ready });
+      case 'race-bots': return emit('option', { bots: dataset.bots });
+      case 'race-start': return emit('start');
+      case 'race-invite': return this.#invite();
+      case 'race-emote': this.#tray(false); return this.#say(Number(dataset.emote));
+      case 'race-watch': return emit('watch', { step: Number(dataset.step) });
+      case 'race-leave': return this.#leave();
+    }
+  }
+
+  // Keys on a race screen that is not the game itself. Returns true when the key was used.
+  key(e, current) {
+    const { screen } = this.#host, way = WAYS[e.code], typing = e.target.matches?.('input[type="text"]');
+    if (typing) {
+      if (e.code === 'Escape') { e.target.blur(); this.#host.focus(this.finder.first); return true; }
+      if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+        if (e.target.name === 'code') this.finder.press('join');
+        else { e.target.blur(); this.#host.focus(this.finder.el.querySelector('.quick')); }
+        return true;
+      }
+      if (!e.code.startsWith('Arrow') || way === 'left' || way === 'right') return false;
+    }
+    if (way) {
+      const items = this.#host.items(), at = items.indexOf(current);
+      const next = at < 0 ? 0 : boxToward(items.map((n) => n.getBoundingClientRect()), at, way);
+      if (next >= 0) { this.#host.focus(items[next]); items[next].scrollIntoView({ block: 'nearest' }); }
+      return true;
+    }
+    if (e.repeat) return false;
+    if (e.code === 'Escape') { this.#host.select(); if (screen === 'menu') this.#back(); else this.#leave(); return true; }
+    if (screen === 'lobby' && e.code === 'KeyR') { this.#host.select(); this.act('race-ready', this.lobby.el); return true; }
+    return screen !== 'menu' && this.#emoteKey(e);
+  }
+
+  // Keys while flying. The game owns every other one.
+  flightKey(e) {
+    if (e.repeat || !this.on) return false;
+    const way = WAYS[e.code];
+    if (this.#watched !== null && (way === 'left' || way === 'right')) { this.#host.emit('watch', { step: way === 'left' ? -1 : 1 }); return true; }
+    return this.#emoteKey(e);
+  }
+
+  openTray() { this.#tray(!this.hud.top.classList.contains('has-tray')); }
+
+  get first() { return { lobby: this.lobby.card(this.#mine?.vote) ?? this.lobby.first }[this.#host.screen] ?? null; }
+  get homeFirst() { return this.finder.first; }
+
+  // ---- inside ----
+
+  get #mine() { return this.#room?.players.find((p) => p.id === this.#context.me); }
+  get #course() { return this.#context.courses[this.#room?.map]; }
+  get #inviteLabel() { return navigator.share && matchMedia('(pointer: coarse)').matches ? 'Share link' : 'Copy link'; }
+
+  #show(screen) {
+    if (this.#host.screen === screen) return;
+    if (screen === 'lobby') this.#host.biome('');
+    this.#calmDown();
+    this.#host.go(screen);
+    this.#host.focus(this.first ?? this.#host.items()[0], true);
+  }
+
+  #fly() { if (!['game', 'pause'].includes(this.#host.screen)) this.#host.fly(this.#course); }
+
+  // The focused button can vanish under the player, for one when someone else becomes the host.
+  #keepFocus() {
+    const { current } = this.#host;
+    if (this.#host.screen === 'lobby' && !this.#host.sheet && (!current || !current.checkVisibility())) this.#host.focus(this.first, true);
+  }
+
+  // Clocks, the reel and the results run on their own frames, only while such a screen is up.
+  #tick() {
+    if (this.#loop) return;
+    const run = () => {
+      this.#loop = 0;
+      const { screen } = this.#host, now = this.#context.now();
+      if (screen === 'lobby') this.lobby.tick(now);
+      else if (screen === 'stage') this.stage.tick(now);
+      else if (screen === 'table') this.table.tick(now);
+      else return;
+      this.#loop = requestAnimationFrame(run);
+    };
+    run();
+  }
+
+  #drop() {
+    this.#room = null;
+    this.#started = null;
+    this.#watch(null);
+    this.#jam(false);
+    this.#item(null);
+    this.#tray(false);
+    this.#calmDown();
+    this.finder.rest();
+    this.link('online');
+    delete this.#host.root.dataset.race;
+    this.#host.touch.setMode('solo');
+  }
+
+  #back() {
+    this.finder.rest();
+    this.#host.menu('title');
+    this.#host.emit('close');
+  }
+
+  #watch(id) {
+    if (id === this.#watched) return;
+    if ((id === null) !== (this.#watched === null)) this.#host.touch.setMode(id === null ? 'race' : 'watch');
+    this.#watched = id;
+    this.#host.root.classList.toggle('is-watching', id !== null);
+  }
+
+  #jam(on) {
+    if (on === this.#jammed) return;
+    this.#jammed = on;
+    this.#host.root.classList.toggle('is-jammed', on);
+  }
+
+  #item(item) {
+    if (item === this.#held) return;
+    this.#held = item;
+    this.#host.touch.setItem(item);
+  }
+
+  #emoteKey(e) {
+    const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1];
+    if (!digit || digit > EMOTES.length) return false;
+    this.#say(digit - 1);
+    return true;
+  }
+
+  #say(index) { this.#host.emit('emote', { index }); }
+
+  #tray(on) {
+    clearTimeout(this.#trayTimer);
+    this.hud.top.classList.toggle('has-tray', on);
+    if (on) this.#trayTimer = setTimeout(() => this.#tray(false), 4000);
+  }
+
+  // Leaving takes two presses, so a stray Esc costs nobody a race.
+  #leave() {
+    if (this.#sure) { this.#calmDown(); this.#host.emit('leave'); return; }
+    const labels = [...this.#host.root.querySelectorAll('[data-act="race-leave"] span')], was = labels.map((n) => n.textContent);
+    labels.forEach((n) => { n.textContent = 'Press again to leave'; });
+    this.#host.root.classList.add('is-leaving');
+    this.#sure = { timer: setTimeout(() => this.#calmDown(), CONFIRM_MS), undo: () => labels.forEach((n, i) => { n.textContent = was[i]; }) };
+  }
+
+  #calmDown() {
+    if (!this.#sure) return;
+    clearTimeout(this.#sure.timer);
+    this.#sure.undo();
+    this.#sure = null;
+    this.#host.root.classList.remove('is-leaving');
+  }
+
+  async #invite() {
+    const url = this.#context.invite, say = (text) => { this.lobby.set.invite(text); setTimeout(() => this.lobby.set.invite(this.#inviteLabel), 2200); };
+    if (this.#inviteLabel === 'Share link') {
+      try { await navigator.share({ title: 'AERO-HOOK', text: `Race me. Room ${this.#room?.code}`, url }); } catch { /* the player closed the sheet */ }
+      return;
+    }
+    try { await navigator.clipboard.writeText(url); say('Link copied'); } catch { say(copyByHand(url) ? 'Link copied' : url); }
+  }
+}
+
+// Pages without https have no clipboard. This old way still works there.
+function copyByHand(text) {
+  const box = Object.assign(document.createElement('textarea'), { value: text });
+  document.body.append(box);
+  box.select();
+  const done = document.execCommand('copy');
+  box.remove();
+  return done;
+}
