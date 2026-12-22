@@ -26,8 +26,8 @@ export const footprint = (x, z, yaw, w, d) => {
 // Lays out the city: walls of towers along the line, then blocks all the way to the horizon.
 // `air(s)` is the open half width at a distance, `taken` holds footprints the set pieces need.
 export function layout(track, air, taken) {
-  const r = rng(2077), placed = [...taken], near = [], far = [], samples = [];
-  for (let s = 0; s <= track.length; s += 12) samples.push({ ...track.at(s), air: air(s), s });
+  const r = rng(2077), placed = taken.map((b) => footprint(...b)), near = [], far = [], samples = [];
+  for (let s = 0; s <= track.length; s += 12) samples.push({ x: track.at(s).x, z: track.at(s).z, air: Math.min(air(s, -1), air(s, 1)), s });
   const ahead = track.tangent(track.length).clone().setY(0).normalize(), last = track.at(track.length).clone();
   const clear = (b, spare = 0) => samples.every((p) => {
     const dx = p.x - b.x, dz = p.z - b.z;
@@ -50,10 +50,10 @@ export function layout(track, air, taken) {
       const along = (turned ? t.d : t.w) * k, deep = (turned ? t.w : t.d) * k, mid = s + along / 2, at = Math.max(0, Math.min(track.length, mid));
       const p = track.at(at).clone(), right = track.right(at).clone(), yaw = track.yaw(at) - side * Math.PI / 2 + (turned ? Math.PI / 2 : 0);
       p.addScaledVector(ahead, Math.max(0, mid - track.length));
-      const low = r() < 0.2, y = p.y > 60 ? 40 : p.y, top = y + (low ? r.range(-16, 8) : r.range(45, 150) + 40 * r() ** 3);
+      const low = r() < 0.2, y = p.y > 45 ? 10 : p.y, top = y + (low ? r.range(-16, 8) : r.range(45, 150) + 40 * r() ** 3);
       let done = false;
       for (let out = r.range(0, 9), i = 0; i < 9 && !done; i++, out += 5) {
-        const q = side * (air(at) + deep / 2 + out);
+        const q = side * (air(at, side) + deep / 2 + out);
         done = add(name, p.x + right.x * q, p.z + right.z * q, yaw, k, top, near, at);
       }
       s += done ? along + r.range(5, 17) : 9;

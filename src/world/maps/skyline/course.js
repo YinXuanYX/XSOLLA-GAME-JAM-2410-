@@ -1,6 +1,7 @@
 import { registerPrefab } from '../../prefabs.js';
 import { Track } from '../../track.js';
 import { beat } from '../beat.js';
+import { PIECES, buildPiece, rooms } from './pieces.js';
 import { layout } from './plan.js';
 import { TOWERS, buildTower } from './towers.js';
 
@@ -12,11 +13,14 @@ const path = [
   [-48, -14, -2505], [-30, -14, -2600], [-2, -6, -2695], [22, 6, -2790], [26, 22, -2885], [16, 40, -2980], [0, 54, -3070],
 ];
 
-for (const name of Object.keys(TOWERS)) registerPrefab(`sk_${name}`, () => ({ meshes: [], geometry: buildTower(name, false, false).collision() }));
-
 const track = new Track(path);
-const air = (s) => (s > 1590 && s < 1830 ? 74 : 26);
-export const CITY = layout(track, air, []);
+for (const name of Object.keys(TOWERS)) registerPrefab(`sk_${name}`, () => ({ meshes: [], geometry: buildTower(name, false, false).collision() }));
+for (const name of Object.keys(PIECES)) registerPrefab(`sk_${name}`, () => ({ meshes: [], geometry: buildPiece(name, track, false).collision() }));
+
+// Open half width beside the line. The square is wide, and the split needs room on its right.
+const air = (s, side) => (s > 1610 && s < 1815 ? 76 : s > 505 && s < 620 && side > 0 ? 60 : s > 1960 && s < 2420 ? 34 : 26);
+const needle = track.place(562, 25, 0).toArray();
+export const CITY = layout(track, air, [...rooms(track), [needle[0], needle[2], 0, 26, 26]]);
 
 export default {
   id: 5, name: 'Neon Meridian', biome: 'neon', endless: false, race: true, whale: false, birds: 0, mist: false,
@@ -32,7 +36,8 @@ export default {
   currents: [{ from: 2378, to: 2700, radius: 34, speed: 92 }],
   relics: [340, 590, 1060, 1510, 1740, 2820, 3040, 3230],
   props: [
-    ['plateau', 0, 0, -4.4],
+    ...Object.keys(PIECES).map((name) => [`sk_${name}`, 0, 0, 0, { world: [0, 0, 0] }]),
+    ['sk_needle', 562, 0, 0, { world: [needle[0], needle[1] - 268, needle[2]] }],
     ...CITY.near.map((t) => [`sk_${t.name}`, t.s, 0, 0, { world: [t.x, t.y, t.z], yaw: t.yaw, scale: t.scale }]),
   ],
   medals: { author: 52, gold: 58, silver: 72, bronze: 100 },

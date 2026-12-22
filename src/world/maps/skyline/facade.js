@@ -128,7 +128,7 @@ const BODY = /* glsl */ `
   vec2 px = max(abs(dFdx(vS)), abs(dFdy(vS)));
   float slot = floor(vCol.a * 8.0 + 0.5), seed = vInst.x + vMat.y * 0.173, face = clamp(-dot(v, n), 0.0, 1.0);
   vec4 broad = texture2D(tDetail, vS * 0.017 + seed), fine = texture2D(tDetail, vS * 0.19 + seed);
-  float run = smoothstep(0.25, 0.75, texture2D(tDetail, vec2(vS.x * 0.23 + seed, vS.y * 0.012)).r * 0.6 + fine.r * 0.4);
+  float run = clamp(texture2D(tDetail, vec2(vS.x * 0.23 + seed, vS.y * 0.012)).r * 0.75 + fine.r * 0.25, 0.0, 1.0);
   float low = exp(-max(vW.y + 66.0, 0.0) / 46.0);
   vec3 bounce = cityTint(vW.xz) * low * (0.75 - 0.6 * n.y);
   col = vCol.rgb * mix(0.55, 0.95, broad.r) * mix(0.80, 1.10, fine.b);
@@ -215,8 +215,8 @@ const BODY = /* glsl */ `
   } else {
     vec2 g = vS / vec2(4.8, 3.6), fw = px / vec2(4.8, 3.6);
     float seam = max(stripe(g.x, fw.x, 0.0, 0.016), stripe(g.y, fw.y, 0.0, 0.022));
-    col *= (1.0 - 0.55 * seam) * mix(0.50, 1.08, smoothstep(0.30, 0.62, run)) * (0.86 + 0.28 * hash2(floor(g) + seat0()));
-    rough = mix(0.32, 0.70, smoothstep(0.35, 0.6, run)); bump = -seam * 0.05 + fine.r * 0.03;
+    col *= (1.0 - 0.55 * seam) * mix(0.62, 1.10, run) * (0.86 + 0.28 * hash2(floor(g) + seat0()));
+    rough = mix(0.30, 0.62, run); bump = -seam * 0.05 + fine.r * 0.03;
   }
   glow += col * bounce * 1.9;`;
 

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { rng } from '../../../core/noise.js';
 import { cityLight, cityMaterial } from './facade.js';
 import { CITY } from './course.js';
+import { PIECES, buildPiece } from './pieces.js';
 import { buildTower } from './towers.js';
 import { Glows } from './glows.js';
 import { Smog } from './smog.js';
@@ -64,7 +65,7 @@ export function createDecor(level) {
   for (const t of CITY.far) add(t.name, new THREE.Matrix4().compose(new THREE.Vector3(t.x, t.y, t.z), new THREE.Quaternion().setFromAxisAngle(_y, t.yaw), new THREE.Vector3().setScalar(t.scale)), false);
   const lamps = [];
   for (const [name, items] of byName) {
-    const kits = [buildTower(name, true, true), buildTower(name, true, false)];
+    const kits = PIECES[name] ? [buildPiece(name, level.track, true)] : [buildTower(name, true, true), buildTower(name, true, false)];
     stocks.push(new Stock(kits, items, root));
     for (const { matrix, near, inst } of items) for (const l of kits[near ? 0 : 1].lamps) lamps.push([matrix, l, inst[2]]);
   }
