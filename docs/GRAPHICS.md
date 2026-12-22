@@ -74,7 +74,7 @@ The first Low passed every count above and still lagged, because the counts only
 | | Low before | Low | Ultra Low |
 | --- | --- | --- | --- |
 | Frame at full GPU load, 1366x768, courses 1 / 2 / 3 | 1.61 / 2.13 / 1.06 ms | 0.29 / 0.17 / 0.42 ms | 0.19 / 0.20 / 0.11 ms |
-| 6x slower CPU, 1366x768 | 18 fps | 54 to 56 fps (courses 1, 4) | 65 to 82 fps (all courses) |
+| 6x slower CPU, 1366x768, several runs | 18 fps | 47 to 64 fps | 53 to 91 fps |
 | No graphics card at all (SwiftShader) | not measured | not measured | about 10 to 15 fps |
 
 Without a graphics card the browser's own page drawing takes most of the frame, so the game shows a message about hardware acceleration instead.
