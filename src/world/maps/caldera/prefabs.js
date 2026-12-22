@@ -56,9 +56,7 @@ const RECIPES = {
   fang4: spires({ seed: 6, radius: 25, height: 170, satellites: 6, lean: 0.09, taper: 0.7 }),
   ...Object.fromEntries([1, 2, 3].map((seed) => [`raft${seed}`, () => rock('cinderRock', S.slabs({ seed, count: 6 + seed, size: 8 + seed * 1.5, spread: 9 + seed * 2 }), { clearance: 10 }, 1, 2.2)])),
   scree1: () => rock('cinderRock', S.scree({ seed: 1 }), {}, 0.6, 1.6),
-  scree2: () => rock('cinderRock', S.scree({ seed: 2, count: 30, radius: 10, size: 3.4 }), {}, 0.6, 1.6),
   rockArch1: () => rock('cinderRock', rockArch({ seed: 12, span: 66, rise: 44, thick: 12 }), {}, 1.5, 5.5),
-  rockArch2: () => rock('cinderRock', rockArch({ seed: 17, span: 72, rise: 36, thick: 15 }), {}, 1.5, 5.5),
   organ1: () => rock('cinderColumns', S.columns({ seed: 1, radius: 17, height: 58 }), COLUMNS, 0.5, 3.4),
   organ2: () => rock('cinderColumns', S.columns({ seed: 2, radius: 22, height: 86, dome: 0.5, step: 9 }), COLUMNS, 0.5, 3.4),
   organ3: () => rock('cinderColumns', S.columns({ seed: 3, radius: 14, height: 30, dome: 0.4, step: 5 }), COLUMNS, 0.5, 3.4),
@@ -72,9 +70,9 @@ export function registerTube(name, points, falls) {
 }
 
 // Rock far off to the sides, all in one piece.
-export function farRocks(level, list, low) {
-  return S.pack(list.map(([name, s, r, u, scale]) => {
-    const g = prefab(name)[low ? 'light' : 'meshes'], source = low ? g.geometry : g[0].geometry, at = level.track.place(s, r, u);
-    return S.move((low ? S.coarsen(source, 9) : source).clone(), at.x, at.y, at.z, 0, s * 0.7, 0, scale);
+export function farRocks(list, low) {
+  return S.pack(list.map(([name, x, y, z, scale]) => {
+    const p = prefab(name), g = low ? S.coarsen(p.light.geometry, 9) : p.meshes[0].geometry.clone();
+    return S.move(g, x, y, z, 0, z * 0.7, 0, scale);
   }));
 }

@@ -68,7 +68,7 @@ export class Decor {
     this.lake.setQuality(q);
     this.falls.setQuality(q);
     this.fountains.setQuality(q);
-    this.crater.setQuality(Boolean(q.light), farRocks(this.level, this.level.course.distant ?? [], q.light));
+    this.crater.setQuality(Boolean(q.light), farRocks(this.level.course.distant, q.light));
     this.sky.setQuality(q);
     this.vents.setQuality(q);
     this.haze.mesh.visible = this.shafts.mesh.visible = this.smoke.mesh.visible = this.bombs.mesh.visible = !q.light;

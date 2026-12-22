@@ -28,7 +28,7 @@ export default {
   deathY: LAKE_Y + 2, tube: TUBE, path,
   lanterns: [
     ...beat(62, 402, 68), ...beat(472, 842, 74, { start: 'left', r: 7.5, u: 15 }), ...beat(912, 1908, 66.4, { start: 'left' }),
-    ...beat(1972, 2230, 64, { start: 'right', u: 14 }), ...beat(2290, 2570, 56, { start: 'left' }), ...beat(2836, 3340, 66, { start: 'right', r: 8 }),
+    ...beat(1972, 2230, 64, { start: 'left', u: 14 }), ...beat(2290, 2570, 56, { start: 'right' }), ...beat(2836, 3340, 66, { start: 'right', r: 8 }),
   ],
   gates: [
     { s: 230 }, { s: 450 }, { s: 690 }, { s: 930 }, { s: 1140 }, { s: 1346 }, { s: 1580 }, { s: 1800 }, { s: 1990 }, { s: 2225, radius: 16 }, { s: 2470, radius: 19 }, { s: 2660, radius: 18 }, { s: 2880, radius: 16 }, { s: 3110 },
@@ -100,10 +100,10 @@ export default {
     ['anvil', 9999, 0, -20, { ahead: 92, fixed: true }], ['blade', 9999, 14, -16.5, { ahead: 106, yaw: 0.05, pitch: 0.62, fixed: true }], ['anvilRock', 9999, 0, -65, { ahead: 104 }], ['hammer', 9999, 96, -52, { ahead: 96, yaw: 0.7, tilt: 0.5, fixed: true }],
     ['pillar1', 9999, -118, -40, { ahead: 60, fixed: true }], ['pillar3', 9999, 122, -40, { ahead: 150, fixed: true }],
   ],
-  // Too far to reach: s, right, up, scale. Decor draws them as one mesh.
+  // Too far to reach: x, y, z, scale. Decor draws them as one mesh.
   distant: [
-    ['fang4', 300, 330, -60, 1.5], ['fang4', 620, -380, -50, 1.7], ['fang2', 900, 360, -50, 2.4], ['fang2', 1250, -340, -60, 2], ['fang4', 1700, -300, -40, 1.6],
-    ['fang4', 1900, 420, -40, 1.8], ['fang4', 2450, 330, -120, 1.7], ['fang2', 2600, -330, -120, 2.2], ['fang4', 3200, 330, -60, 1.6], ['fang2', 3300, -340, -80, 2.4],
+    ['fang4', 345, -30, -300, 1.5], ['fang4', -390, -70, -560, 1.7], ['fang2', 330, -60, -800, 2.3], ['fang2', -360, -70, -1080, 2], ['fang4', 380, -50, -1330, 1.6],
+    ['fang4', -400, -60, -1660, 1.8], ['fang2', 350, -80, -1900, 2.4], ['fang4', 420, -80, -2300, 1.7], ['fang2', -330, -80, -2280, 2.2], ['fang4', 350, -60, -2760, 1.6], ['fang2', -340, -70, -2960, 2.4],
   ],
   medals: { author: 50, gold: 58, silver: 74, bronze: 105 },
 };

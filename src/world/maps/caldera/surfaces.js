@@ -57,7 +57,7 @@ export default {
   cinderRock: { ...own, ...low(ROCKY), body: /* glsl */ `${ROCK(1)}${ASH(0.54, 0.80)}
     col = rock; glow = molten(vW, shade, rock, 1.0 - rough);
     ${FISSURES}` },
-  craterWall: { ...own, ...low(ROCKY, 60), body: /* glsl */ `${FACET(0.45)}
+  craterWall: { ...own, ...low(ROCKY, 60), body: /* glsl */ `${FACET(0.12)}
     float h = vW.y - LAKE;
     vec4 a = tri(vW, n, 0.0021), b = tri(vW, n, 0.011);
     vec3 push = vec3(0.0);

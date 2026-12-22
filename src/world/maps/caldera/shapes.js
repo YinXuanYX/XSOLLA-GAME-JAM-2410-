@@ -552,7 +552,7 @@ export function dais({ radius = 27, seed = 3 }) {
 }
 
 // Hollow lava tube along a line of points: arched roof, flow ledges on the walls, skylights.
-export function tube({ seed = 1, points, radius = 27, wall = 15, segs = 60, skylights = [] }) {
+export function tube({ seed = 1, points, radius = 29.5, wall = 14, segs = 60, skylights = [] }) {
   const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal'), length = curve.getLength(), n = Math.round(length / 4.6), o = seed * 3.7;
   const inner = [], outer = [], right = V(), up = V(), y = V(0, 1, 0), around = radius * TAU;
   // How far a spot on the wall is from the middle of a skylight, 1 at its rim.

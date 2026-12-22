@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { surface } from '../../../render/surfaces.js';
-import { noise3, ridged3, clamp, lerp, smoothstep } from '../../../core/noise.js';
+import { noise3, ridged3, lerp, smoothstep } from '../../../core/noise.js';
 import { LAKE } from './lava.js';
 
 const TAU = Math.PI * 2, CENTER = [28, -1500], HALF = [590, 2080];
