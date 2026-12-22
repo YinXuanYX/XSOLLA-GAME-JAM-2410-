@@ -80,11 +80,11 @@ function bush(seed, far) {
 }
 
 function palm(seed, far) {
-  const r = rng(seed), p = new Plant(), tall = 8.5 + 4.5 * r(), bow = 1.4 + 3.4 * r(), segs = far ? 3 : 8, count = far ? 9 : 16;
+  const r = rng(seed), p = new Plant(), tall = 8.5 + 4.5 * r(), bow = 1.4 + 3.4 * r(), segs = far ? 2 : 8, count = far ? 8 : 16;
   const stem = Array.from({ length: segs + 1 }, (_, i) => { const t = i / segs; return V(bow * (t ** 1.7), tall * t, 0.5 * Math.sin(t * 2.5)); }), top = stem.at(-1);
   p.trunk(stem, (t) => 0.15 + 0.07 * (1 - t) + 0.17 * (1 - t) ** 9, far ? 3 : 7);
   for (let i = 0; i < count; i++) {
-    const t = i / count, a = i * 2.4 + r() * 0.3, rise = 1.15 - 1.75 * t + (r() - 0.5) * 0.2, long = (3.9 + 1.0 * r()) * (1 - 0.18 * Math.max(0, rise - 0.7)), out = V(Math.cos(a), 0, Math.sin(a)), n = far ? 3 : 6;
+    const t = i / count, a = i * 2.4 + r() * 0.3, rise = 1.15 - 1.75 * t + (r() - 0.5) * 0.2, long = (3.9 + 1.0 * r()) * (1 - 0.18 * Math.max(0, rise - 0.7)), out = V(Math.cos(a), 0, Math.sin(a)), n = far ? 2 : 6;
     const points = Array.from({ length: n + 1 }, (_, k) => { const s = k / n, bend = rise * s - (1.05 + 0.3 * t) * s * s * 0.95; return V().copy(top).addScaledVector(out, long * (s - 0.16 * s * s * Math.abs(rise))).addScaledVector(UP, long * bend * 0.72 + 0.1); });
     p.strip(points, V(-out.z, 0, out.x), 2.0, (s) => 0.32 + 0.5 * s, 'frond', (s) => [0.55 + 0.45 * (1 - t), 0.25 + 0.5 * r(), 0.45 + 0.75 * s, 0]);
   }

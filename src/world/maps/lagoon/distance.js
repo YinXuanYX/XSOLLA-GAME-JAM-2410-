@@ -51,8 +51,6 @@ export class Horizon {
     });
   }
 
-  setQuality(q) { this.root.visible = !q.light; }
-
   dispose() { for (const mesh of this.root.children) { mesh.geometry.dispose(); mesh.dispose(); } }
 }
 const _v = new THREE.Vector3();

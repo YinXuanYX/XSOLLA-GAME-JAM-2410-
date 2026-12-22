@@ -7,15 +7,15 @@ export const CELLS = {
   spray: [0, 0.5, 0.5, 1], tuft: [0.5, 0.5, 1, 1], frond: [0, 0.25, 1, 0.5], blade: [0, 0.125, 0.5, 0.25], fern: [0.5, 0.125, 1, 0.25],
   vine: [0, 0, 0.7, 0.125], root: [0.7, 0, 0.85, 0.125], bark: [0.86, 0.004, 0.996, 0.121],
 };
-const SIZE = 1024;
-let sheet = null;
+const sheets = new Map();
 
-export function leafSheet() {
-  if (sheet) return sheet;
-  const canvas = document.createElement('canvas');
+export function leafSheet(SIZE = 1024) {
+  if (sheets.has(SIZE)) return sheets.get(SIZE);
+  const canvas = document.createElement('canvas'), unit = SIZE / 1024;
   canvas.width = canvas.height = SIZE;
   const c = canvas.getContext('2d', { willReadFrequently: true }), r = rng(31);
-  const box = ([u0, v0, u1, v1]) => [u0 * SIZE, (1 - v1) * SIZE, (u1 - u0) * SIZE, (v1 - v0) * SIZE];
+  c.scale(unit, unit);
+  const box = ([u0, v0, u1, v1]) => [u0 * 1024, (1 - v1) * 1024, (u1 - u0) * 1024, (v1 - v0) * 1024];
   const grey = (v, thin = 150) => `rgb(${Math.round(v * 255)},${thin},0)`;
   // A pointed leaf from its stalk at (x, y), with a pale midrib and one side turned to the light.
   const leaf = (x, y, a, long, wide, tone, rib = true) => {
@@ -122,11 +122,12 @@ export function leafSheet() {
     flipped[to + 1] = a > 20 ? data[from + 1] : 130;
     flipped[to + 3] = a;
   }
-  sheet = new THREE.DataTexture(flipped, SIZE, SIZE, THREE.RGBAFormat);
+  const sheet = new THREE.DataTexture(flipped, SIZE, SIZE, THREE.RGBAFormat);
   sheet.minFilter = THREE.LinearMipmapLinearFilter;
   sheet.magFilter = THREE.LinearFilter;
   sheet.generateMipmaps = true;
   sheet.anisotropy = 4;
   sheet.needsUpdate = true;
+  sheets.set(SIZE, sheet);
   return sheet;
 }

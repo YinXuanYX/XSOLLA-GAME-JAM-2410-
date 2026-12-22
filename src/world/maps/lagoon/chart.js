@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CAVE, SINK } from './karst.js';
 import { bed } from './bay.js';
+import { locate } from './route.js';
 import { clamp, smooth } from './sdf.js';
 
 // The bay seen from above, for the water: how deep, how far from rock, how much sun and how much sky.
@@ -10,18 +11,17 @@ export const AREA = [X0, Z0, 1 / WIDE, 1 / LONG];
 export function drawChart(level) {
   const nx = Math.round(WIDE / STEP), nz = Math.round(LONG / STEP), n = nx * nz;
   const shore = new Float32Array(n).fill(1e4), tall = new Float32Array(n).fill(-50), depth = new Float32Array(n);
-  const p = new THREE.Vector3(), cell = (x, z) => { const i = Math.floor((x - X0) / STEP), k = Math.floor((z - Z0) / STEP); return i < 0 || k < 0 || i >= nx || k >= nz ? -1 : k * nx + i; };
+  const cell = (x, z) => { const i = Math.floor((x - X0) / STEP), k = Math.floor((z - Z0) / STEP); return i < 0 || k < 0 || i >= nx || k >= nz ? -1 : k * nx + i; };
   const seedX = new Float32Array(n), seedZ = new Float32Array(n);
   for (const { prefab, matrix } of level.placements) {
     if (/^shoal/.test(prefab.name)) continue;
-    const pos = prefab.geometry.attributes.position, idx = prefab.geometry.index, world = new Float32Array(pos.count * 3);
-    for (let i = 0; i < pos.count; i++) {
-      p.fromBufferAttribute(pos, i).applyMatrix4(matrix).toArray(world, i * 3);
-      const c = cell(p.x, p.z);
-      if (c >= 0 && p.y > tall[c]) tall[c] = p.y;
+    const pos = prefab.geometry.attributes.position.array, idx = prefab.geometry.index, world = new Float32Array(pos.length), e = matrix.elements;
+    for (let i = 0; i < pos.length; i += 3) {
+      const a = pos[i], b = pos[i + 1], c = pos[i + 2], x = world[i] = e[0] * a + e[4] * b + e[8] * c + e[12], y = world[i + 1] = e[1] * a + e[5] * b + e[9] * c + e[13], z = world[i + 2] = e[2] * a + e[6] * b + e[10] * c + e[14], q = cell(x, z);
+      if (q >= 0 && y > tall[q]) tall[q] = y;
     }
     // Where each triangle crosses the waterline.
-    const total = idx ? idx.count : pos.count;
+    const total = idx ? idx.count : pos.length / 3;
     for (let t = 0; t < total; t += 3) for (let e = 0; e < 3; e++) {
       const a = (idx ? idx.getX(t + e) : t + e) * 3, b = (idx ? idx.getX(t + (e + 1) % 3) : t + (e + 1) % 3) * 3, ya = world[a + 1], yb = world[b + 1];
       if ((ya < 0) === (yb < 0)) continue;
@@ -46,9 +46,14 @@ export function drawChart(level) {
     if (i < nx - 1) relax(c, c + 1, x, z);
     if (k < nz - 1) { relax(c, c + nx, x, z); if (i) relax(c, c + nx - 1, x, z); if (i < nx - 1) relax(c, c + nx + 1, x, z); }
   }
+  // Every other point is measured. The rest are measured too where racers pass, and averaged elsewhere.
+  const measure = (i, k) => floorAt(X0 + (i + 0.5) * STEP, Z0 + (k + 0.5) * STEP, shore[k * nx + i]);
+  for (let k = 0; k < nz; k += 2) for (let i = 0; i < nx; i += 2) depth[k * nx + i] = measure(i, k);
   for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
-    const c = k * nx + i;
-    depth[c] = floorAt(X0 + (i + 0.5) * STEP, Z0 + (k + 0.5) * STEP, shore[c]);
+    if (!(i & 1) && !(k & 1)) continue;
+    const c = k * nx + i, i0 = i & ~1, k0 = k & ~1, i1 = i & 1 && i + 1 < nx ? i + 1 : i0, k1 = k & 1 && k + 1 < nz ? k + 1 : k0;
+    const a = depth[k0 * nx + i0], b = depth[k0 * nx + i1], d = depth[k1 * nx + i0], e = depth[k1 * nx + i1];
+    depth[c] = Math.max(a, b, d, e) > -3 && Math.abs(locate(X0 + i * STEP, Z0 + k * STEP).r) < 70 ? measure(i, k) : (a + b + d + e) / 4;
   }
   return { nx, nz, shore, tall, depth };
 }
@@ -61,16 +66,16 @@ export function sampleChart(chart, list, x, z) {
   return (list[c] * (1 - a) + list[c + 1] * a) * (1 - b) + (list[c + chart.nx] * (1 - a) + list[c + chart.nx + 1] * a) * b;
 }
 
-// R depth / 40, G distance to rock / 32, B sun reaching the water, A sky above it.
-export function chartTexture({ nx, nz, shore, tall, depth }, sun) {
-  const data = new Uint8Array(nx * nz * 4), flat = Math.hypot(sun[0], sun[2]), dx = sun[0] / flat, dz = sun[2] / flat, rise = sun[1] / flat;
+// Sun and open sky at the water, 0 to 1 each.
+export function lightChart({ nx, nz, tall }, sun) {
+  const lit = new Float32Array(nx * nz), open = new Float32Array(nx * nz), flat = Math.hypot(sun[0], sun[2]), dx = sun[0] / flat, dz = sun[2] / flat, rise = sun[1] / flat;
   for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
     const c = k * nx + i, x = X0 + (i + 0.5) * STEP, z = Z0 + (k + 0.5) * STEP;
-    let lit = 1;
-    for (let t = 5; t < 150 / rise && lit > 0; t += 3.2 + t * 0.03) {
+    let shine = 1;
+    for (let t = 5; t < 150 / rise && shine > 0; t += 4 + t * 0.05) {
       const a = Math.floor(i + (dx * t) / STEP), b = Math.floor(k + (dz * t) / STEP);
       if (a < 0 || b < 0 || a >= nx || b >= nz) break;
-      lit = Math.min(lit, clamp(0.5 + (t * rise - tall[b * nx + a]) / (3 + t * 0.06)));
+      shine = Math.min(shine, clamp(0.5 + (t * rise - tall[b * nx + a]) / (3 + t * 0.06)));
     }
     let sky = 1;
     if (z < -800 && z > SINK.z) {
@@ -81,12 +86,16 @@ export function chartTexture({ nx, nz, shore, tall, depth }, sun) {
       }
       sky = 1 - smooth(-822, -858, z) * smooth(-1130, -1100, z) * smooth(62, 50, off) * (Math.hypot(x - SINK.x, z - SINK.z) < 80 ? 0 : 1);
     }
-    const at = c * 4;
-    data[at] = clamp(-depth[c] / 40) * 255;
-    data[at + 1] = clamp(shore[c] / 32) * 255;
-    data[at + 2] = Math.min(lit, sky > 0.98 ? 1 : 0) * 255;
-    data[at + 3] = sky * 255;
+    open[c] = sky;
+    lit[c] = Math.min(shine, sky > 0.98 ? 1 : 0);
   }
+  return { sun: lit, sky: open };
+}
+
+// R depth / 40, G distance to rock / 32, B sun, A sky.
+export function chartTexture({ nx, nz, shore, depth }, lit) {
+  const data = new Uint8Array(nx * nz * 4);
+  for (let c = 0; c < nx * nz; c++) data.set([clamp(-depth[c] / 40) * 255, clamp(shore[c] / 32) * 255, lit.sun[c] * 255, lit.sky[c] * 255], c * 4);
   const t = new THREE.DataTexture(data, nx, nz, THREE.RGBAFormat);
   t.minFilter = t.magFilter = THREE.LinearFilter;
   t.needsUpdate = true;

@@ -12,7 +12,7 @@ class Mason {
 
   at(x, y, z, yaw = 0, pitch = 0, roll = 0, s = 1) { return new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ')), V(s, s, s)); }
 
-  block(x, y, z, w, h, d, { wear = 0.06, turn = 0, solid = false, open = 1 } = {}) {
+  block(x, y, z, w, h, d, { wear = 0.06, turn = 0, solid = false, open = 1, hide = 8 } = {}) {
     const { r } = this, b = Math.min(0.09, w * 0.16, h * 0.2, d * 0.16), shade = r(), m = this.frame.clone().multiply(this.at(x, y, z, turn + (r() - 0.5) * wear * 0.35, (r() - 0.5) * wear * 0.2, (r() - 0.5) * wear * 0.2)), base = this.pos.length / 3;
     const c = [];
     for (const [sx, sy, sz] of CORNERS) {
@@ -25,8 +25,9 @@ class Mason {
       for (const p of list) { this.pos.push(p.x, p.y, p.z); this.nor.push(n.x, n.y, n.z); this.uv.push(open2, shade); }
       for (let i = 1; i < list.length - 1; i++) this.idx.push(at, at + i, at + i + 1);
     };
-    for (const [axis, ids] of FACES) push(ids.map((i) => c[i][axis]), open);
-    for (const [i, j, p, q] of EDGES) push([c[i][p], c[j][p], c[j][q], c[i][q]], open * 0.62);
+    // `hide` leaves out faces nobody can see: 8 is the underside, 32 the back, 53 all but the top.
+    FACES.forEach(([axis, ids], f) => { if (!(hide >> f & 1)) push(ids.map((i) => c[i][axis]), open); });
+    for (const [i, j, p, q, f, h] of EDGES) if (!((hide >> f | hide >> h) & 1)) push([c[i][p], c[j][p], c[j][q], c[i][q]], open * 0.62);
     if (solid) this.solid(m, w, h, d);
     return base;
   }
@@ -46,25 +47,28 @@ class Mason {
     g.setAttribute('position', f(this.pos, 3)); g.setAttribute('normal', f(this.nor, 3)); g.setAttribute('uv', f(this.uv, 2)); g.setIndex(this.idx);
     const solid = new THREE.BufferGeometry();
     solid.setAttribute('position', f(this.hull, 3)); solid.computeVertexNormals();
-    return { meshes: [{ kind, geometry: g }], geometry: solid, clearance: 8 };
+    return { meshes: [{ kind, geometry: g }], geometry: solid, clearance: 8, coarse: 0.8 };
   }
 }
 const CORNERS = [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]];
 const FACES = [[0, [1, 2, 6, 5]], [0, [0, 4, 7, 3]], [1, [3, 7, 6, 2]], [1, [0, 1, 5, 4]], [2, [4, 5, 6, 7]], [2, [0, 3, 2, 1]]];
 // Corner, corner, and the two faces the chamfer joins, wound outward.
-const EDGES = [[2, 1, 2, 0], [5, 6, 2, 0], [0, 3, 2, 0], [7, 4, 2, 0], [3, 2, 2, 1], [6, 7, 2, 1], [1, 0, 2, 1], [4, 5, 2, 1], [2, 6, 0, 1], [7, 3, 0, 1], [5, 1, 0, 1], [0, 4, 0, 1]].map(([i, j, p, q]) => [i, j, p, q]);
+const EDGES = [[2, 1, 2, 0], [5, 6, 2, 0], [0, 3, 2, 0], [7, 4, 2, 0], [3, 2, 2, 1], [6, 7, 2, 1], [1, 0, 2, 1], [4, 5, 2, 1], [2, 6, 0, 1], [7, 3, 0, 1], [5, 1, 0, 1], [0, 4, 0, 1]].map((e) => {
+  const faces = FACES.map(([, ids], f) => (ids.includes(e[0]) && ids.includes(e[1]) ? f : -1)).filter((f) => f >= 0);
+  return [...e, ...faces];
+});
 
 // Tower that swells and narrows like a corn cob, seven rings of carved antefixes, half fallen.
 function prang(m, h, w, broken = 0) {
   const { r } = m, tiers = 8;
-  for (let y = 0; y < h * 0.34; y += 0.72) { const k = w * (1 + 0.10 * (y < 1 ? 1 : 0)); for (const s of [0, 1, 2, 3]) m.within(m.at(0, 0, 0, s * Math.PI / 2), () => { const door = s === 0 && y < h * 0.25; if (door) { m.row(-k / 2, -w * 0.17, y, k / 2 - 0.4, 0.72, 0.8, 1.2); m.row(w * 0.17, k / 2, y, k / 2 - 0.4, 0.72, 0.8, 1.2); } else m.row(-k / 2, k / 2, y, k / 2 - 0.4, 0.72, 0.8, 1.3); }); }
+  for (let y = 0; y < h * 0.34; y += 0.72) { const k = w * (1 + 0.10 * (y < 1 ? 1 : 0)); for (const s of [0, 1, 2, 3]) m.within(m.at(0, 0, 0, s * Math.PI / 2), () => { const door = s === 0 && y < h * 0.25; if (door) { m.row(-k / 2, -w * 0.17, y, k / 2 - 0.4, 0.72, 0.8, 1.2, { hide: 40 }); m.row(w * 0.17, k / 2, y, k / 2 - 0.4, 0.72, 0.8, 1.2, { hide: 40 }); } else m.row(-k / 2, k / 2, y, k / 2 - 0.4, 0.72, 0.8, 1.3, { hide: 40 }); }); }
   m.block(0, h * 0.17, 0, w * 0.86, h * 0.34, w * 0.86, { open: 0.05 });
   m.solid(m.frame.clone().multiply(m.at(0, h * 0.3, 0)), w, h * 0.62, w);
   for (let t = 0; t < tiers; t++) {
     const f = t / tiers, y = h * (0.34 + 0.62 * f), k = w * (1.12 - 0.16 * f - 0.78 * f ** 2.2), step = (h * 0.62) / tiers;
     if (broken && t > tiers - 1 - broken) break;
     m.block(0, y + step * 0.30, 0, k, step * 0.6, k, { open: 0.75 }); m.block(0, y + step * 0.70, 0, k * 1.10, step * 0.22, k * 1.10); m.block(0, y + step * 0.92, 0, k * 0.94, step * 0.2, k * 0.94, { open: 0.6 });
-    for (const s of [0, 1, 2, 3]) m.within(m.at(0, 0, 0, s * Math.PI / 2), () => { for (const q of [-0.40, -0.14, 0.14, 0.40]) if (r() > 0.16) m.block(q * k, y + step * 0.95, k * 0.52, k * 0.15, step * (0.62 + 0.15 * (Math.abs(q) < 0.2 ? 1 : 0)), 0.22); });
+    for (const s of [0, 1, 2, 3]) m.within(m.at(0, 0, 0, s * Math.PI / 2), () => { for (const q of [-0.40, -0.14, 0.14, 0.40]) if (r() > 0.16) m.block(q * k, y + step * 0.95, k * 0.52, k * 0.15, step * (0.62 + 0.15 * (Math.abs(q) < 0.2 ? 1 : 0)), 0.22, { hide: 40 }); });
   }
   if (!broken) { m.block(0, h * 0.985, 0, w * 0.24, h * 0.04, w * 0.24); m.block(0, h * 1.03, 0, w * 0.10, h * 0.07, w * 0.10); }
 }
@@ -81,7 +85,7 @@ export function startCourt() {
     const d = Math.hypot(x + 1, z + 1);
     if (d > 18.4 || (d > 15.5 && r() < 0.4)) continue;
     const split = r() < 0.3;
-    if (split) { m.block(x + 0.52, -0.21, z + 1.05, 1.0, 0.4, 2.04, { wear: 0.01 }); m.block(x + 1.57, -0.21, z + 1.05, 1.0, 0.4, 2.04, { wear: 0.01 }); } else m.block(x + 1.05, -0.21, z + 1.05, 2.04, 0.4, 2.04, { wear: 0.01 });
+    if (split) { m.block(x + 0.52, -0.21, z + 1.05, 1.0, 0.4, 2.04, { wear: 0.01, hide: 59 }); m.block(x + 1.57, -0.21, z + 1.05, 1.0, 0.4, 2.04, { wear: 0.01, hide: 59 }); } else m.block(x + 1.05, -0.21, z + 1.05, 2.04, 0.4, 2.04, { wear: 0.01, hide: 59 });
   }
   m.solid(m.at(0, -0.5, 0), 33, 1, 33);
   for (const s of [-1, 1]) {
@@ -99,9 +103,9 @@ export function temple() {
   for (const [w, d, y, h] of [[62, 70, -1.6, 2.1], [56, 64, 0.5, 1.1], [50, 58, 1.6, 1.1]]) {
     m.solid(m.at(0, y + h / 2, 0), w, h, d);
     m.block(0, y + h / 2 - 0.05, 0, w - 1.5, h, d - 1.5, { open: 0.12, wear: 0 });
-    for (const s of [0, 1, 2, 3]) m.within(m.at(0, 0, 0, s * Math.PI / 2), () => { const long = s % 2 ? d : w, out = (s % 2 ? w : d) / 2; for (let k = 0; k < h - 0.2; k += 0.7) m.row(-long / 2, long / 2, y + k, out - 0.6, 0.7, 1.2 - 0.1 * (k > 0.5 ? 1 : 0), 2.1, { gone: 0.02 }); });
+    for (const s of [0, 1, 2, 3]) m.within(m.at(0, 0, 0, s * Math.PI / 2), () => { const long = s % 2 ? d : w, out = (s % 2 ? w : d) / 2; for (let k = 0; k < h - 0.2; k += 0.7) m.row(-long / 2, long / 2, y + k, out - 0.6, 0.7, 1.2 - 0.1 * (k > 0.5 ? 1 : 0), 2.1, { gone: 0.02, hide: 40 }); });
   }
-  for (let x = -24; x < 24; x += 2.4) for (let z = -28; z < 28; z += 2.4) if (r() > 0.03) m.block(x + 1.2, 2.6, z + 1.2, 2.35, 0.3, 2.35, { wear: 0.012 });
+  for (let x = -24; x < 24; x += 2.4) for (let z = -28; z < 28; z += 2.4) if (r() > 0.03) m.block(x + 1.2, 2.6, z + 1.2, 2.35, 0.3, 2.35, { wear: 0.012, hide: 59 });
   for (let k = 0; k < 6; k++) m.within(m.at(0, 0, 0), () => m.row(-7, 7, -1.4 + k * 0.7, 36.8 - k * 1.05, 0.7, 1.3, 2.2, { solid: k % 2 === 0 }));
   for (const s of [-1, 1]) { balustrade(m, 9, 24, 2.7, 0, 1); m.within(m.at(s * 24, 0, 0, Math.PI / 2), () => balustrade(m, -26, 26, 2.7, 0, 0.22)); m.within(m.at(0, 0, 28), () => balustrade(m, s > 0 ? 9 : -23, s > 0 ? 23 : -9, 2.7, 0, 0.2)); }
   for (const [x, z, h, b] of [[-21, 24, 13, 0], [21, 24, 13, 2], [-22, -4, 10, 3], [22, -5, 11, 0]]) m.within(m.at(x, 2.7, z, x > 0 ? -Math.PI / 2 : Math.PI / 2), () => prang(m, h, 3.4, b));

@@ -135,7 +135,7 @@ export class Carpenter {
     const solid = new THREE.BufferGeometry();
     solid.setAttribute('position', f(this.hull, 3));
     solid.computeVertexNormals();
-    return { meshes: [{ kind: 'timber', geometry: g }], geometry: solid, clearance: 9 };
+    return { meshes: [{ kind: 'timber', geometry: g }], geometry: solid, clearance: 9, coarse: 0.62 };
   }
 }
 const _up = V(0, 1, 0), _p = [V()];

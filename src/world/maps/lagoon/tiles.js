@@ -94,5 +94,16 @@ export function tiles() {
     const foam = Math.max(0, 1 - (d2 - d1) * 3.4) ** 1.4 * 0.75 + Math.max(0, 1 - d1 * 2.6) * 0.35;
     light.set([byte(web[at] / 4 / 5), byte(height[at] * rise / 6 + 0.5), byte(foam), 255], at * 4);
   }
-  return (kit = { waves: texture(slopes), light: texture(light) });
+  return (kit = { waves: texture(slopes), light: texture(light), slopes, web: light });
+}
+
+let small = null;
+// Everything the sea needs on Low, in one read: slopes, foam lace, caustic light.
+export function smallTile() {
+  if (small) return small;
+  const { slopes, web } = tiles(), out = new Uint8Array(N * N * 4);
+  for (let i = 0; i < N * N; i++) out.set([slopes[i * 4], slopes[i * 4 + 1], web[i * 4 + 2], web[i * 4]], i * 4);
+  small = texture(out);
+  small.anisotropy = 1;
+  return small;
 }

@@ -63,21 +63,6 @@ function material(sheet) {
   return m;
 }
 
-const plain = (sheet) => new THREE.ShaderMaterial({
-  uniforms: { ...ATMOS, map: { value: sheet } }, side: THREE.DoubleSide,
-  vertexShader: /* glsl */ `attribute vec4 aLeaf; varying vec2 vTex; varying vec4 vTint; varying float vWood; ${SKY_GLSL} ${TONE}
-    void main() {
-      mat4 m = modelMatrix * instanceMatrix; vec4 w = m * vec4(position, 1.0); vec3 n = normalize(mat3(m) * normal), root = m[3].xyz;
-      float seed = fract(sin(dot(root, vec3(12.9898, 39.425, 78.233))) * 43758.5453), d = distance(cameraPosition, w.xyz);
-      vec3 light = mix(vec3(0.30, 0.34, 0.30), vec3(0.62, 0.72, 0.85), n.y * 0.5 + 0.5) + (0.12 + 0.88 * max(0.0, dot(n, uSunDir))) * uSunCol * 0.31;
-      vWood = aLeaf.w; vTex = uv;
-      vTint = vec4(mix(leafTone(seed, aLeaf.y, 0.62), vec3(0.26, 0.23, 0.19), aLeaf.w) * mix(0.35, 1.05, aLeaf.x) * light * 1.25, mix(min(0.75, d * uFogParams.x * 0.78), 1.0, smoothstep(uRange.x, uRange.y, d)));
-      gl_Position = projectionMatrix * viewMatrix * w;
-    }`,
-  fragmentShader: `uniform sampler2D map; uniform vec3 uHorizon; varying vec2 vTex; varying vec4 vTint; varying float vWood;
-    void main() { vec4 t = texture2D(map, vTex); if (t.a < 0.36 && !(vWood > 0.5 && vTex.x > 0.855)) discard; gl_FragColor = vec4(mix(vTint.rgb * (0.45 + 0.85 * t.r), uHorizon, vTint.a), 1.0); }`,
-});
-
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _n = new THREE.Vector3(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _t = new THREE.Quaternion(), _s = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
 // Where plants take hold on a rock, by how the stone leans. Chances are per square metre.
@@ -130,41 +115,42 @@ function grow(prefab, bare) {
   return out;
 }
 
+// Every plant on the map as [kind, matrix elements], in a fixed random order.
+export function sow(level, extra = []) {
+  const list = [], m = new THREE.Matrix4(), r = rng(9);
+  for (const { prefab, matrix } of level.placements) {
+    if (prefab.meshes[0]?.kind !== 'karst') continue;
+    for (const [name, local] of grow(prefab, prefab.bare)) list.push([name, m.multiplyMatrices(matrix, local).elements.slice()]);
+  }
+  for (const [name, matrix] of extra) list.push([name, matrix.elements.slice()]);
+  for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+  return list;
+}
+
 const THIN = new Set(['vine', 'root', 'fern']);
 const CHUNK = 56;
 const _view = new THREE.Matrix4(), _frustum = new THREE.Frustum();
 
 // All plants of the map, kept in square chunks. Whatever is in view is packed into one draw per kind and detail.
 export class Jungle {
-  constructor(level, extra) {
+  constructor(plants) {
     this.root = new THREE.Group();
-    const sheet = leafSheet(), chunks = new Map(), r = rng(9), m = new THREE.Matrix4();
-    const put = (name, matrix) => {
-      const e = matrix.elements, key = `${Math.floor(e[12] / CHUNK)},${Math.floor(e[14] / CHUNK)}`;
+    const sheet = leafSheet(), chunks = new Map(), totals = Object.fromEntries(PLANT_NAMES.map((n) => [n, 0]));
+    for (const [name, e] of plants) {
+      const key = `${Math.floor(e[12] / CHUNK)},${Math.floor(e[14] / CHUNK)}`;
       let c = chunks.get(key);
-      if (!c) chunks.set(key, (c = { bounds: new THREE.Box3(), kinds: new Map(), mode: -1 }));
+      if (!c) chunks.set(key, (c = { bounds: new THREE.Box3(), kinds: new Map() }));
       c.bounds.expandByPoint(_p.set(e[12], e[13], e[14]));
       if (!c.kinds.has(name)) c.kinds.set(name, []);
-      c.kinds.get(name).push(e.slice());
-    };
-    for (const { prefab, matrix } of level.placements) {
-      if (prefab.meshes[0]?.kind !== 'karst') continue;
-      for (const [name, local] of grow(prefab, prefab.bare)) put(name, m.multiplyMatrices(matrix, local));
+      c.kinds.get(name).push(e);
+      totals[name]++;
     }
-    for (const [name, matrix] of extra) put(name, matrix);
-    const totals = Object.fromEntries(PLANT_NAMES.map((n) => [n, 0]));
     this.chunks = [...chunks.values()].map((c) => {
       const sphere = c.bounds.getBoundingSphere(new THREE.Sphere());
       sphere.radius += 9;
-      const kinds = [...c.kinds].map(([name, list]) => {
-        for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
-        totals[name] += list.length;
-        return { at: PLANT_NAMES.indexOf(name), count: list.length, data: Float32Array.from(list.flat()) };
-      });
-      return { sphere, kinds, mode: -1 };
+      return { sphere, mode: -1, kinds: [...c.kinds].map(([name, list]) => ({ at: PLANT_NAMES.indexOf(name), count: list.length, data: Float32Array.from(list.flat()) })) };
     });
     this.full = material(sheet);
-    this.plain = plain(sheet);
     this.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: sheet, alphaTest: 0.4, side: THREE.DoubleSide });
     this.meshes = PLANT_NAMES.map((name) => [false, true].map((far) => {
       const mesh = new THREE.InstancedMesh(plantGeometry(name, far), this.full, Math.max(1, totals[name]));
@@ -178,13 +164,11 @@ export class Jungle {
       this.root.add(mesh);
       return mesh;
     }));
-    this.total = Object.values(totals).reduce((a, b) => a + b, 0);
   }
 
   setQuality(q) {
-    for (const mesh of this.root.children) mesh.material = q.light ? this.plain : this.full;
-    this.share = q.flat ? 0.13 : q.light ? 0.26 : q.detail ? 1 : q.grass < 1 ? 0.6 : 0.88;
-    this.near = q.light ? 0 : q.detail ? 170 : q.grass < 1 ? 58 : 88;
+    this.share = q.detail ? 1 : q.grass < 1 ? 0.6 : 0.88;
+    this.near = q.detail ? 170 : q.grass < 1 ? 58 : 88;
     this.reach = Math.max(170, q.trees * 1.35);
     for (const c of this.chunks) c.mode = -1;
   }
@@ -227,6 +211,6 @@ export class Jungle {
 
   dispose() {
     for (const mesh of this.root.children) { mesh.geometry.dispose(); mesh.dispose(); }
-    this.full.dispose(); this.plain.dispose(); this.depth.dispose();
+    this.full.dispose(); this.depth.dispose();
   }
 }

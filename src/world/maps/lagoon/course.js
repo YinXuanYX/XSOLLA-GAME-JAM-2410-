@@ -23,7 +23,7 @@ export default {
     ...beat(1990, 2122, 66, { start: 'right', r: 5 }), ...beat(2186, 2842, 65.6, { start: 'left', u: 18.5, r: 6 }), ...beat(2904, 3294, 65, { start: 'right', r: 7, u: 16 }),
   ],
   gates: [
-    { s: 235 }, { s: 450 }, { s: 655, radius: 15 }, { s: 880 }, { s: 1120 }, { s: 1330, radius: 19 }, { s: 1520, radius: 19 }, { s: 1690, radius: 19 },
+    { s: 235 }, { s: 450 }, { s: 655, radius: 15 }, { s: 880 }, { s: 1120 }, { s: 1330, radius: 23 }, { s: 1520, radius: 21 }, { s: 1690, radius: 19 },
     { s: 1985, radius: 15 }, { s: 2230 }, { s: 2480 }, { s: 2730 }, { s: 2960 }, { s: 3175 }, { s: -14, finish: true, radius: 21 },
   ],
   currents: [{ from: 1735, to: 1935, radius: 36, speed: 92 }],

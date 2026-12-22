@@ -89,6 +89,16 @@ void main() {
   gl_FragColor = front + vec4(light * cover, cover) * (1.0 - front.a);
 }`;
 
+function skyBand() {
+  const pos = [], idx = [], n = 28, rows = [-0.01, 0.12, 0.34, 0.62];
+  for (const y of rows) for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI * 2, r = Math.sqrt(1 - y * y); pos.push(Math.sin(a) * r * 50, y * 50, -Math.cos(a) * r * 50); }
+  for (let k = 0; k < rows.length - 1; k++) for (let i = 0; i < n; i++) { const a = k * (n + 1) + i; idx.push(a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
+}
+
 // The marcher dithers its steps. Averaging four by four texels turns that back into smooth cloud.
 const SOFTEN = /* glsl */ `
 varying vec2 vUv; uniform sampler2D tMap; uniform vec2 uTexel;
@@ -103,17 +113,26 @@ export class CloudDome {
     this.root = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       uniforms: { ...ATMOS, tSky: { value: null }, uUnproject: { value: new THREE.Matrix4() } },
       vertexShader: `uniform mat4 uUnproject; varying vec3 vDir;
-        void main() { vec4 p = uUnproject * vec4(position.xy, 1.0, 1.0); vDir = p.xyz / p.w - cameraPosition; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
+        void main() {
+          #ifdef BAND
+            vDir = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position.z = gl_Position.w; return;
+          #endif
+          vec4 p = uUnproject * vec4(position.xy, 1.0, 1.0); vDir = p.xyz / p.w - cameraPosition; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
       fragmentShader: `varying vec3 vDir; ${SKY_LOOKUP}
         void main() { vec3 d = normalize(vDir); if (d.y < -0.002) discard; gl_FragColor = cloudsAt(d, 0.0); }`,
-      transparent: true, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     }));
+    this.whole = this.root.geometry;
     this.root.frustumCulled = false;
     this.root.renderOrder = 901;
     this.size = 0;
   }
 
   setQuality(q) {
+    // On Low only the strip of sky that holds clouds is drawn.
+    this.band ??= skyBand();
+    this.root.geometry = q.light ? this.band : this.whole;
+    if (Boolean(this.root.material.defines.BAND) !== q.light) { if (q.light) this.root.material.defines.BAND = 1; else delete this.root.material.defines.BAND; this.root.material.needsUpdate = true; }
     this.wide = q.flat ? 1024 : q.light ? 1536 : q.detail ? 4096 : q.samples ? 3072 : 2048;
     this.steps = q.light ? 110 : q.samples ? 250 : 170;
   }
@@ -150,7 +169,8 @@ export class CloudDome {
 
   dispose() {
     this.target?.dispose();
-    this.root.geometry.dispose();
+    this.whole.dispose();
+    this.band?.dispose();
     this.root.material.dispose();
   }
 }
