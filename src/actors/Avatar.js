@@ -104,6 +104,7 @@ export class Avatar {
     this.elbowEase = 1;
 
     this.ground = 0;
+    this.cheer = 0;
     this.stride = 0;
     this.prevBurst = 0;
     this.lastVelocity = new THREE.Vector3();
@@ -190,6 +191,15 @@ export class Avatar {
     this.trails?.reset(this.wrists[0], this.wrists[1]);
   }
 
+  /** Dresses the courier in a racer's colour, or back in red and blue with null. */
+  setTeam(color) {
+    for (const { userData } of [this.bodyMaterial, this.clothMaterial]) {
+      if (!userData.uniforms?.uTeam) continue;
+      if (color === null) userData.uniforms.uTeam.value.w = 0;
+      else { _c.set(color); userData.uniforms.uTeam.value.set(_c.r, _c.g, _c.b, 1); }
+    }
+  }
+
   setVisible(on) {
     this.object3D.visible = on;
     this.scarf.mesh.visible = on;
@@ -198,7 +208,8 @@ export class Avatar {
     this.trails.mesh.visible = on && this.trails.strength > 0.01;
   }
 
-  update(dt, { position, velocity, yaw, hooks = NO_HOOKS, grounded = false, flow = 0, burst = 0 }) {
+  update(dt, { position, velocity, yaw, hooks = NO_HOOKS, grounded = false, flow = 0, burst = 0, cheer = 0 }) {
+    this.cheer = cheer;
     dt = dt > 0 ? Math.min(dt, 0.1) : 0;
     this.time += dt;
     this.object3D.position.copy(position);
@@ -340,6 +351,10 @@ export class Avatar {
     mixPose(t, POSES.slide, m.crouch);
     const spinning = clamp(Math.abs(this.spinGoal - this.spin.x) / 1.4, 0, 1);
     mixPose(t, POSES.burst, spinning);
+    if (this.cheer) {
+      mixPose(t, POSES.cheer, this.cheer);
+      for (const arm of CH.arm) t[arm + 1] += Math.sin(time * 7 + arm) * 0.05 * this.cheer;
+    }
 
     const calm = ground * (1 - move);
     const breath = Math.sin(time * 1.75);
@@ -546,6 +561,7 @@ const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
 const _v = new THREE.Vector3();
+const _c = new THREE.Color();
 const _w = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _t = new THREE.Vector3();

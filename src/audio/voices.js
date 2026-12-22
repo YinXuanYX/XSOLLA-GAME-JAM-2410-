@@ -1,5 +1,5 @@
 import {
-  RATE, addModes, addNoise, addTone, decay, ensemble, finish, highpass, lowpass, pluckString, random, samples, saturate, sweep,
+  RATE, addMode, addModes, addNoise, addTone, decay, ensemble, finish, highpass, lowpass, pluckString, random, samples, saturate, sweep,
 } from './dsp.js';
 import { midiToHz } from './theory.js';
 
@@ -121,6 +121,54 @@ export const PITCHED = {
       partial: (n, f) => (n === 1 ? 1.3 : n ** -0.95) * rolloff(f, 1500, 2),
     }),
   },
+  // Race colours. Their notes are short, so half the usual loop is plenty.
+  saw: {
+    roots: [52, 61, 70, 79],
+    render: (midi) => ensemble({
+      hz: midiToHz(midi),
+      cents: 15,
+      seed: 700 + midi,
+      size: 1 << 16,
+      width: 0.8,
+      partial: (n, f) => (n ** -0.95) * rolloff(f, 4200, 2.2),
+    }),
+  },
+  brass: {
+    roots: [38, 47, 56, 65, 74],
+    render: (midi) => ensemble({
+      hz: midiToHz(midi),
+      cents: 10,
+      seed: 800 + midi,
+      size: 1 << 16,
+      width: 0.6,
+      partial: (n, f) => (n ** -0.55) * (0.5 + peakAt(f, 620, 330) + 0.35 * peakAt(f, 1500, 600)) * rolloff(f, 2600, 3),
+    }),
+  },
+  pluck: {
+    roots: [31, 40, 49, 58, 67, 76, 85],
+    render: (midi) => {
+      const hz = midiToHz(midi);
+      const out = samples(0.8);
+      const bright = Math.min(60, Math.floor(9000 / hz));
+      // The upper harmonics die first, which is a synth filter closing.
+      for (let n = 1; n <= bright; n++) {
+        addMode(out, { hz: hz * n * 0.9992, t60: 1.1 / (1 + n * 0.17), amp: 0.5 / n });
+        addMode(out, { hz: hz * n * 1.0011, t60: 0.9 / (1 + n * 0.2), amp: 0.35 / n });
+      }
+      return { ...finish(out, { fadeIn: 0.0015, fadeOut: 0.2 }), hz };
+    },
+  },
+  marimba: {
+    roots: [45, 54, 63, 72, 81, 90],
+    render: (midi) => {
+      const hz = midiToHz(midi);
+      const out = samples(1);
+      const t60 = 1.2 * (220 / hz) ** 0.4;
+      addModes(out, hz, [[1, 1, 1], [1.004, 0.3, 0.9], [3.93, 0.3, 0.3], [9.2, 0.1, 0.12]], { t60 });
+      addNoise(out, { length: 0.03, hz: Math.min(2400, hz * 3), q: 1, env: decay(0.0008, 0.02), amp: 0.4, rand: random(midi) });
+      return { ...finish(out, { fadeIn: 0.0012, fadeOut: 0.25 }), hz };
+    },
+  },
   sub: {
     roots: [33],
     render: () => {
@@ -234,4 +282,26 @@ export const DRUMS = {
     return finish(out);
   },
   cymbal: () => cymbal(2.6, 11),
+  clap: () => {
+    const out = samples(0.3);
+    const rand = random(12);
+    for (const at of [0, 0.011, 0.021, 0.03]) addNoise(out, { at, length: 0.05, hz: 1500, q: 1, env: decay(0.0006, 0.018), rand });
+    addNoise(out, { at: 0.03, length: 0.27, hz: 1900, q: 0.7, env: decay(0.001, 0.17), amp: 0.75, rand });
+    return finish(highpass(out, 500));
+  },
+  conga: () => membrane({
+    seconds: 0.5, hz: 196, drop: 0.14, dropTime: 0.02, t60: 0.34, modes: [[1, 1, 1], [1.59, 0.3, 0.4], [2.14, 0.14, 0.25]],
+    slap: 0.4, slapHz: 1500, click: 0.4, clickHz: 3400, drive: 1.1, seed: 13,
+  }),
+  congaLow: () => membrane({
+    seconds: 0.6, hz: 139, drop: 0.14, dropTime: 0.025, t60: 0.42, modes: [[1, 1, 1], [1.59, 0.3, 0.4], [2.14, 0.14, 0.25]],
+    slap: 0.45, slapHz: 1200, click: 0.3, clickHz: 3000, drive: 1.1, seed: 14,
+  }),
+  anvil: () => {
+    const out = samples(0.9);
+    addModes(out, 523, [[1, 0.7, 1], [2.32, 1, 0.8], [3.88, 0.6, 0.6], [5.1, 0.5, 0.45], [7.4, 0.25, 0.3]], { t60: 0.65, amp: 0.5 });
+    addNoise(out, { length: 0.02, hz: 4200, q: 0.7, env: decay(0.0004, 0.012), amp: 0.9, rand: random(15) });
+    saturate(out, 1.3);
+    return finish(out, { fadeOut: 0.2 });
+  },
 };

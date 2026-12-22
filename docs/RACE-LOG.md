@@ -1,0 +1,58 @@
+# Multiplayer build log
+
+Kept while the user is away. Newest facts win. Contract: `docs/MULTIPLAYER.md`.
+
+## Rules for this run
+
+- Branch `multiplayer`, or a branch off it. Never `master`. No push, no deploy. No questions until the user is back.
+- Commits: one short lowercase line, no co-author.
+- 16 GB PC, 8 GB GPU: at most one browser per worker, nothing left running.
+
+## Priority from the user
+
+Map graphics are the key focus: really detailed and realistic. And they must run well, above all on low graphics. Targets for low and ultra low at the worst point of the line: 60 draw calls, 250 thousand triangles, no slower than course 1.
+
+Maps must also be fun, each with its own special mechanic:
+
+| Map | Signature |
+| --- | --- |
+| Neon Meridian | Hook the maglev on its timetable, chain boost rings off the safe line |
+| Cinder Maw | Geysers on a beat throw you onto a faster upper line, skimming the lava fills Flow |
+| Azure Teeth | Skim the water for Flow, blowholes, leaping animals you can hook |
+
+## Plan
+
+1. [x] Scaffold: biomes, per-map modules, wire format, contract
+2. [x] Client: Racer rules, prediction, rivals, items, podium, watching, reconnect
+3. [x] Audio (`race/audio`, merged)
+4. [ ] Server and bots (`race/server`)
+5. [ ] Lobby, vote, HUD, results (`race/ui`)
+6. [ ] Neon Meridian (`race/skyline`)
+7. [ ] Cinder Maw (`race/caldera`)
+8. [ ] Azure Teeth (`race/lagoon`)
+9. [ ] Merge all, real races with `tools/race.mjs`, pictures for maps 1 to 3 in `public/maps`
+10. [ ] Unbiased review by fresh agents who built nothing and get no builder notes: multiplayer feature, playability of each map, looks of each map
+11. [ ] Fix what they find, then a second fresh review of the fixes
+12. [ ] Improvement backlog below
+13. [ ] README, final report
+
+## Workers
+
+| Slice | Agent id | Worktree |
+| --- | --- | --- |
+| skyline | a2290713477df6901 | .claude/worktrees/agent-a2290713477df6901 |
+| caldera | a2bf7a45ecc3cdc99 | .claude/worktrees/agent-a2bf7a45ecc3cdc99 |
+| lagoon | a65546afd039e31da | .claude/worktrees/agent-a65546afd039e31da |
+| server | a0b7bc03225cccce8 | .claude/worktrees/agent-a0b7bc03225cccce8 |
+| ui | af1c1066c3a08f361 | .claude/worktrees/agent-af1c1066c3a08f361 |
+
+## Decisions
+
+- Rivals pass through each other. Bumping over a network feels unfair at 80 m/s.
+- The podium is its own floating stage, so it works on every map.
+- No free text chat. Six emotes need no moderation.
+- The solo menu keeps its four courses. The new maps are reached through a race. A private room with bots off is solo practice.
+
+## Improvement backlog
+
+- Music comes back instead of staying calm when you pause while watching after your own finish.

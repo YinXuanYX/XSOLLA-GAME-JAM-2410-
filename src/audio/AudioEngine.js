@@ -1,4 +1,4 @@
-import { energyFrom } from './arrangement.js';
+import { energyFrom, fanfare, podium } from './arrangement.js';
 import { Ambience } from './ambience.js';
 import { warmUp, whenWarm } from './bank.js';
 import { Effects } from './effects.js';
@@ -176,7 +176,7 @@ export class AudioEngine {
   }
 
   finish(medal) {
-    this.score?.celebrate(medal);
+    this.score?.celebrate(fanfare(medal));
   }
 
   thunder(delaySeconds, distance) {
@@ -185,6 +185,58 @@ export class AudioEngine {
 
   whale() {
     this.effects?.whale();
+  }
+
+  count(n) {
+    this.effects?.count(n);
+  }
+
+  launch() {
+    this.effects?.launch();
+  }
+
+  tow() {
+    this.effects?.tow();
+  }
+
+  slingshot() {
+    this.effects?.slingshot();
+  }
+
+  relic() {
+    this.effects?.relic();
+  }
+
+  drawTick(progress) {
+    this.effects?.drawTick(progress);
+  }
+
+  item(kind) {
+    this.effects?.item(kind);
+  }
+
+  useItem(kind, near) {
+    this.effects?.useItem(kind, near);
+  }
+
+  struck(kind) {
+    this.effects?.struck(kind);
+  }
+
+  blocked() {
+    this.effects?.blocked();
+  }
+
+  place(better) {
+    this.effects?.place(better);
+  }
+
+  lastCall() {
+    this.effects?.lastCall();
+  }
+
+  podium(place) {
+    this.score?.celebrate(podium(place));
   }
 
   uiMove() {
