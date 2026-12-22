@@ -12,7 +12,7 @@ const dir = (azimuth, elevation) => {
 
 export default {
   mood: {
-    sunDir: dir(24, 38), sun: v3(0.52, 0.66, 1.0), sunPower: 0.75,
+    sunDir: dir(152, 56), sun: v3(0.52, 0.66, 1.0), sunPower: 0.75,
     zenith: v3(0.005, 0.008, 0.020), mid: v3(0.015, 0.027, 0.055), horizon: v3(0.060, 0.082, 0.125),
     glow: v3(0.95, 0.40, 0.32), glowPower: 0.22,
     hemiSky: v3(0.16, 0.24, 0.52), hemiGround: v3(0.55, 0.26, 0.22), hemiPower: 0.75,

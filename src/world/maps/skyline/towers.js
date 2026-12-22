@@ -173,7 +173,7 @@ const DESIGNS = {
       solidOnly(k, () => k.prism(wide, y - 0.5, y + 1.5).cap(wide, y + 1.5).cap(wide, y - 0.5, { up: false }));
       lit(k, { slot: WARM, w: 0.6 }).prism(scale(p, 1.01), y - 2.6, y - 2.1, { solid: false });
       for (let j = 0; j < 4; j++) { const a = (j * Math.PI) / 2; k.lamp(Math.sin(a) * (s / 2 + 4), y - 1.4, Math.cos(a) * (s / 2 + 4), 10, WARM, 0.10); }
-      if (k.detail) dress(k, r, s - 6, s, y + 4, y + tier - 3, { cell: 2.0, balconies: 0, coolers: 7, pipes: 0, signs: 0 });
+      if (k.detail) dress(k, r, s - 6, s, y + 4, y + tier - 3, { cell: 2.0, balconies: 0, coolers: 7, pipes: 0, signs: 0, lights: 1 });
     }
     const t = chamfer(S - n * 2.1 + 1, S - n * 2.1 + 1, 3);
     metal(k, slate).prism(scale(t, 1.6), H - 8, H + 5, { to: scale(t, 0.2) }).cap(scale(t, 0.2), H + 5); mast(k, 0, H + 5, 0, 24, 0.6); blade(k, S / 2 - 3, base - 46, S / 2, 0, 36, 4.6, MAGENTA, 0.4);

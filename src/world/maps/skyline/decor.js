@@ -12,7 +12,7 @@ import { Rides } from './rides.js';
 
 // How far off the line a building may stand and still be seen on Low.
 const SIGHT = 480;
-const kitCentre = (kit) => { const c = new THREE.Vector3(); for (let i = 0; i < kit.pos.length; i += 3) { c.x += kit.pos[i]; c.y += kit.pos[i + 1]; c.z += kit.pos[i + 2]; } return c.multiplyScalar(3 / kit.pos.length); };
+const kitCentre = (kit) => { const c = new THREE.Vector3(); for (let i = 0; i < kit.count * 3; i += 3) { c.x += kit.pos[i]; c.y += kit.pos[i + 1]; c.z += kit.pos[i + 2]; } return c.divideScalar(kit.count); };
 const vp = new THREE.Matrix4(), frustum = new THREE.Frustum(), _v = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
 
 // Every copy of one building. Two meshes, close and distant, repacked only when what you see changes.

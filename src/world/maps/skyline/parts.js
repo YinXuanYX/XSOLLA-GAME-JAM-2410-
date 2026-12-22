@@ -178,7 +178,7 @@ export function screen(k, x, y, z, yaw, w, h, seed, slot = MAGENTA) {
 }
 
 // Things people have hung on a wall that faces +z: coolers, pipes, vents, balconies, small signs, lamps.
-export function dressWall(k, r, w, y0, y1, z, { cell = 2.3, balconies = 2, coolers = 60, pipes = 3, signs = 2, stairs = 0 } = {}) {
+export function dressWall(k, r, w, y0, y1, z, { cell = 2.3, balconies = 2, coolers = 60, pipes = 3, signs = 2, stairs = 0, lights = 6 } = {}) {
   if (!k.detail) return;
   const cells = Math.max(1, Math.round(w / cell)), step = w / cells, col = () => (r.int(1, cells - 2) + 0.5) * step - w / 2, level = (a, b) => Math.floor(r.range(a, b) / FLOOR) * FLOOR;
   for (let i = 0; i < balconies; i++) {
@@ -202,7 +202,7 @@ export function dressWall(k, r, w, y0, y1, z, { cell = 2.3, balconies = 2, coole
   }
   for (let i = 0; i < 4; i++) { const x = col(), y = level(y0, y1 - 8); metal(k, CONC).box(x, y, z + 0.5, step * 1.6, 2.4, 1.0, { bottom: true }); metal(k, DARK); for (let j = 0; j < 5; j++) k.box(x, y + 0.25 + j * 0.42, z + 1.02, step * 1.4, 0.2, 0.08, { bottom: true }); }
   for (let i = 0; i < signs; i++) blade(k, col() + step / 2, level(y0, y1 - 14), z, 0, r.range(7, 13), r.range(1.6, 2.6), [AMBER, MAGENTA, CYAN, WARM][r.int(0, 3)], r(), 0.7);
-  for (let i = 0; i < 6; i++) { const x = col() + step / 2, y = level(y0, y1) + 2.6; metal(k).box(x, y, z + 0.25, 0.4, 0.2, 0.5); lit(k, { slot: WARM, w: 2.2 }).box(x, y - 0.12, z + 0.4, 0.34, 0.1, 0.24, { bottom: true }); k.lamp(x, y - 0.8, z + 0.9, 6, WARM, 0.5); }
+  for (let i = 0; i < lights; i++) { const x = col() + step / 2, y = level(y0, y1) + 2.6; metal(k).box(x, y, z + 0.25, 0.4, 0.2, 0.5); lit(k, { slot: WARM, w: 2.2 }).box(x, y - 0.12, z + 0.4, 0.34, 0.1, 0.24, { bottom: true }); k.lamp(x, y - 0.8, z + 0.9, 6, WARM, 0.5); }
   for (let i = 0; i < stairs; i++) {
     const x = (r() < 0.5 ? -1 : 1) * (w / 2 - 3.4), top = y1 - 1;
     metal(k, RUST);

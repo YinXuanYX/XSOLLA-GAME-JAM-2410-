@@ -6,13 +6,14 @@ export const K = { CONCRETE: 0, WINDOW: 1, GLASS: 2, ROOF: 3, METAL: 4, NEON: 5,
 export const MAGENTA = 1, CYAN = 2, AMBER = 3, WARM = 4;
 
 const V = (x, y, z) => new Vector3(x, y, z);
-const _a = new Vector3(), _b = new Vector3(), _n = new Vector3();
+const _a = new Vector3(), _quad = new Float64Array(12), ORDER = [0, 3, 6, 0, 6, 9];
+const STORE = [['pos', Float32Array, 3], ['nor', Int8Array, 3], ['uv', Float32Array, 2], ['mat', Float32Array, 4], ['col', Uint8Array, 4]];
 
 // Collects quads for one building. Without `full` only the masses you can touch are kept, which is
 // all the race server needs. Outlines run counter-clockwise seen from above, starting front left.
 export class Kit {
   constructor(full = true, detail = true) {
-    Object.assign(this, { full, detail: full && detail, pos: [], nor: [], uv: [], mat: [], col: [], idx: [], solid: [], lamps: [], matrix: new Matrix4() });
+    Object.assign(this, { full, detail: full && detail, count: 0, room: 0, solid: [], lamps: [], matrix: new Matrix4() });
     this.use(K.CONCRETE);
   }
 
@@ -33,24 +34,38 @@ export class Kit {
   // Corners bottom left, bottom right, top right, top left, as seen from outside.
   quad(p, uv, { solid = false, normals = null, w = this.m.w, h = this.m.h } = {}) {
     if (!solid && !this.full) return this;
-    const at = p.map((q) => _a.set(q[0], q[1], q[2]).applyMatrix4(this.matrix).toArray());
-    if (solid) for (const i of [0, 1, 2, 0, 2, 3]) this.solid.push(...at[i]);
-    if (!this.full) return this;
-    const { kind, seed, tint, slot } = this.m, base = this.pos.length / 3;
-    let n;
-    if (!normals) {
-      _n.subVectors(_a.fromArray(at[2]), _b.fromArray(at[0]));
-      n = _n.cross(_a.fromArray(at[3]).sub(_b.fromArray(at[1]))).normalize().toArray();
-    }
+    const e = this.matrix.elements, q = _quad;
     for (let i = 0; i < 4; i++) {
-      this.pos.push(...at[i]);
-      this.nor.push(...(normals ? _n.fromArray(normals[i]).transformDirection(this.matrix).toArray() : n));
-      this.uv.push(...uv[i]);
-      this.mat.push(kind, seed, w, h);
-      this.col.push(...tint, slot / 8);
+      const [x, y, z] = p[i];
+      q[i * 3] = e[0] * x + e[4] * y + e[8] * z + e[12]; q[i * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; q[i * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
     }
-    this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    if (solid) for (const i of ORDER) this.solid.push(q[i], q[i + 1], q[i + 2]);
+    if (!this.full) return this;
+    const { kind, seed, tint, slot } = this.m, at = this.count;
+    if (at + 4 > this.room) this.#grow();
+    let nx, ny, nz;
+    if (!normals) {
+      const ax = q[6] - q[0], ay = q[7] - q[1], az = q[8] - q[2], bx = q[9] - q[3], by = q[10] - q[4], bz = q[11] - q[5];
+      nx = ay * bz - az * by; ny = az * bx - ax * bz; nz = ax * by - ay * bx;
+    }
+    const { pos, nor, uv: tex, mat, col } = this;
+    for (let i = 0; i < 4; i++) {
+      const v = at + i;
+      if (normals) { const n = normals[i]; nx = e[0] * n[0] + e[4] * n[1] + e[8] * n[2]; ny = e[1] * n[0] + e[5] * n[1] + e[9] * n[2]; nz = e[2] * n[0] + e[6] * n[1] + e[10] * n[2]; }
+      const l = 127 / (Math.hypot(nx, ny, nz) || 1);
+      pos[v * 3] = q[i * 3]; pos[v * 3 + 1] = q[i * 3 + 1]; pos[v * 3 + 2] = q[i * 3 + 2];
+      nor[v * 3] = Math.round(nx * l); nor[v * 3 + 1] = Math.round(ny * l); nor[v * 3 + 2] = Math.round(nz * l);
+      tex[v * 2] = uv[i][0]; tex[v * 2 + 1] = uv[i][1];
+      mat[v * 4] = kind; mat[v * 4 + 1] = seed; mat[v * 4 + 2] = w; mat[v * 4 + 3] = h;
+      col[v * 4] = Math.min(1, tint[0]) * 255; col[v * 4 + 1] = Math.min(1, tint[1]) * 255; col[v * 4 + 2] = Math.min(1, tint[2]) * 255; col[v * 4 + 3] = Math.round((slot / 8) * 255);
+    }
+    this.count += 4;
     return this;
+  }
+
+  #grow() {
+    this.room = Math.max(512, this.room * 2);
+    for (const [key, Type, n] of STORE) { const next = new Type(this.room * n); if (this[key]) next.set(this[key]); this[key] = next; }
   }
 
   wall(ax, az, bx, bz, y0, y1, o = {}) {
@@ -142,13 +157,15 @@ export class Kit {
   }
 
   geometry() {
-    const g = new BufferGeometry();
-    g.setAttribute('position', new Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new BufferAttribute(Int8Array.from(this.nor, (v) => Math.round(v * 127)), 3, true));
-    g.setAttribute('uv', new Float32BufferAttribute(this.uv, 2));
-    g.setAttribute('aMat', new Float32BufferAttribute(this.mat, 4));
-    g.setAttribute('aCol', new BufferAttribute(Uint8Array.from(this.col, (v) => Math.round(Math.min(1, v) * 255)), 4, true));
-    g.setIndex(this.pos.length / 3 > 65535 ? new BufferAttribute(new Uint32Array(this.idx), 1) : new BufferAttribute(new Uint16Array(this.idx), 1));
+    const g = new BufferGeometry(), n = this.count, index = new (n > 65535 ? Uint32Array : Uint16Array)((n / 4) * 6);
+    for (let v = 0, i = 0; v < n; v += 4) { index[i++] = v; index[i++] = v + 1; index[i++] = v + 2; index[i++] = v; index[i++] = v + 2; index[i++] = v + 3; }
+    const take = (key, size, normalized = false) => new BufferAttribute(this[key].slice(0, n * size), size, normalized);
+    g.setAttribute('position', take('pos', 3));
+    g.setAttribute('normal', take('nor', 3, true));
+    g.setAttribute('uv', take('uv', 2));
+    g.setAttribute('aMat', take('mat', 4));
+    g.setAttribute('aCol', take('col', 4, true));
+    g.setIndex(new BufferAttribute(index, 1));
     g.computeBoundingSphere();
     return g;
   }

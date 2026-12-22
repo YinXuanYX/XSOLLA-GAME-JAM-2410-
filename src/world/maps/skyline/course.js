@@ -34,7 +34,7 @@ export default {
   ],
   gates: [
     { s: 235 }, { s: 470 }, { s: 700 }, { s: 925 }, { s: 1160 }, { s: 1390 }, { s: 1620 }, { s: 1850 }, { s: 2090, radius: 18 }, { s: 2335, radius: 19 },
-    { s: 2540, radius: 20 }, { s: 2730, radius: 18 }, { s: 2950 }, { s: 3180 }, { s: -14, finish: true, radius: 21 },
+    { s: 2540, radius: 24 }, { s: 2730, radius: 21 }, { s: 2950, radius: 19 }, { s: 3180, radius: 17 }, { s: -14, finish: true, radius: 21 },
   ],
   currents: [{ from: 2378, to: 2700, radius: 34, speed: 92 }],
   relics: [345, 650, 1060, 1510, 1740, 2820, 3010, 3140],

@@ -135,14 +135,14 @@ const BOTTOM = -82, _light = [0, 0, 0];
 
 // Turns the quads of a kit into lit, tiled quads in world space.
 export function bake(bin, kit, matrix, inst, lampAt, facing = null) {
-  const e = matrix.elements, { pos, nor, uv, mat, col } = kit, seed = inst[0], turn = Math.floor(inst[2] * 2.99), hue = (seed * 7.3) % 1;
+  const e = matrix.elements, { pos, nor, uv, mat, col, count } = kit, seed = inst[0], turn = Math.floor(inst[2] * 2.99), hue = (seed * 7.3) % 1;
   const px = new Float64Array(4), py = new Float64Array(4), pz = new Float64Array(4), shift = Math.floor(seed * 16) / 16, ground = street(e[12] || pos[0], e[14] || pos[2]);
-  for (let i = 0; i < pos.length / 3; i += 4) {
-    const kind = mat[i * 4], w = mat[i * 4 + 2], h = mat[i * 4 + 3], slot = Math.round(col[i * 4 + 3] * 8);
+  for (let i = 0; i < count; i += 4) {
+    const kind = mat[i * 4], w = mat[i * 4 + 2], h = mat[i * 4 + 3], slot = Math.round(col[i * 4 + 3] / 31.875);
     for (let j = 0; j < 4; j++) { const x = pos[(i + j) * 3], y = pos[(i + j) * 3 + 1], z = pos[(i + j) * 3 + 2]; px[j] = e[0] * x + e[4] * y + e[8] * z + e[12]; py[j] = e[1] * x + e[5] * y + e[9] * z + e[13]; pz[j] = e[2] * x + e[6] * y + e[10] * z + e[14]; }
     const tall = Math.max(py[2], py[3]) - Math.min(py[0], py[1]);
     if (Math.max(py[0], py[1], py[2], py[3]) < BOTTOM + 6) continue;
-    const nx = e[0] * nor[i * 3] + e[8] * nor[i * 3 + 2], ny = nor[i * 3 + 1], nz = e[2] * nor[i * 3] + e[10] * nor[i * 3 + 2];
+    const a = nor[i * 3] / 127, b = nor[i * 3 + 1] / 127, c = nor[i * 3 + 2] / 127, nx = e[0] * a + e[8] * c, ny = b, nz = e[2] * a + e[10] * c;
     // From the street you never see the back of a block in the second row, nor its smallest parts.
     if (facing) {
       if (nx * facing.x + nz * facing.z < -0.35) continue;
@@ -150,7 +150,7 @@ export function bake(bin, kit, matrix, inst, lampAt, facing = null) {
       if (wide < facing.y) continue;
     }
     let tile = WALL, su = 1 / 19.2, sv = 1 / 19.2, ou = shift, ov = shift, gain = 0;
-    let tr = col[i * 4], tg = col[i * 4 + 1], tb = col[i * 4 + 2];
+    let tr = col[i * 4] / 255, tg = col[i * 4 + 1] / 255, tb = col[i * 4 + 2] / 255;
     if (kind === K.WINDOW) { tile = (seed * 3.7 + mat[i * 4 + 1] * 0.61) % 1 < 0.55 ? HOMES : RIBBON; su = 1 / (w * 16); sv = 1 / (h * 16); }
     else if (kind === K.GLASS || kind === K.RAMP) { tile = OFFICE; su = 1 / (w * 24); sv = 1 / (h * 12); ov = Math.floor(seed * 12) / 12; ou = Math.floor(seed * 8) / 8; }
     else if (kind === K.PORT) { tile = PODS; su = 1 / (w * 8); sv = 1 / (h * 8); }

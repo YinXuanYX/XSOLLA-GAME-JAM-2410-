@@ -323,7 +323,7 @@ export const PIECES = {
         // Entrance: a frame of light, then catwalks and ducts to duck under.
         neon(k, MAGENTA, 2.4).bar([-10.6, -30, 0], [-10.6, 26, 0], 0.4).bar([10.6, -30, -6], [10.6, 26, -6], 0.4).bar([-10.6, 26, 0], [10.6, 26, -6], 0.4);
         for (let i = 0; i < 3; i++) k.bar([-6, 30 + i * 4, 0.5], [0, 26.6 + i * 4, 0.5], 0.3).bar([0, 26.6 + i * 4, 0.5], [6, 30 + i * 4, 0.5], 0.3);
-        k.lamp(0, 24, 3, 26, MAGENTA, 0.8); k.lamp(-9, 0, 3, 18, MAGENTA, 0.6); k.lamp(9, 0, 0, 18, MAGENTA, 0.6);
+        k.lamp(0, 24, 3, 20, MAGENTA, 0.35); k.lamp(-9, 0, 3, 14, MAGENTA, 0.3); k.lamp(9, 0, 0, 14, MAGENTA, 0.3);
         for (const [z, y] of [[-70, 24], [-128, 33], [-196, 34], [-250, 46]]) {
           metal(k, RUST).box(0, y, z, 22, 0.3, 2.4, { bottom: true, solid: true }); railing(k, [[-11, z + 1.2], [11, z + 1.2], [11, z - 1.2], [-11, z - 1.2]], y + 0.3, 1.1, 2.4); lit(k, { slot: WARM, w: 2 }).box(0, y - 0.2, z, 3, 0.15, 0.4, { bottom: true }); k.lamp(0, y - 1.5, z, 15, WARM, 0.8);
         }
