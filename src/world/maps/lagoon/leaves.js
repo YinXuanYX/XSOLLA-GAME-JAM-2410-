@@ -91,10 +91,13 @@ export function leafSheet() {
   });
   // Creepers and hanging roots run along u, from where they hold on to their tips.
   clip(CELLS.vine, (w, h) => {
-    for (let k = 0; k < 11; k++) {
-      let y = h * (0.06 + 0.88 * (k / 10)), end = w * (0.42 + 0.58 * r());
-      const bend = r() * 6;
-      for (let x = 0; x < end; x += 5.5) { const yy = y + Math.sin(x * 0.012 + bend) * 7, thin = 1 - (x / end) * 0.55; c.fillStyle = grey(0.32); c.fillRect(x, yy, 6, 1.6); for (const s of [-1, 1]) if (r() < 0.86) leaf(x, yy, s * (0.9 + 0.5 * r()), 15 * thin * (0.7 + 0.6 * r()), 5.2 * thin, 0.36 + 0.55 * r(), false); }
+    for (let k = 0; k < 9; k++) {
+      const y = h * (0.07 + 0.86 * (k / 8)) + (r() - 0.5) * 5, end = w * (0.28 + 0.72 * r() ** 0.8), bend = r() * 6;
+      for (let x = 0; x < end; x += 7) {
+        const yy = y + Math.sin(x * 0.012 + bend) * 6, thin = 1 - (x / end) * 0.6, bare = Math.sin(x * 0.021 + bend * 3) > 0.55;
+        c.fillStyle = grey(0.34); c.fillRect(x, yy, 7.5, 1.5);
+        if (!bare) for (const s of [-1, 1]) if (r() < 0.74) leaf(x, yy, s * (0.8 + 0.6 * r()), 12 * thin * (0.6 + 0.7 * r()), 4.4 * thin, 0.34 + 0.6 * r(), false);
+      }
     }
   });
   clip(CELLS.root, (w, h) => {

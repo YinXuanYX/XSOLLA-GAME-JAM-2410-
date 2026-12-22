@@ -58,7 +58,7 @@ const EDGES = [[2, 1, 2, 0], [5, 6, 2, 0], [0, 3, 2, 0], [7, 4, 2, 0], [3, 2, 2,
 function prang(m, h, w, broken = 0) {
   const { r } = m, tiers = 8;
   for (let y = 0; y < h * 0.34; y += 0.72) { const k = w * (1 + 0.10 * (y < 1 ? 1 : 0)); for (const s of [0, 1, 2, 3]) m.within(m.at(0, 0, 0, s * Math.PI / 2), () => { const door = s === 0 && y < h * 0.25; if (door) { m.row(-k / 2, -w * 0.17, y, k / 2 - 0.4, 0.72, 0.8, 1.2); m.row(w * 0.17, k / 2, y, k / 2 - 0.4, 0.72, 0.8, 1.2); } else m.row(-k / 2, k / 2, y, k / 2 - 0.4, 0.72, 0.8, 1.3); }); }
-  m.block(0, h * 0.13, 0, w * 0.86, h * 0.26, w * 0.86, { open: 0.05 });
+  m.block(0, h * 0.17, 0, w * 0.86, h * 0.34, w * 0.86, { open: 0.05 });
   m.solid(m.frame.clone().multiply(m.at(0, h * 0.3, 0)), w, h * 0.62, w);
   for (let t = 0; t < tiers; t++) {
     const f = t / tiers, y = h * (0.34 + 0.62 * f), k = w * (1.12 - 0.16 * f - 0.78 * f ** 2.2), step = (h * 0.62) / tiers;
@@ -98,6 +98,7 @@ export function temple() {
   // Three steps of terrace. The court is flat and stays empty for the winners.
   for (const [w, d, y, h] of [[62, 70, -1.6, 2.1], [56, 64, 0.5, 1.1], [50, 58, 1.6, 1.1]]) {
     m.solid(m.at(0, y + h / 2, 0), w, h, d);
+    m.block(0, y + h / 2 - 0.05, 0, w - 1.5, h, d - 1.5, { open: 0.12, wear: 0 });
     for (const s of [0, 1, 2, 3]) m.within(m.at(0, 0, 0, s * Math.PI / 2), () => { const long = s % 2 ? d : w, out = (s % 2 ? w : d) / 2; for (let k = 0; k < h - 0.2; k += 0.7) m.row(-long / 2, long / 2, y + k, out - 0.6, 0.7, 1.2 - 0.1 * (k > 0.5 ? 1 : 0), 2.1, { gone: 0.02 }); });
   }
   for (let x = -24; x < 24; x += 2.4) for (let z = -28; z < 28; z += 2.4) if (r() > 0.03) m.block(x + 1.2, 2.6, z + 1.2, 2.35, 0.3, 2.35, { wear: 0.012 });

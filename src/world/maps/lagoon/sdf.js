@@ -89,6 +89,7 @@ export function finish(pos, idx, shade) {
   g.computeVertexNormals();
   const n = g.attributes.normal.array, uv = new Float32Array(count * 2);
   for (let i = 0; i < count; i++) {
+    if (!n[i * 3] && !n[i * 3 + 1] && !n[i * 3 + 2]) n[i * 3 + 1] = 1;
     const [a, b] = shade(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], n[i * 3], n[i * 3 + 1], n[i * 3 + 2]);
     uv[i * 2] = a;
     uv[i * 2 + 1] = b;

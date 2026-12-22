@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { detailTexture } from '../../../render/textures.js';
 import { rng } from '../../setpieces/util.js';
 
 const N = 256;
@@ -14,6 +15,30 @@ const texture = (data, type = THREE.UnsignedByteType) => {
   t.needsUpdate = true;
   return t;
 };
+
+let relief = null;
+// The game's detail texture has 256 steps, and up close a tall bump made from it shows them as contour lines.
+// This is the same pattern averaged down to finer numbers. R broad noise, G cracks, B grain.
+export function reliefTexture() {
+  if (relief) return relief;
+  const { data, width } = detailTexture().image, out = new Uint16Array(N * N * 4), k = width / N;
+  let read = Float32Array.from({ length: N * N * 3 }, (_, i) => {
+    const c = i % 3, n = (i - c) / 3, x = (n % N) * k, y = Math.floor(n / N) * k;
+    let v = 0;
+    for (let b = 0; b < k; b++) for (let a = 0; a < k; a++) v += data[((y + b) * width + x + a) * 4 + c];
+    return v / (k * k * 255);
+  });
+  for (let pass = 0; pass < 2; pass++) for (const step of [1, N]) {
+    const next = new Float32Array(read.length);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const at = (dx) => (step === 1 ? y * N + ((x + dx) & (N - 1)) : ((y + dx) & (N - 1)) * N + x) * 3;
+      for (let c = 0; c < 3; c++) next[(y * N + x) * 3 + c] = read[at(-1) + c] * 0.25 + read[at(0) + c] * 0.5 + read[at(1) + c] * 0.25;
+    }
+    read = next;
+  }
+  for (let i = 0; i < N * N; i++) for (let c = 0; c < 3; c++) out[i * 4 + c] = THREE.DataUtils.toHalfFloat(read[i * 3 + c]);
+  return (relief = texture(out, THREE.HalfFloatType));
+}
 
 // Two tiling textures drawn from the same small sea.
 // waves: slope x, slope z, and their squares, so mip levels keep how rough the averaged water was.

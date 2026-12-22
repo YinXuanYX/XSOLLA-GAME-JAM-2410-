@@ -85,7 +85,7 @@ export class Falls {
     // Shafts through the skylights: thin nested sheets along the sun's way in.
     const shafts = new THREE.InstancedBufferGeometry(), quad = [-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], list = [];
     shafts.setAttribute('position', new THREE.Float32BufferAttribute(quad, 3)); shafts.setIndex([0, 1, 2, 0, 2, 3]);
-    for (const s of SKYLIGHTS) for (let i = 0; i < 9; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * s.r * 0.8; list.push(s.x + Math.cos(a) * d, s.z + Math.sin(a) * d, s.r * (0.16 + 0.22 * r()), r()); }
+    for (const s of SKYLIGHTS) for (let i = 0; i < 9; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * s.r * 0.8; list.push(s.x + Math.cos(a) * d, s.z + Math.sin(a) * d, s.r * (0.07 + 0.15 * r()), r()); }
     shafts.setAttribute('aShaft', new THREE.InstancedBufferAttribute(new Float32Array(list), 4)); shafts.instanceCount = list.length / 4;
     this.shafts = layer(shafts, {
       uniforms: this.uniforms, blending: THREE.AdditiveBlending,
@@ -94,8 +94,8 @@ export class Falls {
           vW = at + side * position.x * aShaft.z * (1.0 + position.y * 0.5); vQ = position.xy; vS = aShaft.w; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`,
       fragmentShader: /* glsl */ `varying vec2 vQ; varying float vS; varying vec3 vW; uniform sampler2D tDetail; ${SKY_GLSL}
         void main() { float dust = texture2D(tDetail, vec2(vQ.x * 0.12 + vS * 7.0 + uClock.x * 0.006, vQ.y * 0.35 - uClock.x * 0.012)).r, core = pow(1.0 - vQ.x * vQ.x, 2.0);
-          float fade = smoothstep(0.0, 0.25, vQ.y) * smoothstep(1.0, 0.55, vQ.y) * (0.72 + 0.28 * sin(uClock.x * 0.4 + vS * 20.0)) * smoothstep(2.0, 14.0, distance(vW, cameraPosition));
-          gl_FragColor = vec4(uSunCol * vec3(0.92, 1.0, 0.92) * core * fade * (0.35 + 0.9 * dust) * 0.052, 1.0); }`,
+          float fade = smoothstep(0.0, 0.25, vQ.y) * smoothstep(1.0, 0.55, vQ.y) * (0.72 + 0.28 * sin(uClock.x * 0.4 + vS * 20.0)) * smoothstep(8.0, 40.0, distance(vW, cameraPosition));
+          gl_FragColor = vec4(uSunCol * vec3(0.92, 1.0, 0.92) * core * fade * (0.25 + 1.0 * dust) * 0.030, 1.0); }`,
     }, 3);
     this.root.add(this.sheets, this.mist, this.shafts);
   }

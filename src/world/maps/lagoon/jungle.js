@@ -43,7 +43,7 @@ function material(sheet) {
         vec4 leafTexel = texture2D(map, vMapUv);
         // Shrunken leaves average away to nothing, so far mips get their cover back.
         vec2 span = fwidth(vMapUv) * 1024.0; float mip = max(0.0, log2(max(span.x, span.y)));
-        diffuseColor.a = leafTexel.a * (1.0 + mip * 0.28);
+        diffuseColor.a = leafTexel.a * (1.0 + mip * (vMapUv.y < 0.126 ? 0.10 : 0.22));
         vec3 bark = mix(vec3(0.17, 0.145, 0.115), vec3(0.36, 0.325, 0.27), vSeed) * (0.3 + leafTexel.r);
         diffuseColor.rgb = mix(leafTone(vSeed, vLeaf.y, leafTexel.r), bark, vLeaf.w) * mix(0.30, 1.0, vLeaf.x);`)
       .replace('#include <alphatest_fragment>', 'if (vLeaf.w > 0.5 && vMapUv.x > 0.855) diffuseColor.a = 1.0;\n#include <alphatest_fragment>')
@@ -130,6 +130,7 @@ function grow(prefab, bare) {
   return out;
 }
 
+const THIN = new Set(['vine', 'root', 'fern']);
 const CHUNK = 56;
 const _view = new THREE.Matrix4(), _frustum = new THREE.Frustum();
 
@@ -183,7 +184,7 @@ export class Jungle {
   setQuality(q) {
     for (const mesh of this.root.children) mesh.material = q.light ? this.plain : this.full;
     this.share = q.flat ? 0.13 : q.light ? 0.26 : q.detail ? 1 : q.grass < 1 ? 0.6 : 0.88;
-    this.near = q.light ? 0 : q.detail ? 170 : q.grass < 1 ? 62 : 105;
+    this.near = q.light ? 0 : q.detail ? 170 : q.grass < 1 ? 58 : 88;
     this.reach = Math.max(170, q.trees * 1.35);
     for (const c of this.chunks) c.mode = -1;
   }
@@ -192,7 +193,7 @@ export class Jungle {
     _frustum.setFromProjectionMatrix(_view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     let changed = false;
     for (const c of this.chunks) {
-      const d = c.sphere.distanceToPoint(camera.position), seen = d < this.reach && _frustum.intersectsSphere(c.sphere), cast = Boolean(shadow) && d < 190 && shadow.intersectsSphere(c.sphere);
+      const d = c.sphere.distanceToPoint(camera.position), seen = d < this.reach && _frustum.intersectsSphere(c.sphere), cast = Boolean(shadow) && d < 150 && shadow.intersectsSphere(c.sphere);
       // Far chunks thin out in steps, and every plant left stands for its lost neighbours.
       const mode = !seen && !cast ? 0 : (cast ? 1 : 0) + (d < this.near ? 2 : 4 + 2 * Math.min(6, Math.floor((d - this.near) / 130)));
       if (mode !== c.mode) { c.mode = mode; changed = true; }
@@ -209,7 +210,8 @@ export class Jungle {
           mesh.userData.total += n;
         }
       }
-      if (caster) for (const pair of this.meshes) for (const mesh of pair) mesh.userData.casters = mesh.userData.total;
+      // Vines, roots and ferns are too thin for their shadows to be missed.
+      if (caster) this.meshes.forEach((pair, i) => pair.forEach((mesh) => { mesh.userData.casters = THIN.has(PLANT_NAMES[i]) ? 0 : mesh.userData.total; }));
     }
     for (const pair of this.meshes) for (const mesh of pair) {
       const { total, casters } = mesh.userData;

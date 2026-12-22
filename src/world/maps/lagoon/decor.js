@@ -8,21 +8,22 @@ import { Jungle } from './jungle.js';
 import { Jets, Spray } from './engine.js';
 import { Falls } from './falls.js';
 import { Rides } from './rides.js';
+import { Horizon } from './distance.js';
 
 // Everything the player cannot touch: sea, sky, plants, falls and animals.
 export function createDecor(level) {
   const root = new Group(), fx = new Group(), chart = drawChart(level);
   const floor = seafloor(chart), sky = new CloudDome(), water = new Water(chartTexture(chart, look.mood.sunDir)), jungle = new Jungle(level, []);
-  const spray = new Spray(), jets = new Jets(level), rides = new Rides(level), falls = new Falls(level);
+  const spray = new Spray(), jets = new Jets(level), rides = new Rides(level), falls = new Falls(level), horizon = new Horizon();
   let shadow = null;
-  root.add(floor, sky.root, jungle.root, rides.root);
+  root.add(floor, sky.root, jungle.root, rides.root, horizon.root);
   fx.add(water.mesh, spray.root, jets.root, rides.fx, falls.root);
   return {
     root, fx,
     setQuality(q) {
       sky.setQuality(q);
       water.setQuality(q);
-      for (const part of [jungle, spray, jets, rides, falls]) part.setQuality(q);
+      for (const part of [jungle, spray, jets, rides, falls, horizon]) part.setQuality(q);
       floor.visible = !q.light;
     },
     update(dt, time, run, camera, pipeline) {
@@ -41,7 +42,7 @@ export function createDecor(level) {
       for (const mesh of floor.children) mesh.geometry.dispose();
       sky.dispose();
       water.dispose();
-      for (const part of [jungle, spray, jets, rides, falls]) part.dispose();
+      for (const part of [jungle, spray, jets, rides, falls, horizon]) part.dispose();
     },
   };
 }

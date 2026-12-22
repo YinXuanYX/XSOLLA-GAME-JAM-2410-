@@ -108,7 +108,7 @@ function curtain(seed, far, cell, long, wide) {
   const r = rng(seed), p = new Plant(), sheets = far ? 1 : 3, n = far ? 2 : 5;
   for (let i = 0; i < sheets; i++) {
     const x = (i - (sheets - 1) / 2) * wide * 0.52, l = long * (0.62 + 0.45 * r()), lift = 0.35 + 0.3 * r();
-    p.strip(Array.from({ length: n + 1 }, (_, k) => { const s = k / n; return V(x + Math.sin(s * 2 + i) * 0.2, 0.35 - l * s + 0.5 * Math.sin(Math.min(1, s * 5) * 1.57), lift * Math.sin(Math.min(1, s * 4) * 1.57) + (i % 2) * 0.22); }), V(1, 0, 0), wide * (far ? 1.7 : 0.95), 0.18, cell, (s) => [0.62 + 0.38 * (1 - s), r(), 0.12 + 0.7 * s * s, cell === 'root' ? 1 : 0]);
+    p.strip(Array.from({ length: n + 1 }, (_, k) => { const s = k / n; return V(x + Math.sin(s * 2 + i) * 0.25, 0.15 - l * s, lift * Math.sin(Math.min(1, s * 3) * 1.57) + (i % 2) * 0.3 + 0.12 * Math.sin(s * 5 + i)); }), V(1, 0, 0), wide * (far ? 1.7 : 1.05), 0.12, cell, (s) => [0.62 + 0.38 * (1 - s), r(), 0.12 + 0.7 * s * s, cell === 'root' ? 1 : 0]);
   }
   return p.build();
 }

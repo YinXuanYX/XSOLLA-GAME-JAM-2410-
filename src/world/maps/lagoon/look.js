@@ -7,7 +7,7 @@ const v3 = (...n) => Float32Array.from(n);
 const dir = (azimuth, elevation) => { const a = (azimuth * Math.PI) / 180, e = (elevation * Math.PI) / 180; return v3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); };
 
 const mood = {
-  sunDir: dir(62, 41), sun: v3(1.0, 0.90, 0.735), sunPower: 5.2,
+  sunDir: dir(112, 43), sun: v3(1.0, 0.90, 0.735), sunPower: 5.2,
   zenith: v3(0.040, 0.165, 0.50), mid: v3(0.155, 0.385, 0.72), horizon: v3(0.60, 0.76, 0.88),
   glow: v3(1.0, 0.86, 0.62), glowPower: 0.42,
   hemiSky: v3(0.46, 0.68, 1.0), hemiGround: v3(0.40, 0.44, 0.36), hemiPower: 1.05,
