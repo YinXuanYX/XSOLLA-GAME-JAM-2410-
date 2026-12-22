@@ -10,7 +10,7 @@ export class Falls {
   constructor(level) {
     this.root = new THREE.Group();
     this.uniforms = { ...ATMOS, tDetail: { value: detailTexture() }, tLinear: { value: null }, uScreen: { value: new THREE.Vector2(1, 1) } };
-    const pos = [], uv = [], fall = [], idx = [], feet = [], r = rng(61), hit = { point: new THREE.Vector3(), normal: new THREE.Vector3() }, down = new THREE.Vector3(0, -1, 0);
+    const pos = [], uv = [], fall = [], idx = [], feet = [], lips = [], r = rng(61), hit = { point: new THREE.Vector3(), normal: new THREE.Vector3() }, down = new THREE.Vector3(0, -1, 0);
     for (const [n, f] of FALLS.entries()) {
       // Feel for the lip: the last high ground before the drop.
       const out = new THREE.Vector3(Math.cos(f.a), 0, -Math.sin(f.a)), side = new THREE.Vector3(-out.z, 0, out.x), probe = new THREE.Vector3();
@@ -20,10 +20,15 @@ export class Falls {
         const h = level.solids.raycast(probe, down, 170, hit);
         if (!h || h.point.y < top - 14) break;
         lip = d; top = Math.max(h.point.y, top * 0.5);
-        this.tops = top;
       }
-      const cols = 6, rows = 26, layers = 2;
-      for (let l = 0; l < layers; l++) {
+      lips.push([n, f, out, side, lip, top]);
+      feet.push([SINK.x + out.x * (lip - 8), SINK.z + out.z * (lip - 8), f.w, top]);
+    }
+    // All the front sheets first, so Low can stop after them.
+    const cols = 6, rows = 26;
+    for (const l of [0, 1]) {
+      if (l) this.front = idx.length;
+      for (const [n, f, out, side, lip, top] of lips) {
         const base = pos.length / 3, wide = f.w * (l ? 0.62 : 1);
         for (let i = 0; i <= rows; i++) {
           const t = i / rows, drop = t < 0.08 ? 0 : ((t - 0.08) / 0.92) ** 1.35, y = Math.max(-0.2, top + 0.5 - drop * (top + 1)), reach = t < 0.08 ? lip + 7 * (1 - t / 0.08) : lip - 1.2 - 5.2 * Math.sqrt(drop) - l * 1.5 * drop;
@@ -35,7 +40,6 @@ export class Falls {
         }
         for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) { const a = base + i * (cols + 1) + j; idx.push(a, a + 1, a + cols + 1, a + 1, a + cols + 2, a + cols + 1); }
       }
-      feet.push([SINK.x + out.x * (lip - 8), SINK.z + out.z * (lip - 8), f.w, top]);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('aFall', new THREE.Float32BufferAttribute(fall, 4)); g.setIndex(idx);
@@ -103,6 +107,8 @@ export class Falls {
   setQuality(q) {
     swapLight(this.sheets, q.light);
     this.light = q.light;
+    this.sheets.geometry.setDrawRange(0, q.light ? this.front : Infinity);
+    this.shafts.geometry.instanceCount = q.light ? 7 : SKYLIGHTS.length * 9;
     this.mist.geometry.instanceCount = Math.round(this.feet.length * 16 * (q.particles < 1 ? 0.6 : 1));
   }
 

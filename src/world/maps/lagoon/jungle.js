@@ -168,7 +168,7 @@ export class Jungle {
 
   setQuality(q) {
     this.share = q.detail ? 1 : q.grass < 1 ? 0.6 : 0.88;
-    this.near = q.detail ? 170 : q.grass < 1 ? 58 : 88;
+    this.near = q.detail ? 140 : q.grass < 1 ? 58 : 88;
     this.reach = Math.max(170, q.trees * 1.35);
     for (const c of this.chunks) c.mode = -1;
   }

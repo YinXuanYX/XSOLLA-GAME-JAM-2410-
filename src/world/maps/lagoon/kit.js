@@ -3,7 +3,7 @@ import { SHOALS, shoal } from './bay.js';
 import { galleon } from './galleon.js';
 import { startCourt, temple } from './ruins.js';
 import { bridge, hut, jetty, junk, sampan } from './village.js';
-import { TEETH, arch, mountainParts, needle, ridge, startRock, tooth } from './karst.js';
+import { MOUNTAIN_PARTS, TEETH, arch, mountainParts, needle, ridge, startRock, tooth } from './karst.js';
 
 const BRIDGE = 54;
 const rock = (build, extra) => () => {
@@ -17,7 +17,6 @@ registerPrefab('gateArch', rock(arch));
 registerPrefab('ridge', rock(ridge));
 registerPrefab('startRock', rock(startRock, { bare: (p) => Math.hypot(p.x, p.z + 3) < 22 && p.y < 26 }));
 
-export const MOUNTAIN_PARTS = 6;
 for (let i = 0; i < MOUNTAIN_PARTS; i++) registerPrefab(`mountain${i}`, rock(() => mountainParts()[i], { coarse: 4.4 }));
 
 SHOALS.forEach((box, i) => registerPrefab(`shoal${i}`, () => ({ meshes: [], geometry: shoal(...box) })));

@@ -205,6 +205,8 @@ function mountain(x, y, z) {
 // Spires on the skyline: x, z, radius, height.
 const PEAKS = [[-104, -1150, 26, 134], [-92, -1272, 22, 122], [36, -1092, 20, 88], [-32, -1082, 24, 128], [96, -1010, 25, 92], [6, -960, 24, 84], [92, -920, 20, 70], [-14, -872, 17, 58], [112, -1256, 18, 80]];
 
+// Four slices of the cave, then eight round the sinkhole.
+export const MOUNTAIN_PARTS = 12;
 let massif = null;
 export function mountainParts() {
   if (massif) return massif;
@@ -220,11 +222,11 @@ export function mountainParts() {
     min, max, cell, rough: (x, y, z) => mountain(x, y, z) - bulge(x, y, z, 91) * 0.95, reach: REACH, shade: shadeWith(mountain, cave, [4, 14]),
     fine: (x, y, z, d) => d - relief(x, y, z, 91, 0.95) + notch(y, 3.8),
   });
-  const full = stalactites(g, { seed: 21, count: 260, long: 14, floor: 14, where: (x, y, z) => { tube(x, y, z); return Math.abs(bore.d) < 9 && bore.m > 0 && bore.m < 318; } });
+  const full = stalactites(g, { seed: 21, count: 220, long: 14, floor: 14, where: (x, y, z) => { tube(x, y, z); return Math.abs(bore.d) < 9 && bore.m > 0 && bore.m < 318; } });
   // Cut into pieces so each can be skipped or drawn simply on its own.
-  massif = split(full, 6, (x, z) => {
-    if (z > -1085 && Math.hypot(x, z + 1200) > 118) return z > -950 ? 0 : 1;
-    return 2 + (x > 0 ? 1 : 0) + (z < SINK.z ? 2 : 0);
+  massif = split(full, MOUNTAIN_PARTS, (x, z) => {
+    if (z > -1085 && Math.hypot(x, z + 1200) > 118) return z > -895 ? 0 : z > -960 ? 1 : z > -1022 ? 2 : 3;
+    return 4 + Math.floor(((Math.atan2(SINK.z - z, x) / (Math.PI * 2) + 1) % 1) * 8);
   });
   return massif;
 }

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { fbm3, noise3, rng } from '../../setpieces/util.js';
 
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), _v = V();
 
 // Cut stone, one block at a time. Every block has worn corners, its own shade and a dark joint.
 class Mason {
@@ -13,15 +13,18 @@ class Mason {
   at(x, y, z, yaw = 0, pitch = 0, roll = 0, s = 1) { return new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ')), V(s, s, s)); }
 
   block(x, y, z, w, h, d, { wear = 0.06, turn = 0, solid = false, open = 1, hide = 8 } = {}) {
-    const { r } = this, b = Math.min(0.09, w * 0.16, h * 0.2, d * 0.16), shade = r(), m = this.frame.clone().multiply(this.at(x, y, z, turn + (r() - 0.5) * wear * 0.35, (r() - 0.5) * wear * 0.2, (r() - 0.5) * wear * 0.2)), base = this.pos.length / 3;
+    const { r } = this, b = Math.min(0.09, w * 0.16, h * 0.2, d * 0.16), shade = r(), m = this.frame.clone().multiply(this.at(x, y, z, turn + (r() - 0.5) * wear * 0.35, (r() - 0.5) * wear * 0.2, (r() - 0.5) * wear * 0.2)), base = this.pos.length / 3, core = V().setFromMatrixPosition(m);
     const c = [];
     for (const [sx, sy, sz] of CORNERS) {
       const chip = r() < 0.14 ? 1 + 3 * r() : 1, X = sx * w / 2, Y = sy * h / 2, Z = sz * d / 2, k = b * chip;
       // Each corner is three points, one per face, pulled in by the chamfer.
-      c.push([V(X, Y - sy * k, Z - sz * k), V(X - sx * k, Y, Z - sz * k), V(X - sx * k, Y - sy * k, Z)].map((p) => p.applyMatrix4(m)));
+      // No chamfer toward a side that is left out, or you would see through the gap.
+      const kx = hide >> (sx > 0 ? 0 : 1) & 1 ? 0 : k, ky = hide >> (sy > 0 ? 2 : 3) & 1 ? 0 : k, kz = hide >> (sz > 0 ? 4 : 5) & 1 ? 0 : k;
+      c.push([V(X, Y - sy * ky, Z - sz * kz), V(X - sx * kx, Y, Z - sz * kz), V(X - sx * kx, Y - sy * ky, Z)].map((p) => p.applyMatrix4(m)));
     }
     const push = (list, open2) => {
       const n = V().crossVectors(V().subVectors(list[1], list[0]), V().subVectors(list[2], list[0])).normalize(), at = this.pos.length / 3;
+      if (n.dot(_v.copy(list[0]).add(list[2]).multiplyScalar(0.5).sub(core)) < 0) { list.reverse(); n.negate(); }
       for (const p of list) { this.pos.push(p.x, p.y, p.z); this.nor.push(n.x, n.y, n.z); this.uv.push(open2, shade); }
       for (let i = 1; i < list.length - 1; i++) this.idx.push(at, at + i, at + i + 1);
     };
@@ -67,7 +70,7 @@ function prang(m, h, w, broken = 0) {
   for (let t = 0; t < tiers; t++) {
     const f = t / tiers, y = h * (0.34 + 0.62 * f), k = w * (1.12 - 0.16 * f - 0.78 * f ** 2.2), step = (h * 0.62) / tiers;
     if (broken && t > tiers - 1 - broken) break;
-    m.block(0, y + step * 0.30, 0, k, step * 0.6, k, { open: 0.75 }); m.block(0, y + step * 0.70, 0, k * 1.10, step * 0.22, k * 1.10); m.block(0, y + step * 0.92, 0, k * 0.94, step * 0.2, k * 0.94, { open: 0.6 });
+    m.block(0, y + step * 0.30, 0, k, step * 0.6, k, { open: 0.75, hide: 0 }); m.block(0, y + step * 0.70, 0, k * 1.10, step * 0.22, k * 1.10, { hide: 0 }); m.block(0, y + step * 0.92, 0, k * 0.94, step * 0.2, k * 0.94, { open: 0.6, hide: 0 });
     for (const s of [0, 1, 2, 3]) m.within(m.at(0, 0, 0, s * Math.PI / 2), () => { for (const q of [-0.40, -0.14, 0.14, 0.40]) if (r() > 0.16) m.block(q * k, y + step * 0.95, k * 0.52, k * 0.15, step * (0.62 + 0.15 * (Math.abs(q) < 0.2 ? 1 : 0)), 0.22, { hide: 40 }); });
   }
   if (!broken) { m.block(0, h * 0.985, 0, w * 0.24, h * 0.04, w * 0.24); m.block(0, h * 1.03, 0, w * 0.10, h * 0.07, w * 0.10); }
@@ -114,7 +117,7 @@ export function temple() {
   // Gate: a passage between towers with a face looking back at the finish.
   m.within(m.at(0, 2.7, -31), () => {
     for (const s of [-1, 1]) { for (let y = 0; y < 13; y += 0.95) { const w = 7.5 - y * 0.12; for (const z of [-3.2, 3.2]) m.row(s > 0 ? 4.2 : -4.2 - w, s > 0 ? 4.2 + w : -4.2, y, z, 0.95, 1.3, 1.8, { gone: y > 9 ? 0.10 : 0.01 }); m.within(m.at(s * (4.2 + w), 0, 0, Math.PI / 2), () => m.row(-3.8, 3.8, y, 0, 0.95, 1.2, 1.8, { gone: y > 9 ? 0.10 : 0 })); m.within(m.at(s * 4.2, 0, 0, Math.PI / 2), () => m.row(-3.8, 3.8, y, 0, 0.95, 1.2, 1.8)); } m.solid(m.frame.clone().multiply(m.at(s * 7.9, 6.5, 0)), 7.5, 13, 7.6); m.block(s * 7.9, 6, 0, 6.4, 12.6, 5.4, { open: 0.04 }); m.within(m.at(s * 9, 13, 0), () => prang(m, 13, 5.2, s > 0 ? 3 : 1)); }
-    for (let k = 0; k < 5; k++) m.block(0, 11.2 + k * 1.3, 0, 10.5 - k * 1.5, 1.25, 7.2 - k * 0.7, { solid: k === 0 });
+    for (let k = 0; k < 5; k++) m.block(0, 11.2 + k * 1.3, 0, 10.5 - k * 1.5, 1.25, 7.2 - k * 0.7, { solid: k === 0, hide: 0 });
     m.within(m.at(0, 16.8, 0), () => { prang(m, 17, 6.4, 0); face(m); });
   });
   for (let i = 0; i < 70; i++) { const a = r() * 6.28, d = 27 + 12 * r(), x = Math.sin(a) * d, z = Math.cos(a) * d * 1.1; if (Math.abs(x) < 10 && z > 0) continue; const s = 0.5 + 1.3 * r() ** 2; m.block(x, Math.max(-0.4, 2.2 - (Math.max(Math.abs(x) - 24, Math.abs(z) - 28) > 0 ? 2.2 : 0)) + s * 0.3, z, s * 1.4, s, s, { turn: r() * 3, wear: 1.6 }); }
@@ -125,21 +128,26 @@ export function temple() {
   return built;
 }
 
-// A calm stone face, carved out of a slab by height.
+// A calm stone face, carved out of the tower by height.
 function face(m) {
-  const n = 34, w = 6.0, h = 7.4, base = m.pos.length / 3, P = (u, v) => {
-    const x = (u - 0.5) * 2, y = (v - 0.5) * 2, bump = (cx, cy, rx, ry, k) => k * Math.exp(-(((x - cx) / rx) ** 2) - ((y - cy) / ry) ** 2);
-    let z = 1.9 * Math.sqrt(Math.max(0, 1 - 0.62 * x * x - 0.50 * y * y));
-    z += bump(0, -0.05, 0.13, 0.30, 0.55) + bump(0, -0.20, 0.23, 0.10, 0.34) + bump(-0.42, 0.05, 0.22, 0.10, 0.22) + bump(0.42, 0.05, 0.22, 0.10, 0.22) - bump(-0.42, 0.22, 0.26, 0.07, 0.25) - bump(0.42, 0.22, 0.26, 0.07, 0.25) + bump(-0.40, 0.33, 0.30, 0.06, 0.20) + bump(0.40, 0.33, 0.30, 0.06, 0.20);
-    z += bump(0, -0.45, 0.42, 0.055, 0.34) + bump(0, -0.57, 0.34, 0.06, 0.30) - bump(0, -0.51, 0.48, 0.022, 0.30) + bump(0, -0.82, 0.30, 0.14, 0.25) + (y > 0.55 ? 0.30 + 0.12 * Math.sin(x * 22) : 0) - 0.10 * noise3(x * 5, y * 5, 2);
-    return V(x * w / 2, 4.6 + y * h / 2, 2.6 + z);
-  };
-  const q = new THREE.BufferGeometry(), pos = [], idx = [];
-  for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) pos.push(...P(j / n, i / n).applyMatrix4(m.frame).toArray());
+  const n = 44, w = 6.6, h = 8.2, base = m.pos.length / 3, high = [];
+  const bump = (x, y, cx, cy, rx, ry) => Math.exp(-(((x - cx) / rx) ** 2) - ((y - cy) / ry) ** 2);
+  for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) {
+    const x = (j / n - 0.5) * 2, y = (i / n - 0.5) * 2, X = Math.abs(x);
+    let z = 2.5 * Math.sqrt(Math.max(0, 1 - 0.80 * x * x - 0.46 * y * y));
+    z += 0.95 * bump(x, y, 0, -0.02, 0.10, 0.26) + 0.55 * bump(x, y, 0, -0.20, 0.20, 0.09) + 0.42 * bump(X, y, 0.40, 0.04, 0.24, 0.13); // nose, cheeks
+    z += -0.62 * bump(X, y, 0.36, 0.22, 0.24, 0.065) + 0.42 * bump(X, y, 0.36, 0.205, 0.19, 0.045) + 0.46 * bump(X, y, 0.36, 0.345, 0.30, 0.05); // eyes, brows
+    z += 0.62 * bump(x, y, 0, -0.425, 0.36, 0.045) + 0.56 * bump(x, y, 0, -0.545, 0.29, 0.055) - 0.62 * bump(x, y, 0, -0.485, 0.42, 0.018) + 0.30 * bump(X, y, 0.42, -0.43, 0.07, 0.07) + 0.5 * bump(x, y, 0, -0.80, 0.26, 0.12); // lips, chin
+    if (y > 0.50) z += 0.42 + 0.16 * Math.cos(x * 26) + 0.30 * (y > 0.62 && y < 0.72 ? 1 : 0); // crown
+    high.push(z - 0.07 * noise3(x * 6, y * 6, 2));
+  }
+  const z = (i, j) => high[Math.max(0, Math.min(n, i)) * (n + 1) + Math.max(0, Math.min(n, j))], q = new THREE.BufferGeometry(), pos = [], idx = [];
+  for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) pos.push(...V((j / n - 0.5) * w, 4.9 + (i / n - 0.5) * h, 3.3 + z(i, j)).applyMatrix4(m.frame).toArray());
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const a = i * (n + 1) + j; idx.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1); }
   q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setIndex(idx); q.computeVertexNormals();
   m.pos.push(...pos); m.nor.push(...q.attributes.normal.array);
-  for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) m.uv.push(0.95 - 0.5 * Math.abs(noise3(i * 0.4, j * 0.2, 1)), 0.55);
+  // Hollows stay dark, whatever the sun does.
+  for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const mean = (z(i - 3, j) + z(i + 3, j) + z(i, j - 3) + z(i, j + 3)) / 4; m.uv.push(Math.max(0.12, Math.min(1, 0.72 + (z(i, j) - mean) * 2.1)), 0.9); }
   for (const i of idx) m.idx.push(base + i);
 }
 

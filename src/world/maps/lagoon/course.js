@@ -1,6 +1,7 @@
 import { beat } from '../beat.js';
 import { SHOALS } from './bay.js';
-import { MOUNTAIN_PARTS } from './kit.js';
+import { MOUNTAIN_PARTS } from './karst.js';
+import './kit.js';
 import { LAP_LONG, LAP_START, locate, path, track } from './route.js';
 
 // Everything stands in the water, so heights here are metres above the sea, not above the line.
@@ -30,7 +31,7 @@ export default {
   currents: [{ from: 1735, to: 1935, radius: 36, speed: 92 }],
   relics: [340, 560, 790, 1010, 1440, 2110, 2600, 2850],
   // The water is your engine. Fly low to fill Flow, ride the blowholes, or catch something that is already moving.
-  skim: { y: 0, high: 9 },
+  skim: { y: 0, high: 9 }, podium: { ahead: 60, u: 5.8 },
   pads: [
     // Three jets round the rock in the pool. Together they lift you up the inside of the lap.
     ...[[0.95, 0], [2.35, 2.2], [3.85, 0.4]].map(([a, phase]) => jet(lapAt(a), -13, { kick: 16, lift: 30, column: 74, radius: 8.5, beat: { every: 4.4, on: 1.7, phase } })),
@@ -47,7 +48,7 @@ export default {
     { kind: 'pod', from: 2570, to: 2830, r: -99, u: -1.2, speed: 44, every: 6.5, phase: 2 },
   ],
   props: [
-    fixed('startRock', 0), fixed('startCourt', 0, [0, 18.6, 0]), fixed('galleon', 1985, [18, 11.5, -1592], { yaw: 0.10 }), fixed('temple', 3318, [0, 2.6, -2962]), ...Array.from({ length: MOUNTAIN_PARTS }, (_, i) => fixed(`mountain${i}`, [900, 1010, 1420, 1250, 1360, 1300][i])),
+    fixed('startRock', 0), fixed('startCourt', 0, [0, 18.6, 0]), fixed('galleon', 1985, [18, 11.5, -1592], { yaw: 0.10 }), fixed('temple', 3318, [0, 2.6, -2962]), ...Array.from({ length: MOUNTAIN_PARTS }, (_, i) => fixed(`mountain${i}`, i < 4 ? 880 + i * 62 : lapAt(((i - 3.5) / 8) * Math.PI * 2))),
     ...SHOALS.map((box, i) => fixed(`shoal${i}`, [330, 980, 2250, 2600, 3300][i])),
 
     // The fishing village, both sides of the line, porches toward the water between.

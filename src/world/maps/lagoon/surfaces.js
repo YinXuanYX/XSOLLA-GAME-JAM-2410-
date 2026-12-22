@@ -183,11 +183,11 @@ const TEMPLE = /* glsl */ `
 export const surfaces = {
   karst: {
     flat: 0.3, body: KARST, pars, uniforms: own, textured: true,
-    light: 'mix(mix(vec3(0.40,0.37,0.33), vec3(0.74,0.67,0.56), t) * mix(vec3(1.0), vec3(1.0,0.72,0.46), smoothstep(0.1,-0.6,n.y)), vec3(0.075,0.15,0.028) * (0.7 + 0.8 * t), max(step(1.5,uv.x), smoothstep(0.34,0.60,n.y) * smoothstep(3.0,8.0,p.y) * (1.0 - uv.y))) * mix(0.30, 1.05, smoothstep(0.05,0.8,uv.x)) * mix(vec3(1.0), vec3(0.13,0.16,0.18), smoothstep(2.6,1.4,p.y)) * (1.0 - 0.5 * uv.y) + vec3(0.0,0.10,0.115) * uv.y * exp(-max(p.y,0.0) * 0.06)',
+    light: 'mix(mix(mix(vec3(0.44,0.38,0.30), vec3(0.78,0.70,0.57), t), vec3(0.72,0.40,0.17), 0.55 * smoothstep(0.45,1.0,sin(p.x*0.23-p.z*0.31+2.0*sin(p.y*0.045))) * (1.0-abs(n.y))) * mix(vec3(1.0), vec3(1.0,0.72,0.46), smoothstep(0.1,-0.6,n.y)) * mix(vec3(1.0), vec3(0.34,0.36,0.40), 0.85 * smoothstep(0.35,0.95,sin(p.x*0.47+p.z*0.39+1.8*sin(p.y*0.031+p.x*0.11))) * (1.0-abs(n.y))) * (0.88 + 0.12 * sin(p.y*0.42+2.0*sin(p.x*0.06))), vec3(0.075,0.15,0.028) * (0.7 + 0.8 * t), max(step(1.5,uv.x), smoothstep(0.34,0.60,n.y) * smoothstep(3.0,8.0,p.y) * (1.0 - uv.y))) * mix(0.30, 1.05, smoothstep(0.05,0.8,uv.x)) * mix(vec3(1.0), vec3(0.13,0.16,0.18), smoothstep(2.6,1.4,p.y)) * (1.0 - 0.5 * uv.y) + vec3(0.0,0.46,0.50) * uv.y * exp(-max(p.y,0.0) * 0.075) * (0.75 + 0.35 * sin(p.x*0.5+p.y*0.7) * sin(p.z*0.43))',
   },
   seabed: {
     flat: 0, body: SEABED, pars, uniforms: own, textured: true,
-    light: 'mix(vec3(0.95,0.80,0.58), vec3(1.05,0.92,0.70), t) * mix(0.72, 1.0, smoothstep(0.1,0.9,p.y))',
+    light: 'mix(mix(vec3(0.74,0.62,0.44), vec3(0.86,0.75,0.56), t) * mix(0.72, 1.0, smoothstep(0.1,0.9,p.y)), mix(vec3(0.30,0.28,0.24), vec3(0.17,0.23,0.09), smoothstep(0.5,1.0,t)), max(step(distance(p.xz,vec2(0.0,-1200.0)),122.0), step(p.z,-832.0)*step(-1160.0,p.z)))',
   },
   timber: {
     flat: 0, body: TIMBER, pars: TIMBER_PARS, uniforms: own,
