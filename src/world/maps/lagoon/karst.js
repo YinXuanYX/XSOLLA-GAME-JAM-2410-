@@ -103,8 +103,22 @@ export const TEETH = {
 export const needle = () => tooth({
   seed: 11, cell: 1.8, hang: 110, long: 5,
   list: [{ x: 0, z: 0, r: 31, h: 108, lean: [4, 0], sx: 0.92, waist: 0.05 }, { x: 25, z: 5, r: 15, h: 60 }, { x: -27, z: -3, r: 13, h: 46 }],
-  cut: (x, y, z, d) => smax(d, 19.5 - Math.hypot(x, (y - 30) * 0.92) + Math.abs(z) * -0.12, 4),
+  cut: (x, y, z, d) => smax(d, 21.5 - Math.hypot(x, (y - 30) * 0.92) + Math.abs(z) * -0.12, 4),
 });
+
+// The low road: a ridge with the sea running straight through its foot. 46 m wide and 19 m high at the crown.
+export const ridge = () => {
+  const o = 131, body = columns([{ x: -58, z: 2, r: 27, h: 72, tip: 0.6, lean: [-4, 0] }, { x: 0, z: -4, r: 34, h: 58, tip: 0.35, sx: 0.8 }, { x: 47, z: 4, r: 21, h: 88, tip: 0.62, lean: [5, 3] }, { x: -30, z: 14, r: 18, h: 90, tip: 0.66 }, { x: -88, z: -4, r: 14, h: 36 }]);
+  const plain = (x, y, z) => {
+    const wide = 24 + 4 * Math.sin(z * 0.07) + 7 * smooth(18, 44, Math.abs(z)), tall = 18 + 3 * Math.sin(z * 0.11 + 2) + 6 * smooth(18, 44, Math.abs(z));
+    return smax(body(x, y, z), -(Math.hypot((x - 2 - 5 * Math.sin(z * 0.045)) / wide, (y - 2) / tall) - 1) * tall, 4);
+  }, rough = (x, y, z) => plain(x, y, z) - bulge(x, y, z, o) * 0.8;
+  const g = carve({
+    min: [-116, -9, -52], max: [84, 104, 52], cell: 2.2, rough, reach: REACH,
+    fine: (x, y, z, d) => d - relief(x, y, z, o, 0.9) + notch(y), shade: shadeWith(plain, (x, y, z) => 0.55 * smooth(30, 8, Math.abs(z)) * smooth(30, 22, Math.abs(x - 2)) * smooth(26, 20, y)),
+  });
+  return stalactites(g, { seed: 15, count: 120, long: 6, floor: 13 });
+};
 
 // Natural arch for the last run. Two legs and a deck of rock, open 74 m wide.
 export const arch = () => {
@@ -121,17 +135,17 @@ export const arch = () => {
 };
 
 // The drowned mountain: a sea cave that opens into a sinkhole, in world coordinates.
-export const SINK = { x: 0, z: -1200, r: 56, wall: 88 };
-export const CAVE = [[-6, -745], [4, -790], [16, -838], [30, -880], [46, -940], [55, -1000], [58, -1060], [57, -1112], [54, -1150]];
+export const SINK = { x: 0, z: -1200, r: 56, wall: 95 };
+export const CAVE = [[-14, -745], [-2, -790], [10, -838], [24, -885], [40, -945], [51, -1005], [56, -1062], [57, -1112], [54, -1150]];
 export const SKYLIGHTS = [{ x: 63, z: -986, r: 15 }, { x: 47, z: -1068, r: 9 }];
 // Streams that cut the rim. Angles run the way the course climbs, from due east through north.
-export const FALLS = [{ a: 0.55, w: 9 }, { a: 1.05, w: 6 }, { a: 2.0, w: 17 }, { a: 2.62, w: 7 }, { a: 3.5, w: 12 }, { a: 4.25, w: 6 }, { a: 5.75, w: 8 }];
+export const FALLS = [{ a: 2.0, w: 17 }, { a: 2.5, w: 6 }, { a: 2.95, w: 8 }, { a: 3.6, w: 12 }, { a: 4.1, w: 6 }, { a: 4.75, w: 9 }, { a: 5.5, w: 7 }];
 const turn = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 function rim(a) {
-  // Low on the north-east, where the racers leave.
-  const exit = Math.exp(-((turn(a - 0.95) / 0.75) ** 2));
-  let h = mix(101 + 11 * Math.sin(a * 3 + 1) + 7 * Math.sin(a * 7 + 2), 86, exit);
+  // Low on the east and north-east, where the racers come up and leave.
+  const exit = Math.exp(-((turn(a - 0.25) / 1.15) ** 4));
+  let h = mix(101 + 11 * Math.sin(a * 3 + 1) + 7 * Math.sin(a * 7 + 2), 79 + 4 * Math.sin(a * 5), exit);
   for (const f of FALLS) h -= 9 * Math.exp(-(((turn(a - f.a) * SINK.wall) / (f.w * 0.62)) ** 4));
   return h;
 }
@@ -165,20 +179,20 @@ function tube(x, y, z) {
 function mountain(x, y, z) {
   const dx = x - SINK.x, dz = z - SINK.z, far = Math.sqrt(dx * dx + dz * dz), pipe = tube(x, y, z), { m, off, spine } = bore;
   let d = 1e3;
-  if (far < 175) {
+  if (far < 185) {
     const a = Math.atan2(-dz, dx);
-    d = smax(far - 126 - 9 * Math.sin(a * 4 + 0.7) - 6 * Math.sin(a * 9), y - rimHeight(a) + Math.max(0, far - 100) * 0.55, 14);
+    d = smax(far - 133 - 9 * Math.sin(a * 4 + 0.7) - 6 * Math.sin(a * 9), y - rimHeight(a) + Math.max(0, far - 100) * 0.55, 14);
   } else if (far < 260) d = far - 150;
   if (spine < 130) {
     // The ridge over the cave.
-    const hall = Math.exp(-(((m - 160) / 90) ** 2)), crest = 60 + 16 * hall + 20 * smooth(170, 320, m) + 9 * Math.sin(x * 0.055 + z * 0.021) + 6 * Math.sin(z * 0.09);
+    const hall = Math.exp(-(((m - 160) / 90) ** 2)), crest = 60 + 16 * hall + 8 * smooth(170, 320, m) + 9 * Math.sin(x * 0.055 + z * 0.021) + 6 * Math.sin(z * 0.09);
     d = smin(d, smax(spine - 58 - 8 * hall - 5 * Math.sin(z * 0.06), y - crest + spine * 0.28, 16), 16);
   }
   for (const [px, pz, r, h] of PEAKS) {
     const u = x - px, w = z - pz, q = u * u + w * w;
     if (q < (r + 32) * (r + 32)) d = smin(d, smax(Math.sqrt(q) - r * (1 - 0.2 * clamp(y / h)), y - h, r * 0.8), 10);
   }
-  if (far < 130) d = smax(d, -smax(far - SINK.wall - 5 * smooth(40, 0, y) + 3 * smooth(50, 90, y), -40 - y, 4), 5);
+  if (far < 140) d = smax(d, -smax(far - SINK.wall - 5 * smooth(40, 0, y) + 3 * smooth(50, 90, y), -40 - y, 4), 5);
   if (off < 70) {
     d = smax(d, -pipe, 5);
     for (const s of SKYLIGHTS) d = smax(d, -Math.max(Math.hypot(x - s.x, z - s.z) - s.r - Math.max(0, y - 45) * 0.22, 14 - y), 4);
@@ -187,7 +201,7 @@ function mountain(x, y, z) {
   return far < 40 ? smin(d, smax(Math.hypot(dx + 6, dz - 4) - 10 + y * 0.55, y - 6.5, 5), 3) : d;
 }
 // Spires on the skyline: x, z, radius, height.
-const PEAKS = [[-96, -1150, 26, 134], [-84, -1268, 22, 122], [70, -1108, 22, 116], [-30, -1088, 24, 128], [96, -1010, 25, 92], [6, -960, 24, 84], [92, -920, 20, 70], [-14, -872, 17, 58], [104, -1226, 20, 98]];
+const PEAKS = [[-104, -1150, 26, 134], [-92, -1272, 22, 122], [36, -1092, 20, 88], [-32, -1082, 24, 128], [96, -1010, 25, 92], [6, -960, 24, 84], [92, -920, 20, 70], [-14, -872, 17, 58], [112, -1256, 18, 80]];
 
 let massif = null;
 export function mountainParts() {
