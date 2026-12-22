@@ -61,7 +61,7 @@ export class RaceMode {
 
   // The link retries on its own. Only when it gives up does the player lose the room.
   #linked(state) {
-    if (this.room && state === 'connecting') this.game.ui.toast('Connection lost. Trying again', 'warn');
+    if (this.room) this.game.ui.race.link(state);
     if (this.room && state === 'offline') {
       this.#out();
       this.error = 'You lost the connection to the race.';
@@ -462,7 +462,8 @@ export class RaceMode {
   // Order of the field. Finished racers keep the server's place, the rest go by distance flown.
   #rank() {
     const { live, racer, homes } = this, total = this.game.state.level.track.length;
-    const rows = this.rivals.list.map((r) => ({ id: r.id, s: r.s, out: r.out && !(r.flags & FLAG.finished), left: r.left }));
+    const rows = this.rivals.list.map((r) => ({ id: r.id, s: r.s, out: r.out && !(r.flags & FLAG.finished), left: r.left,
+      state: r.flags & FLAG.jam ? 'jam' : r.flags & FLAG.ward ? 'ward' : r.flags & FLAG.gale ? 'gale' : null }));
     if (this.racing) rows.push({ id: this.id, s: this.finished ? total + 1 : racer.s, out: racer.state === 'dead' });
     for (const row of rows) {
       const home = homes.get(row.id);

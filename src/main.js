@@ -722,7 +722,9 @@ addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); dropInput(); });
 document.addEventListener('pointerlockchange', () => {
   state.lockedAt = performance.now();
-  if (!document.pointerLockElement && ui.input === 'mouse' && !state.pilot) pause();
+  const { letGo } = state;
+  state.letGo = false;
+  if (!document.pointerLockElement && ui.input === 'mouse' && !state.pilot && !letGo) pause();
 });
 document.addEventListener('fullscreenchange', () => {
   if (!document.fullscreenElement && ui.input === 'touch' && !state.pilot) pause();
@@ -826,7 +828,13 @@ const race = new RaceMode({
     menu();
     ui.veil(false);
   },
-  release() { state.overlay = false; dropInput(); if (document.pointerLockElement) document.exitPointerLock(); },
+  release() {
+    state.overlay = false;
+    dropInput();
+    // Letting the pointer go normally means the player pressed Esc. Here the race did it.
+    state.letGo = Boolean(document.pointerLockElement);
+    if (state.letGo) document.exitPointerLock();
+  },
   // Behind the title card, so the first look at a map does not stutter.
   compile: () => (pipeline.quality.light ? null : Promise.race([compile(true), new Promise((r) => setTimeout(r, 6000))])),
 });
