@@ -26,7 +26,7 @@ Maps must also be fun, each with its own special mechanic:
 2. [x] Client: Racer rules, prediction, rivals, items, podium, watching, reconnect
 3. [x] Audio (`race/audio`, merged)
 4. [ ] Server and bots (`race/server`)
-5. [ ] Lobby, vote, HUD, results (`race/ui`)
+5. [x] Lobby, vote, HUD, results (`race/ui`, merged)
 6. [ ] Neon Meridian (`race/skyline`)
 7. [ ] Cinder Maw (`race/caldera`)
 8. [ ] Azure Teeth (`race/lagoon`)
@@ -55,4 +55,6 @@ Maps must also be fun, each with its own special mechanic:
 
 ## Improvement backlog
 
+- On a sideways phone the results tables cover part of the second and third podium steps.
+- Solo hero turned black when racer colours came in (fixed, tested). Look at solo again before the end.
 - Music comes back instead of staying calm when you pause while watching after your own finish.

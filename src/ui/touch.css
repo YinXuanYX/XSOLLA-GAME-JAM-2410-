@@ -141,3 +141,11 @@
 .ah-ui .bench .bench-act { font: italic 700 21px/40px "Barlow Condensed", sans-serif; }
 .ah-ui .bench [data-act="reset"] { margin-right: auto; }
 .ah-ui .bench button:focus-visible { box-shadow: inset 0 -2px #fff; }
+
+/* ---- only in a race: the item window, and emotes in place of Restart ---- */
+
+.ah-ui .ctl-item { --tone: #fff; }
+.ah-ui .ctl-item .slot { position: absolute; }
+.ah-ui .touch .ctl-item:has(.slot[data-item=""]) > .face { opacity: calc(var(--face, .7) * .6); }
+.ah-ui .editor .ctl-item .slot-strip { opacity: 1; }
+.ah-ui:not([data-race]) .t-emote, .ah-ui[data-race] .t-restart { display: none; }

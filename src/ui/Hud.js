@@ -6,10 +6,10 @@ const SOFT_CAP = 75;
 const SPEED_MAX = 95;
 const MAX_TOASTS = 3;
 
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
+export const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 // The HUD runs at display rate, so every write goes through one of these.
-const onChange = (apply) => {
+export const onChange = (apply) => {
   let last;
   return (value) => {
     if (value !== last) {

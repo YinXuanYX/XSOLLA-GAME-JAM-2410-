@@ -72,7 +72,7 @@ test('a finger gets the control under it, the nearest of two, and nothing in ope
   const layout = normalise(null).landscape, w = 750, h = 369;
   for (const id of BUTTONS) {
     const { x, y } = resolve(id, layout[id], w, h);
-    assert.equal(hit(layout, w, h, x, y), id);
+    assert.equal(hit(layout, w, h, x, y, 'race'), id);
   }
   assert.equal(hit(layout, w, h, w / 2, h / 2), null);
   layout.burst = { x: -68, y: -100, size: 1 };
@@ -86,6 +86,32 @@ test('hidden controls and readouts let the finger through', () => {
   assert.equal(at('stick'), null);
   assert.equal(at('flow'), null);
   assert.equal(at('speed'), null);
+});
+
+test('the item button is only there in a race', () => {
+  for (const [name, preset] of Object.entries(PRESETS)) for (const [w, h] of SCREENS) {
+    const layout = normalise(preset)[orientationOf(w, h)], { x, y } = resolve('item', layout.item, w, h);
+    assert.equal(hit(layout, w, h, x, y, 'race'), 'item', `${name} on ${w}x${h}`);
+    assert.equal(hit(layout, w, h, x, y), null, `${name} on ${w}x${h}`);
+    assert.equal(hit(layout, w, h, x, y, 'watch'), null, `${name} on ${w}x${h}`);
+  }
+});
+
+test('a layout saved before races existed gets the item button and keeps the rest', () => {
+  const old = normalise(PRESETS.lefty);
+  for (const way of ['landscape', 'portrait']) { delete old[way].item; old[way].burst.x += 9; }
+  const { landscape, portrait } = normalise(JSON.parse(JSON.stringify(old)));
+  assert.deepEqual([landscape.item, portrait.item], [PRESETS.standard.landscape.item, PRESETS.standard.portrait.item]);
+  assert.equal(landscape.burst.x, PRESETS.lefty.landscape.burst.x + 9);
+});
+
+test('a watcher keeps only pause and emotes, and emotes stay in a race when Restart is hidden', () => {
+  const layout = normalise({ landscape: { restart: { hidden: true } } }).landscape, w = 844, h = 369;
+  const at = (id, mode) => { const { x, y } = resolve(id, layout[id], w, h); return hit(layout, w, h, x, y, mode); };
+  assert.equal(at('left', 'watch'), null);
+  assert.equal(at('pause', 'watch'), 'pause');
+  assert.equal(at('restart', 'race'), 'restart');
+  assert.equal(at('restart'), null);
 });
 
 test('the smallest button still takes a fingertip', () => {
