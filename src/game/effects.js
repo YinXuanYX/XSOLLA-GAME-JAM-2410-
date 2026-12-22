@@ -187,9 +187,11 @@ export class Effects {
     const S = this.sparks.geometry.attributes;
     const count = Math.ceil(this.pool.length * this.particles);
     this.sparks.geometry.instanceCount = count;
+    this.sparks.visible = this.rings.visible = false;
     for (let i = 0; i < count; i++) {
       const s = this.pool[i];
       if (s.life > 0) {
+        this.sparks.visible = true;
         s.life -= dt;
         s.v.y -= s.g * dt;
         s.v.multiplyScalar(Math.exp(-s.drag * dt));
@@ -202,13 +204,14 @@ export class Effects {
     }
     const R = this.rings.geometry.attributes;
     this.ringPool.forEach((r, i) => {
+      if (r.life > 0) this.rings.visible = true;
       r.life = Math.max(0, r.life - dt);
       const k = r.life / r.max, grow = 1 - k * k;
       R.aPos.setXYZ(i, r.p.x, r.p.y, r.p.z);
       R.aTint.setXYZW(i, r.color.r, r.color.g, r.color.b, k);
       R.aSize.setXY(i, k > 0 ? r.size * (0.15 + grow) : 0, 0);
     });
-    for (const attrs of [S, R]) for (const name of ['aPos', 'aTint', 'aSize']) attrs[name].needsUpdate = true;
+    for (const { visible, geometry: { attributes: a } } of [this.sparks, this.rings]) if (visible) a.aPos.needsUpdate = a.aTint.needsUpdate = a.aSize.needsUpdate = true;
     this.rush.mesh.visible = this.particles >= 0.1;
     this.rush.mesh.geometry.instanceCount = Math.round(Drift.KINDS.rush.count * this.particles);
     this.rush.uniforms.uVel.value.copy(velocity);
