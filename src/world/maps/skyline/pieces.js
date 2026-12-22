@@ -66,7 +66,12 @@ export const PIECES = {
         k.at(0, y + 7, 29, Math.PI, () => { metal(k); for (const x of [-9, -3, 3, 9]) k.bar([x, 0, 0], [x, 5, 0], 0.3).bar([x, 0, -4], [x, 5, 0], 0.18); screen(k, 0, 5.4, 0, 0, 26, 13, 0.14); });
         if (k.detail) {
           for (const [x, z] of [[-17.5, 20], [17.5, 21]]) { metal(k, RUST).prism(shift(ngon(2.4, 12), x, z), y + 2.8, y + 8, { smooth: true, solid: false }).prism(shift(ngon(2.5, 12), x, z), y + 8, y + 9.6, { to: shift(ngon(0.2, 12), x, z), solid: false }); metal(k); for (const [a, b] of rect(3.2, 3.2)) k.bar([x + a, y, z + b], [x + a, y + 3, z + b], 0.15); }
-          for (let i = 0; i < 6; i++) metal(k, i % 2 ? CONC : PALE).box(-18.6 + (i % 2) * 0.4, y, -8 + i * 4.2, 3, 1.7, 2.4), metal(k, i % 2 ? PALE : CONC).box(18.8, y, -6 + i * 4.2, 2.6, 1.5, 2.6);
+          for (let i = 0; i < 7; i++) for (const s of [-1, 1]) {
+            const z = -9 + i * 4.3 + s * 0.6, x = s * 18.9;
+            if ((i + (s > 0 ? 1 : 0)) % 3) { fan(k, x, y, z, 1.35, i % 2 ? CONC : PALE); continue; }
+            metal(k, TEAL).box(x, y, z, 1.6, 2.0, 2.6); metal(k, DARK).box(x - s * 0.82, y + 0.25, z, 0.05, 1.5, 1.0).box(x - s * 0.82, y + 0.25, z + 1.1, 0.05, 1.5, 0.12); lit(k, { tint: [0.3, 1, 0.5], w: 2 }).box(x - s * 0.84, y + 1.6, z - 0.9, 0.05, 0.08, 0.16);
+          }
+          for (let i = 0; i < 5; i++) dish(k, (i % 2 ? 1 : -1) * r.range(14.5, 16), y, 21.5 + i * 0.6, r.range(0.6, 1.1), 2 + i);
           metal(k, RUST).tube([[-16.5, y + 0.5, 24], [-16.5, y + 0.5, -12], [-20.8, y + 0.5, -12]], 0.3).tube([[16.8, y + 0.5, 24], [16.8, y + 0.5, 6]], 0.24);
           k.at(0, 0, 10, Math.PI, () => dressWall(k, r, 44, y - 70, y - 5, 26, { balconies: 3, coolers: 50, pipes: 3, signs: 0, stairs: 1 }));
         }
@@ -135,7 +140,7 @@ export const PIECES = {
           if (k.detail) { plain(k, PALE); for (let y = -90; y < y0 - 8; y += FLOOR * 2) k.box(0, y, D + 0.7, 40, 0.35, 1.5, { bottom: true }); dressWall(k, r, 60, 48, 140, D, { cell: 2.4, balconies: 5, coolers: 60, pipes: 3, signs: 0 }); }
         });
         if (k.detail) {
-          for (let i = 0; i < 9; i++) { const s = i % 2 ? 1 : -1; car(k, s * (30.6 + (i % 3) * 0.3) + s * 3.2, y0, -38 + i * 9.4, s * 1.45, [[0.10, 0.10, 0.12], [0.30, 0.06, 0.12], [0.06, 0.16, 0.18], [0.34, 0.26, 0.08]][i % 4]); }
+          for (let i = 0; i < 9; i++) { const s = i % 2 ? 1 : -1; car(k, s * (30.6 + (i % 3) * 0.3) + s * 3.2, y0, -38 + i * 9.4, s * 1.45, [[0.30, 0.31, 0.34], [0.42, 0.08, 0.14], [0.10, 0.30, 0.34], [0.55, 0.40, 0.12]][i % 4]); }
           for (let i = 0; i < 14; i++) metal(k, r() < 0.5 ? RUST : TEAL).box(r.sign() * r.range(33.8, 34.8), y0, r.range(-42, 42), 1.6, r.range(1, 2.6), 2);
         }
         for (const s of [-1, 1]) mast(k, s * 40, 150, 10 * s, 46, 0.9);
@@ -306,7 +311,7 @@ export const PIECES = {
       const r = rng(77), isle = [[-24, -2682], [6, -2682], [35, -2724], [49, -2775], [51, -2815], [43, -2866], [25, -2906], [3, -2906]], yaw = Math.atan2(-(ALLEY[1][0] - ALLEY[0][0]), -(ALLEY[1][2] - ALLEY[0][2]));
       homes(k, CONC, 71, 2.3).prism(isle, DEEP, 96); roof(k).cap(isle, 96); ledge0(k, isle, 40, 5); ledge0(k, isle, 94, 3); slabs0(k, isle, -30, 92, FLOOR * 2);
       const flat = isle.map(([x, z]) => [x - 14, z + 2780]);
-      k.at(14, 0, -2780, 0, () => { rooftop(k, r, 36, 110, 96.05, { water: 1, masts: 2 }); if (k.detail) flat.forEach(([x, z], i) => { const [a, b] = flat[(i + 1) % flat.length], w = Math.hypot(a - x, b - z); if (w > 24) k.at((x + a) / 2, 0, (z + b) / 2, Math.atan2(-(b - z), a - x), () => dressWall(k, r, w, -34, 90, 0, { balconies: i === 6 || i === 7 ? 5 : 3, coolers: Math.round(w * 1.6), pipes: 4, signs: i === 0 ? 0 : 3, stairs: i === 7 ? 1 : 0 })); }); });
+      k.at(14, 0, -2780, 0, () => { rooftop(k, r, 36, 110, 96.05, { water: 1, masts: 2 }); if (k.detail) flat.forEach(([x, z], i) => { const [a, b] = flat[(i + 1) % flat.length], w = Math.hypot(a - x, b - z); if (w > 24) k.at((x + a) / 2, 0, (z + b) / 2, Math.atan2(-(b - z), a - x), () => dressWall(k, r, w, -34, 90, 0, { balconies: i === 6 || i === 7 ? 5 : 3, coolers: Math.round(w * 2.4), pipes: 5, signs: i === 0 ? 0 : 3, stairs: i === 7 ? 1 : 0 })); }); });
       // The prow: big sign for the fork, lit arrows both ways.
       k.at(-9, 0, -2681.6, 0, () => {
         screen(k, 0, 30, 0, 0, 26, 40, 0.2, MAGENTA); neon(k, WARM, 2.2);
@@ -318,7 +323,7 @@ export const PIECES = {
         [[-32, 34, 74, CONC, 30], [-150, 78, 118, SAND, 34], [-268, 46, 92, TEAL, 30]].forEach(([z, top, w, tint, d], i) => {
           const x = -11 - d / 2, pts = shift(rect(d, w), x, z);
           homes(k, tint, 73 + i, 2.2).prism(pts, DEEP, top + 20); k.at(x, 0, z, 0, () => rooftop(k, r, d, w, top + 20, { water: 1, masts: 1 }));
-          k.at(-11, 0, z, Math.PI / 2, () => { dressWall(k, r, w, -40, top + 16, 0, { cell: 2.2, balconies: 5, coolers: 80, pipes: 5, signs: 4, stairs: 1 }); });
+          k.at(-11, 0, z, Math.PI / 2, () => { dressWall(k, r, w, -40, top + 16, 0, { cell: 2.2, balconies: 6, coolers: 150, pipes: 8, signs: 5, stairs: 1, lights: 14 }); });
         });
         // Entrance: a frame of light, then catwalks and ducts to duck under.
         neon(k, MAGENTA, 2.4).bar([-10.6, -30, 0], [-10.6, 26, 0], 0.4).bar([10.6, -30, -6], [10.6, 26, -6], 0.4).bar([-10.6, 26, 0], [10.6, 26, -6], 0.4);

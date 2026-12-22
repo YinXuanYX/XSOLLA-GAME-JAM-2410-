@@ -53,14 +53,14 @@ const RIGS = {
   // An advertising ship low over the square, trailing its mooring line.
   blimp(k) {
     const n = 18, m = 16, L = 74, R = 13, at = (i, j) => { const t = i / n, a = (j / m) * Math.PI * 2, r = Math.sin(Math.PI * (0.02 + 0.96 * t)) ** 0.55 * (1 - 0.22 * t) * R; return [Math.cos(a) * r, Math.sin(a) * r, (t - 0.5) * L]; };
-    k.at(0, 46, 6, 0, () => {
+    k.at(-13, 64, 10, 0, () => {
       for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { metal(k, i % 4 === 0 ? [0.13, 0.135, 0.15] : [0.21, 0.215, 0.235]); const q = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)]; k.quad(q, [[j * 5, i * 4], [j * 5 + 5, i * 4], [j * 5 + 5, i * 4 + 4], [j * 5, i * 4 + 4]], { normals: q.map(([x, y, z]) => new THREE.Vector3(x, y, z * 0.12).normalize().toArray()) }); }
       for (const a of [0.25, 0.75, 1.25, 1.75]) { const c = Math.cos(a * Math.PI), s = Math.sin(a * Math.PI), p = [[c * 5, s * 5, 26], [c * 16, s * 16, 33], [c * 16, s * 16, 40], [c * 3, s * 3, 38]], uv = [[0, 0], [9, 0], [9, 9], [0, 9]]; metal(k, PALE).quad(p, uv).quad([...p].reverse(), uv); }
       metal(k, DARK).box(0, -16.4, -4, 5, 3.6, 22, { bottom: true }); lit(k, { slot: WARM, w: 1.2, h: 3 }).box(0, -15.2, -4, 5.1, 1.3, 21, { top: false });
       for (const s of [-1, 1]) k.at(s * 12.6, 0, -1, (s * Math.PI) / 2, () => { metal(k, DARK).box(0, -8, 0, 42, 16, 0.8, { bottom: true }); k.use(K.SCREEN, { w: 40, h: 14.4, seed: s > 0 ? 0.02 : 0.14 }).panel(0, -7.2, 0.6, 40, 14.4, 40, 14.4, false); });
       for (let i = 1; i < n; i += 4) neon(k, WARM, 2).box(...at(i, m * 0.75), 0.8, 0.5, 0.8);
     });
-    metal(k, PALE).bar([0, 1.9, 0], [0, 30, 2], 0.12); for (let y = 6; y < 28; y += 5) k.use(K.NEON, { tint: [1, 0.72, 0.22], w: 2 }).box(0, y, y / 15, 0.5, 0.5, 0.5, { bottom: true });
+    metal(k, PALE).bar([0, 1.9, 0], [-13, 48, 6], 0.12); for (let y = 6; y < 46; y += 6) { const t = (y - 1.9) / 46; k.use(K.NEON, { tint: [1, 0.72, 0.22], w: 2 }).box(-13 * t, y, 6 * t, 0.5, 0.5, 0.5, { bottom: true }); }
   },
 };
 

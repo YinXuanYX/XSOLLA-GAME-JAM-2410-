@@ -21,6 +21,8 @@ export const VOLUME_GLSL = /* glsl */ `
 uniform highp sampler3D tLight; uniform vec3 uLightMin, uLightSize;
 vec3 lightAt(vec3 p) { vec3 q = (p - uLightMin) / uLightSize; vec3 e = step(0.0, q) * step(q, vec3(1.0)); vec3 c = texture(tLight, q).rgb; return c * c * 2.2 * (e.x * e.y * e.z); }`;
 
+// Many lamps together never wash a wall out.
+const soft = (v) => v / (1 + 0.55 * v);
 export class LightVolume {
   constructor(lamps, centre, cell = CELL) {
     const nx = Math.round((NX * CELL) / cell), ny = Math.round((NY * CELL) / cell), nz = Math.round((NZ * CELL) / cell), min = new THREE.Vector3(centre.x - (nx * cell) / 2, -76, 60 - nz * cell), sum = new Float32Array(nx * ny * nz * 3);
@@ -40,13 +42,13 @@ export class LightVolume {
   at = (x, y, z, out) => {
     const { nx, ny, nz, cell, min, sum } = this, a = Math.floor((x - min.x) / cell), b = Math.floor((y - min.y) / cell), c = Math.floor((z - min.z) / cell), i = (c * ny * nx + b * nx + a) * 3;
     if (a < 0 || b < 0 || c < 0 || a >= nx || b >= ny || c >= nz) out[0] = out[1] = out[2] = 0;
-    else for (let j = 0; j < 3; j++) out[j] = Math.min(3, sum[i + j]) * 0.73;
+    else for (let j = 0; j < 3; j++) out[j] = soft(sum[i + j]) * 0.73;
     return out;
   };
 
   uniforms() {
     const { nx, ny, nz, cell, min, sum } = this, data = new Uint8Array(nx * ny * nz * 4);
-    for (let i = 0; i < nx * ny * nz; i++) for (let j = 0; j < 3; j++) data[i * 4 + j] = 255 * Math.sqrt(Math.min(1, sum[i * 3 + j] / 3));
+    for (let i = 0; i < nx * ny * nz; i++) for (let j = 0; j < 3; j++) data[i * 4 + j] = 255 * Math.sqrt(Math.min(1, soft(sum[i * 3 + j]) / 3));
     const t = new THREE.Data3DTexture(data, nx, ny, nz);
     t.minFilter = t.magFilter = THREE.LinearFilter;
     t.needsUpdate = true;
