@@ -127,7 +127,11 @@ export class RaceMode {
   #hear(m) {
     const { ui, audio } = this.game;
     switch (m.type) {
-      case 'welcome': this.id = m.id; return this.#home();
+      case 'welcome':
+        this.id = m.id;
+        // A finish sent into a dying socket is lost, so say it again. The server ignores a repeat.
+        if (this.finished && this.stage !== 'podium' && !this.homes.has(this.id)) this.link.send('finish', { t: this.time });
+        return this.#home();
       case 'room': return this.#room(m);
       case 'gone':
         if (!this.open) return;
@@ -334,7 +338,8 @@ export class RaceMode {
         audio.launch();
         effects.ring(p, GOLD, 14, 0.6);
         chase.kick = 1;
-        ui.race.callout({ title: 'Perfect start', tone: 'good' });
+        // GO is still on the screen for a moment.
+        setTimeout(() => this.stage === 'race' && ui.race.callout({ title: 'Perfect start', tone: 'good' }), 700);
         return true;
       case 'tow': {
         audio.tow();
