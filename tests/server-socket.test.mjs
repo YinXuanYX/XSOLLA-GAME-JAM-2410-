@@ -134,3 +134,21 @@ test('sockets meant for someone else are left alone, and oversized messages end 
     await new Promise((done) => server.close(done));
   }
 });
+
+test('the dev server carries races and its own live reload on one port', async () => {
+  const { createServer: createVite } = await import('vite');
+  const vite = await createVite({ configFile: new URL('../vite.config.js', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), logLevel: 'silent', server: { port: 38127, host: '127.0.0.1', hmr: true }, optimizeDeps: { noDiscovery: true, include: [] } });
+  const first = (ws) => new Promise((done, fail) => { ws.on('message', (data) => done(JSON.parse(data).type)); ws.on('error', fail); ws.on('open', () => ws.protocol || ws.send(JSON.stringify({ type: 'hello', v: VERSION, name: 'Ann', color: 0 }))); });
+  const sockets = [];
+  try {
+    await vite.listen();
+    const { port } = vite.httpServer.address(), dial = (path, protocol) => { const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`, protocol); sockets.push(ws); return ws; };
+    assert.equal(await first(dial('/', 'vite-hmr')), 'connected');
+    let answer = null;
+    for (let i = 0; i < 20 && !answer; i++) answer = await Promise.race([first(dial(PATH)), new Promise((r) => setTimeout(r, 250, null))]);
+    assert.equal(answer, 'welcome');
+  } finally {
+    for (const ws of sockets) ws.terminate();
+    await vite.close();
+  }
+});
