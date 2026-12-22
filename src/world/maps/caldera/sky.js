@@ -74,7 +74,7 @@ void main() {
     float s = sqrt(far), t0 = max((-b - s) / a, 0.0), t1 = (-b + s) / a;
     if (abs(d.y) > 0.0001) { float y0 = -o.y / d.y, y1 = (TALL - o.y) / d.y; t0 = max(t0, min(y0, y1)); t1 = min(t1, max(y0, y1)); }
     if (t1 > t0) {
-      vec3 col = vec3(0.0); float alpha = 0.0;
+      vec3 col = vec3(0.0); float alpha = 0.0, rise = 0.0;
         float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
         float x = t0, small = (t1 - t0) / uSteps * 0.42; x += small * jitter;
         vec3 sun = normalize(vec3(uHole.x, 0.75, uHole.z));
@@ -85,16 +85,19 @@ void main() {
           if (dn > 0.0) {
             float r = girth(w.y), open = clamp((dn - puff(w + sun * r * 0.34, 1.0)) / (r * 0.34) * 0.9 + 0.35, 0.0, 1.3);
             float under = clamp((dn - puff(w - vec3(0.0, r * 0.30, 0.0), 1.0)) / (r * 0.30) * 0.9 + 0.30, 0.0, 1.2);
-            float near = exp(-w.y / 210.0), k = (1.0 - exp(-dn * 0.055)) * (1.0 - smoothstep(1050.0, 2500.0, w.y) * 0.93);
+            float near = exp(-w.y / 210.0), k = 1.0 - exp(-dn * 0.055);
             vec3 lit = vec3(0.024, 0.023, 0.027) + vec3(0.21, 0.245, 0.31) * open * open * 1.05;
             lit += vec3(1.0, 0.27, 0.055) * under * (near * 2.4 + exp(-w.y / 900.0) * 0.16);
             lit += ember(0.95 * near * near) * 0.5;
             vec3 z = w - vec3(uBolt.x, uBolt.y, uBolt.z);
             lit += vec3(0.62, 0.60, 1.0) * uBolt.w * (1.1 * exp(-dot(z, z) / 90000.0) + 0.06);
-            col += lit * k * (1.0 - alpha); alpha += k * (1.0 - alpha);
+            col += lit * k * (1.0 - alpha); rise += w.y * k * (1.0 - alpha); alpha += k * (1.0 - alpha);
             x += small * 0.8;
           } else x += max(-dn * 0.55, small);
         }
+      // The top thins out into the ash it feeds.
+      float thin = 1.0 - smoothstep(1000.0, 2350.0, rise / max(alpha, 0.001)) * 0.94;
+      col *= thin; alpha *= thin;
       float haze = 0.30;
       vec3 air = skyBase(normalize(vec3(d.x, up * 0.45, d.z)));
       portrait = vec4(col / max(alpha, 0.001) * (1.0 - haze) + air * haze, alpha);
@@ -161,7 +164,7 @@ export class EmberSky {
   }
 
   setQuality(q) {
-    this.uniforms.uSteps.value = q.steps >= 80 ? 60 : q.steps >= 56 ? 44 : 26;
+    this.uniforms.uSteps.value = q.steps >= 80 ? 60 : q.steps >= 56 ? 38 : 26;
     this.mesh.material = q.light ? this.plain : this.full;
     this.mesh.renderOrder = q.light ? 899 : 901;
     this.card.visible = q.light;

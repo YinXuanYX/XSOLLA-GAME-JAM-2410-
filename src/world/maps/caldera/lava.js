@@ -33,9 +33,14 @@ uniform vec4 uFire[${FIRES}]; uniform float uFirePower[${FIRES}];
 const float LAKE = ${LAKE.toFixed(1)};
 ${EMBER_GLSL}${HEAT_GLSL}
 // Relief from a baked map (slope, height, wear), laid on from three sides. push collects the slopes.
+// A side that hardly shows is not read at all.
 vec4 relief(sampler2D map, vec3 p, vec3 n, float s, inout vec3 push, float k) {
-  vec3 w = pow(abs(n), vec3(5.0)); w /= w.x + w.y + w.z;
-  vec4 x = texture2D(map, p.zy * s), y = texture2D(map, p.xz * s + 0.37), z = texture2D(map, p.xy * s + 0.71);
+  vec3 w = pow(abs(n), vec3(5.0)); w = max(w / (w.x + w.y + w.z) - 0.07, 0.0); w /= w.x + w.y + w.z;
+  p *= s;
+  vec3 gx = dFdx(p), gy = dFdy(p); vec4 x = vec4(0.0), y = x, z = x;
+  if (w.x > 0.0) x = textureGrad(map, p.zy, gx.zy, gy.zy);
+  if (w.y > 0.0) y = textureGrad(map, p.xz + 0.37, gx.xz, gy.xz);
+  if (w.z > 0.0) z = textureGrad(map, p.xy + 0.71, gx.xy, gy.xy);
   vec3 a = vec3(0.0, x.y - 0.5, x.x - 0.5) * w.x + vec3(y.x - 0.5, 0.0, y.y - 0.5) * w.y + vec3(z.xy - 0.5, 0.0) * w.z;
   push += a * k;
   return x * w.x + y * w.y + z * w.z;
