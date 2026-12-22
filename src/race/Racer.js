@@ -220,7 +220,7 @@ export class Racer extends Run {
     });
   }
 
-  // Rings, geysers and the like. `kick` goes along the course, `lift` goes up.
+  // Rings, geysers and the like. `kick` goes along the course, or along `way` if the pad has one. `lift` goes up.
   #throw() {
     const { flight, level } = this;
     level.pads.forEach((pad, i) => {
@@ -229,7 +229,7 @@ export class Racer extends Run {
       if (pad.column) { if (_to.y < 0 || _to.y > pad.column) return; _to.y = 0; }
       if (_to.length() > pad.radius) return;
       this.padAt[i] = this.time;
-      level.track.tangent(pad.s + 20, _dir).multiplyScalar(pad.kick).setY(_dir.y + pad.lift);
+      (pad.way ? _dir.fromArray(pad.way) : level.track.tangent(pad.s + 20, _dir)).multiplyScalar(pad.kick).setY(_dir.y + pad.lift);
       if (pad.lift) flight.velocity.y = Math.max(flight.velocity.y, 0);
       flight.boost(_dir, 1, Math.min(20, pad.kick));
       this.gain(FLOW.SYNC);
