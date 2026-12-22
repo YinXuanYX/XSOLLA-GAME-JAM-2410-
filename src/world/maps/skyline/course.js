@@ -1,12 +1,39 @@
+import { registerPrefab } from '../../prefabs.js';
+import { Track } from '../../track.js';
 import { beat } from '../beat.js';
+import { layout } from './plan.js';
+import { TOWERS, buildTower } from './towers.js';
 
-// Placeholder route. The map's builder replaces this file.
+const path = [
+  [0, 3, 0], [0, 9, -95], [6, 13, -190], [26, 15, -285], [48, 17, -380], [50, 20, -480], [26, 24, -575], [-14, 28, -665],
+  [-50, 30, -755], [-84, 30, -845], [-112, 30, -940], [-124, 26, -1040], [-112, 18, -1140], [-76, 12, -1235], [-30, 12, -1322], [14, 16, -1410],
+  [46, 20, -1505], [58, 22, -1605], [50, 20, -1705], [28, 18, -1800], [6, 20, -1890], [-8, 34, -1955], [-16, 70, -2005], [-22, 118, -2042],
+  [-27, 168, -2076], [-32, 206, -2118], [-37, 222, -2170], [-41, 208, -2222], [-44, 160, -2264], [-47, 100, -2302], [-50, 44, -2350], [-52, 4, -2418],
+  [-48, -14, -2505], [-30, -14, -2600], [-2, -6, -2695], [22, 6, -2790], [26, 22, -2885], [16, 40, -2980], [0, 54, -3070],
+];
+
+for (const name of Object.keys(TOWERS)) registerPrefab(`sk_${name}`, () => ({ meshes: [], geometry: buildTower(name, false, false).collision() }));
+
+const track = new Track(path);
+const air = (s) => (s > 1590 && s < 1830 ? 74 : 26);
+export const CITY = layout(track, air, []);
+
 export default {
-  id: 5, name: 'Neon Meridian', biome: 'neon', endless: false, race: true, whale: false,
-  tagline: 'Rooftop to rooftop, above the smog.',
-  path: [[0, 3, 0], [0, 10, -95], [0, 14, -300], [0, 14, -600], [0, 20, -900]],
-  lanterns: beat(62, 860, 71),
-  gates: [{ s: 235 }, { s: 470 }, { s: 700 }, { s: -14, finish: true, radius: 21 }],
-  props: [['plateau', 0, 0, -4.4], ['island7', 9999, 0, -34, { yaw: 0.2, scale: 1.15, ahead: 84 }]],
-  medals: { author: 40, gold: 46, silver: 58, bronze: 80 },
+  id: 5, name: 'Neon Meridian', biome: 'neon', endless: false, race: true, whale: false, birds: 0, mist: false,
+  tagline: 'Rooftop to rooftop, above the smog.', deathY: -52,
+  path,
+  lanterns: [
+    ...beat(62, 1882, 70), ...beat(1945, 2305, 60, { start: 'right' }), { s: 2358, side: 'left', r: 8, u: 8 }, ...beat(2752, 3290, 67, { start: 'right' }),
+  ],
+  gates: [
+    { s: 235 }, { s: 470 }, { s: 700 }, { s: 925 }, { s: 1160 }, { s: 1390 }, { s: 1620 }, { s: 1850 }, { s: 2090, radius: 18 }, { s: 2335, radius: 19 },
+    { s: 2540, radius: 20 }, { s: 2730, radius: 18 }, { s: 2930 }, { s: 3140 }, { s: -14, finish: true, radius: 21 },
+  ],
+  currents: [{ from: 2378, to: 2700, radius: 34, speed: 92 }],
+  relics: [340, 590, 1060, 1510, 1740, 2820, 3040, 3230],
+  props: [
+    ['plateau', 0, 0, -4.4],
+    ...CITY.near.map((t) => [`sk_${t.name}`, t.s, 0, 0, { world: [t.x, t.y, t.z], yaw: t.yaw, scale: t.scale }]),
+  ],
+  medals: { author: 52, gold: 58, silver: 72, bronze: 100 },
 };
