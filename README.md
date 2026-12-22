@@ -43,6 +43,28 @@ On Android the game goes full screen when you start a course. iPhone browsers do
 | Moonwake | Crystal cave, aurora and a sky whale |
 | Stormchase | Endless. A storm wall hunts you |
 
+## Race your friends
+
+Press **Race online** on the title screen. **Quick race** finds an open room, **Create room** gives you a four-letter code and a link to share. Up to eight people race at once and bots fill the empty seats, so it also works alone.
+
+Everyone votes for the map, then it is 3, 2, 1, go. Points add up over a cup of four races.
+
+| In a race | |
+| --- | --- |
+| Hook a rival | Point at someone ahead and hook them. You reel in and sling past |
+| Slipstream | Fly behind someone to fill Flow |
+| Perfect start | Hook right on go |
+| Relics | Fly through one for an item, use it with C. Gale, Bolt, Pulse or Ward |
+| Emotes | 1 to 6 |
+
+| Race map | Place | Only here |
+| --- | --- | --- |
+| Neon Meridian | A megacity at night, above its own smog | Hook the maglev, chain the boost rings |
+| Cinder Maw | A live volcano at dusk | Geysers blow on a beat and throw you onto a faster line |
+| Azure Teeth | Limestone towers in a clear bay | Skim the water for Flow, ride the blowholes |
+
+`npm run dev` includes the race server. To host it, see `server/README.md`. `docs/MULTIPLAYER.md` has the design.
+
 ## How it is built
 
 `docs/REWORK.md` has the design and the module contract.
@@ -54,6 +76,7 @@ On Android the game goes full screen when you start a course. iPhone browsers do
 | `src/render` | Atmosphere, volumetric clouds, post-processing, surface shaders |
 | `src/game` | Rules of a run, bot, camera, effects, saves |
 | `src/actors`, `src/audio`, `src/ui` | Hero, sound, interface |
+| `src/net`, `src/race`, `server` | Wire format, race rules and rivals, race server and bots |
 
 Physics runs at a fixed 120 steps per second, so a 60 Hz and a 165 Hz screen fly the same arcs.
 
@@ -76,4 +99,13 @@ This opens the game on emulated phones and tablets, taps every control and flies
 ```bash
 npx vite --port 3105 --strictPort
 node tools/touch.mjs
+```
+
+## Checking the races
+
+```bash
+npx vite --port 3105 --strictPort
+node tools/race.mjs --people 3             # real browsers fly a whole race and must agree on the result
+node tools/race.mjs --people 3 --trouble   # the same with a dropped connection, a latecomer and a quitter
+node tools/load.mjs                        # six full rooms against the server
 ```

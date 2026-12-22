@@ -44,6 +44,10 @@ Maps must also be fun, each with its own special mechanic:
 | skyline | a2290713477df6901 | .claude/worktrees/agent-a2290713477df6901 |
 | caldera | a2bf7a45ecc3cdc99 | .claude/worktrees/agent-a2bf7a45ecc3cdc99 |
 | lagoon | a65546afd039e31da | .claude/worktrees/agent-a65546afd039e31da |
+| review: break it | a1defe11dde35fd2f | .claude/worktrees/agent-a1defe11dde35fd2f |
+| review: play it | a2414c3ea6170270b | .claude/worktrees/agent-a2414c3ea6170270b |
+
+All five hit the usage limit at about 1:10 and were resumed at 5:47. Tell workers to be economical: five at once use up a five hour window in about an hour.
 
 ## Decisions
 
