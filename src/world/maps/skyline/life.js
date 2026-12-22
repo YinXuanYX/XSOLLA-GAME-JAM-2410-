@@ -44,8 +44,9 @@ function carShape() {
   const k = new Kit();
   const part = (tint, build) => { k.use(K.METAL, { tint }); build(); };
   part([0.10, 0.11, 0.13], () => {
-    const low = rect(2.1, 5.2), mid = shift(rect(2.1, 3.2), 0, 0.4), top = shift(rect(1.5, 1.9), 0, 0.5);
-    k.prism(scale(low, 0.8, 0.9), -0.45, 0, { to: low, solid: false }).prism(low, 0, 0.42, { to: scale(low, 0.95, 0.98), solid: false }).cap(scale(low, 0.8, 0.9), -0.45, { up: false, solid: false }).cap(scale(low, 0.95, 0.98), 0.42, { solid: false }).prism(mid, 0.42, 1.0, { to: top, solid: false }).cap(top, 1.0, { solid: false });
+    // Wide at the wheels that are no longer there, drawn in at nose and tail, with a bubble on top.
+    const low = [[-0.72, 2.6], [0.72, 2.6], [1.12, 1.5], [0.98, -1.3], [0.55, -2.75], [-0.55, -2.75], [-0.98, -1.3], [-1.12, 1.5]], mid = shift(scale(low, 0.80, 0.56), 0, 0.35), top = shift(scale(low, 0.50, 0.30), 0, 0.55);
+    k.prism(scale(low, 0.62, 0.80), -0.42, 0, { to: low, solid: false }).prism(low, 0, 0.36, { to: scale(low, 0.90, 0.95), solid: false }).cap(scale(low, 0.62, 0.80), -0.42, { up: false, solid: false }).cap(scale(low, 0.90, 0.95), 0.36, { solid: false }).prism(mid, 0.36, 0.95, { to: top, solid: false }).cap(top, 0.95, { solid: false });
   });
   const g = k.geometry();
   for (const name of ['aMat', 'aCol', 'uv']) g.deleteAttribute(name);
@@ -75,8 +76,8 @@ class Traffic {
       fragmentShader: /* glsl */ `varying vec3 vN, vW, vL; ${SKY_GLSL}
         void main() { vec3 n = normalize(vN), v = normalize(vW - cameraPosition); vec3 c = vec3(0.012, 0.014, 0.018) * (1.5 + n.y) + skyBase(reflect(v, n)) * (0.08 + 0.6 * pow(1.0 + min(dot(v, n), 0.0), 4.0));
           float glass = step(0.45, vL.y) * step(n.y, 0.8); c = mix(c, vec3(0.05, 0.10, 0.12), glass * 0.6);
-          c += vec3(1.0, 0.82, 0.60) * 2.2 * step(vL.z, -2.42) * step(0.10, vL.y) * step(vL.y, 0.32) + vec3(1.0, 0.24, 0.05) * 2.0 * step(2.42, vL.z) * step(0.14, vL.y) * step(vL.y, 0.32);
-          c += vec3(0.10, 0.55, 0.60) * 1.3 * step(vL.y, -0.44) * step(abs(abs(vL.x) - 0.62), 0.09) * step(abs(vL.z), 1.7);
+          c += vec3(1.0, 0.82, 0.60) * 2.2 * step(vL.z, -2.40) * step(0.05, vL.y) * step(vL.y, 0.30) + vec3(1.0, 0.24, 0.05) * 2.0 * step(2.40, vL.z) * step(0.05, vL.y) * step(vL.y, 0.30);
+          c += vec3(0.16, 0.42, 0.62) * step(vL.y, -0.41) * smoothstep(0.16, 0.0, abs(length(vL.xz * vec2(1.0, 1.0) - vec2(0.0, 1.35 * sign(vL.z))) - 0.40));
           gl_FragColor = vec4(applyAir(c, cameraPosition, vW - cameraPosition), 1.0); }`,
     }));
     const quad = new THREE.BufferGeometry();
@@ -170,15 +171,16 @@ class Holograms {
           float t = uClock.x; vec3 n = normalize(vN), v = normalize(cameraPosition - vW); float rim = pow(1.0 - abs(dot(n, v)), 2.2);
           vec3 a = vHue < 0.5 ? vec3(1.0, 0.30, 0.10) : vec3(0.06, 0.78, 0.85), b = vHue < 0.5 ? vec3(1.0, 0.10, 0.42) : vec3(0.25, 0.42, 1.0), c; float k;
           if (vUv.x > 1.05) {
-            float ray = 0.5 + 0.5 * cos((vUv.x - 1.1) * 90.0); c = mix(a, b, vUv.y); k = (0.10 + 0.42 * ray * ray) * (1.0 - vUv.y * 0.62) + smoothstep(0.93, 1.0, vUv.y) * 0.30;
+            float ray = 0.5 + 0.5 * cos((vUv.x - 1.1) * 90.0); c = mix(a, b, vUv.y); k = (0.22 + 0.62 * ray * ray) * (1.0 - vUv.y * 0.55) + smoothstep(0.92, 1.0, vUv.y) * 0.45;
           } else {
             vec2 q = vec2(vUv.x * 26.0, vUv.y * 24.0); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 e = fract(q) - vec2(0.0, 0.5); float scale = smoothstep(0.62, 0.50, abs(length(e * vec2(1.0, 1.1)) - 0.52) * 4.0 + 0.3);
             #ifdef LIGHT
               float patches = smoothstep(-0.1, 0.2, sin(vUv.x * 17.0 + vHue * 2.0) + sin(vUv.y * 12.6 + vUv.x * 9.0) * 0.6);
             #else
-              float patches = smoothstep(0.49, 0.56, texture2D(tDetail, vec2(vUv.x * 0.42 + vHue * 0.3, abs(vUv.y - 0.25) * 0.55)).r);
+              float patches = smoothstep(0.50, 0.54, texture2D(tDetail, vec2(vUv.x * 0.36 + vHue * 0.3, abs(vUv.y - 0.25) * 0.50)).r);
             #endif
-            c = mix(vec3(0.75, 0.70, 0.72), a * 1.25, patches); k = 0.10 + 0.20 * scale + rim * 0.95; c = mix(c, b, rim * 0.6);
+            float back = smoothstep(0.75, 0.10, abs(vUv.y - 0.25) * 2.0); c = mix(vec3(0.62, 0.66, 0.78), a * 1.35, patches); k = (0.34 + 0.40 * patches) * (0.45 + 0.55 * back) + 0.10 * scale + rim * 0.75; c = mix(c, b, rim * 0.5);
+            float gill = smoothstep(0.012, 0.0, abs(length(vec2((vUv.x - 0.13) * 1.0, (abs(vUv.y - 0.25) - 0.22) * 0.42)) - 0.085)) * step(0.13, vUv.x); k += gill * 0.7;
             vec2 eye = vec2((vUv.x - 0.085) * 9.0, (abs(vUv.y - 0.25) - 0.18) * 9.0); float o = length(eye); k = mix(k, 1.4 * smoothstep(0.16, 0.12, o) * smoothstep(0.05, 0.09, o), smoothstep(0.20, 0.18, o));
           }
           float fw = fwidth(vW.y * 2.2), lines = mix(0.55 + 0.45 * smoothstep(0.2, 0.5, abs(fract(vW.y * 2.2 - t * 0.7) - 0.5) * 1.6), 0.8, clamp(fw * 1.6, 0.0, 1.0));
