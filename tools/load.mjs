@@ -1,7 +1,9 @@
 // Fills a race server with people who fly, and reports what it costs.
 // node tools/load.mjs [--rooms 6] [--people 4] [--seconds 60] [--bots mixed] [--port 8791] [--pace 48]
-// Starts its own server. CPU and memory are the server's alone, read once a second while every room is racing.
+// Starts its own server the way `npm run race` does. CPU and memory are the server's alone, read once a second while every room is racing.
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 import { MOTION, PATH, TICK_HZ, VERSION, packMotion } from '../src/net/protocol.js';
 import { RACE_LIST } from '../src/world/courses.js';
@@ -14,7 +16,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const probe = `import { monitorEventLoopDelay } from 'node:perf_hooks'; const d = monitorEventLoopDelay({ resolution: 5 }); d.enable();
 setInterval(() => { process.send({ cpu: process.cpuUsage(), rss: process.memoryUsage.rss(), heap: process.memoryUsage().heapUsed, stall: d.max / 1e6 }); d.reset(); }, 1000).unref();`;
-const server = spawn(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(probe)}`, new URL('../server/index.js', import.meta.url).pathname.replace(/^\/(\w:)/, '$1')], { env: { ...process.env, PORT: port }, stdio: ['ignore', 'pipe', 'inherit', 'ipc'] });
+const root = fileURLToPath(new URL('..', import.meta.url)), run = JSON.parse(readFileSync(`${root}/package.json`, 'utf8')).scripts.race.split(' ').slice(1);
+const server = spawn(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(probe)}`, ...run], { cwd: root, env: { ...process.env, PORT: port }, stdio: ['ignore', 'pipe', 'inherit', 'ipc'] });
 const said = [];
 const built = new Promise((done) => server.stdout.on('data', (d) => { said.push(String(d).trim()); if (/maps built/.test(d)) done(); }));
 
