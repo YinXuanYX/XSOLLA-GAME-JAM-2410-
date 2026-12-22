@@ -142,7 +142,7 @@ function live(dt) {
   });
   return LIVE;
 }
-const hud = (t) => ({ time: Math.max(0, t), speed: 62 + Math.sin(t) * 24, flow: 0.5 + Math.sin(t * 0.4) * 0.5, charges: Math.floor(Math.abs(t) / 3) % 4, maxCharges: 3, gate: Math.floor(Math.max(0, t) / 7), totalGates: 9, distance: 0, threat: 0, best: 71.2, left: t % 2 < 0.8, right: t % 2 > 1.1, target: { locked: true, side: 'right', sync: false, x: innerWidth * 0.6, y: innerHeight * 0.35, distance: 42 } });
+const hud = (t) => ({ time: Math.max(0, t), speed: 62 + Math.sin(t) * 24, flow: 0.5 + Math.sin(t * 0.4) * 0.5, charges: Math.floor(Math.abs(t) / 3) % 4, maxCharges: 3, gate: Math.floor(Math.max(0, t) / 7), totalGates: 9, distance: 0, threat: 0, best: null, left: t % 2 < 0.8, right: t % 2 > 1.1, target: { locked: true, side: 'right', sync: false, x: innerWidth * 0.6, y: innerHeight * 0.35, distance: 42 } });
 
 const SCRIPT = [[4, () => ui.race.callout({ title: 'Perfect start', line: 'Everyone else is still thinking', tone: 'good' })], [7, () => { race.item = 'rolling'; race.rolled = race.t + 1.1; }], [11, () => ui.race.emote(1, 2)], [13, () => { race.use = true; }], [16, () => { race.jam = 1; ui.race.callout({ title: 'Hooks cut', line: 'Bolt from Bramble', tone: 'bad' }); }], [20, () => { race.item = 'rolling'; race.rolled = race.t + 1.1; }], [24, () => ui.race.emote(me, 1)], [27, () => { race.use = true; }], [34, () => { race.item = 'rolling'; race.rolled = race.t + 1.1; }]];
 
@@ -223,8 +223,8 @@ const open = {
     flying();
     running = true;
     const t = into(21.5);
-    race.t = t;
     go('grid');
+    race.t = t;
     people.forEach((p, i) => { race.s[p.id] = LENGTH * t / LAP * 1.02 + [64, 0, 21, 150, 96, -38, -84, 12][i]; });
     room.startAt = now() - t * 1000;
     frozen = now();

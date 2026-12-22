@@ -37,13 +37,15 @@ export class RaceUI {
     this.stage = new Stage();
     this.table = new Table();
     this.hud = new RaceHud();
-    addEventListener('resize', () => { this.stage.resize(); this.hud.measure(); });
+    this.lost = Object.assign(document.createElement('p'), { className: 'race-lost', textContent: 'Connection lost. Trying again' });
+    this.lost.setAttribute('role', 'status');
+    addEventListener('resize', () => this.hud.measure());
   }
 
   // Places the screens in the page. UI calls it once.
   mount(root) {
-    root.querySelector('.menu').append(this.finder.el);
-    root.querySelector('.results').after(this.lobby.el, this.stage.el, this.table.el);
+    root.querySelector('.menu .logo').before(this.finder.el);
+    root.querySelector('.results').after(this.lobby.el, this.stage.el, this.table.el, this.lost);
     this.lobby.set.invite(this.#inviteLabel);
     watchPictures(root);
     // A tray closes when the player touches anything else.
@@ -113,12 +115,8 @@ export class RaceUI {
     at.emote(id, index);
   }
 
-  // The state of the connection while in a room: 'online', 'connecting' or 'offline'.
-  link(state) {
-    this.finder.setLink(state);
-    this.#host.root.classList.toggle('race-lost', state !== 'online');
-    this.hud.set.lost(state !== 'online');
-  }
+  // The connection while in a room: 'online', 'connecting' or 'offline'. Anything but online shows a notice.
+  link(state) { this.lost.classList.toggle('on', state !== 'online'); }
 
   close() {
     const { screen } = this.#host;
@@ -223,7 +221,7 @@ export class RaceUI {
       this.#loop = 0;
       const { screen } = this.#host, now = this.#context.now();
       if (screen === 'lobby') this.lobby.tick(now);
-      else if (screen === 'stage') this.stage.tick(now, (progress) => this.#host.emit('tick', { progress }));
+      else if (screen === 'stage') this.stage.tick(now);
       else if (screen === 'table') this.table.tick(now);
       else return;
       this.#loop = requestAnimationFrame(run);
@@ -240,7 +238,7 @@ export class RaceUI {
     this.#tray(false);
     this.#calmDown();
     this.finder.rest();
-    this.#host.root.classList.remove('race-lost');
+    this.link('online');
     delete this.#host.root.dataset.race;
     this.#host.touch.setMode('solo');
   }
@@ -288,7 +286,7 @@ export class RaceUI {
   // Leaving takes two presses, so a stray Esc costs nobody a race.
   #leave() {
     if (this.#sure) { this.#calmDown(); this.#host.emit('leave'); return; }
-    const labels = [...this.#host.root.querySelectorAll('[data-act="race-leave"] span')].filter((n) => !n.closest('.touch-key')), was = labels.map((n) => n.textContent);
+    const labels = [...this.#host.root.querySelectorAll('[data-act="race-leave"] span')], was = labels.map((n) => n.textContent);
     labels.forEach((n) => { n.textContent = 'Press again to leave'; });
     this.#host.root.classList.add('is-leaving');
     this.#sure = { timer: setTimeout(() => this.#calmDown(), CONFIRM_MS), undo: () => labels.forEach((n, i) => { n.textContent = was[i]; }) };

@@ -4,7 +4,7 @@ import { keycap } from '../art.js';
 import { escapeHtml } from '../format.js';
 import { chip, mapPicture, tick } from './art.js';
 import { cupTicks } from './Lobby.js';
-import { plural, reelAt, reelLength, tally } from './logic.js';
+import { REEL_CARDS, plural, reelAt, reelStart, tally } from './logic.js';
 
 // One thing to know per race, in the order a new player needs them.
 const TIPS = [
@@ -81,33 +81,24 @@ export class Stage {
     return fresh;
   }
 
-  // Calls `ticked(progress)` each time the reel passes to another card.
-  tick(now, ticked) {
+  tick(now) {
     const spin = this.#spin;
     if (!spin) return;
     const progress = this.#endsAt === null ? 1 : 1 - (this.#endsAt - now) / PHASES.draw.ms;
-    const at = calm.matches ? reelLength(spin.maps.length, spin.winner) : reelAt(progress, spin.maps.length, spin.winner), card = Math.round(at);
-    this.set.strip(`translate3d(${(-(at + HALF) * spin.pitch).toFixed(1)}px,0,0)`);
+    const at = calm.matches ? REEL_CARDS : reelAt(progress), card = Math.round(at);
+    this.set.strip(`translate3d(calc(var(--pitch) * ${-(at + HALF).toFixed(3)}),0,0)`);
     if (card === spin.card) return;
     this.$strip.children[spin.card + HALF]?.classList.remove('on');
     this.$strip.children[card + HALF]?.classList.add('on');
-    if (spin.card !== null) ticked(Math.min(1, Math.max(0, progress)));
     spin.card = card;
-    this.set.name(spin.names[card % spin.maps.length]);
-  }
-
-  resize() { if (this.#spin) this.#spin.pitch = this.#pitch(); }
-
-  #pitch() {
-    const [a, b] = this.$strip.children;
-    return b.offsetLeft - a.offsetLeft;
+    this.set.name(spin.names[(spin.start + card) % spin.names.length]);
   }
 
   #wind(room, courses) {
-    const maps = room.tied, winner = Math.max(0, maps.indexOf(room.map)), length = reelLength(maps.length, winner);
-    this.$strip.innerHTML = Array.from({ length: length + 1 + HALF * 2 }, (_, i) =>
-      `<span class="reel-card">${mapPicture(courses[maps[(i - HALF + maps.length * HALF) % maps.length]])}</span>`).join('');
-    this.#spin = { maps, winner, card: null, names: maps.map((id) => courses[id]?.name ?? ''), pitch: this.#pitch() };
+    const maps = room.tied, start = reelStart(maps.length, Math.max(0, maps.indexOf(room.map)));
+    this.$strip.innerHTML = Array.from({ length: REEL_CARDS + 1 + HALF * 2 }, (_, i) =>
+      `<span class="reel-card">${mapPicture(courses[maps[(start + i - HALF + maps.length * HALF) % maps.length]])}</span>`).join('');
+    this.#spin = { start, card: null, names: maps.map((id) => courses[id]?.name ?? '') };
   }
 
   #unveil(fromReel) {

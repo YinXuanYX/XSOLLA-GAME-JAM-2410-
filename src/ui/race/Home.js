@@ -2,7 +2,7 @@ import { CODE_LENGTH, COLORS, NAME_LENGTH, cleanCode, cleanName } from '../../ne
 import { keycap } from '../art.js';
 import { colourOf, tick } from './art.js';
 
-const LINK = { connecting: 'Connecting', online: 'Online', offline: 'No connection. Trying again' };
+const LINK = { connecting: 'Connecting', online: 'Online', offline: 'No connection' };
 const PLAY = ['quick', 'create', 'join'];
 
 // Where a player picks a name and a colour and finds a race. It is the third view of the title screen.
@@ -10,8 +10,6 @@ export class Home {
   #emit;
   #given = {};
   #profile = { name: '', color: 0 };
-  #link = 'connecting';
-  #wanted = null;
 
   constructor(emit) {
     this.#emit = emit;
@@ -75,21 +73,12 @@ export class Home {
       this.#paintColour();
     }
     if (code) this.#code(code);
-    this.setError(error);
-    this.setLink(link);
-  }
-
-  setError(text) {
-    this.$error.textContent = text ?? '';
-    if (text) this.#busy(null);
-  }
-
-  // A press that came before the connection did waits for it.
-  setLink(link) {
-    if (link) this.#link = link;
-    this.$link.textContent = LINK[this.#link];
-    this.el.dataset.link = this.#link;
-    if (this.#link === 'online' && this.#wanted) this.press(this.#wanted);
+    this.$error.textContent = error ?? '';
+    this.$link.textContent = LINK[link] ?? '';
+    this.el.dataset.link = link;
+    // A code in an invite link is already on its way in.
+    if (error) this.#busy(null);
+    else if (code) this.#busy('join');
   }
 
   press(action) {
@@ -98,7 +87,6 @@ export class Home {
     this.#rename();
     this.$error.textContent = '';
     this.#busy(action);
-    if (this.#link !== 'online') { this.#wanted = action; return; }
     this.#emit(action, action === 'join' ? { code } : undefined);
   }
 
@@ -115,7 +103,6 @@ export class Home {
   get items() { return [...this.el.querySelectorAll('button, input')]; }
 
   #busy(action) {
-    this.#wanted = null;
     for (const name of PLAY) this.el.querySelector(`[data-act="race-${name}"]`).classList.toggle('is-busy', name === action);
   }
 

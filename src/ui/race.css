@@ -103,6 +103,7 @@
 .ah-ui .code input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; }
 .ah-ui .code-boxes { display: flex; gap: .55rem; margin-top: .65rem; }
 .ah-ui .code-boxes i { position: relative; display: grid; place-items: center; width: 3.1rem; height: 3.7rem; font: italic 700 2.7rem/1 var(--face); }
+.ah-ui .code-boxes i { isolation: isolate; }
 .ah-ui .code-boxes i::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgb(var(--ink) / .34); box-shadow: inset 0 -.18rem rgb(255 255 255 / .7); transform: skewX(var(--slant)); transition: box-shadow .15s, background .15s; }
 .ah-ui .code.is-focus .code-boxes i::before { box-shadow: inset 0 -.18rem #fff, inset 0 0 0 1px rgb(255 255 255 / .6); }
 .ah-ui .code-boxes .is-next::before { background: rgb(255 255 255 / .26); box-shadow: inset 0 -.3rem #fff, inset 0 0 0 1px #fff !important; }
@@ -128,7 +129,6 @@
 .ah-ui [data-link="connecting"] .link-state::before { background: #fff; animation: race-blink .8s ease-in-out infinite alternate; }
 .ah-ui [data-link="offline"] .link-state { color: var(--behind); }
 .ah-ui [data-link="offline"] .link-state::before { background: currentColor; }
-.ah-ui [data-link="offline"] :is(.quick, .friends) { opacity: .62; }
 .ah-ui .is-busy > span::after { animation: race-busy 1s cubic-bezier(.5, 0, .5, 1) infinite; }
 @keyframes race-blink { from { opacity: .25; } }
 @keyframes race-busy { 0% { transform: skewX(-24deg) scaleX(0); transform-origin: 0 50%; } 49% { transform: skewX(-24deg); transform-origin: 0 50%; } 50% { transform: skewX(-24deg); transform-origin: 100% 50%; } 100% { transform: skewX(-24deg) scaleX(0); transform-origin: 100% 50%; } }
@@ -149,7 +149,7 @@
 }
 .ah-ui .lobby-head h2 { grid-area: title; font: italic 700 4rem/.9 var(--face); }
 .ah-ui .lobby .cup { grid-area: title; justify-self: end; display: flex; align-items: center; gap: .9rem; font: 600 1.2rem/1 var(--face); }
-.ah-ui .when { display: flex; align-items: baseline; gap: .7rem; font: 600 1.25rem/1 var(--face); font-variant-numeric: tabular-nums; }
+.ah-ui .when { display: flex; align-items: baseline; gap: .7rem; margin-left: 3rem; font: 600 1.25rem/1 var(--face); font-variant-numeric: tabular-nums; }
 .ah-ui .when b { min-width: 1.1em; text-align: right; font: italic 700 3.4rem/.8 var(--face); }
 .ah-ui .lobby-head .when { grid-area: when; }
 .ah-ui .lobby:not(.is-timed) .when b { display: none; }
@@ -179,14 +179,14 @@
   inset: 0;
   z-index: 1;
   background:
-    linear-gradient(to top, rgb(var(--night) / .94), rgb(var(--night) / .7) 30%, rgb(var(--night) / .12) 62%, transparent),
-    linear-gradient(200deg, rgb(var(--night) / .66), transparent 34%);
+    linear-gradient(to top, rgb(var(--night) / .92), rgb(var(--night) / .66) 30%, rgb(var(--night) / .08) 60%, transparent),
+    linear-gradient(205deg, rgb(var(--night) / .6), transparent 30%);
 }
 .ah-ui .map::after { content: ""; position: absolute; inset: 0; z-index: 3; border: 0 solid #fff; transition: border-width .12s; }
 .ah-ui .map.is-focus::after { border-width: .26rem; }
 .ah-ui .map.is-focus .pic { transform: skewX(8deg) scale(1.06); opacity: 1; }
 .ah-ui .map-in { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; padding: .9rem 1.3rem 1.2rem .5rem; transform: skewX(8deg); }
-.ah-ui .map-top { display: flex; align-items: flex-start; margin-bottom: auto; padding-left: 1.9rem; margin-right: -2rem; }
+.ah-ui .map-top { display: flex; align-items: flex-start; margin-bottom: auto; padding-left: 1.9rem; margin-right: -1.1rem; }
 .ah-ui .map-new { position: relative; padding: .28em .6em; color: rgb(var(--night)); font: italic 700 1.1rem/1 var(--face); text-shadow: none; isolation: isolate; }
 .ah-ui .map-new::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--gold); transform: skewX(var(--slant)); }
 .ah-ui .map-count { display: flex; align-items: center; gap: .5rem; margin-left: auto; font: italic 700 1.2rem/1 var(--face); color: var(--gold); }
@@ -199,7 +199,7 @@
 .ah-ui .map-mine { position: absolute; right: 0; bottom: 0; z-index: 4; display: none; align-items: center; gap: .45em; padding: .42em 1em .42em .8em; background: var(--c); color: rgb(var(--night)); font: 700 1.05rem/1 var(--face); text-shadow: none; }
 .ah-ui .is-mine .map-mine { display: flex; }
 .ah-ui .is-mine::before { box-shadow: inset 0 -.36rem var(--c); }
-.ah-ui .has-votes .map:not(.is-leader, .is-focus, .is-mine) .pic { opacity: .5; }
+.ah-ui .has-votes .map:not(.is-leader, .is-focus) .pic { opacity: .72; }
 .ah-ui .is-leader .pic { opacity: 1; }
 .ah-ui .is-leader .map-count b { color: var(--gold); }
 
@@ -295,7 +295,7 @@
 .ah-ui .stage-low { transition: opacity .4s .1s, transform .6s .1s var(--out); }
 .ah-ui .stage[data-view="load"] .stage-line { animation: ah-fade .5s both; }
 
-.ah-ui .reel { display: none; position: absolute; left: 0; right: 0; top: 17%; height: 43%; }
+.ah-ui .reel { display: none; position: absolute; left: 0; right: 0; top: 14%; height: 43%; }
 .ah-ui .stage[data-view="reel"] .reel { display: block; }
 .ah-ui .stage[data-view="reel"] .stage-pic { opacity: 0; }
 .ah-ui .stage[data-view="reel"] .stage-in { bottom: calc(var(--safe-b) + 4.4rem); text-align: center; }
@@ -303,11 +303,11 @@
 .ah-ui .stage[data-view="reel"] .cup-ticks { display: none; }
 .ah-ui .stage[data-view="reel"] .stage-name { font-size: 10rem; }
 .ah-ui .stage[data-view="reel"] .stage-line { visibility: hidden; }
-.ah-ui .reel-strip { --w: 40rem; position: absolute; left: 50%; top: 0; bottom: 0; display: flex; gap: 1.2rem; margin-left: calc(var(--w) / -2); will-change: transform; }
+.ah-ui .reel-strip { --w: 40rem; --pitch: calc(var(--w) + 1.2rem); position: absolute; left: 50%; top: 0; bottom: 0; display: flex; gap: 1.2rem; margin-left: calc(var(--w) / -2); will-change: transform; }
 .ah-ui .reel-card { position: relative; flex: none; width: var(--w); overflow: hidden; transform: skewX(-8deg); }
 .ah-ui .reel-card .pic { inset: 0 -7%; transform: skewX(8deg); opacity: .42; }
 .ah-ui .reel-card.on .pic { opacity: 1; }
-.ah-ui .reel-frame { position: absolute; left: 50%; top: -.8rem; bottom: -.8rem; width: 41.6rem; margin-left: -20.8rem; border: .3rem solid #fff; transform: skewX(-8deg); }
+.ah-ui .reel-frame { --w: 40rem; position: absolute; left: 50%; top: -.8rem; bottom: -.8rem; width: calc(var(--w) + 1.6rem); margin-left: calc(var(--w) / -2 - .8rem); border: .3rem solid #fff; transform: skewX(-8deg); }
 .ah-ui .reel-frame::before, .ah-ui .reel-frame::after { content: ""; position: absolute; left: 50%; width: 1.5rem; height: 1.5rem; margin-left: -.75rem; background: #fff; transform: rotate(45deg); }
 .ah-ui .reel-frame::before { top: -.9rem; }
 .ah-ui .reel-frame::after { bottom: -.9rem; }
@@ -318,7 +318,7 @@
 .ah-ui[data-race][data-screen="game"] :is(.race-hud, .race-top) { opacity: 1; visibility: visible; transition: opacity .25s; }
 .ah-ui[data-race] .gates { visibility: hidden; }
 .ah-ui .race-hud :is(.plate, .runner, .rank) { will-change: transform; }
-.ah-ui .race-shade { position: absolute; inset: 0; background: radial-gradient(30rem 34rem at 0 0, rgb(var(--ink) / .52), rgb(var(--ink) / .34) 45%, rgb(var(--ink) / .08) 82%, transparent); }
+.ah-ui .race-shade { position: absolute; inset: 0; background: radial-gradient(26rem 11rem at 50% 100%, rgb(var(--ink) / .46), rgb(var(--ink) / .28) 45%, rgb(var(--ink) / .07) 80%, transparent), radial-gradient(30rem 34rem at 0 0, rgb(var(--ink) / .52), rgb(var(--ink) / .34) 45%, rgb(var(--ink) / .08) 82%, transparent); }
 
 .ah-ui .place { position: absolute; left: 4rem; top: calc(var(--safe-t) + 1.5rem); display: flex; align-items: flex-start; opacity: 0; transform-origin: 0 100%; font-style: italic; font-weight: 700; line-height: .8; }
 .ah-ui .place.on { opacity: 1; }
@@ -370,7 +370,6 @@
 @keyframes race-alarm { to { background: #fff; } }
 .ah-ui .incoming-icon { width: 1.7rem; height: 1.7rem; }
 .ah-ui .incoming .i-icon { --tone: rgb(var(--night)); }
-.ah-ui .link-lost { font: 600 1.25rem/1 var(--face); color: var(--behind); }
 .ah-ui .edge-hit { background: radial-gradient(farthest-corner, transparent 55%, rgb(255 110 90 / .2) 74%, rgb(255 92 80 / .72)); transition: opacity .12s; }
 .ah-ui .edge-hit.on { opacity: 1; }
 
@@ -435,59 +434,63 @@
 .ah-ui .watching button:active { opacity: .6; }
 .ah-ui .tray { display: none; }
 
-/* ---- results ---- */
+/* ---- results: the race on the left, the cup on the right, the podium between them ---- */
 
-.ah-ui .table-main { position: absolute; left: var(--edge-l); top: 50%; transform: translateY(-54%); }
-.ah-ui .table-place { margin-top: 1rem; font: italic 700 17rem/.8 var(--face); }
+.ah-ui .table { --race-w: 27rem; --cup-w: 20rem; --row: 2.62rem; }
+.ah-ui .table-scrim { inset: 0; background: linear-gradient(90deg, rgb(var(--ink) / .86), rgb(var(--ink) / .74) 24%, transparent 40%, transparent 64%, rgb(var(--ink) / .7) 78%, rgb(var(--ink) / .84)), linear-gradient(to top, rgb(var(--ink) / .5), transparent 22%); }
+.ah-ui :is(.table-race, .table-cup) { position: absolute; bottom: calc(var(--safe-b) + 6.6rem); }
+.ah-ui .table-race { left: var(--edge-l); width: var(--race-w); }
+.ah-ui .table-cup { right: var(--edge-r); width: var(--cup-w); }
+.ah-ui .table-course { font: italic 600 2.1rem/1 var(--face); }
+.ah-ui .table-place { margin-top: .9rem; font: italic 700 12.5rem/.8 var(--face); }
 .ah-ui .table-place small { margin-left: .06em; font-size: .36em; vertical-align: .95em; }
-.ah-ui .table-winner { font-size: 9rem; line-height: .95; }
-.ah-ui .table-time { display: flex; align-items: baseline; gap: 1.3rem; margin-top: 2.2rem; font: 600 1.6rem/1 var(--face); font-variant-numeric: tabular-nums; }
-.ah-ui .table-time b { font: italic 700 3.2rem/1 var(--face); }
-.ah-ui .table-gain { margin-top: 1.3rem; font: italic 700 2.1rem/1 var(--face); color: var(--gold); }
-.ah-ui .table-side { position: absolute; right: var(--edge-r); top: 50%; width: 37rem; transform: translateY(-54%); }
-.ah-ui .table-side header { display: flex; align-items: center; justify-content: space-between; padding-bottom: .9rem; border-bottom: 1px solid rgb(255 255 255 / .4); }
-.ah-ui .table-side h3 { font: italic 600 1.9rem/1 var(--face); }
-.ah-ui .trs { --row: 3.3rem; position: relative; height: calc(var(--row) * var(--count, 8)); margin-top: .5rem; font: 600 1.6rem/1 var(--face); font-variant-numeric: tabular-nums; }
-.ah-ui .trs li { position: absolute; left: 0; right: 0; top: 0; height: var(--row); transform: translate3d(0, calc(var(--at) * var(--row)), 0); transition: transform .7s cubic-bezier(.5, 0, .1, 1); }
-.ah-ui .tr-place { display: grid; align-items: center; width: 1.6rem; font: italic 700 1.9rem/1 var(--face); }
-.ah-ui .tr { display: grid; grid-template-columns: auto 1fr 5.6rem 4.6rem 3.4rem 3.2rem; align-items: center; gap: .8rem; padding-left: 2.5rem; }
-.ah-ui .tr .chip { font-size: 1.15rem; }
-.ah-ui .tr-name { grid-area: 1 / 2; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.3; }
+.ah-ui .table-winner { margin-top: .9rem; font: italic 700 6rem/.95 var(--face); white-space: nowrap; }
+.ah-ui .table-time { display: flex; align-items: baseline; gap: 1.1rem; margin: 1.6rem 0 1.9rem; font: 600 1.4rem/1 var(--face); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ah-ui .table-time b { font: italic 700 2.7rem/1 var(--face); }
+.ah-ui .table-cup header { display: flex; align-items: center; justify-content: space-between; margin-bottom: .9rem; }
+.ah-ui .table-cup h3 { font: italic 600 1.7rem/1 var(--face); }
+.ah-ui .trs { position: relative; height: calc(var(--row) * var(--count, 8) + .5rem); padding-top: .5rem; border-top: 1px solid rgb(255 255 255 / .45); font: 600 1.42rem/1 var(--face); font-variant-numeric: tabular-nums; }
+.ah-ui .trs li { position: absolute; left: 0; right: 0; height: var(--row); transform: translate3d(0, calc(var(--at) * var(--row)), 0); }
+.ah-ui .table-cup .tr { transition: transform .75s cubic-bezier(.5, 0, .1, 1); }
+.ah-ui .tr-place { display: grid; align-items: center; width: 1.6rem; font: italic 700 1.6rem/1 var(--face); }
+.ah-ui .tr { display: grid; grid-template-columns: auto 1fr auto 2.9rem; align-items: center; gap: .7rem; padding-left: 2rem; }
+.ah-ui .table-cup .tr { grid-template-columns: auto 1fr 2.6rem; }
+.ah-ui .tr .chip { font-size: 1.08rem; }
+.ah-ui .tr-name { display: flex; align-items: center; gap: .6rem; overflow: hidden; white-space: nowrap; line-height: 1.3; }
 .ah-ui .tr-crown { display: none; }
-.ah-ui .tr-time { grid-area: 1 / 3; text-align: right; }
-.ah-ui .tr-gap { grid-area: 1 / 4; text-align: right; opacity: .8; font-size: .9em; }
-.ah-ui .tr-gain { grid-area: 1 / 5; text-align: right; color: var(--gold); font-style: italic; font-weight: 700; transition: transform .6s cubic-bezier(.6, 0, .3, 1), opacity .2s .45s; }
-.ah-ui .tr-total { grid-area: 1 / 6; text-align: right; font: italic 700 2.1rem/1 var(--face); }
+.ah-ui .tr-time { text-align: right; opacity: .85; }
+.ah-ui .tr-gain { text-align: right; color: var(--gold); font-style: italic; font-weight: 700; font-size: 1.12em; }
+.ah-ui .tr-total { text-align: right; font: italic 700 1.85rem/1 var(--face); transition: color .3s; }
 .ah-ui .tr.is-me { z-index: 1; font-weight: 700; }
-.ah-ui .tr.is-me::before { content: ""; position: absolute; inset: .18rem -1rem .18rem -1rem; z-index: -1; background: linear-gradient(90deg, rgb(255 255 255 / .34), rgb(255 255 255 / .14)); transform: skewX(var(--slant)); }
-.ah-ui .tr-emote { position: absolute; right: calc(100% + .4rem); top: .5rem; font-size: 2rem; }
-.ah-ui .table[data-step="race"] .tr-total { opacity: .55; }
-.ah-ui .table:not([data-step="race"]) .tr-gain { transform: translateX(3.6rem) scale(.7); opacity: 0; }
+.ah-ui .tr.is-me::before { content: ""; position: absolute; inset: .14rem -.8rem; z-index: -1; background: linear-gradient(90deg, rgb(255 255 255 / .36), rgb(255 255 255 / .15)); transform: skewX(var(--slant)); }
+.ah-ui .tr-emote { position: absolute; left: calc(100% + 1rem); top: .2rem; font-size: 1.9rem; }
+.ah-ui .table:is([data-step="cup"], [data-step="champion"]) .tr-gain { opacity: 0; }
 .ah-ui .table[data-step="points"] .tr-total { color: var(--gold); }
-.ah-ui .table:is([data-step="cup"], [data-step="champion"]) :is(.tr-time, .tr-gap) { opacity: 0; }
-.ah-ui .tr :is(.tr-time, .tr-gap, .tr-total) { transition: opacity .3s, color .3s; }
 .ah-ui .table-foot .when { align-items: center; font-size: 1.35rem; }
 .ah-ui .table-foot .when b { font-size: 2.6rem; }
 
-.ah-ui .table-champ { position: absolute; left: var(--edge-l); top: 50%; width: 40rem; transform: translateY(-54%); opacity: 0; visibility: hidden; }
-.ah-ui .table[data-step="champion"] .table-main { opacity: 0; transition: opacity .25s; }
+.ah-ui .table-champ { position: absolute; left: 0; right: 0; top: calc(var(--safe-t) + 1.9rem); text-align: center; opacity: 0; visibility: hidden; }
+.ah-ui .table-champ::before { content: ""; position: absolute; inset: -4rem 10%; z-index: -1; background: radial-gradient(closest-side, rgb(var(--ink) / .66), rgb(var(--ink) / .4) 50%, transparent); }
 .ah-ui .table[data-step="champion"] .table-champ { opacity: 1; visibility: visible; }
-.ah-ui .champ-over { font: italic 600 2.4rem/1 var(--face); color: var(--gold); }
-.ah-ui .champ-name { margin: 1rem 0 0 -.2rem; font: italic 700 13rem/.88 var(--face); white-space: nowrap; }
-.ah-ui .champ-name.is-long { font-size: 9rem; }
-.ah-ui .champ-line { margin-top: 1.7rem; font: 600 1.7rem/1 var(--face); }
-.ah-ui .table-champ .hookline { display: none; }
+.ah-ui .table[data-step="champion"] .table-mine { opacity: 0; transition: opacity .25s; }
+.ah-ui .champ-over { font: italic 600 2rem/1 var(--face); color: var(--gold); }
+.ah-ui .champ-name { margin-top: .5rem; font: italic 700 9rem/.92 var(--face); white-space: nowrap; }
+.ah-ui .champ-line { margin-top: .5rem; font: 600 1.5rem/1 var(--face); }
 .ah-ui .table[data-step="champion"] .champ-name { animation: race-champ .7s cubic-bezier(.2, .9, .2, 1) both; }
 .ah-ui .table[data-step="champion"] :is(.champ-over, .champ-line) { animation: ah-rise .5s .3s var(--out) both; }
-@keyframes race-champ { from { opacity: 0; transform: scale(1.7); } 45% { opacity: 1; transform: scale(.97); } }
+@keyframes race-champ { from { opacity: 0; transform: scale(1.8); } 45% { opacity: 1; transform: scale(.97); } }
 .ah-ui .table[data-step="champion"] .is-champion { color: var(--gold); }
-.ah-ui .table[data-step="champion"] .is-champion .tr-crown { grid-area: 1 / 3; display: block; justify-self: end; animation: ah-pop .5s .3s var(--out) both; }
+.ah-ui .table[data-step="champion"] .is-champion .tr-crown { display: block; animation: ah-pop .5s .3s var(--out) both; }
 .ah-ui .scraps { position: absolute; inset: 0; overflow: hidden; }
 .ah-ui .scraps i { position: absolute; left: var(--x); top: -3rem; width: calc(.62rem * var(--s)); height: calc(1.7rem * var(--s)); background: var(--c); animation: race-fall var(--t) var(--d) linear infinite backwards; }
-@keyframes race-fall { from { transform: skewX(-20deg) rotate(0) translateY(-4rem); } to { transform: translate(-7rem, 110vh) skewX(-20deg) rotate(520deg); } }
+@keyframes race-fall { from { transform: skewX(-20deg) rotate(0); } to { transform: translate(-7rem, 110vh) skewX(-20deg) rotate(520deg); } }
 
-.ah-ui .table.on .res-course { animation: ah-slide .5s .05s var(--out) both; }
-.ah-ui .table.on .table-place { animation: ah-slide .55s .1s var(--out) both; }
-.ah-ui .table.on :is(.table-time, .table-gain) { animation: ah-slide .5s .28s var(--out) both; }
-.ah-ui .table.on .tr > * { animation: ah-fade .3s calc(.35s + (var(--count, 8) - var(--n, 0)) * .13s) both; }
-.ah-ui .table.on .tr::before { animation: ah-fade .3s 1.2s both; }
+.ah-ui .table.on .table-course { animation: ah-slide .5s .05s var(--out) both; }
+.ah-ui .table.on :is(.table-place, .table-winner) { animation: ah-slide .55s .1s var(--out) both; }
+.ah-ui .table.on .table-time { animation: ah-slide .5s .28s var(--out) both; }
+.ah-ui .table.on .table-cup { animation: race-right .5s .3s var(--out) both; }
+/* Home in order, last place first, so the winner is the last word. */
+.ah-ui .table.on .table-race .tr > * { animation: ah-fade .3s calc(.4s + (var(--count, 8) - var(--at)) * .14s) both; }
+
+.ah-ui .race-lost { position: absolute; left: 50%; top: calc(var(--safe-t) + 1rem); display: none; padding: .5rem 1.2rem; background: rgb(var(--ink) / .9); color: var(--behind); font: 600 1.25rem/1 var(--face); transform: translateX(-50%); }
+.ah-ui:not([data-screen="game"], [data-screen="menu"]) .race-lost.on { display: block; }

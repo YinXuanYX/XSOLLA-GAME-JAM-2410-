@@ -17,13 +17,11 @@ export function tally(players, maps) {
   return { votes, top, leaders: top ? maps.filter((id) => votes.get(id).length === top) : [] };
 }
 
-// Where the reel stands, counted in cards from the first one. It slows evenly and stops dead on the winner at progress 1.
-const REEL_CARDS = 12;
-export const reelLength = (count, winner) => Math.ceil(REEL_CARDS / count) * count + winner;
-export function reelAt(progress, count, winner) {
-  const left = 1 - clamp(progress, 0, 1);
-  return reelLength(count, winner) * (1 - left * left);
-}
+// How many cards have gone by. It only slows, and stops dead at progress 1. The game ticks on the same curve.
+export const REEL_CARDS = 16;
+export const reelAt = (progress) => REEL_CARDS * (1 - (1 - clamp(progress, 0, 1)) ** 2.2);
+// The card that starts under the frame, so that the last one is the winner.
+export const reelStart = (count, winner) => ((winner - REEL_CARDS) % count + count) % count;
 
 // Places in the race, with everyone's cup points before and after it.
 export function raceRows({ players, results }) {
@@ -34,14 +32,15 @@ export function raceRows({ players, results }) {
   });
 }
 
-// The same rows by cup points. Level racers are split by wins, then by who was ahead just now.
-export const cupRows = (rows) => [...rows].sort((a, b) => b.after - a.after || b.wins - a.wins || a.place - b.place);
+// The same rows by cup points, before or after this race. Level racers are split by wins, then by who was ahead just now.
+export const cupRows = (rows, when = 'after') => [...rows].sort((a, b) => b[when] - a[when] || b.wins - a.wins || a.place - b.place);
 
 export function gapText(row, leads) {
   if (row.finished) return 'Home';
-  if (row.out) return 'Out';
-  if (leads) return 'Leader';
-  return row.gap === null || row.gap === undefined ? '' : `+${row.gap < 100 ? row.gap.toFixed(1) : Math.round(row.gap)}`;
+  if (row.left) return 'Left';
+  if (row.gap === null || row.gap === undefined) return '';
+  if (row.out) return 'Down';
+  return leads ? 'Leader' : `+${row.gap < 100 ? row.gap.toFixed(1) : Math.round(row.gap)}`;
 }
 
 // A short list shows `size` rows with you in it.

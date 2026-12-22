@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { boxToward, cupRows, firstShown, gapText, lobbyStatus, ordinal, plateFade, raceRows, reelAt, reelLength, seatsNote, secondsLeft, tally } from '../src/ui/race/logic.js';
+import { boxToward, cupRows, firstShown, gapText, lobbyStatus, ordinal, plateFade, raceRows, reelAt, reelStart, REEL_CARDS, seatsNote, secondsLeft, tally } from '../src/ui/race/logic.js';
 
 test('places read the way people say them', () => {
   assert.deepEqual([1, 2, 3, 4, 8, 11, 12, 13, 21, 22, 103, 111].map((n) => n + ordinal(n)), ['1st', '2nd', '3rd', '4th', '8th', '11th', '12th', '13th', '21st', '22nd', '103rd', '111th']);
@@ -17,23 +17,21 @@ test('the vote has one leader, several level ones, or none', () => {
 
 test('the reel stops on the winner exactly when the time is up, and only ever slows', () => {
   for (const count of [2, 3, 4, 5, 6]) for (let winner = 0; winner < count; winner++) {
-    const end = reelAt(1, count, winner);
-    assert.equal(end, reelLength(count, winner));
-    assert.equal(end % count, winner);
-    assert.ok(end >= 12, 'long enough to feel like a draw');
-    assert.equal(reelAt(1.4, count, winner), end);
-    let last = Infinity;
-    for (let p = 0.05; p <= 1.0001; p += 0.05) {
-      const moved = reelAt(p, count, winner) - reelAt(p - 0.05, count, winner);
-      assert.ok(moved > 0 && moved < last, `${count} cards, ${winner} wins, at ${p.toFixed(2)}`);
-      last = moved;
-    }
+    assert.equal((reelStart(count, winner) + reelAt(1)) % count, winner);
+  }
+  assert.equal(reelAt(1.4), REEL_CARDS);
+  assert.equal(reelAt(-1), 0);
+  let last = Infinity;
+  for (let p = 0.05; p <= 1.0001; p += 0.05) {
+    const moved = reelAt(p) - reelAt(p - 0.05);
+    assert.ok(moved > 0 && moved < last, `at ${p.toFixed(2)}`);
+    last = moved;
   }
 });
 
 test('the winner is only settled near the end of the draw', () => {
   for (const [count, winner] of [[2, 1], [3, 0], [6, 4]]) {
-    const shown = (p) => Math.round(reelAt(p, count, winner)) % count;
+    const shown = (p) => (reelStart(count, winner) + Math.round(reelAt(p))) % count;
     assert.notEqual(shown(0.7), winner);
     assert.equal(shown(0.85), winner);
   }
@@ -52,7 +50,10 @@ test('results come in order of place with gaps to the winner and points before t
   assert.deepEqual(rows.map((r) => [r.before, r.after]), [[8, 18], [10, 18], [0, 5]]);
 });
 
-test('level cup points go to the one with more wins', () => assert.deepEqual(cupRows(raceRows(room())).map((r) => r.id), [1, 2, 3]));
+test('level cup points go to the one with more wins, before and after the race', () => {
+  assert.deepEqual(cupRows(raceRows(room())).map((r) => r.id), [1, 2, 3]);
+  assert.deepEqual(cupRows(raceRows(room()), 'before').map((r) => r.before), [10, 8, 0]);
+});
 
 test('someone who left before the results still has a row', () => {
   const rows = raceRows(room({ players: room().players.slice(0, 2) }));
@@ -64,7 +65,9 @@ test('a gap says what matters most about a racer', () => {
   assert.equal(gapText({ gap: 1.24 }, false), '+1.2');
   assert.equal(gapText({ gap: 134.6 }, false), '+135');
   assert.equal(gapText({ gap: null }, false), '');
-  assert.equal(gapText({ gap: 3, out: true }, false), 'Out');
+  assert.equal(gapText({ gap: null }, true), '');
+  assert.equal(gapText({ gap: 3, out: true }, false), 'Down');
+  assert.equal(gapText({ gap: 3, out: true, left: true }, false), 'Left');
   assert.equal(gapText({ gap: 0, finished: true }, true), 'Home');
 });
 

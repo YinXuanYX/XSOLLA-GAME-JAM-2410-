@@ -76,7 +76,6 @@ export class RaceHud {
       <div class="notices">
         <p class="last-call"><span>Last call</span><b></b><i class="meter"><i></i></i></p>
         <p class="incoming"><span class="incoming-icon"></span><b></b></p>
-        <p class="link-lost">Connection lost. Trying again</p>
       </div>
       <div class="callout"><b></b><span></span></div>
       <div class="count"><i class="hookline hookline-red"></i><i class="hookline hookline-blue"></i><b></b></div>
@@ -108,7 +107,6 @@ export class RaceHud {
       incomingOn: onChange((on) => { $('.incoming').classList.toggle('on', on); $('.edge-hit').classList.toggle('on', on); }),
       incoming: onChange((key) => { const [kind, name] = key.split('\n'); $('.incoming-icon').innerHTML = itemIcon(kind); $('.incoming b').textContent = `${ITEMS[kind]?.name ?? 'Hit'} from ${name}`; }),
       item: onChange((item) => this.#hold(item)),
-      lost: toggle('.link-lost', 'on'),
       watching: onChange((id) => { watchName.textContent = this.#entries.get(id)?.name ?? ''; }),
       states: Object.fromEntries(Object.keys(STATUS).map((kind) => [kind, { on: toggle(`.state-${kind}`, 'on'), bar: meter(`.state-${kind}`) }])),
     };

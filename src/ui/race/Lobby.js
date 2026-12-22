@@ -59,7 +59,7 @@ export class Lobby {
       </aside>
       <button class="link lobby-settings" data-act="settings" aria-label="Settings">${slidersIcon()}<span>Settings</span></button>
       <footer class="foot"><button class="link" data-act="race-leave">${keycap('Esc')}<span>Leave</span></button>
-        <ul class="legend" data-on="mouse"><li><span class="keys">${['\u2190', '\u2191', '\u2193', '\u2192'].map(keycap).join('')}</span>Look around</li><li>${keycap('Enter')}Vote</li></ul></footer>`;
+        <ul class="legend" data-on="mouse"><li><span class="keys">${['\u2190', '\u2191', '\u2193', '\u2192'].map(keycap).join('')}</span>Choose</li><li>${keycap('Enter')}Vote</li></ul></footer>`;
     const $ = (selector) => this.el.querySelector(selector);
     this.$ = $;
     const text = (selector) => onChange((value) => { $(selector).textContent = value; });
