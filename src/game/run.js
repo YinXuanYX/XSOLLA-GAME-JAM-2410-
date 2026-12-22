@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { BURST, DEATH_Y, FLIGHT, FLOW } from '../core/constants.js';
+import { BURST, FLIGHT, FLOW } from '../core/constants.js';
 import { Flight, SIDES } from '../core/flight.js';
 import { clamp } from '../core/noise.js';
 
@@ -90,7 +90,7 @@ export class Run {
       this.emit('crash', { strength: flight.impact });
       this.#breakFlow(0.35);
     }
-    if (flight.position.y < DEATH_Y) return this.#die('fall');
+    if (flight.position.y < level.deathY) return this.#die('fall');
     if (level.solids.touched?.lethal) return this.#die('thorn');
 
     if (this.state === 'running') {

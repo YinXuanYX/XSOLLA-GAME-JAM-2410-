@@ -10,6 +10,7 @@ import { Gates, Lanterns, Motes, windTunnel } from './markers.js';
 import { SignLights } from './bulbs.js';
 import { Drift, Mist, StormWall, waterfall } from './scenery.js';
 import { createBirds, createWhale } from './setpieces.js';
+import { LOOKS } from './maps/looks.js';
 
 let distantShip;
 export function shipSilhouette(ship) {
@@ -54,11 +55,16 @@ export class LevelView {
     this.mist = new Mist();
     this.fx.add(this.mist.mesh);
     // The endless course passes through every biome, so it carries all three kinds of weather.
-    this.drifts = (level.endless ? ['dawn', 'storm', 'night'] : [biome]).map((kind) => ({ kind, drift: new Drift(kind), share: kind === biome ? 1 : 0 }));
+    this.drifts = (level.endless ? ['dawn', 'storm', 'night'] : [biome]).filter((kind) => Drift.KINDS[kind]).map((kind) => ({ kind, drift: new Drift(kind), share: kind === biome ? 1 : 0 }));
     for (const d of this.drifts) this.fx.add(d.drift.mesh);
     if (level.endless) this.fx.add((this.wall = new StormWall()).mesh);
 
     this.#creatures();
+    this.decor = LOOKS[biome]?.createDecor?.(level) ?? null;
+    if (this.decor) {
+      this.root.add(this.decor.root);
+      this.fx.add(this.decor.fx);
+    }
     shareAtmosphere(this.root);
     shareAtmosphere(this.fx);
   }
@@ -107,13 +113,14 @@ export class LevelView {
   #creatures() {
     const { level } = this, { track } = level;
     this.flocks = [];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < (level.course.birds ?? 3); i++) {
       const flock = createBirds(34);
       flock.object3D.position.copy(track.place(track.length * (0.16 + i * 0.32), i % 2 ? 90 : -80, 34));
       flock.object3D.rotation.y = i * 2.1;
       this.root.add(flock.object3D);
       this.flocks.push(flock);
     }
+    if (level.course.whale === false) return;
     const whale = createWhale();
     this.whale = { ...whale, plan: level.course.whale ?? { from: track.length * 0.2, to: track.length * 0.75, r: 230, u: -30 } };
     this.root.add(whale.object3D);
@@ -133,6 +140,7 @@ export class LevelView {
     }
     if (q.shadow === 0 && !this.blob) this.fx.add(this.blob = createBlob());
     if (this.blob) this.blob.visible = false;
+    this.decor?.setQuality(q);
     const swap = (mesh) => setLightMaterial(mesh, q);
     this.root.traverse(swap);
     for (const batch of this.batches.batches.values()) swap(batch.mesh);
@@ -192,9 +200,9 @@ export class LevelView {
       flock.object3D.visible = !q.light && flock.object3D.position.distanceTo(eye) < q.vistas;
       if (flock.object3D.visible) flock.update(dt, time + i * 17);
     });
-    this.whale.object3D.children[0].castShadow = q.shadow > 1024;
+    if (this.whale) this.whale.object3D.children[0].castShadow = q.shadow > 1024;
     this.mist.mesh.geometry.instanceCount = Math.round(90 * q.particles);
-    this.mist.mesh.visible = !q.light;
+    this.mist.mesh.visible = !q.light && this.level.course.mist !== false;
     this.mist.uniforms.tDepth.value = pipeline.linear?.texture;
     this.mist.uniforms.uScreen.value.set(pipeline.w, pipeline.h);
     for (const { kind, drift, share } of this.drifts) {
@@ -204,9 +212,12 @@ export class LevelView {
       drift.uniforms.uK.value.z = Drift.KINDS[kind].alpha * share;
     }
     this.wall?.update(this.level.track, run.wall, run.threat);
-    if (q.flat) this.whale.object3D.visible = false;
-    else this.#swim(dt, time, run);
-    if (q.light) this.wake.visible = false;
+    this.decor?.update(dt, time, run, camera, pipeline);
+    if (this.whale) {
+      if (q.flat) this.whale.object3D.visible = false;
+      else this.#swim(dt, time, run);
+      if (q.light) this.wake.visible = false;
+    }
   }
 
   // The whale keeps pace just ahead of the player through its stretch of the course.
@@ -229,10 +240,11 @@ export class LevelView {
     this.root.removeFromParent();
     this.fx.removeFromParent();
     this.batches.dispose();
+    this.decor?.dispose();
     const { frames, full, simple } = this.lanterns;
     (frames.geometry === full ? simple : full).dispose();
     // Only these subtrees own geometry. Prefab and foliage buffers live across courses.
-    for (const node of [this.fx, this.gates.group, this.lanterns.group, this.whale.object3D, ...this.flocks.map((f) => f.object3D)]) {
+    for (const node of [this.fx, this.gates.group, this.lanterns.group, ...(this.whale ? [this.whale.object3D] : []), ...this.flocks.map((f) => f.object3D)]) {
       node.traverse((o) => {
         o.geometry?.dispose();
         if (o.isInstancedMesh) o.dispose();
@@ -241,7 +253,7 @@ export class LevelView {
       });
     }
     this.signs.dispose();
-    this.whale.dispose();
+    this.whale?.dispose();
   }
 }
 

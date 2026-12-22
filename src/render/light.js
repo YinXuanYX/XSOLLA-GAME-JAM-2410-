@@ -31,6 +31,15 @@ const colour = {
   cloth: 'color.rgb',
 };
 
+// How a surface looks on Low: a GLSL colour from `p` (world position), `n` (normal) and `t` (0..1 noise).
+const BRIGHT = new Set(['glow', 'thorn', 'crystal', 'sign']);
+const TEXTURED = new Set(['terrain', 'rock', 'basalt', 'basaltRock', 'cave', 'marble', 'statue']);
+export function registerLight(kind, glsl, { bright = false, textured = false } = {}) {
+  colour[kind] = glsl;
+  if (bright) BRIGHT.add(kind);
+  if (textured) TEXTURED.add(kind);
+}
+
 const materials = new Map();
 const originals = new WeakMap();
 let texture;
@@ -49,8 +58,8 @@ function materialFor(mesh, source, flat) {
     : mesh.name === 'whale' ? 'whale' : source.map ? 'leaf' : attr.color ? 'painted' : 'plain');
   const key = [source.userData.kind ?? kind, flat, mesh.isInstancedMesh, source.side, source.map?.id].join('/');
   if (materials.has(key)) return materials.get(key);
-  const bright = ['glow', 'thorn', 'crystal', 'sign'].includes(kind);
-  const textured = !flat && ['terrain', 'rock', 'basalt', 'basaltRock', 'cave', 'marble', 'statue'].includes(kind);
+  const bright = BRIGHT.has(kind);
+  const textured = !flat && TEXTURED.has(kind);
   const snow = ['grass', 'terrain', 'rock', 'leaf', 'marble'].includes(kind);
   const material = new THREE.ShaderMaterial({
     uniforms: { ...ATMOS, ...surfaceUniforms, map: { value: source.map }, tDetail: { value: textured ? lightTexture() : null }, ...source.userData.own },

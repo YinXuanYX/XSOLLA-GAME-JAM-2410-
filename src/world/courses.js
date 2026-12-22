@@ -1,15 +1,8 @@
 // Authored courses. `path` is the racing line. Everything else is placed by distance along it:
 // s metres along, r metres right, u metres up. The bot in tools/pilot.mjs flies every one.
 
-const beat = (from, to, gap, opts = {}) => {
-  const out = [];
-  let side = opts.start ?? 'left';
-  for (let s = from; s <= to + 0.01; s += gap) {
-    out.push({ s, side, r: opts.r, u: opts.u, ...opts.each });
-    side = side === 'left' ? 'right' : 'left';
-  }
-  return out;
-};
+import { MAPS } from './maps/courses.js';
+import { beat } from './maps/beat.js';
 
 const firstLight = {
   id: 1, name: 'First Light', biome: 'dawn', endless: false,
@@ -148,6 +141,7 @@ const moonwake = {
 };
 
 export const COURSES = {
+  ...Object.fromEntries(MAPS.map((map) => [map.id, map])),
   1: { ...firstLight, medals: { author: 40, gold: 46, silver: 58, bronze: 80 } },
   2: { ...stormcrown, medals: { author: 46, gold: 53, silver: 67, bronze: 95 } },
   3: { ...moonwake, medals: { author: 50, gold: 58, silver: 74, bronze: 105 } },
@@ -156,4 +150,6 @@ export const COURSES = {
     medals: { author: 9000, gold: 6000, silver: 3500, bronze: 1500 },
   },
 };
-export const COURSE_LIST = Object.values(COURSES);
+// The solo menu. Race maps are only offered in the lobby vote.
+export const COURSE_LIST = [1, 2, 3, 4].map((id) => COURSES[id]);
+export const RACE_LIST = [...MAPS.map((map) => map.id), 1, 2, 3].map((id) => COURSES[id]);

@@ -210,7 +210,7 @@ export class Atmosphere {
     ATMOS.uMid.value.set(mood.mid);
     ATMOS.uHorizon.value.set(mood.horizon);
     ATMOS.uAirGlow.value.set(mood.glow.map((c) => c * mood.glowPower));
-    ATMOS.uFogParams.value.set([mood.fogDensity, mood.fogFalloff, SEA_Y]);
+    ATMOS.uFogParams.value.set([mood.fogDensity, mood.fogFalloff, mood.fogBase ?? SEA_Y]);
     this.sun.color.setRGB(...mood.sun);
     this.sun.intensity = mood.sunPower;
     this.hemi.color.setRGB(...mood.hemiSky);

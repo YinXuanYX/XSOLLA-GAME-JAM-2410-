@@ -260,6 +260,8 @@ export class Pipeline {
     this.smooth = new Pass(SMOOTH, { tMap: null, uTexel: new THREE.Vector2() });
     this.white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
     this.white.needsUpdate = true;
+    this.clear = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+    this.clear.needsUpdate = true;
   }
 
   setQuality(q) {
@@ -308,8 +310,11 @@ export class Pipeline {
 
   setMood(mood) {
     this.mood = mood;
+    // Maps with their own floor (water, lava, streets) turn the cloud sea off.
+    this.cloudy = mood.clouds !== 0;
     this.clouds?.setMood(mood);
     if (this.sea) {
+      this.sea.visible = this.cloudy;
       const { uLit, uShade } = this.sea.material.uniforms;
       uLit.value.fromArray(mood.cloudLit);
       uShade.value.fromArray(mood.cloudShade);
@@ -391,7 +396,7 @@ export class Pipeline {
     }
 
     const m = this.merge.uniforms;
-    m.tClouds.value = this.clouds.render(renderer, camera, depth);
+    m.tClouds.value = this.cloudy ? this.clouds.render(renderer, camera, depth) : this.clear;
     m.tScene.value = this.a.texture;
     m.tDepth.value = depth;
     m.tAo.value = ao;

@@ -7,7 +7,7 @@ import { setLightMaterial } from './render/light.js';
 import { Pipeline } from './render/pipeline.js';
 import { AutoQuality, softwareRenderer, startingPreset } from './render/auto.js';
 import { resolveQuality, tierName } from './render/quality.js';
-import { COURSES, COURSE_LIST } from './world/courses.js';
+import { COURSES, COURSE_LIST, RACE_LIST } from './world/courses.js';
 import { Level } from './world/level.js';
 import { LevelView, shipSilhouette } from './world/view.js';
 import { PLAYER_UNIFORM, dress } from './world/foliage.js';
@@ -17,7 +17,7 @@ import { PALETTES, surface, surfaceUniforms } from './render/surfaces.js';
 import { Lightning, StormWall, waterfall } from './world/scenery.js';
 import { createAirship } from './world/setpieces.js';
 import { sideColor } from './world/markers.js';
-import baked from './world/baked.json';
+import baked from './world/bakes.js';
 import { Run } from './game/run.js';
 import { Pilot, eyeFor } from './game/pilot.js';
 import { assist } from './game/assist.js';
@@ -69,7 +69,7 @@ const handheld = matchMedia('(hover: none) and (pointer: coarse)').matches;
 const drawn = new THREE.Vector3(), ghostP = new THREE.Vector3(), ghostV = new THREE.Vector3(), _v = new THREE.Vector3();
 const input = { yaw: 0, pitch: 0, moveX: 0, moveZ: 0, left: false, right: false, burst: false, eye: new THREE.Vector3(), aim: new THREE.Vector3() };
 
-for (const id of [1, 2, 3]) {
+for (const { id } of RACE_LIST) {
   const t = baked[id]?.time;
   if (t) COURSES[id].medals = { author: round(t * 1.05), gold: round(t * 1.22), silver: round(t * 1.55), bronze: round(t * 2.3) };
 }

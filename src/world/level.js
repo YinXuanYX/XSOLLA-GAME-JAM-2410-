@@ -2,7 +2,7 @@ import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { mergeSetpieces } from './setpiece-prefabs.js';
 import { Solids } from '../core/solids.js';
-import { FLIGHT } from '../core/constants.js';
+import { DEATH_Y, FLIGHT } from '../core/constants.js';
 import { rng } from '../core/noise.js';
 import { Track } from './track.js';
 import { prefab, registerPrefab } from './prefabs.js';
@@ -34,6 +34,7 @@ export class Level {
     this.hints = this.course.hints ?? [];
     // How far down the line markers show. A course that crosses over itself keeps this short.
     this.sight = this.course.sight ?? Infinity;
+    this.deathY = this.course.deathY ?? DEATH_Y;
     this.motes = [];
     this.line = null;
     if (baked) this.#index(baked.line);
@@ -42,6 +43,22 @@ export class Level {
     if (props) for (const p of this.course.props) this.#prop(p);
     this.signs = props ? raiseSigns(this) : [];
     if (baked) this.#sowMotes();
+    this.relics = this.#relics();
+  }
+
+  // Start line for races: two rows of four, the front row level with the solo spawn.
+  gridAt(slot, out = new Vector3()) {
+    const lane = [-1, 1, -3, 3][slot % 4] * 2.6;
+    out.copy(this.spawn).addScaledVector(this.track.right(0, _a), lane);
+    return out.addScaledVector(this.track.tangent(0, _b).setY(0).normalize(), slot < 4 ? 0 : -6);
+  }
+
+  // Rows of three relics across the flown line. Only races use them.
+  #relics() {
+    const rows = this.course.relics ?? Array.from({ length: Math.max(0, Math.floor((this.track.length - 560) / 430)) }, (_, i) => 340 + i * 430);
+    return rows.flatMap((s) => [-1, 0, 1].map((lane) => ({
+      s, position: this.flown(s).clone().addScaledVector(this.track.right(s, _a), lane * 8),
+    })));
   }
 
   // Files the flown line by distance along the track.
@@ -113,7 +130,7 @@ export class Level {
       yaw += this.track.yaw(s);
       if (o.ahead) position.addScaledVector(this.track.tangent(s, _b).setY(0).normalize(), o.ahead);
       // Arches and gateways the player flies through are centred on the flown line.
-      if (r === 0 && FRAMES.test(name) && s > 60) position.add(_a.subVectors(this.flown(s), this.track.at(s)));
+      if (r === 0 && (o.frame ?? FRAMES.test(name)) && s > 60) position.add(_a.subVectors(this.flown(s), this.track.at(s)));
     }
     if (o.tunnel) {
       const [from, to] = o.tunnel, points = [];
@@ -139,7 +156,7 @@ export class Level {
   // Slides a prop sideways until the flown line has room to breathe past it.
   #clear(name, position, yaw, o, r, s) {
     const p = prefab(name), scale = o.scale ?? 1, reach = p.geometry.boundingSphere.radius * scale + 12;
-    const want = p.lethal ? 11 : /basalt|airship/.test(name) ? 19 : CLEARANCE, push = this.track.right(s, new Vector3()).multiplyScalar(Math.sign(r) * 3);
+    const want = p.clearance ?? (p.lethal ? 11 : /basalt|airship/.test(name) ? 19 : CLEARANCE), push = this.track.right(s, new Vector3()).multiplyScalar(Math.sign(r) * 3);
     const center = new Vector3();
     const near = this.line.filter((q) => Math.hypot(q.x - position.x, q.z - position.z) < reach + 60);
     if (!p.bvh) p.bvh = new MeshBVH(p.geometry, { maxLeafTris: 6 });

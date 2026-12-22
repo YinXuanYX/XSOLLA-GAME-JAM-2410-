@@ -1,7 +1,6 @@
 // Flies every course with bots of different skill, one worker per course, and reports where they fail.
 // node tools/pilot.mjs [courseId...] [--runs 10] [--bake]
 // --bake first records a clean line through an empty course, then builds the level around it.
-import { readFileSync, writeFileSync } from 'node:fs';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { FLIGHT } from '../src/core/constants.js';
@@ -9,8 +8,8 @@ import { Run } from '../src/game/run.js';
 import { Pilot } from '../src/game/pilot.js';
 import { COURSES } from '../src/world/courses.js';
 import { Level } from '../src/world/level.js';
+import { readBakes, writeBake } from './bakes.mjs';
 
-const BAKED = new URL('../src/world/baked.json', import.meta.url);
 const SKILLS = [['expert', 1], ['good', 0.7], ['casual', 0.4], ['beginner', 0.1]];
 
 export function fly(level, options, limit = 150) {
@@ -69,22 +68,18 @@ function work({ id, runs, bake, baked }) {
 
 if (!isMainThread) parentPort.postMessage(work(workerData));
 
-export async function flyAll({ ids = [1, 2, 3, 4], runs = 10, bake = false } = {}) {
-  let baked = {};
-  try { baked = JSON.parse(readFileSync(BAKED, 'utf8')); } catch { /* first bake */ }
+export async function flyAll({ ids = Object.keys(COURSES).map(Number), runs = 10, bake = false } = {}) {
+  const baked = readBakes();
   const results = await Promise.all(ids.map((id) => new Promise((resolve, reject) => {
     new Worker(fileURLToPath(import.meta.url), { workerData: { id, runs, bake, baked: baked[id] ?? null } }).once('message', resolve).once('error', reject);
   })));
-  if (bake) {
-    for (const r of results) baked[r.id] = r.baked;
-    writeFileSync(BAKED, JSON.stringify(baked));
-  }
+  if (bake) for (const r of results) writeBake(r.id, r.baked);
   return results;
 }
 
 if (isMainThread && process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2), at = args.indexOf('--runs');
-  const ids = args.filter((a, i) => /^[1-4]$/.test(a) && i !== at + 1).map(Number);
+  const ids = args.filter((a, i) => COURSES[a] && i !== at + 1).map(Number);
   const results = await flyAll({ ids: ids.length ? ids : undefined, runs: at >= 0 ? Number(args[at + 1]) : 10, bake: args.includes('--bake') });
   console.log(results.map((r) => r.text).join('\n'));
 }

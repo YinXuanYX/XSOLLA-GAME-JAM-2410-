@@ -1,0 +1,202 @@
+# Multiplayer races
+
+Goal: up to eight people race the same map at the same time, in a browser, within a few seconds of asking for it. A race must stay fun when you are alone, when you are losing, and when someone's connection is bad.
+
+## What a player does
+
+1. **Race online** on the title screen. Type a name, pick a colour.
+2. **Quick race** joins an open room. **Create room** makes a private one with a four-letter code and a link. **Join** takes a code. Opening a link goes straight into the room.
+3. In the lobby everyone votes for a map and gets ready. The most votes win. A tie is drawn by lot, and everyone watches the draw.
+4. The map loads behind a title card, then 3, 2, 1, go.
+5. Race. After the first racer is home the others have 30 seconds.
+6. Results give points. A cup is four races. Then the vote opens again.
+
+Bots fill empty seats, so one person can always race.
+
+## What makes it a race
+
+| Feature | Rule |
+| --- | --- |
+| Rival hook | Point at a rival and hook them. You reel in, let go as you reach them, and sling past. Nothing happens to them. The same rival cannot be hooked again for 3 s |
+| Slipstream | Flying in a wake fills Flow, and Flow pays for Burst |
+| Perfect start | Hook within a fifth of a second of the signal |
+| Relics | Three in a row across the line. One item at a time |
+| Gale | Two seconds of wind at your back |
+| Bolt | Cuts the hooks of the next racer ahead for 0.9 s |
+| Pulse | Cuts the hooks of everyone within 75 m |
+| Ward | Blocks one hit |
+| Catch-up | The further back you are, the more Flow you earn and the better the relics |
+| Live standings | Place, gaps in seconds, everyone on a course bar |
+| Watching | Finished and late players follow the others |
+| Emotes | Six of them. There is no free text, so nobody has to moderate it |
+
+Flight constants stay frozen. Everything above works through Flow, wind, boosts and hook points that already existed.
+
+## How it works
+
+- Each player flies their own `Racer` locally, at the fixed 120 Hz step, so flying feels exactly like solo.
+- The game sends its motion 20 times a second. The server sends everyone's back in one packet. Rivals are drawn where they are now, by running their last motion forward.
+- The server owns the room, the clock, the map, relic contents, hits, bots and results. It never simulates a human.
+- The server checks what it can cheaply check: gates in order, a possible speed, a finish that matches its own clock.
+- `src/net/protocol.js` is the whole wire format. Both sides import it.
+
+## Rooms
+
+`lobby -> draw -> load -> grid -> race -> results -> lobby`. Times are in `PHASES`.
+
+| Phase | Ends when |
+| --- | --- |
+| lobby | Open room: 20 s after the first person is in, 3 s once every person is ready, and never under 8 s after someone joins. Private room: the host starts it, or everyone is ready, with a timer only between the races of a cup |
+| draw | Time |
+| load | Every person has sent `loaded`, or time |
+| grid | `startAt` |
+| race | Everyone is home, or `LAST_CALL_MS` after the first person or bot finishes, or 240 s |
+| results | Time |
+
+- Someone who arrives after `lobby` watches until the next one.
+- A dropped player keeps the seat for 20 s and comes back with their token. A racer who leaves mid-race is out.
+- The host is the person who has been there longest. A room with no people closes.
+- Grid: random for the first race, then the points leader starts last.
+- A cup ends after `CUP_RACES`. Its last results phase has `cup.over: true` and then points go back to zero.
+
+### Game to server
+
+| `type` | Fields |
+| --- | --- |
+| `hello` | `v`, `token?`, `name`, `color`. Always first |
+| `ping` | `t` (any number, sent back) |
+| `quick`, `create`, `join` | `join` has `code` |
+| `leave` | |
+| `profile` | `name`, `color` |
+| `vote` | `map` or `null` |
+| `ready` | `on` |
+| `option` | `bots`, one of `BOT_LEVELS`. Host only |
+| `start` | Host only, private rooms |
+| `loaded` | `round` |
+| `gate` | `index`, `t` seconds since `startAt` |
+| `finish` | `t` seconds since `startAt` |
+| `grab` | `index` of the relic |
+| `use` | `kind` |
+| `blocked` | `from`, `kind`: my ward ate it |
+| `emote` | `index` |
+| binary | `packMotion(MOTION.up, [snapshot])` |
+
+### Server to game
+
+| `type` | Fields |
+| --- | --- |
+| `welcome` | `id`, `token`, `v`, `room?` (code, when a seat was kept) |
+| `pong` | `t`, `now` |
+| `room` | The whole room, on every change. See below |
+| `gone` | `reason`: `left`, `closed`, `replaced` |
+| `error` | `code`: `no-room`, `full`, `version`, `busy`, and `text` to show |
+| `item` | `kind` |
+| `strike` | `from`, `to`, `kind`. Sent to everyone. The target applies it with `Racer.strike` |
+| `used` | `id`, `kind`. For the effect on other screens |
+| `blocked` | `id`, `from`, `kind` |
+| `gate` | `id`, `index`, `t` |
+| `finish` | `id`, `t`, `place` |
+| `emote` | `id`, `index` |
+| binary | `packMotion(MOTION.down, snapshots)`, everyone in the race, 20 times a second in `grid` and `race` |
+
+```js
+room = {
+  type: 'room', code: 'KITE', open: true, host: 2, phase: 'lobby', round: 3, // round goes up with every race
+  endsAt: 1766400000000 | null,          // server time the phase ends, null when untimed
+  cup: { race: 2, of: 4, over: false }, bots: 'mixed',
+  maps: [5, 6, 7, 1, 2, 3],              // what can be voted for
+  players: [{ id, name, color, bot, ready, vote, points, wins, online, racing }], // racing: has a place in this race
+  map: 5 | null, tied: [5, 6] | null,    // from `draw` on. tied lists what the lot was drawn from
+  startAt: 1766400000000 | null, grid: [4, 2, 7],  // grid: ids in slot order
+  results: [{ id, place, time: 61.2 | null, gained: 10 }],
+}
+```
+
+## Module contract
+
+Units are metres and seconds, screen positions are CSS pixels. Modules never import `main.js`.
+
+### `server/`
+
+```js
+// attach.js
+export function attachRace(httpServer, { path = PATH, log } = {})  // -> { hub, close() }
+// index.js: standalone. PORT=8787 HOST=127.0.0.1 node server/index.js. GET /race/health -> { ok, rooms, players }
+// vite.js: a Vite plugin, so `npm run dev` and `npm run preview` include the race server
+```
+
+### `src/race/Racer.js`
+
+A `Run` for races. `begin()` is the signal, `rivals` is a list its owner keeps up to date, `give(kind)`, `strike(kind, from)`, `input.item`. Extra events: `launch`, `tow`, `slingshot`, `draft`, `relic { index }`, `item { kind }`, `use { kind }`, `struck { kind, from }`, `blocked { kind, from }`.
+
+### `src/ui/RaceUI.js`, reached as `ui.race`
+
+The UI only draws what it is given and reports what was pressed. `UI` handlers gain one function:
+
+```js
+onRace(action, data)
+// 'open'                the title's Race online was pressed. The game answers with ui.race.home(...)
+// 'close'               back to the title from home
+// 'quick' 'create' 'join' { code }   'leave'
+// 'profile' { name, color }   'vote' { map }   'ready' { on }   'option' { bots }   'start'
+// 'emote' { index }   'watch' { step }   step is -1 or 1, who to follow while watching
+```
+
+```js
+ui.race.home({ profile: { name, color }, link, error, code })
+// link: 'connecting' | 'online' | 'offline'. error: text or null. code: prefilled from an invite link, or null
+ui.race.room(room, { me, now, courses, invite })
+// Called for every `room` message and in every phase. The UI picks its screen from room.phase:
+//   lobby    players, map cards with live votes, ready, invite, bots, timer
+//   draw     the vote result. A tie spins between room.tied and lands on room.map
+//   load     title card of the map, who is ready
+//   grid     HUD with the grid order
+//   race     HUD
+//   results  this race's order with points gained, then the cup table. cup.over crowns a champion
+// me: my player id. now(): server time in ms. courses: id -> course data. invite: URL to share
+ui.race.start({ course, players, me, length })   // clear the race HUD for a new race
+ui.race.count(n)                                 // 3, 2, 1, then 0 for go
+ui.race.frame(dt, live)                          // every drawn frame in grid and race
+// live = {
+//   place, standings: [{ id, s, gap, out, finished }],  gap: seconds behind the leader, null until known. In order
+//   item: null | 'rolling' | kind, ward: 0..1, gale: 0..1, jam: 0..1, draft: 0..1,
+//   tags: [{ id, x, y, distance, on }],  name plates over rivals. on: false hides it
+//   incoming: null | { from, kind }, lastCall: seconds | null, watching: id | null, finished: bool,
+// }
+ui.race.callout({ title, line, tone })   // big centre text for 1.4 s. tone: 'good' | 'bad' | 'info'
+ui.race.emote(id, index)                 // over that racer's plate in a race, beside their name in the lobby
+ui.race.close()                          // leaves every race screen
+ui.showPause({ race: true })             // Resume, Settings, Edit controls, Leave race. The race goes on behind it
+```
+
+- `ui.showGame(course)` still shows the normal HUD. The race HUD sits on top of it. `data-race` on `.ah-ui` is set from `start` to `close`.
+- Map pictures are `maps/<id>.webp`, 640 by 360, in `public/maps`. A card without one still looks finished.
+- Touch gets one more control, `item`, shown only in a race. `onPress('item')`. The key is C. Emotes are keys 1 to 6 and a small wheel or tray on touch.
+
+### `src/audio/AudioEngine.js` additions
+
+```js
+count(n)            // 3, 2, 1 and 0 for go
+launch()  tow()  slingshot()  relic()  item(kind)  useItem(kind, near)   // near 0..1: how close the user is
+struck(kind)  blocked()  place(better)   // better: true gained a place, false lost one
+lastCall()  drawTick(progress)  podium(place)
+// moods 'neon', 'ember' and 'tide', one for each new map
+```
+
+### Race maps, `src/world/maps/<slug>/`
+
+| Map | Slug | id | Biome | Place |
+| --- | --- | --- | --- | --- |
+| Neon Meridian | `skyline` | 5 | `neon` | A megacity at night in the rain, above its own smog |
+| Cinder Maw | `caldera` | 6 | `ember` | A volcano's crater at dusk, over a live lava lake |
+| Azure Teeth | `lagoon` | 7 | `tide` | Limestone karsts in a clear tropical bay, late morning |
+
+- `course.js` is the default export of a course, the same shape as in `src/world/courses.js`, plus `race: true`, `relics: [s, ...]`, `deathY`, `birds: 0..3`, `whale: false`, `mist: false`. It registers its own prefabs with `registerPrefab`. The server imports it in Node, so no DOM and no WebGL.
+- Prefab extras: `coarse` (metres, builds a simple version for far away), `clearance` (metres the flown line keeps from it), `green`, `lethal`, `hookable`. Prop option `frame: true` centres something you fly through on the flown line.
+- `look.js` is the default export `{ mood, palette, drift, surfaces, createDecor }`. `mood` and `palette` have the same keys as `MOODS` and `PALETTES`, plus `clouds: 0` to turn the cloud sea off and `fogBase` for the height fog gathers at. `surfaces` are recipes as in `src/render/surfaces.js` plus `light`, the GLSL colour used on Low, and optional `bright` and `textured`.
+- `createDecor(level)` returns `{ root, fx, setQuality(q), update(dt, time, run, camera, pipeline), dispose() }`. `root` draws in the opaque pass. `fx` draws after it and may read `pipeline.linear.texture` (distance to the scene) and `pipeline.a.texture` (its colour). Both textures are missing on Low and Ultra Low (`q.light`).
+- `baked.json` comes from `node tools/pilot.mjs <id> --bake`.
+
+## Hosting
+
+Static files as before, plus one Node process behind nginx at `/race`. See `server/README.md`.

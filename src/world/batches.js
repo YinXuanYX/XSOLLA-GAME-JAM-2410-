@@ -119,8 +119,8 @@ export class SceneryBatches {
     cell.parts.push(part);
     for (const { geometry, kind } of prefab.meshes) {
       const material = surface(kind, true);
-      const coarse = /^(island|stack|basalt|plateau|arch\d)/.test(prefab.name);
-      const far = coarse ? this.batch(simplify(geometry, kind === 'basalt' ? 1.1 : 3.2), material, 1) : null;
+      const coarse = prefab.coarse ?? (/^(island|stack|basalt|plateau|arch\d)/.test(prefab.name) ? (kind === 'basalt' ? 1.1 : 3.2) : 0);
+      const far = coarse ? this.batch(simplify(geometry, coarse), material, 1) : null;
       part.items.push({ kind, full: this.batch(geometry, material, 1), far, data: matrix.elements });
     }
     if (!prefab.green) return;
