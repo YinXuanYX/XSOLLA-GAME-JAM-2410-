@@ -14,15 +14,23 @@ const BLOCK = 4;
 export function carve({ min, max, cell, rough, fine, reach, shade }) {
   const nx = Math.ceil((max[0] - min[0]) / cell / BLOCK) * BLOCK, ny = Math.ceil((max[1] - min[1]) / cell / BLOCK) * BLOCK, nz = Math.ceil((max[2] - min[2]) / cell / BLOCK) * BLOCK;
   const sx = 1, sy = nx + 1, sz = (nx + 1) * (ny + 1), field = new Float32Array(sz * (nz + 1)).fill(NaN), blocks = [];
-  const half = BLOCK * cell / 2, skip = half * Math.sqrt(3) * 1.1 + reach;
+  // The rough field is smooth, so it is asked at every other corner and blended in between.
+  const hx = nx / 2 + 1, hy = hx * (ny / 2 + 1), half = new Float32Array(hy * (nz / 2 + 1)).fill(NaN);
+  const known = (i, j, k) => {
+    const at = i + j * hx + k * hy, d = half[at];
+    return d === d ? d : (half[at] = rough(min[0] + i * 2 * cell, min[1] + j * 2 * cell, min[2] + k * 2 * cell));
+  };
+  const skip = (BLOCK * cell / 2) * Math.sqrt(3) * 1.1 + reach, near = reach + cell * 1.8, c8 = new Float32Array(27);
   for (let k = 0; k < nz; k += BLOCK) for (let j = 0; j < ny; j += BLOCK) for (let i = 0; i < nx; i += BLOCK) {
-    if (Math.abs(rough(min[0] + i * cell + half, min[1] + j * cell + half, min[2] + k * cell + half)) > skip) continue;
+    if (Math.abs(known(i / 2 + 1, j / 2 + 1, k / 2 + 1)) > skip) continue;
     blocks.push(i, j, k);
-    for (let c = k; c <= k + BLOCK; c++) for (let b = j; b <= j + BLOCK; b++) for (let a = i; a <= i + BLOCK; a++) {
-      const at = a * sx + b * sy + c * sz;
+    for (let c = 0; c < 3; c++) for (let b = 0; b < 3; b++) for (let a = 0; a < 3; a++) c8[a + b * 3 + c * 9] = known(i / 2 + a, j / 2 + b, k / 2 + c);
+    for (let c = 0; c <= BLOCK; c++) for (let b = 0; b <= BLOCK; b++) for (let a = 0; a <= BLOCK; a++) {
+      const at = i + a + (j + b) * sy + (k + c) * sz;
       if (field[at] === field[at]) continue;
-      const x = min[0] + a * cell, y = min[1] + b * cell, z = min[2] + c * cell, d = rough(x, y, z);
-      field[at] = Math.abs(d) > reach + cell * 1.8 ? d : fine(x, y, z, d);
+      const a0 = a >> 1, a1 = (a + 1) >> 1, b0 = (b >> 1) * 3, b1 = ((b + 1) >> 1) * 3, e0 = (c >> 1) * 9, e1 = ((c + 1) >> 1) * 9;
+      const d = (c8[a0 + b0 + e0] + c8[a1 + b0 + e0] + c8[a0 + b1 + e0] + c8[a1 + b1 + e0] + c8[a0 + b0 + e1] + c8[a1 + b0 + e1] + c8[a0 + b1 + e1] + c8[a1 + b1 + e1]) * 0.125;
+      field[at] = d > near || d < -near ? d : fine(min[0] + (i + a) * cell, min[1] + (j + b) * cell, min[2] + (k + c) * cell, d);
     }
   }
   const owner = new Int32Array(field.length).fill(-1), pos = [], idx = [];

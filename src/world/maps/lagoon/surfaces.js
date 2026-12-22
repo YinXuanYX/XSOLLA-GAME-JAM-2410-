@@ -178,6 +178,14 @@ export const surfaces = {
     flat: 0, body: TIMBER, pars: TIMBER_PARS, uniforms: own,
     light: 'mix(mix(mix(mix(vec3(0.42,0.35,0.27) * (0.62 + 0.75 * fract(uv.y * 0.618)), vec3(0.15,0.10,0.065), step(63.9,uv.y)), vec3(0.50,0.40,0.24) * (0.55 + 0.7 * fract(uv.y * 0.37)), step(127.9,uv.y)), mix(vec3(0.74,0.67,0.54), vec3(0.58,0.30,0.11), step(200.9,uv.y) * step(uv.y,202.9)), step(191.9,uv.y)), mix(vec3(0.44,0.35,0.22), mix(vec3(0.44,0.30,0.21), vec3(0.24,0.33,0.36), fract(uv.y * 0.37)), step(319.9,uv.y) * step(uv.y,384.0)), step(255.9,uv.y)) * mix(vec3(1.0), vec3(0.24,0.28,0.17), smoothstep(1.6,0.6,p.y)) + step(639.0,uv.y) * vec3(2.2,1.1,0.4)',
   },
+  root: {
+    flat: 0, body: /* glsl */ `
+      vec4 a = tri(vW * vec3(1.0, 0.35, 1.0), n, 0.21), d = tri(vW * vec3(1.0, 0.4, 1.0), n, 0.8); float spot = max(length(dFdx(vW)), length(dFdy(vW))), middle = 1.0 - smoothstep(0.05, 0.25, spot);
+      col = mix(vec3(0.30, 0.255, 0.20), vec3(0.50, 0.455, 0.385), a.r) * mix(0.62, 1.12, d.r) * mix(0.35, 1.0, vS.x);
+      col = mix(col, vec3(0.07, 0.10, 0.025), smoothstep(0.50, 0.68, a.a) * smoothstep(-0.1, 0.7, n.y) * 0.7);
+      bump = a.r * 0.14 * middle + d.r * 0.03 * middle; rough = 0.9;`, pars, uniforms: own,
+    light: 'mix(vec3(0.34,0.28,0.22), vec3(0.54,0.49,0.41), t) * mix(0.45, 1.0, uv.x)',
+  },
   temple: {
     flat: 0, body: TEMPLE, pars, uniforms: own, textured: true,
     light: 'mix(mix(vec3(0.46,0.37,0.27), vec3(0.64,0.56,0.43), uv.y), vec3(0.16,0.22,0.07), smoothstep(0.55,0.95,n.y) * (0.25 + 0.5 * t)) * mix(0.4, 1.0, uv.x)',

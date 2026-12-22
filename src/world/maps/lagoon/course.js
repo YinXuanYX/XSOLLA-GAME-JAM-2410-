@@ -25,7 +25,7 @@ export default {
   currents: [{ from: 1735, to: 1935, radius: 36, speed: 92 }],
   relics: [340, 560, 790, 1010, 1440, 2110, 2560, 2810],
   props: [
-    fixed('startRock', 0), ...Array.from({ length: MOUNTAIN_PARTS }, (_, i) => fixed(`mountain${i}`, [900, 1010, 1420, 1250, 1360, 1300][i])),
+    fixed('startRock', 0), fixed('startCourt', 0, [0, 18.6, 0]), fixed('galleon', 1985, [18, 11.5, -1592], { yaw: 0.10 }), fixed('temple', 3318, [0, 2.6, -2962]), ...Array.from({ length: MOUNTAIN_PARTS }, (_, i) => fixed(`mountain${i}`, [900, 1010, 1420, 1250, 1360, 1300][i])),
     ...SHOALS.map((box, i) => fixed(`shoal${i}`, [330, 980, 2250, 2600, 3300][i])),
 
     // The fishing village, both sides of the line, porches toward the water between.

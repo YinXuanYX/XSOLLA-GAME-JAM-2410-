@@ -1,5 +1,7 @@
 import { registerPrefab } from '../../prefabs.js';
 import { SHOALS, shoal } from './bay.js';
+import { galleon } from './galleon.js';
+import { startCourt, temple } from './ruins.js';
 import { bridge, hut, jetty, junk, sampan } from './village.js';
 import { TEETH, arch, mountainParts, needle, startRock, tooth } from './karst.js';
 
@@ -24,3 +26,6 @@ for (const i of [0, 1]) registerPrefab(`sampan${i}`, () => sampan(i));
 registerPrefab('jetty', jetty);
 registerPrefab('junk', junk);
 registerPrefab('bridge', () => bridge(BRIDGE));
+registerPrefab('galleon', galleon);
+registerPrefab('startCourt', startCourt);
+registerPrefab('temple', temple);
