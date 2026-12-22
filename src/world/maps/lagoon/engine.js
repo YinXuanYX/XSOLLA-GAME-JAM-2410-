@@ -36,7 +36,7 @@ void main() {
 export class Spray {
   constructor() {
     this.root = new THREE.Group();
-    this.uniforms = { ...ATMOS, tDetail: { value: detailTexture() }, uAt: { value: new THREE.Vector3() }, uGo: { value: new THREE.Vector3(0, 0, -1) }, uPower: { value: 0 } };
+    this.uniforms = { ...ATMOS, tDetail: { value: detailTexture() }, uAt: { value: new THREE.Vector3() }, uGo: { value: new THREE.Vector3(0, 0, -1) }, uPower: { value: 0 }, uDust: { value: 0 } };
     const pos = [], idx = [], rows = 26;
     // x: which sheet (-1 left, 0 tail, 1 right), y: 0 at the water to 1 at the crest, z: 0 at the feet to 1 far behind.
     [-1, 1, 0].forEach((sheet, k) => {
@@ -59,26 +59,26 @@ export class Spray {
           vQ = vec2(back * reach * 0.16, up); vTail = 1.0 - abs(side); vA = uPower * smoothstep(0.0, 0.06, back) * smoothstep(1.0, 0.45, back); vW = p;
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
-      fragmentShader: /* glsl */ `varying vec2 vQ; varying float vA, vTail; varying vec3 vW; uniform sampler2D tDetail; ${SKY_GLSL} ${FOAM}
+      fragmentShader: /* glsl */ `varying vec2 vQ; varying float vA, vTail; varying vec3 vW; uniform sampler2D tDetail; uniform float uDust; ${SKY_GLSL} ${FOAM}
         void main() {
           float t = uClock.x, a = texture2D(tDetail, vec2(vQ.x * 0.7 + t * 2.1, vQ.y * 0.30 - t * 0.6 + vTail * 0.4)).r;
           #ifndef LIGHT
             a = a * 0.62 + texture2D(tDetail, vec2(vQ.x * 2.3 + t * 5.0, vQ.y * 0.9 - t * 1.7)).a * 0.44;
           #endif
           float body = smoothstep(0.26 + vQ.y * 0.42, 0.60 + vQ.y * 0.36, a) * smoothstep(1.0, 0.72, vQ.y);
-          gl_FragColor = vec4(foamLight() * (0.78 + 0.5 * a), body * vA * 0.86);
+          gl_FragColor = vec4(mix(foamLight(), foamLight() * vec3(0.88, 0.74, 0.54), uDust) * (0.78 + 0.5 * a), body * vA * mix(0.86, 0.38, uDust));
         }`,
     });
     this.drops = layer(quads(230, 5), {
       uniforms: this.uniforms,
-      vertexShader: /* glsl */ `attribute vec4 aSeed; uniform vec3 uAt, uGo; uniform float uPower; varying vec2 vQ; varying vec4 vS; varying float vA; varying vec3 vW; uniform vec3 uClock;
+      vertexShader: /* glsl */ `attribute vec4 aSeed; uniform vec3 uAt, uGo; uniform float uPower, uDust; varying vec2 vQ; varying vec4 vS; varying float vA; varying vec3 vW; uniform vec3 uClock;
         void main() {
           float life = 0.35 + 0.55 * aSeed.w, age = fract(uClock.x / life + aSeed.x) * life, s = sign(aSeed.y - 0.5), out1 = 1.0 + 9.0 * aSeed.z;
           vec3 across = vec3(-uGo.z, 0.0, uGo.x), p = vec3(uAt.x, 0.1, uAt.z) - uGo * (age * 46.0 - 5.0 - 3.0 * aSeed.z);
           p += across * s * (0.4 + out1 * age) + vec3(0.0, (4.0 + 11.0 * fract(aSeed.x * 7.7)) * age - 13.0 * age * age, 0.0);
-          float k = age / life, size = mix(0.07, 0.62 * aSeed.z + 0.16, k) * step(0.0, p.y + 0.2);
+          float k = age / life, size = mix(0.05, 0.40 * aSeed.z + 0.10, k) * step(0.0, p.y + 0.2) * (1.0 - uDust);
           vec4 mv = viewMatrix * vec4(p, 1.0); mv.xy += position.xy * size;
-          vQ = position.xy; vS = aSeed; vA = uPower * (1.0 - k) * mix(0.85, 0.32, smoothstep(0.1, 0.5, size)) * smoothstep(0.6, 2.4, -mv.z); vW = p;
+          vQ = position.xy; vS = aSeed; vA = uPower * (1.0 - k) * mix(0.80, 0.26, smoothstep(0.08, 0.36, size)) * smoothstep(0.6, 2.4, -mv.z); vW = p;
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: BLOB,
@@ -93,11 +93,13 @@ export class Spray {
     this.drops.geometry.instanceCount = Math.round(230 * Math.min(1, q.particles + 0.2));
   }
 
-  update(dt, run) {
+  // `ground` is the height of the sea floor below. Over a dry bar you raise sand, not water.
+  update(dt, run, ground) {
     const { position: p, velocity: v } = run.flight, speed = Math.hypot(v.x, v.z), skim = run.skim ?? 0;
     // Spray starts a little before the rule does, so you can feel for the right height.
     const want = run.state === 'dead' || speed < 30 ? 0 : Math.max(0, Math.min(1, (13 - p.y) / 6)) * Math.min(1, (speed - 30) / 28) * (0.55 + 0.45 * skim);
     this.power += (want - this.power) * (1 - Math.exp(-dt * 9));
+    this.uniforms.uDust.value += (Math.max(0, Math.min(1, (ground - 0.2) * 3)) - this.uniforms.uDust.value) * (1 - Math.exp(-dt * 14));
     this.root.visible = this.power > 0.02;
     this.drops.visible = !this.light;
     if (!this.root.visible) return;

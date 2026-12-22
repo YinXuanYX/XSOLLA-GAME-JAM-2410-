@@ -1,6 +1,6 @@
 import { Group } from 'three';
 import look from './look.js';
-import { chartTexture, drawChart, lightChart } from './chart.js';
+import { chartTexture, drawChart, lightChart, sampleChart } from './chart.js';
 import { Horizon } from './distance.js';
 import { Jets, Spray } from './engine.js';
 import { Falls } from './falls.js';
@@ -8,6 +8,7 @@ import { Jungle, sow } from './jungle.js';
 import { Lite } from './lite.js';
 import { Rides } from './rides.js';
 import { seafloor } from './seafloor.js';
+import { Flotsam, beachPlants, figCrown } from './shore.js';
 import { CloudDome } from './sky.js';
 import { Water } from './water.js';
 
@@ -19,20 +20,21 @@ export function createDecor(level) {
   root.add(sky.root, rides.root);
   fx.add(spray.root, jets.root, rides.fx, falls.root);
   let full = null, lite = null, plants = null, shadow = null, light = false;
+  const planted = () => (plants ??= sow(level, [...beachPlants(), ...figCrown()]));
 
   const build = () => {
-    const floor = seafloor(chart), water = new Water(chartTexture(chart, lit)), jungle = new Jungle(plants ??= sow(level)), horizon = new Horizon(), near = new Group();
-    near.add(floor, jungle.root, horizon.root);
+    const floor = seafloor(chart), water = new Water(chartTexture(chart, lit)), jungle = new Jungle(planted()), horizon = new Horizon(), flotsam = new Flotsam(), near = new Group();
+    near.add(floor, jungle.root, horizon.root, flotsam.root);
     root.add(near);
     fx.add(water.mesh);
-    return { floor, water, jungle, horizon, near };
+    return { floor, water, jungle, horizon, flotsam, near };
   };
 
   return {
     root, fx,
     setQuality(q) {
       light = q.light;
-      if (light && !lite) { lite = new Lite(level, chart, lit, plants ??= sow(level)); root.add(lite.root); fx.add(lite.fx); }
+      if (light && !lite) { lite = new Lite(level, chart, lit, planted()); root.add(lite.root); fx.add(lite.fx); }
       if (!light && !full) full = build();
       if (lite) lite.root.visible = lite.fx.visible = light;
       if (full) full.near.visible = full.water.mesh.visible = !light;
@@ -44,7 +46,7 @@ export function createDecor(level) {
       if (eye.y < 0.7) { eye.y = 0.7; camera.updateMatrixWorld(); }
       sky.bake(pipeline.renderer, look.mood);
       sky.update(camera);
-      spray.update(dt, run);
+      spray.update(dt, run, sampleChart(chart, chart.depth, run.flight.position.x, run.flight.position.z));
       jets.update(run, eye);
       rides.update(run, eye);
       falls.update(eye, pipeline);
@@ -58,7 +60,7 @@ export function createDecor(level) {
       lite?.dispose();
       if (!full) return;
       for (const mesh of full.floor.children) mesh.geometry.dispose();
-      for (const part of [full.water, full.jungle, full.horizon]) part.dispose();
+      for (const part of [full.water, full.jungle, full.horizon, full.flotsam]) part.dispose();
     },
   };
 }

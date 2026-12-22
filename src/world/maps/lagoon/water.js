@@ -108,9 +108,9 @@ void main() {
   vec3 below = floorCol * keep + scatter * turbid;
 
   // Reflection: march the picture first, then ask the sky.
-  vec3 R = reflect(dir, normalize(mix(vec3(0.0, 1.0, 0.0), N, 0.62)));
+  vec3 R = reflect(dir, normalize(mix(vec3(0.0, 1.0, 0.0), N, 0.50)));
   R.y = max(R.y, 0.015); R = normalize(R);
-  vec3 up = skyBase(R); vec4 cloud = cloudsAt(R, 1.0 + sig * 18.0);
+  vec3 up = skyBase(R); vec4 cloud = cloudsAt(R, 2.0 + sig * 26.0);
   vec3 mirror = up * (1.0 - cloud.a) + cloud.rgb;
   mirror = mix(vec3(0.012, 0.030, 0.034), mirror, sky);
   if (uMarch > 0.5 && fresnel > 0.028) {

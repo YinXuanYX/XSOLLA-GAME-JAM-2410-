@@ -80,9 +80,9 @@ const SEABED = /* glsl */ `
   bump = ripple * 0.07 * near + d.b * 0.03 * fine;
   // The sinkhole floor is dark shingle with moss on it, not beach.
   float shade = max(smoothstep(128.0, 108.0, distance(vW.xz, vec2(0.0, -1200.0))), smoothstep(-822.0, -850.0, vW.z) * smoothstep(-1175.0, -1140.0, vW.z) * smoothstep(75.0, 60.0, abs(vW.x - 40.0)));
-  sand = mix(sand, mix(vec3(0.17, 0.155, 0.13), vec3(0.36, 0.32, 0.26), smoothstep(0.25, 0.7, d.g * 0.6 + g.r * 0.5)) * mix(0.6, 1.1, d.r), shade * 0.92);
+  sand = mix(sand, mix(vec3(0.17, 0.155, 0.13), vec3(0.36, 0.32, 0.26), smoothstep(0.25, 0.75, g.g * 0.55 + d.r * 0.55)) * mix(0.6, 1.1, d.r), shade * 0.92);
   sand = mix(sand, vec3(0.075, 0.115, 0.030), shade * smoothstep(0.46, 0.62, b.r) * smoothstep(0.7, 1.6, vW.y) * 0.85);
-  bump += shade * near * d.g * 0.22;
+  bump += shade * near * g.g * 0.06;
   // Reef: dark heads of coral with colour in them, thick where the slow noise says so.
   float patchy = a.r * 0.62 + b.r * 0.46 + d.r * 0.16, reef = smoothstep(0.60, 0.70, patchy) * smoothstep(0.9, 2.2, deep) * vS.y;
   vec3 coral = mix(vec3(0.075, 0.085, 0.045), vec3(0.23, 0.155, 0.085), d.r);
