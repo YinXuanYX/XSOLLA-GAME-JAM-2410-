@@ -23,7 +23,6 @@ const ERRORS = {
 };
 const steady = () => Math.round(performance.timeOrigin + performance.now()); // never jumps when the system clock is set
 const JOINABLE = ['lobby', 'results'];
-const QUIET = ['ping', 'loaded'];           // the game sends these by itself, so they do not count as being there
 
 // Everyone who is connected, and every room. A `client` is one socket, a `person` is a seat that outlives it.
 export class Hub {
@@ -69,7 +68,7 @@ export class Hub {
       if (message.type === 'ping') return this.#tell(client, { type: 'pong', t: message.t, now });
       if (message.type === 'hello') return this.#hello(client, message);
       if (!person) return;
-      if (!QUIET.includes(message.type)) person.activeAt = now;
+      if (message.type !== 'loaded') person.activeAt = now; // the game sends that one by itself
       const own = DOOR[message.type];
       if (own) own(this, person, message);
       else {

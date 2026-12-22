@@ -52,6 +52,17 @@ test('quick race fills the fullest open room that can still be joined', () => {
   assert.equal(c.last('room').players.filter((p) => !p.bot).length, 3);
 });
 
+test('quick race prefers the room with more people', () => {
+  const s = service(), players = Array.from({ length: SEATS + 2 }, (_, i) => s.player(`P${i}`));
+  for (const p of players) p.say('quick');
+  assert.equal(s.rooms, 2);
+  const [big, small] = [codeOf(players[0]), codeOf(players.at(-1))];
+  assert.notEqual(big, small);
+  players[3].say('leave');
+  players[3].say('quick');
+  assert.equal(codeOf(players[3]), big);
+});
+
 test('a code opens a private room to friends, however they type it', () => {
   const s = service(), a = s.player('A'), b = s.player('B');
   a.say('create');
@@ -154,7 +165,7 @@ test('someone who fell asleep is let go, someone who plays is not', () => {
   const s = service({ limits: { idle: 60000 } }), a = s.player('A'), b = s.player('B');
   a.say('create');
   b.say('create');
-  for (let i = 0; i < 8; i++) { s.pass(10000); a.say('ping', { t: 1 }); b.say('vote', { map: i % 2 ? 6 : 7 }); }
+  for (let i = 0; i < 8; i++) { s.pass(10000); a.say('ping', { t: 1 }); a.say('loaded', { round: 0 }); b.say('vote', { map: i % 2 ? 6 : 7 }); }
   assert.equal(a.last('gone').reason, 'closed');
   assert.equal(b.last('gone'), undefined);
   assert.equal(s.rooms, 1);
@@ -217,6 +228,20 @@ test('no input can crash the server or disturb a room', () => {
   assert.equal(codeOf(good), code);
   good.say('ping', { t: 42 });
   assert.equal(good.last('pong').t, 42);
+});
+
+test('a message with a wrong field is ignored whole', () => {
+  const s = service(), a = s.player('A');
+  a.say('create');
+  const before = a.got.length;
+  a.say('ready', { on: 'yes' });
+  a.say('emote', { index: 99 });
+  a.say('emote', { index: '1' });
+  a.say('option', { bots: 'godlike' });
+  a.say('profile', { name: {}, color: 0 });
+  assert.equal(a.got.length, before);
+  a.say('ready', { on: true });
+  assert.equal(a.last('room').players[0].ready, true);
 });
 
 test('a flood is cut short, then cut off', () => {
