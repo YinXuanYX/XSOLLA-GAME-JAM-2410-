@@ -5,6 +5,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { fileURLToPath } from 'node:url';
 import { FLIGHT } from '../src/core/constants.js';
 import { Run } from '../src/game/run.js';
+import { Racer } from '../src/race/Racer.js';
 import { Pilot } from '../src/game/pilot.js';
 import { COURSES } from '../src/world/courses.js';
 import { Level } from '../src/world/level.js';
@@ -12,11 +13,16 @@ import { readBakes, writeBake } from './bakes.mjs';
 
 const SKILLS = [['expert', 1], ['good', 0.7], ['casual', 0.4], ['beginner', 0.1]];
 
-export function fly(level, options, limit = 150) {
-  const run = new Run(level), pilot = new Pilot(run, options);
+// `race` flies by race rules, so a map's pads and rides are tested too.
+export function fly(level, options, { limit = 150, race = Boolean(level.course.race) } = {}) {
+  const run = race ? new Racer(level, { slot: options.seed % 8 }) : new Run(level), pilot = new Pilot(run, options);
   const line = [], deaths = [], crashes = [], missed = [];
   let gatesHit = 0, syncs = 0, last = null, burst = 0, near = 0, motes = 0;
   if (level.endless) limit = 260;
+  if (race) {
+    for (let i = 0; i < 120; i++) run.step(FLIGHT.STEP, pilot.step(FLIGHT.STEP));
+    run.begin();
+  }
   while (run.time < limit && run.clock < limit + 5 && run.state !== 'finished' && run.state !== 'over') {
     run.step(FLIGHT.STEP, pilot.step(FLIGHT.STEP));
     const p = run.flight.position;
@@ -36,7 +42,7 @@ export function fly(level, options, limit = 150) {
 
 function cleanLine(course, baked, props) {
   const level = new Level(course, baked, { props });
-  const tries = [1, 2, 3, 4].map((seed) => fly(level, { skill: 1, seed }));
+  const tries = [1, 2, 3, 4].map((seed) => fly(level, { skill: 1, seed }, { race: false }));
   tries.sort((a, b) => a.deaths.length - b.deaths.length || b.done - a.done || a.crashes.length - b.crashes.length || b.gatesHit - a.gatesHit || a.time - b.time);
   const { time, line } = tries[0];
   return { time: Number(time.toFixed(2)), line };

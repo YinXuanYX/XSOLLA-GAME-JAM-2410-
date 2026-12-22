@@ -11,6 +11,12 @@ const DRAFT = { near: 7, far: 55, wide: 7, warm: 0.35, flow: 0.10 };
 const RELIC_REACH = 8.5;
 const GALE = { seconds: 2, push: 42, over: 20 };
 const WARD_SECONDS = 12;
+const RIDE = { range: 105, cone: Math.cos((10 * Math.PI) / 180), seconds: 2.6, boost: 20, over: 18 };
+const PAD_REST = 1.6;
+const SKIM = { speed: 45, flow: 0.11 };
+
+// Whether something that works on a beat is on at `time`: { every, on, phase }, all in seconds.
+export const onBeat = (beat, time) => !beat || (((time + (beat.phase ?? 0)) % beat.every) + beat.every) % beat.every < beat.on;
 const START = { early: -0.18, late: 0.22, boost: 26, over: 16 };
 
 // A run flown against others. It adds the grid, rivals you can hook, slipstream and relics.
@@ -40,6 +46,22 @@ export class Racer extends Run {
     this.tow = { left: null, right: null };
     this.rested = new Map();
     this.relics = new Uint8Array(this.level.relics.length);
+    this.padAt = new Float32Array(this.level.pads.length).fill(-9);
+    this.skim = 0;
+    // Each racer keeps their own copy, because the server's rooms share one level.
+    this.rides = this.level.rides.map((plan, i) => ({ id: `ride${i}`, plan, position: new Vector3(), velocity: new Vector3(), s: 0, out: true }));
+  }
+
+  // Rides are a pure function of race time, so every screen and every bot sees the same one in the same place.
+  carry() {
+    const { track } = this.level;
+    for (const ride of this.rides) {
+      const { from, to, r = 0, u = 0, speed, every, phase = 0 } = ride.plan;
+      ride.s = from + ((((this.time + phase) % every) + every) % every) * speed;
+      ride.out = ride.s > to;
+      track.place(Math.min(ride.s, to), r, u, ride.position);
+      track.tangent(Math.min(ride.s, to), ride.velocity).multiplyScalar(speed);
+    }
   }
 
   // The start signal. A hook pressed right on it is a perfect start.
@@ -57,6 +79,7 @@ export class Racer extends Run {
     if (this.state === 'grid') return this.#wait(dt, input);
     if (this.state === 'finished') return this.#glide(dt);
     this.sinceGo += dt;
+    this.carry();
     this.jam = Math.max(0, this.jam - dt);
     this.ward = Math.max(0, this.ward - dt);
     if (input.item && this.item) this.#use();
@@ -64,7 +87,7 @@ export class Racer extends Run {
       const tow = this.tow[side], h = this.flight.hooks[side];
       if (!tow) continue;
       if (h.active) h.anchor.copy(tow.rival.position);
-      if (!h.active || tow.rival.out || h.time > TOW_SECONDS || h.anchor.distanceTo(this.flight.position) < FLIGHT.LANTERN_PASS) this.#letGo(side, h.active);
+      if (!h.active || tow.rival.out || h.time > (tow.rival.plan ? RIDE.seconds : TOW_SECONDS) || h.anchor.distanceTo(this.flight.position) < FLIGHT.LANTERN_PASS) this.#letGo(side, h.active);
     }
     const jammed = this.jam > 0, { chain } = this;
     super.step(dt, jammed ? Object.assign(_jammed, input, { left: false, right: false, burst: false }) : input);
@@ -73,11 +96,14 @@ export class Racer extends Run {
     this.#blow(dt);
     this.#draft(dt);
     this.#collect();
+    this.#throw();
+    this.#skimmed(dt);
   }
 
   // On the grid only gravity acts. Presses are remembered so an early one counts from the signal.
   #wait(dt, input) {
     this.clock += dt;
+    this.carry();
     for (const side of SIDES) this.pressed[side] = input[side] ? (this.pressed[side] ?? 0) - dt : null;
     this.flight.step(dt, _still);
   }
@@ -119,7 +145,8 @@ export class Racer extends Run {
     this.rested.set(rival.id, this.clock);
     if (!active) return;
     flight.release(side);
-    flight.boost(_dir.copy(flight.velocity).normalize(), 10, 9);
+    if (rival.plan) flight.boost(_dir.copy(rival.velocity).normalize(), RIDE.boost, RIDE.over);
+    else flight.boost(_dir.copy(flight.velocity).normalize(), 10, 9);
     this.emit('release', { side, speed: flight.speed });
     this.emit('slingshot', { rival: rival.id });
   }
@@ -128,23 +155,24 @@ export class Racer extends Run {
     super.aimAt(eye, aim);
     if (this.state !== 'running') return;
     const p = this.flight.position;
-    let best = null, top = RIVAL_CONE;
-    for (const rival of this.rivals) {
+    let best = null, top = 0;
+    for (const rival of [...this.rides, ...this.rivals]) {
       if (rival.out || this.clock - (this.rested.get(rival.id) ?? -9) < TOW_REST) continue;
       const far = rival.position.distanceTo(p);
-      if (far > RIVAL_RANGE || far < FLIGHT.LANTERN_PASS + 6) continue;
-      const cos = _dir.subVectors(rival.position, eye).normalize().dot(aim);
+      if (far > (rival.plan ? RIDE.range : RIVAL_RANGE) || far < FLIGHT.LANTERN_PASS + 6) continue;
+      // How squarely you point at it, 0 at the edge of its cone.
+      const cone = rival.plan ? RIDE.cone : RIVAL_CONE;
+      const cos = (_dir.subVectors(rival.position, eye).normalize().dot(aim) - cone) / (1 - cone);
       if (cos <= top || this.level.solids.blocked(p, rival.position, 4)) continue;
       top = cos;
       best = rival;
     }
     if (!best) return;
     // Lanterns win unless you point more squarely at the rival.
-    const score = (top - RIVAL_CONE) / (1 - RIVAL_CONE);
     for (const side of SIDES) {
       const t = this.targets[side];
-      if (this.tow[side] || (t.kind === 'lantern' && t.score > score)) continue;
-      Object.assign(t, { kind: 'rival', rival: best, lantern: null, score, distance: best.position.distanceTo(p) });
+      if (this.tow[side] || (t.kind === 'lantern' && t.score > top)) continue;
+      Object.assign(t, { kind: 'rival', rival: best, lantern: null, score: top, distance: best.position.distanceTo(p) });
       t.point.copy(best.position);
       t.normal.set(0, 1, 0);
     }
@@ -190,6 +218,34 @@ export class Racer extends Run {
       this.item = 'rolling';
       this.emit('relic', { index: i, position: r.position });
     });
+  }
+
+  // Rings, geysers and the like. `kick` goes along the course, `lift` goes up.
+  #throw() {
+    const { flight, level } = this;
+    level.pads.forEach((pad, i) => {
+      if (Math.abs(pad.s - this.s) > 60 || this.time - this.padAt[i] < PAD_REST || !onBeat(pad.beat, this.time)) return;
+      _to.subVectors(flight.position, pad.position);
+      if (pad.column) { if (_to.y < 0 || _to.y > pad.column) return; _to.y = 0; }
+      if (_to.length() > pad.radius) return;
+      this.padAt[i] = this.time;
+      level.track.tangent(pad.s + 20, _dir).multiplyScalar(pad.kick).setY(_dir.y + pad.lift);
+      if (pad.lift) flight.velocity.y = Math.max(flight.velocity.y, 0);
+      flight.boost(_dir, 1, Math.min(20, pad.kick));
+      this.gain(FLOW.SYNC);
+      this.emit('pad', { index: i, pad });
+    });
+  }
+
+  // Flying low and fast over the floor of a map that rewards it.
+  #skimmed(dt) {
+    const { skim: zone } = this.level, { flight } = this;
+    const low = zone && flight.position.y - zone.y < zone.high && flight.speed > SKIM.speed;
+    const before = this.skim;
+    this.skim = low ? Math.min(1, before + dt * 3) : Math.max(0, before - dt * 3);
+    if (!low) return;
+    this.gain(SKIM.flow * dt);
+    if (before < 1 && this.skim === 1) this.emit('skim');
   }
 
   // The server decides what a relic held.

@@ -135,3 +135,46 @@ test('the bot flies a race from the back row to the finish', () => {
   for (let i = 0; i < 120 * 40 && run.state !== 'finished'; i++) run.step(FLIGHT.STEP, pilot.step(FLIGHT.STEP));
   assert.equal(run.state, 'finished');
 });
+
+const toy = (over) => new Level({ ...course, ...over });
+const fresh = (over, z = -90, y = 14) => {
+  const run = new Racer(toy(over));
+  run.begin();
+  run.drain();
+  run.flight.reset(new Vector3(0, y, z), new Vector3(0, 0, -60));
+  run.s = -z;
+  return run;
+};
+
+test('a ride is in the same place for everyone at the same race time, and hooking it throws you ahead', () => {
+  const rides = [{ from: 60, to: 420, u: 6, speed: 45, every: 12 }];
+  const run = fresh({ rides }), other = fresh({ rides }), input = idle();
+  run.time = other.time = 3 * 12 + 1.5;
+  steps(run, idle(), 1);
+  steps(other, idle(), 1);
+  assert.ok(run.rides[0].position.distanceTo(other.rides[0].position) < 1e-6);
+  assert.ok(Math.abs(run.rides[0].s - (60 + 45 * run.time % (45 * 12))) < 1);
+  lookAt(run, input, run.rides[0].position);
+  input.left = true;
+  const seen = [];
+  for (let i = 0; i < 300 && !seen.some((e) => e.type === 'slingshot'); i++) seen.push(...steps(run, input, 1));
+  assert.ok(seen.some((e) => e.type === 'slingshot'));
+  assert.ok(run.flight.speed > 80, `${run.flight.speed}`);
+});
+
+test('a geyser throws you up only while it blows', () => {
+  const pads = [{ s: 120, radius: 12, kick: 5, lift: 40, column: 60, u: -20, beat: { every: 6, on: 2 } }];
+  const through = (time) => { const run = fresh({ pads }, -100); run.time = time; const seen = steps(run, idle(), 60); return { hit: seen.some((e) => e.type === 'pad'), rise: run.flight.velocity.y }; };
+  const on = through(6.2), off = through(9);
+  assert.equal(on.hit, true);
+  assert.equal(off.hit, false);
+  assert.ok(on.rise > 20 && off.rise < 0);
+});
+
+test('skimming the floor fills Flow, flying high does not', () => {
+  const skim = { y: 0, high: 12 };
+  const low = fresh({ skim }, -90, 11), high = fresh({ skim }, -90, 60);
+  steps(low, idle(), 40);
+  steps(high, idle(), 40);
+  assert.ok(low.flow > high.flow + 0.02);
+});

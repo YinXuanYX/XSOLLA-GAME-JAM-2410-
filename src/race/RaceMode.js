@@ -344,6 +344,15 @@ export class RaceMode {
       }
       case 'slingshot': audio.slingshot(); chase.kick = 1; chase.shake(0.25); effects.ring(p, WHITE, 10, 0.4); ui.toast('Slingshot', 'near'); return true;
       case 'draft': ui.toast('Slipstream', 'flow'); return true;
+      case 'skim': ui.toast('Skimming', 'flow'); return true;
+      case 'pad':
+        audio.burst();
+        chase.kick = 1;
+        chase.shake(0.35);
+        state.burst = 1;
+        effects.ring(p, WHITE, 14, 0.5);
+        effects.spray(p, WHITE, { count: 36, speed: 22, size: 0.18, life: 0.6, gravity: 0, carry: _v.copy(this.racer.flight.velocity).multiplyScalar(0.8) });
+        return true;
       case 'relic':
         this.link.send('grab', { index: e.index });
         this.grabbedAt = performance.now();
@@ -514,6 +523,7 @@ export class RaceMode {
     ghost.s = who.s;
     ghost.flow = who.now.flow;
     ghost.time = Math.max(0, this.#clock / 1000);
+    ghost.carry();
     while (ghost.nextGate < game.state.level.gates.length - 1 && game.state.level.gates[ghost.nextGate].s < ghost.s) ghost.nextGate++;
     game.drawn.copy(who.position);
     const v = who.velocity, flat = Math.hypot(v.x, v.z);

@@ -28,6 +28,7 @@ import { Avatar } from './actors/Avatar.js';
 import { AudioEngine } from './audio/AudioEngine.js';
 import { UI } from './ui/UI.js';
 import { RaceMode } from './race/RaceMode.js';
+import { Racer } from './race/Racer.js';
 
 const params = new URLSearchParams(location.search);
 const GOLD = new THREE.Color(COLORS.GOLD), WHITE = new THREE.Color(1, 0.96, 0.88);
@@ -166,7 +167,8 @@ function load(id) {
   scene.add(view.root);
   pipeline.fx.add(view.fx);
   pipeline.setCourse(level.track);
-  Object.assign(state, { level, view, run: new Run(level) });
+  // A race map opened on its own (`?course=5`) still flies by race rules, so its rides and pads work.
+  Object.assign(state, { level, view, run: level.course.race ? new Racer(level) : new Run(level) });
   lightning.life = 0;
   lightning.update(0);
   state.driftKey = null;
@@ -311,6 +313,7 @@ function stage() {
   const { run, level, view } = state;
   effects.reset();
   run.restart();
+  if (!race.active) run.begin?.();
   run.drain();
   state.slow = 1;
   state.overlay = false;
@@ -732,6 +735,7 @@ function seek(id, s, { skill = 1, look = null } = {}) {
   state.mode = 'playing';
   ui.showGame(state.level.course);
   state.run.restart();
+  state.run.begin?.();
   state.pilot = new Pilot(state.run, { skill, seed: 5 });
   avatar.reset(state.run.flight.position, state.level.spawnYaw);
   avatar.setVisible(true);
@@ -783,6 +787,8 @@ function view(id, s, r = 0, u = 6, yaw = 0, pitch = 0, fov = 65) {
   drawn.copy(camera.position);
   for (let i = 0; i < 24; i++) {
     state.time += 1 / 60;
+    state.run.time = state.time;
+    state.run.carry?.();
     atmosphere.update(1 / 60, state.time, camera, _v.copy(camera.position).addScaledVector(camera.getWorldDirection(_dir).setY(0).normalize(), atmosphere.shadowRadius * 0.62).setY(drawn.y - 8));
     state.view.update(1 / 60, state.time, state.run, camera, pipeline);
 
