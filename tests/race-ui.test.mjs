@@ -110,7 +110,7 @@ test('the lobby says what everyone is waiting for', () => {
   assert.equal(lobbyStatus(room(), 1), 'Start when everyone is in');
   assert.equal(lobbyStatus(room(), 2), 'Mika starts the race');
   assert.equal(lobbyStatus(room({ open: true }), 2), 'Waiting for players');
-  assert.equal(seatsNote(room()), 'Bots take the 5 open seats');
-  assert.equal(seatsNote(room({ bots: 'off' })), '5 open seats. No bots');
+  assert.equal(seatsNote(room()), '5 open seats');
+  assert.equal(seatsNote(room({ players: Array(7).fill({}) })), '1 open seat');
   assert.equal(seatsNote(room({ players: Array(8).fill({}) })), 'The room is full');
 });

@@ -23,7 +23,7 @@ const CONTROLS = [
   [['Space'], 'Burst'],
   [['R'], 'Restart', 'solo'],
   [['C'], 'Use item', 'race'],
-  [['1', '6'], 'Emotes', 'race'],
+  [['1-6'], 'Emotes', 'race'],
   [['Esc'], 'Pause'],
 ];
 

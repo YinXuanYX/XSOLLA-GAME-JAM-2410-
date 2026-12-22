@@ -78,7 +78,5 @@ export function lobbyStatus(room, me) {
 
 export function seatsNote(room) {
   const free = SEATS - room.players.length;
-  if (!free) return 'The room is full';
-  if (room.bots === 'off') return `${plural(free, 'open seat')}. No bots`;
-  return `Bots take the ${free === 1 ? 'open seat' : `${free} open seats`}`;
+  return free ? plural(free, 'open seat') : 'The room is full';
 }

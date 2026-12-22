@@ -227,9 +227,9 @@ export class RaceHud {
     number.textContent = go ? 'GO' : n;
     this.$count.classList.toggle('is-go', go);
     replay(number, go
-      ? [{ opacity: 1, transform: 'scale(1.7)' }, { opacity: 1, transform: 'scale(1.12)', offset: 0.14 }, { opacity: 1, transform: 'scale(1.2)', offset: 0.6 }, { opacity: 0, transform: 'scale(1.9)' }]
+      ? [{ opacity: 1, transform: 'scale(1.5)' }, { opacity: 1, transform: 'scale(.98)', offset: 0.16 }, { opacity: 1, transform: 'scale(1.03)', offset: 0.6 }, { opacity: 0, transform: 'scale(1.5)' }]
       : [{ opacity: 1, transform: 'scale(1.55)' }, { opacity: 1, transform: 'scale(.95)', offset: 0.13 }, { opacity: 1, transform: 'none', offset: 0.22 }, { opacity: 1, transform: 'scale(.97)', offset: 0.78 }, { opacity: 0, transform: 'scale(.8)' }],
-    { duration: go ? 900 : 960, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' });
+    { duration: go ? 700 : 960, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' });
     const cast = [{ opacity: 1, transform: 'scaleX(.2)' }, { opacity: 1, transform: 'none', offset: 0.14 }, { opacity: 1, transform: 'none', offset: 0.7 }, { opacity: 0, transform: 'none' }];
     const snap = [{ opacity: 1, transform: 'none' }, { opacity: 1, transform: 'none', offset: 0.12 }, { opacity: 0, transform: 'scaleX(0)', offset: 0.5 }, { opacity: 0, transform: 'scaleX(0)' }];
     const options = { duration: 900, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' };
@@ -238,7 +238,9 @@ export class RaceHud {
   }
 
   callout({ title, line, tone }) {
-    const node = this.$('.callout');
+    const node = this.$('.callout'), number = this.$count.lastElementChild;
+    // Words for the player take over from GO at once.
+    if (number.getAnimations().some((a) => a.playState === 'running')) replay(number, [{ opacity: 1 }, { opacity: 0 }], { duration: 110, fill: 'forwards' });
     node.dataset.tone = TONES.includes(tone) ? tone : 'info';
     node.children[0].textContent = title;
     node.children[1].textContent = line ?? '';
