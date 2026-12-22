@@ -3,6 +3,7 @@ import { BOT_NAMES, castBots } from './bots.js';
 import { Race } from './Race.js';
 
 const READY_MS = 3000;    // from everyone being ready to the start
+const SKIP_MS = 600;      // from everyone being ready to the end of the results
 const JOIN_MS = 8000;     // a newcomer gets at least this long to vote
 const LOBBY_CAP = 40000;  // but newcomers cannot hold a lobby open for longer than this
 const BUILD_MS = 60000;   // a map we still do not have by then is broken
@@ -19,7 +20,7 @@ const PHASE = {
       if (room.cup.over) for (const p of room.players.values()) p.points = p.wins = 0;
       room.cup = { race: room.cup.over ? 1 : room.cup.race + 1, over: false };
       for (const p of room.players.values()) Object.assign(p, { ready: p.bot, vote: null, racing: false });
-      Object.assign(room, { map: null, tied: null, race: null, startAt: null, grid: [], results: [], readyAt: null });
+      Object.assign(room, { map: null, tied: null, race: null, startAt: null, grid: [], results: [], awards: [], readyAt: null });
       room.crew();
     },
     ends(room) {
@@ -85,6 +86,9 @@ const PHASE = {
     next: 'lobby',
     enter(room) {
       room.results = room.race.results();
+      room.awards = room.race.awards();
+      for (const p of room.players.values()) p.ready = p.bot;
+      room.readyAt = null;
       room.cup = { race: room.cup.race, over: room.cup.race >= CUP_RACES };
       for (const { id, place, time, gained } of room.results) {
         const p = room.players.get(id);
@@ -93,7 +97,8 @@ const PHASE = {
         if (place === 1 && time !== null) p.wins++;
       }
     },
-    ends: (room) => room.since + room.phases.results.ms,
+    // Nobody has to sit through it: once everyone is ready the vote opens.
+    ends: (room) => Math.min(room.since + room.phases.results.ms, (room.readyAt ?? Infinity) + SKIP_MS),
   },
 };
 
@@ -103,7 +108,7 @@ const RACING = ['grid', 'race'];
 const HEARD = {
   profile: { run(room, p, { name, color }) { p.name = name || p.name; room.tint(p, color); } },
   vote: { in: ['lobby'], run(room, p, { map }) { if (map === null || room.levels.maps.includes(map)) p.vote = map; } },
-  ready: { in: ['lobby'], run(room, p, { on }) { p.ready = on; } },
+  ready: { in: ['lobby', 'results'], run(room, p, { on }) { p.ready = on; } },
   option: { run(room, p, { bots }) { if (p === room.host && BOT_LEVELS.includes(bots)) { room.bots = bots; room.crew(); } } },
   start: { in: ['lobby'], run(room, p, _, now) { if (p === room.host && !room.open) room.go('draw', now); } },
   loaded: { run(room, p, { round }) { if (round === room.round) { p.loaded = round; if (room.phase === 'load') p.ready = true; else if (RACING.includes(room.phase)) room.race.resume(p.id); } } },
@@ -282,18 +287,18 @@ export class Room {
   }
 
   state() {
-    const { code, open, phase, round, bots, map, tied, startAt, grid, results } = this;
+    const { code, open, phase, round, bots, map, tied, startAt, grid, results, awards } = this;
     return {
       type: 'room', code, open, host: this.host?.id ?? null, phase, round, endsAt: PHASE[phase].ends(this),
       cup: { race: this.cup.race, of: CUP_RACES, over: this.cup.over }, bots, maps: this.levels.maps,
       players: [...this.players.values()].map(({ id, name, color, bot, ready, vote, points, wins, online, racing }) => ({ id, name, color, bot, ready, vote, points, wins, online, racing })),
-      map, tied, startAt, grid, results,
+      map, tied, startAt, grid, results, awards,
     };
   }
 
   // Returns whether there was anything new to say.
   #sync(now = this.now()) {
-    if (this.phase === 'lobby') {
+    if (this.phase === 'lobby' || this.phase === 'results') {
       const here = this.people.filter((p) => p.online);
       this.readyAt = here.length && here.every((p) => p.ready) ? this.readyAt ?? now : null;
     }

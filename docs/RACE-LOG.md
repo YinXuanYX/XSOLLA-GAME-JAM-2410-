@@ -31,7 +31,7 @@ Maps must also be fun, each with its own special mechanic:
 7. [x] Cinder Maw (`race/caldera`, merged). Low: 1.12x course 1, 56 calls, 223k triangles. High 1.0 to 1.3x
 8. [x] Azure Teeth (`race/lagoon`, merged). Low about 1.1x course 1, 56 calls, 245k triangles. High 1.25x
 9. [ ] Merge all, real races with `tools/race.mjs`, pictures for maps 1 to 3 in `public/maps`
-9b. [x] Reviews of the mode itself. Break it: 2 critical, 7 major, 16 minor, all fixed, its tests are now `tests/server-fair.test.mjs` and `tests/break/`. Play it: fun 6, clarity 6. Problems 1 to 6 and 8 to 10 done, measured with `tools/matches.mjs`. Open: 7 (waiting time, only results shortened), additions 4 and 5 (revenge, awards)
+9b. [x] Reviews of the mode itself. Break it: 2 critical, 7 major, 16 minor, all fixed, its tests are now `tests/server-fair.test.mjs` and `tests/break/`. Play it: fun 6, clarity 6. Problems 1 to 6 and 8 to 10 done, measured with `tools/matches.mjs`. Problem 7 done (11 s results, Ready skips them), additions 4 and 5 done (payback, three awards, cup story)
 10. [ ] Unbiased review of the maps, running: looks, playability, and performance (this one also fixes, branch `race/fast`)
 11. [ ] Fix what they find, then a second fresh review of the fixes
 12. [ ] Improvement backlog below
@@ -57,8 +57,6 @@ All five hit the usage limit at about 1:10 and were resumed at 5:47. Tell worker
 ## Improvement backlog
 
 - Azure Teeth: falls at the needle, 2.6M triangles on shadow frames in the cave, low rock looks soft, sandbars look alike.
-- Results: three small awards worth a point, and "4 points behind Juniper". Revenge mark on whoever hit you last.
-- Ready button on the results screen to shorten the wait.
 - Neon Meridian: high is up to 1.36x course 1 at s=2400, the Cut is brown and plain, the crown's letter ring reads as a plain band, gate 2950 is often missed.
 - Cinder Maw: skimming takes a deliberate dive (line is 15 to 19 m up), ore buckets save little time, masonry on low is plain.
 - On a sideways phone the results tables cover part of the second and third podium steps.

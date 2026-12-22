@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { boxToward, cupRows, firstShown, gapText, lobbyStatus, ordinal, plateFade, raceRows, reelAt, reelStart, REEL_CARDS, seatsNote, secondsLeft, tally } from '../src/ui/race/logic.js';
+import { boxToward, cupRows, firstShown, gapText, lobbyStatus, ordinal, plateFade, raceRows, reelAt, reelStart, REEL_CARDS, seatsNote, secondsLeft, tally, cupStory } from '../src/ui/race/logic.js';
 
 test('places read the way people say them', () => {
   assert.deepEqual([1, 2, 3, 4, 8, 11, 12, 13, 21, 22, 103, 111].map((n) => n + ordinal(n)), ['1st', '2nd', '3rd', '4th', '8th', '11th', '12th', '13th', '21st', '22nd', '103rd', '111th']);
@@ -113,4 +113,15 @@ test('the lobby says what everyone is waiting for', () => {
   assert.equal(seatsNote(room()), '5 open seats');
   assert.equal(seatsNote(room({ players: Array(7).fill({}) })), '1 open seat');
   assert.equal(seatsNote(room({ players: Array(8).fill({}) })), 'The room is full');
+});
+
+test('the cup story names the one to beat and how long is left', () => {
+  const rows = [{ id: 1, place: 1, after: 18, wins: 1 }, { id: 2, place: 2, after: 14, wins: 1 }, { id: 3, place: 3, after: 14, wins: 0 }];
+  const cup = { race: 2, of: 4, over: false };
+  assert.deepEqual(cupStory(rows, 2, cup), { rival: 1, gap: 4, text: '4 points behind', when: '2 races to go' });
+  assert.equal(cupStory(rows, 1, { ...cup, race: 3 }).text, '4 points ahead of');
+  assert.equal(cupStory(rows, 1, { ...cup, race: 3 }).when, 'The next race decides');
+  assert.equal(cupStory(rows, 3, cup).text, 'Level with');
+  assert.equal(cupStory(rows, 9, cup), null);
+  assert.equal(cupStory(rows, 1, { ...cup, over: true }), null);
 });

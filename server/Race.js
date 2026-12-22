@@ -15,6 +15,7 @@ const RELIC_NEAR = 160;          // metres
 const WIDE = 75;                 // metres before a gate at which passing it already counts, with some to spare
 const ASTRAY = 300;              // metres from the course beyond which a position is made up
 const TRAIL = { every: 0.1, keep: 300 }; // what we remember of a person's way, half a minute of it
+const PHOTO = 0.35;              // seconds behind the winner that still make a photo finish
 const CHEER = 2000;              // ms the last one home gets to enjoy it
 const STALE = 2;                 // seconds without motion after which a person is taken out of the air
 const GLIDE = 1.5;               // seconds a bot sails on behind the line
@@ -31,7 +32,7 @@ export class Race {
     this.least = quickest(level);
     this.entries = new Map(racers.map(({ id, slot, character }) => [id, {
       id, here: true, out: false, time: null, gates: 0, gateAt: 0, gap: false, backAt: -Infinity,
-      item: null, taken: new Set(), snap: null, trail: [], s: 0, best: 0, movedAt: 0, hitAt: -Infinity, hits: new Set(),
+      item: null, taken: new Set(), snap: null, trail: [], s: 0, best: 0, movedAt: 0, hitAt: -Infinity, hits: new Set(), landed: 0, halfway: null,
       body: { id, position: level.gridAt(slot).clone(), velocity: new Vector3(), s: 0, out: !character },
       slot, character, bot: null,
     }]));
@@ -58,7 +59,22 @@ export class Race {
   }
 
   results() {
-    return this.standings().map((e, i) => ({ id: e.id, place: i + 1, time: e.time, gained: e.time === null ? 0 : POINTS[i] ?? 0 }));
+    const awards = this.awards();
+    return this.standings().map((e, i) => ({ id: e.id, place: i + 1, time: e.time, gained: (e.time === null ? 0 : POINTS[i] ?? 0) + awards.filter((a) => a.id === e.id).length }));
+  }
+
+  // [{ id, kind }], at most one of each kind. Between equals it goes to whoever finished further back.
+  awards() {
+    const order = this.standings(), out = [];
+    const give = (kind, value, least) => {
+      const best = order.filter((e) => !e.out).reduce((a, e, i) => { const v = value(e, order.indexOf(e)); return v >= least && v >= (a?.v ?? 0) ? { e, v } : a; }, null);
+      if (best) out.push({ id: best.e.id, kind });
+    };
+    give('hits', (e) => e.landed, 2);
+    give('climb', (e, i) => (e.time === null || e.halfway === null ? 0 : e.halfway - (i + 1)), 2);
+    const [first, second] = order;
+    if (second?.time != null && second.time - first.time <= PHOTO) out.push({ id: second.id, kind: 'photo' });
+    return out;
   }
 
   #flying(id) {
@@ -193,6 +209,7 @@ export class Race {
     for (const target of this.targets(e, kind)) {
       target.hitAt = this.tick * DT;
       this.emit({ type: 'strike', from: e.id, to: target.id, kind });
+      e.landed++;
       if (target.bot) target.bot.racer.strike(kind, e.id);
       else target.hits.add(`${e.id} ${kind}`);
     }
@@ -213,6 +230,7 @@ export class Race {
   // Flies the bots up to `now` in fixed steps. The signal comes at step 0 whatever the caller's rhythm.
   step(now) {
     this.now = now;
+    for (const e of this.list) if (e.halfway === null && e.s > this.length / 2) e.halfway = 1 + this.list.filter((o) => o !== e && (o.time !== null || o.s > e.s)).length;
     const goal = Math.min(Math.floor((now - this.startAt) / 1000 / DT), this.tick + MAX_STEPS);
     const bots = this.list.filter((e) => e.bot && (e.time === null || this.tick * DT < e.time + GLIDE));
     if (!bots.length) { this.tick = Math.max(this.tick, goal); this.#track(now); return; }

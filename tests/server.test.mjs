@@ -531,3 +531,39 @@ test('emotes reach the whole room, not in a flood', () => {
   t.say(1, 'emote', { index: 3 });
   assert.equal(t.heard(2, 'emote').length, 2);
 });
+
+test('awards go to the sharpest shot and the biggest climb, and count in the cup', () => {
+  const t = table({ people: [1, 2, 3, 4], bots: 'off' });
+  t.race();
+  t.pass(4000);
+  t.at(1, 200); t.at(2, 210); t.at(3, 220); t.at(4, 190);
+  for (const victims of [1, 2]) {
+    t.room.race.entries.get(4).item = 'pulse';
+    t.say(4, 'use', { kind: 'pulse' });
+    t.pass(4200);
+    for (const id of [1, 2, 3, 4]) t.at(id, 200 + victims * 30 + id);
+  }
+  t.at(1, 400); t.at(2, 390); t.at(3, 380);
+  t.pass(100);
+  t.at(4, 340);
+  t.pass(3000);
+  t.home(4); t.pass(2000); t.home(1); t.pass(200); t.home(2); t.home(3);
+  t.until('results');
+  assert.deepEqual(t.state.awards.map((a) => [a.id, a.kind]), [[4, 'hits'], [4, 'climb']]);
+  assert.equal(t.player(4).points, POINTS[0] + 2);
+});
+
+test('the results end early once everyone is ready', () => {
+  const t = table({ people: [1, 2], bots: 'off' });
+  t.race();
+  t.pass(9000);
+  t.home(1); t.home(2);
+  t.until('results');
+  t.say(1, 'ready', { on: true });
+  t.pass(1000);
+  assert.equal(t.room.phase, 'results', 'one of them is still reading');
+  t.say(2, 'ready', { on: true });
+  t.pass(1000);
+  assert.equal(t.room.phase, 'lobby');
+  assert.equal(t.player(1).ready, false, 'and nobody is ready for a race they have not voted on');
+});

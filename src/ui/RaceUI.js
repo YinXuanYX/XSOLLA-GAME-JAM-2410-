@@ -182,7 +182,7 @@ export class RaceUI {
     }
     if (e.repeat) return false;
     if (e.code === 'Escape') { this.#host.select(); if (screen === 'menu') this.#back(); else this.#leave(); return true; }
-    if (screen === 'lobby' && e.code === 'KeyR') { this.#host.select(); this.act('race-ready', this.lobby.el); return true; }
+    if ((screen === 'lobby' || screen === 'table') && e.code === 'KeyR') { this.#host.select(); this.act('race-ready', this.#host.root); return true; }
     return screen !== 'menu' && this.#emoteKey(e);
   }
 

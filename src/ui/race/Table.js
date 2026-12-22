@@ -1,10 +1,10 @@
-import { EMOTES, PHASES } from '../../net/protocol.js';
+import { AWARDS, EMOTES, PHASES } from '../../net/protocol.js';
 import { calm, onChange } from '../Hud.js';
 import { keycap } from '../art.js';
 import { escapeHtml, formatTime } from '../format.js';
 import { chip, colourOf, crown } from './art.js';
 import { cupTicks } from './Lobby.js';
-import { cupRows, ordinal, plural, raceRows, secondsLeft } from './logic.js';
+import { cupRows, cupStory, ordinal, plural, raceRows, secondsLeft } from './logic.js';
 
 // What the results show, by seconds since the phase began. A late arrival joins at the right moment.
 const STEPS = [[0, 'race'], [3.6, 'points'], [5, 'cup'], [6.6, 'champion']];
@@ -35,17 +35,20 @@ export class Table {
     this.el.innerHTML = `
       <div class="scrim table-scrim"></div><div class="scraps" aria-hidden="true"></div>
       <div class="table-champ"><p class="champ-over"></p><h2 class="champ-name"></h2><p class="champ-line"></p></div>
-      <div class="table-race"><div class="table-mine"></div><ol class="trs"></ol></div>
-      <div class="table-cup"><header><h3></h3><span class="cup-ticks"></span></header><ol class="trs"></ol></div>
-      <footer class="foot table-foot"><button class="link" data-act="race-leave">${keycap('Esc')}<span>Leave</span></button><p class="when"><span class="when-text"></span><b></b></p></footer>`;
+      <div class="table-race"><div class="table-mine"></div><ol class="trs"></ol><ul class="table-awards"></ul></div>
+      <div class="table-cup"><header><h3></h3><span class="cup-ticks"></span></header><ol class="trs"></ol><p class="table-story"></p></div>
+      <footer class="foot table-foot"><button class="link" data-act="race-leave">${keycap('Esc')}<span>Leave</span></button><button class="link table-next" data-act="race-ready" aria-pressed="false">${keycap('R')}<span>Ready</span></button><p class="when"><span class="when-text"></span><b></b></p></footer>`;
     this.$ = (selector) => this.el.querySelector(selector);
     this.set = { seconds: onChange((value) => { this.$('.when b').textContent = value ?? ''; }) };
   }
 
-  get items() { return [this.$('[data-act="race-leave"]')]; }
+  get items() { return [this.$('[data-act="race-ready"]'), this.$('[data-act="race-leave"]')]; }
 
   render(room, { me, courses, playerOf }) {
     this.#endsAt = room.endsAt;
+    const ready = Boolean(room.players.find((p) => p.id === me)?.ready), next = this.$('.table-next');
+    next.setAttribute('aria-pressed', ready);
+    next.lastElementChild.textContent = ready ? 'Waiting for the others' : 'Ready';
     const key = `${room.code} ${room.round}`;
     if (key === this.#key) return;
     this.#key = key;
@@ -65,6 +68,9 @@ export class Table {
     this.#totals.get(lead?.id)?.classList.toggle('is-champion', cup.over);
     this.#order(this.#race, rows);
     this.#order(this.#totals, cupRows(rows, 'before'));
+    this.$('.table-awards').innerHTML = (room.awards ?? []).filter((a) => AWARDS[a.kind]).map(({ id, kind }) => `<li>${chip(playerOf(id))}<b>${AWARDS[kind]}</b><span>${escapeHtml(playerOf(id).name)}</span><i>+1</i></li>`).join('');
+    const story = cupStory(rows, me, cup);
+    this.$('.table-story').innerHTML = story ? `${story.text} <b>${escapeHtml(playerOf(story.rival).name)}</b>. ${story.when}.` : '';
     this.el.dataset.step = 'race';
   }
 

@@ -30,6 +30,8 @@ export const COUNT_FROM = 3;            // the last seconds of `grid` count 3, 2
 export const LAST_CALL_MS = 30000;      // time left for the others after the first finisher
 export const POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
 export const CUP_RACES = 4;
+// One extra point each, for things that are not about coming first.
+export const AWARDS = { hits: 'Sharpshooter', climb: 'Comeback', photo: 'Photo finish' };
 export const BOT_LEVELS = ['off', 'easy', 'mixed', 'hard'];
 
 // Relics hold one of these. `weight` is the odds by standing, from first place to last.

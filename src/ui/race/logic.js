@@ -35,6 +35,15 @@ export function raceRows({ players, results }) {
 // The same rows by cup points, before or after this race. Level racers are split by wins, then by who was ahead just now.
 export const cupRows = (rows, when = 'after') => [...rows].sort((a, b) => b[when] - a[when] || b.wins - a.wins || a.place - b.place);
 
+// Where you stand in the cup, in one line. `cup` is { race, of, over }.
+export function cupStory(rows, me, cup) {
+  const order = cupRows(rows), at = order.findIndex((r) => r.id === me), left = cup.of - cup.race;
+  if (cup.over || at < 0 || order.length < 2) return null;
+  const other = order[at ? at - 1 : 1], gap = Math.abs(order[at].after - other.after);
+  const when = left === 1 ? 'The next race decides' : `${left} races to go`;
+  return { rival: other.id, gap, text: gap === 0 ? 'Level with' : at ? `${plural(gap, 'point')} behind` : `${plural(gap, 'point')} ahead of`, when };
+}
+
 export function gapText(row, leads) {
   if (row.finished) return 'Home';
   if (row.left) return 'Left';

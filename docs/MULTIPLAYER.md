@@ -51,7 +51,7 @@ Flight constants stay frozen. Everything above works through Flow, wind, boosts 
 | load | Every person has sent `loaded`, or time. Right after the server starts it also waits for the server's own copy of the map |
 | grid | `startAt` |
 | race | Everyone is home, or `LAST_CALL_MS` after the first person or bot finishes, or 240 s. A finish made in time may arrive 0.4 s late |
-| results | Time |
+| results | Time, or as soon as every person is ready |
 
 - Someone who arrives after `lobby` watches until the next one.
 - A dropped player keeps the seat for 20 s and comes back with their token. A racer who leaves mid-race is out.
@@ -133,7 +133,8 @@ room = {
                                          // ready: in `load` it means the map is built. Bots are always ready
   map: 5 | null, tied: [5, 6] | null,    // from `draw` on. tied lists what the lot was drawn from
   startAt: 1766400000000 | null, grid: [4, 2, 7],  // startAt: from `grid` on. grid: ids in slot order, from `load` on, [] before
-  results: [{ id, place, time: 61.2 | null, gained: 10 }],  // [] until `results`
+  results: [{ id, place, time: 61.2 | null, gained: 10 }],  // gained includes awards
+  awards: [{ id, kind: 'hits' }],        // one point each, kinds in AWARDS  // [] until `results`
 }
 ```
 

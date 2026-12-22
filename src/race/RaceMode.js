@@ -234,6 +234,7 @@ export class RaceMode {
     this.idle0 = null;
     this.newsAt = 0;
     this.pace = 60;
+    this.nemesis = null;     // whoever hit or passed us last
     this.order = [];
     this.sentAt = -Infinity;
     this.incoming = null;
@@ -473,6 +474,8 @@ export class RaceMode {
     this.hits = null;
     this.game.audio.hit();
     for (const id of ids) { const rival = this.rivals.byId.get(id); if (rival) rival.hitAt = performance.now(); }
+    const back = ids.includes(this.nemesis);
+    if (back) { this.#say({ title: 'Payback', line: `You hit ${this.#name(this.nemesis)}`, tone: 'good' }); this.nemesis = null; return; }
     this.#say({ title: ids.length > 1 ? `Hit ${ids.length} racers` : `Hit ${this.#name(ids[0])}`, tone: 'good' });
   }
 
@@ -499,7 +502,7 @@ export class RaceMode {
     return this.profile.hooked < 4 ? 'Red, blue, red. Let go just before you reach each one' : 'A full bar gives you a <b>Burst</b>. Press <kbd>Space</kbd>';
   }
 
-  #hit({ from, kind }) { this.racer.strike(kind, from); }
+  #hit({ from, kind }) { if (this.racer.strike(kind, from)) this.nemesis = from; }
 
   #used({ id, kind }) {
     const { audio, camera, effects } = this.game, p = this.#at(id);
@@ -597,7 +600,10 @@ export class RaceMode {
     const other = is < was ? this.order[is + 1] : this.order[is - 1], rival = this.rivals.byId.get(other);
     if (!rival || rival.flags & (FLAG.dead | FLAG.finished)) return;
     this.newsAt = at;
-    this.game.ui.toast(is < was ? `Passed ${rival.player.name}` : `${rival.player.name} passed you`, is < was ? 'near' : 'warn');
+    const back = is < was && other === this.nemesis;
+    if (back) this.nemesis = null;
+    else if (is > was) this.nemesis = other;
+    this.game.ui.toast(back ? `Payback. Passed ${rival.player.name}` : is < was ? `Passed ${rival.player.name}` : `${rival.player.name} passed you`, is < was ? 'near' : 'warn');
   }
 
   // ---- watching ----

@@ -475,6 +475,17 @@
 .ah-ui .tr-emote { position: absolute; left: calc(100% + 1rem); top: .2rem; font-size: 1.9rem; }
 .ah-ui .table:is([data-step="cup"], [data-step="champion"]) .tr-gain { opacity: 0; }
 .ah-ui .table[data-step="points"] .tr-total { color: var(--gold); }
+.ah-ui .table-awards { display: flex; flex-direction: column; gap: .35rem; position: absolute; left: calc(100% + 2rem); bottom: 0; }
+.ah-ui .table-awards li { display: flex; align-items: center; gap: .5rem; font: italic 600 1.15rem/1 var(--face); white-space: nowrap; text-shadow: var(--loose-shadow); }
+.ah-ui .table-awards b { font-weight: 700; }
+.ah-ui .table-awards li > i:last-child { color: var(--gold); font-weight: 700; }
+.ah-ui .table-awards .chip { font-size: .95rem; }
+.ah-ui .table.on .table-awards li { animation: ah-rise .4s 1.6s var(--out) both; }
+.ah-ui .table[data-step="champion"] .table-awards { opacity: 0; }
+.ah-ui .table-story { margin-top: .9rem; font-size: .98rem; line-height: 1.35; text-wrap: balance; }
+.ah-ui .table-story b { font-weight: 600; }
+.ah-ui .table-next { margin-left: auto; margin-right: 2.6rem; }
+.ah-ui .table-next[aria-pressed="true"] { opacity: .7; }
 .ah-ui .table-foot .when { align-items: center; font-size: 1.35rem; }
 .ah-ui .table-foot .when b { font-size: 2.6rem; }
 
@@ -578,6 +589,8 @@
   .ah-ui .table-mine { position: fixed; left: var(--edge-l); right: var(--edge-r); top: calc(var(--safe-t) + 1.2rem); display: grid; grid-template-columns: auto 1fr; column-gap: 1.2rem; align-items: end; }
   .ah-ui .table-course { grid-column: 1 / -1; font-size: 1.6rem; }
   .ah-ui .table-place { font-size: 7.4rem; }
+  .ah-ui .table-awards { position: fixed; left: var(--edge-l); top: calc(var(--safe-t) + 12.4rem); bottom: auto; }
+  .ah-ui .table-story { display: none; }
   .ah-ui .table-winner { font-size: 4rem; }
   .ah-ui .table-time { flex-direction: column; gap: .5rem; margin: 0; white-space: normal; }
   .ah-ui .trs { font-size: 1.12rem; }
