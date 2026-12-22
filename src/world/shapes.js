@@ -391,22 +391,6 @@ export function spire({ height = 250, below = 130, radius = 40 }) {
   return { stone: crease(join(parts), 0.7), trim: crease(join(trim), 0.8), glow: join(glow) };
 }
 
-// Segment of a shattered stone ring that once circled the spire.
-export function ringShard({ radius = 100, arc = 0.5, seed = 1 }) {
-  const profile = [[-3.2, 1.8], [-3.6, 0.8], [-3.6, -1.2], [-2.4, -3.6], [2.4, -3.6], [3.6, -1.2], [3.6, 0.8], [3.2, 1.8]];
-  const rows = [], n = 26;
-  for (let k = 0; k <= n; k++) {
-    const t = k / n, a = (t - 0.5) * arc;
-    const ruin = Math.min(1, Math.min(t, 1 - t) * 7 + 0.25);
-    rows.push(profile.map(([r, y]) => {
-      const j = noise3(r * 0.6 + seed, y * 0.6, t * 14) * (1.6 - ruin);
-      return [Math.cos(a) * (radius + r * ruin + j) - radius, y * ruin + j * 0.6, Math.sin(a) * (radius + r * ruin)];
-    }));
-  }
-  const mid = (row) => row.reduce((m, p) => m.map((v, i) => v + p[i] / row.length), [0, 0, 0]);
-  return crease(loft(rows.reverse(), { capStart: mid(rows[0]), capEnd: mid(rows.at(-1)) }), 0.5);
-}
-
 export function crystals({ seed = 1, count = 9, size = 9, spread = 5, lean = 0.65 }) {
   const r = rng(seed * 53), parts = [];
   for (let i = 0; i < count; i++) {

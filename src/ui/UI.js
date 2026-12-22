@@ -11,6 +11,7 @@ import { Settings } from './Settings.js';
 import { Touch } from './Touch.js';
 import { LayoutEditor } from './LayoutEditor.js';
 import { normalise } from './layout.js';
+import { slotOf } from '../game/save.js';
 import { logo, medal, keycap, slidersIcon, cloudBank } from './art.js';
 import { formatTime, formatScore, formatMetres, formatDelta, medalName, MEDALS, escapeHtml } from './format.js';
 
@@ -145,7 +146,7 @@ export class UI {
     this.courses = courses;
     if (settings) this.settings.load(settings);
     this.$('.courses').innerHTML = courses.map((course) => {
-      const record = records[course.id];
+      const record = records[slotOf(course)];
       const next = nextMedal(course, record);
       const best = record?.best ? `<b>${formatScore(course, record.best)}</b>` : course.endless ? 'No run yet' : 'No time yet';
       return `<button class="course" data-act="start" data-id="${course.id}">
@@ -158,7 +159,7 @@ export class UI {
       </button>`;
     }).join('');
     if (!courses.some((c) => c.id === this.#courseId)) {
-      this.#courseId = (courses.find((c) => !records[c.id]) || courses[0]).id;
+      this.#courseId = (courses.find((c) => !records[slotOf(c)]) || courses[0]).id;
     }
     this.root.dataset.biome = '';
     this.#go('menu');

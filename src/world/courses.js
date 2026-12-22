@@ -61,43 +61,55 @@ const firstLight = {
   vistas: [['island7', 620, -420, -40, 2.4], ['island3', 900, 460, -20, 3], ['island7', 1500, 380, -60, 2.6], ['island5', 1500, -420, -30, 3.2], ['island7', 2500, -260, 10, 3], ['island3', 2650, 330, 0, 3.4], ['stack4', 300, -330, 60, 3.4], ['stack2', 1100, -360, 90, 3.6], ['stack3', 2000, 420, 70, 3.8]],
 };
 
-const helix = (cx, cz, radius, y0, y1, a0, turns, steps) => Array.from({ length: steps + 1 }, (_, i) => {
-  const t = i / steps, a = a0 + turns * Math.PI * 2 * t;
+// Winds round a tower, always turning left, so the stone stays on one side all the way up.
+const helix = (cx, cz, radius, y0, y1, turns, steps) => Array.from({ length: steps + 1 }, (_, i) => {
+  const t = i / steps, a = -turns * Math.PI * 2 * t;
   return [cx + Math.cos(a) * radius, y0 + (y1 - y0) * t, cz + Math.sin(a) * radius];
 });
 
-const SPIRE = [0, -640];
+// The whole course runs along -Z: straight in, two laps of the tower, straight out.
+const SPIRE = [-84, -540];
 const stormcrown = {
-  id: 2, name: 'Stormcrown', biome: 'storm', endless: false,
-  tagline: 'Climb the tower. Then fall off it.',
+  id: 2, name: 'Stormcrown', biome: 'storm', endless: false, slot: '2b', sight: 330,
+  tagline: 'Twice round the tower. Then fall off it.',
   path: [
-    [0, 3, 0], [0, 8, -90], [-26, 4, -185], [-18, 2, -285], [30, 6, -375], [78, 14, -455], [98, 22, -545],
-    ...helix(...SPIRE, 92, 32, 178, -0.05, 1.42, 17),
-    [-150, 186, -720], [-215, 150, -760], [-262, 70, -810], [-300, 0, -870], [-336, -14, -955], [-330, -4, -1055],
-    [-280, 6, -1145], [-236, 14, -1240], [-250, 24, -1345], [-300, 34, -1440], [-318, 44, -1545], [-300, 52, -1650], [-296, 54, -1750],
+    [0, 3, 0], [0, 9, -90], [3, 10, -180], [4, 11, -280], [2, 14, -380], [0, 18, -470], [0, 21, -505],
+    ...helix(...SPIRE, 84, 24, 178, 2, 24),
+    [0, 186, -600], [2, 176, -656], [4, 128, -712], [5, 62, -766], [4, 10, -828], [0, -8, -908], [-10, -4, -1000],
+    [-26, 4, -1100], [-32, 12, -1200], [-22, 20, -1300], [-6, 28, -1400], [0, 34, -1500], [0, 38, -1600],
   ],
   lanterns: [
-    ...beat(62, 520, 72), ...beat(592, 1440, 62, { inward: true, r: 9, u: 17 }), { s: 1496, side: 'left', u: 12 },
-    ...beat(1808, 2800, 71, { start: 'right' }),
+    ...beat(62, 500, 72), ...beat(566, 1560, 62, { start: 'right', inward: true, r: 9, u: 17 }), { s: 1622, side: 'left', u: 12 },
+    ...beat(1950, 2660, 71, { start: 'right' }),
   ],
   gates: [
-    { s: 230 }, { s: 445 }, { s: 655 }, { s: 850 }, { s: 1045 }, { s: 1240 }, { s: 1432 }, { s: 1560, radius: 18 }, { s: 1830, radius: 17 },
-    { s: 2040 }, { s: 2250 }, { s: 2450 }, { s: 2660 }, { s: -14, finish: true, radius: 21 },
+    { s: 235 }, { s: 450 }, { s: 700, radius: 19 }, { s: 900, radius: 19 }, { s: 1100, radius: 19 }, { s: 1300, radius: 19 }, { s: 1500, radius: 19 }, { s: 1690, radius: 24 }, { s: 1960, radius: 18 },
+    { s: 2180 }, { s: 2400 }, { s: 2600 }, { s: -14, finish: true, radius: 21 },
   ],
-  currents: [{ from: 1570, to: 1800, radius: 34, speed: 95 }],
-  hints: [{ s: 520, text: 'Circle the tower. Keep hooking the inside.' }, { s: 1470, text: 'Drop.' }],
+  currents: [{ from: 1660, to: 1935, radius: 75, show: 34, speed: 95 }],
+  signs: [
+    { s: 262, u: 33, turn: -90, mount: 'brackets', height: 13, ahead: -15, view: 140 },
+    { s: 505, r: 14, u: 34, ahead: 132, view: 330, shape: 'bend', mount: 'posts', height: 27, rock: true, scale: 1.8, lit: 720 },
+    { s: 770, r: 3, u: 37, mount: 'gantry', scale: 1.45 }, { s: 1010, r: 3, u: 37, mount: 'gantry', scale: 1.45 },
+    { s: 1255, r: 3, u: 37, mount: 'gantry', scale: 1.45 }, { s: 1490, r: 3, u: 37, mount: 'gantry', scale: 1.45 },
+    { s: 1700, u: 44, turn: -90, mount: 'sling', height: 22, view: 130, scale: 1.4 },
+    { s: 2010, u: 40, turn: -90, mount: 'brackets', height: 15, ahead: -17, view: 140, lean: 22 },
+    { s: 2225, u: 37, turn: -90, mount: 'brackets', height: 14, ahead: -17, view: 140 },
+    { s: 2450, u: 35, turn: -90, mount: 'brackets', height: 14, ahead: -17, view: 140 },
+    { s: 9999, u: 48, turn: -90, mount: 'portal', height: 60, ahead: 40, view: 200, scale: 1.3, lit: 700 },
+  ],
+  hints: [{ s: 380, text: 'Swing left. Two laps, always climbing.' }, { s: 1560, text: 'Drop.' }],
   props: [
-    ['basaltPad', 0, 0, -4.6], ['basalt1', 40, -26, -30], ['basalt1', 44, 27, -34], ['basalt3', 100, -42, -26], ['basalt4', 128, 46, -30], ['basalt2', 172, -38, -20],
-    ['basalt3', 205, 42, -20], ['archStorm', 262, 0, -26], ['basalt4', 318, -52, -24], ['basalt2', 330, 38, -22], ['basalt1', 385, 32, -16], ['basalt3', 410, -44, -20], ['basalt2', 480, 46, -16], ['basalt4', 520, -60, -14],
+    ['basaltPad', 0, 0, -4.6], ['basalt1', 46, -30, -32], ['basalt1', 46, 30, -34], ['basalt3', 112, -46, -26], ['basalt3', 112, 46, -28], ['basalt2', 178, -42, -20], ['basalt2', 178, 42, -22],
+    ['archStorm', 262, 0, -24], ['basalt4', 335, 60, -26], ['basalt2', 350, -52, -26], ['basalt3', 420, 54, -26],
     ['spire', null, SPIRE[0], -10, { world: [SPIRE[0], -10, SPIRE[1]] }],
-    ['shard3', 640, 21, -12, { ring: true }], ['shard2', 780, 22, -10, { ring: true }], ['shard1', 905, 21, 14, { ring: true }], ['shard3', 1010, 22, -11, { ring: true }], ['shard2', 1150, 22, 13, { ring: true }], ['shard1', 1262, 21, -11, { ring: true }], ['shard3', 1390, 22, -12, { ring: true }],
-    ['airship', 1540, 74, 6, { yaw: 0.7 }],
-    ['basalt4', 1700, 62, 0, { scale: 1.6 }], ['basalt3', 1735, -64, -6, { scale: 1.7 }], ['basalt4', 1790, -52, -12, { scale: 1.3 }], ['basalt2', 1812, 44, -12, { scale: 1.3 }],
-    ['archStorm', 1868, 0, -20], ['basalt3', 1930, -40, -8], ['basalt2', 1965, 40, -8], ['airship', 2030, -68, 8, { yaw: 0.15 }], ['basalt4', 2085, 50, -18], ['basalt1', 2120, -34, -10], ['basalt3', 2165, -46, -14],
-    ['airship', 2190, 74, 20, { yaw: -0.25 }], ['basalt2', 2262, -42, -8], ['archStorm', 2320, 0, -30, { scale: 1.1 }], ['basalt4', 2372, 54, -16], ['basalt3', 2410, -52, -10],
-    ['basaltPad', 9999, 0, -30, { scale: 2, ahead: 74 }], ['rotunda', 9999, 0, -30, { scale: 1.2, ahead: 74 }], ['basalt3', 2560, -48, -10], ['basalt4', 2610, 56, -20], ['basalt2', 2700, -44, -16], ['archStorm', 2770, 0, -30, { scale: 1.1 }], ['basalt3', 2830, 52, -14], ['basalt1', 2470, -34, -18], ['basalt1', 2470, 34, -18],
+    ['basalt4', 1850, 96, -62, { scale: 1.6 }], ['basalt4', 1850, -96, -50, { scale: 1.6 }], ['basalt3', 1915, -74, -18, { scale: 1.4 }], ['basalt3', 1915, 74, -24, { scale: 1.4 }],
+    ['archStorm', 2010, 0, -22, { scale: 1.05 }], ['basalt2', 2050, -42, -10], ['basalt3', 2060, 46, -12], ['basalt4', 2130, -76, -16], ['airship', 2150, 78, 14, { yaw: 0.1 }],
+    ['archStorm', 2225, 0, -26, { scale: 1.1 }], ['basalt3', 2290, -48, -12], ['basalt2', 2300, 44, -10], ['basalt4', 2370, 56, -18], ['basalt1', 2380, -54, -14],
+    ['archStorm', 2450, 0, -28, { scale: 1.1 }], ['basalt3', 2520, 50, -14], ['basalt3', 2520, -50, -14], ['basalt2', 2610, 46, -14], ['basalt2', 2610, -46, -16],
+    ['basaltPad', 9999, 0, -30, { scale: 2, ahead: 74 }], ['rotunda', 9999, 0, -30, { scale: 1.2, ahead: 74 }],
   ],
-  vistas: [['spire', 200, -620, -60, 1.3], ['spire', 1300, 900, -120, 1.6], ['basalt4', 700, 420, 30, 4], ['basalt3', 1500, -520, 40, 5], ['basalt4', 2300, 420, 20, 5], ['basalt4', 2700, -260, 40, 5], ['basalt2', 2900, 200, 20, 6], ['spire', 3200, -520, -80, 1.2]],
+  vistas: [['basalt4', 300, 420, 0, 4], ['basalt3', 500, -640, 10, 5], ['basalt3', 2000, -520, 10, 5], ['basalt4', 2300, 460, 0, 5], ['basalt2', 2700, 420, 10, 6], ['basalt4', 3100, -420, 20, 5]],
 };
 
 const moonwake = {

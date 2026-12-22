@@ -12,6 +12,7 @@ import { Level } from './world/level.js';
 import { LevelView, shipSilhouette } from './world/view.js';
 import { PLAYER_UNIFORM, dress } from './world/foliage.js';
 import { prefab } from './world/prefabs.js';
+import { signShapes } from './world/signs.js';
 import { PALETTES, surface, surfaceUniforms } from './render/surfaces.js';
 import { Lightning, StormWall, waterfall } from './world/scenery.js';
 import { createAirship } from './world/setpieces.js';
@@ -22,7 +23,7 @@ import { Pilot, eyeFor } from './game/pilot.js';
 import { assist } from './game/assist.js';
 import { ChaseCamera, Director, fovFor } from './game/camera.js';
 import { Effects } from './game/effects.js';
-import { Ghost, Recorder, Save, medalFor, nextMedal } from './game/save.js';
+import { Ghost, Recorder, Save, medalFor, nextMedal, slotOf } from './game/save.js';
 import { Avatar } from './actors/Avatar.js';
 import { AudioEngine } from './audio/AudioEngine.js';
 import { UI } from './ui/UI.js';
@@ -182,7 +183,7 @@ async function warmUp() {
   if (pipeline.quality.light) return;
   const kit = new THREE.Group(), dot = new THREE.TetrahedronGeometry(0.01);
   dot.setAttribute('color', new THREE.BufferAttribute(new Float32Array(dot.attributes.position.count * 3), 3));
-  for (const kind of ['terrain', 'marble', 'statue', 'basalt', 'basaltRock', 'cave', 'gold', 'copper', 'glow', 'crystal', 'thorn']) {
+  for (const kind of ['terrain', 'marble', 'statue', 'basalt', 'basaltRock', 'cave', 'gold', 'copper', 'glow', 'crystal', 'thorn', 'steel', 'bronze', 'brass', ...signShapes.map((name) => `sign_${name}`)]) {
     const mesh = new THREE.InstancedMesh(dot, surface(kind, true), 1);
     mesh.receiveShadow = true;
     kit.add(mesh);
@@ -309,7 +310,7 @@ function restart() {
   if (level.endless && state.biome !== 'dawn') { setBiome('dawn'); view.recolour('dawn', 'dawn', 0); }
   view.reset();
   recorder.clear();
-  const record = save.records[level.course.id];
+  const record = save.records[slotOf(level.course)];
   state.ghost = record?.ghost ? new Ghost(record.ghost) : null;
   if (state.pilot) state.pilot = new Pilot(run, { skill: Number(params.get('auto')) || 1, seed: 5 });
   faceNext();
@@ -412,7 +413,7 @@ function react(e) {
       if (e.hit) effects.spray(p, GOLD, { count: 46, speed: 24, carry: _v.copy(v).multiplyScalar(0.7), size: 0.2, life: 0.8, gravity: 6 });
       if (!live) break;
       if (e.hit) { audio.gate(e.index, e.total); chase.kick = 1; chase.shake(0.18); }
-      const best = save.records[level.course.id]?.splits?.[e.index];
+      const best = save.records[slotOf(level.course)]?.splits?.[e.index];
       if (!level.endless) ui.split({ index: e.index + 1, total: e.total, delta: best === undefined ? null : e.time - best });
       break;
     }
@@ -447,7 +448,7 @@ function react(e) {
 function complete(e) {
   const { run, level } = state, { course } = level;
   const value = level.endless ? Math.round(e.distance) : run.time;
-  const before = save.records[course.id];
+  const before = save.records[slotOf(course)];
   const ghost = level.endless ? null : recorder.data.slice();
   const { better, medal } = save.submit(course, value, run.splits.slice(), ghost);
   const shown = level.endless ? medalFor(course, value) : medal;
@@ -471,7 +472,7 @@ function complete(e) {
 
 function hints() {
   const { run, level } = state;
-  if (save.records[level.course.id] && !level.endless) return;
+  if (save.records[slotOf(level.course)] && !level.endless) return;
   let text = null;
   for (const h of level.hints) if (run.s >= h.s && run.s < h.s + 190) text = (ui.input === 'touch' && h.touch) || h.text;
   if (run.state === 'finished') text = null;
@@ -494,7 +495,7 @@ function drift(s) {
 
 const hud = { target: { locked: false, x: 0, y: 0, side: null, sync: false, distance: 0, kind: null } };
 function updateHud(dt) {
-  const { run, level } = state, h = run.flight.hooks, record = save.records[level.course.id];
+  const { run, level } = state, h = run.flight.hooks, record = save.records[slotOf(level.course)];
   const L = run.targets.left, R = run.targets.right;
   const t = [L, R].filter((x) => x.kind).sort((a, b) => b.score - a.score || (a.kind === 'lantern' ? -1 : 1))[0];
   const target = hud.target;

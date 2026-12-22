@@ -30,6 +30,7 @@ const U = {
   uDirt: { value: new THREE.Color() }, uMarble: { value: new THREE.Color() }, uMarbleDark: { value: new THREE.Color() },
   uLeafA: { value: new THREE.Color() }, uLeafB: { value: new THREE.Color() }, uGlowCol: { value: new THREE.Color() },
   uLamps: { value: new Float32Array(16) },
+  uLive: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uChase: { value: new THREE.Vector4(1, 1, 1, 1) },
   uSnow: { value: 0 }, uBlades: { value: 200 }, uDetail: { value: 0 },
 };
 const LINKS = { uGrassA: 'grassA', uGrassB: 'grassB', uRockA: 'rockA', uRockB: 'rockB', uRockC: 'rockC', uDirt: 'dirt', uMarble: 'marble', uMarbleDark: 'marbleDark', uGlowCol: 'glow' };
@@ -156,6 +157,20 @@ const SURFACES = {
     }` },
   gold: { flat: 0, body: `vec4 b = tri(vW, n, 0.16), d = tri(vW, n, 0.6); float worn = smoothstep(0.52, 0.72, b.r); col = mix(vec3(1.0, 0.62, 0.22), vec3(0.42, 0.30, 0.18), worn); metal = 1.0 - worn * 0.5; rough = 0.24 + worn * 0.4 + d.b * 0.14; bump = d.b * 0.05 + b.g * 0.08; glow = vec3(1.0, 0.58, 0.22) * (1.0 - worn * 0.8) * (0.035 + 0.045 * uSnow);` },
   copper: { flat: 0, body: `vec4 b = tri(vW, n, 0.1), d = tri(vW, n, 0.5); float worn = smoothstep(0.38, 0.62, b.r + (1.0 - n.y) * 0.05); col = mix(vec3(0.86, 0.42, 0.22), vec3(0.20, 0.48, 0.42), worn); metal = 1.0 - worn * 0.75; rough = 0.3 + worn * 0.45; bump = d.b * 0.07;` },
+  steel: { flat: 0, body: /* glsl */ `
+    vec4 a = tri(vW, n, 0.045), b = tri(vW, n, 0.21), d = tri(vW, n, 0.85);
+    float run = texture2D(tDetail, vec2((abs(n.x) > abs(n.z) ? vW.z : vW.x) * 0.31, vW.y * 0.021)).r * (1.0 - abs(n.y));
+    float rust = smoothstep(0.52, 0.86, a.r * 0.30 + b.r * 0.26 + run * 0.46 + d.r * 0.16 + (d.b - 0.5) * 0.18);
+    vec3 paint = mix(vec3(0.115, 0.125, 0.135), vec3(0.165, 0.180, 0.188), smoothstep(0.3, 0.7, b.r)) * (0.80 + 0.40 * d.b) * mix(0.72, 1.0, smoothstep(0.62, 0.40, run));
+    col = mix(paint, mix(vec3(0.105, 0.045, 0.024), vec3(0.25, 0.105, 0.042), d.r), rust);
+    metal = mix(0.55, 0.08, rust); rough = mix(0.36, 0.88, rust) + (d.b - 0.5) * 0.16; bump = d.r * 0.016 + rust * d.b * 0.035;` },
+  bronze: { flat: 0, body: /* glsl */ `
+    vec4 a = tri(vW, n, 0.06), b = tri(vW, n, 0.26), d = tri(vW, n, 1.1);
+    float run = texture2D(tDetail, vec2((abs(n.x) > abs(n.z) ? vW.z : vW.x) * 0.4, vW.y * 0.026)).r * (1.0 - abs(n.y));
+    float aged = smoothstep(0.50, 0.82, a.r * 0.34 + b.r * 0.34 + run * 0.42 + (d.b - 0.5) * 0.2);
+    col = mix(mix(vec3(0.34, 0.185, 0.085), vec3(0.50, 0.29, 0.135), d.r), vec3(0.115, 0.165, 0.140), aged * 0.8);
+    metal = mix(0.95, 0.35, aged); rough = mix(0.30, 0.74, aged) + (d.b - 0.5) * 0.14; bump = d.b * 0.012 + aged * d.r * 0.012;` },
+  brass: { flat: 0, body: `vec4 b = tri(vW, n, 0.3), d = tri(vW, n, 1.3); float worn = smoothstep(0.42, 0.70, b.r); col = mix(vec3(0.92, 0.60, 0.24), vec3(0.24, 0.15, 0.08), worn * 0.85); metal = 1.0 - worn * 0.45; rough = 0.24 + worn * 0.4 + d.b * 0.10; bump = d.b * 0.012;` },
   glow: { flat: 0, body: `col = uGlowCol * 0.3; glow = uGlowCol * uGlowCol * 3.4 * (0.75 + 0.25 * sin(uClock.x * 1.7 + vW.y)); rough = 0.4;` },
   crystal: { flat: 0, body: /* glsl */ `
     vec4 b = tri(vW, n, 0.08), d = tri(vW, n, 0.4);
@@ -175,6 +190,9 @@ const SURFACES = {
 
 const cache = new Map();
 
+// Adds a surface with its own textures. `uniforms` is built on first use and the mesh's uv reaches the body as `vS`.
+export function registerSurface(kind, recipe) { SURFACES[kind] = recipe; }
+
 // A material shared by instanced and plain meshes makes three re-resolve its program on every
 // switch, so each use gets its own copy.
 export function surface(kind, instanced = false) {
@@ -185,11 +203,12 @@ export function surface(kind, instanced = false) {
   U.tDetail.value = detailTexture();
   const m = new THREE.MeshStandardMaterial({ vertexColors: kind === 'statue' });
   m.userData.kind = kind;
+  const own = m.userData.own = recipe.uniforms?.(), pars = own ? 'varying vec2 vS;\n' : '';
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, U, ATMOS);
-    shader.vertexShader = VERT_PARS + shader.vertexShader.replace('#include <project_vertex>', VERT_BODY);
+    Object.assign(shader.uniforms, U, ATMOS, own);
+    shader.vertexShader = VERT_PARS + pars + shader.vertexShader.replace('#include <project_vertex>', VERT_BODY + (own ? '\nvS = uv;' : ''));
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON}`)
+      .replace('#include <common>', `#include <common>\n${COMMON}${pars}${recipe.pars ?? ''}`)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', /* glsl */ `
         vec4 diffuseColor = vec4(1.0);
         vec3 n = normalize(vWN), col = vec3(0.5), glow = vec3(0.0); float rough = 0.9, metal = 0.0, bump = 0.0;
@@ -235,5 +254,14 @@ export function surface(kind, instanced = false) {
   return m;
 }
 
+// How strongly the sign around a world point is lit. uLive holds the centre and power of each sign that is on.
+export const LIVE_GLSL = /* glsl */ `
+uniform vec4 uLive[4];
+float livePower(vec3 p) {
+  float k = 0.0;
+  for (int i = 0; i < 4; i++) { vec3 d = p - uLive[i].xyz; if (dot(d, d) < 1600.0) k = max(k, uLive[i].w); }
+  return k;
+}
+`;
 export const surfaceUniforms = U;
 export { COMMON as SURFACE_GLSL };

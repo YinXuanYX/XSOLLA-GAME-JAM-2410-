@@ -26,7 +26,7 @@ Goal: keep the flying, replace everything around it. The levels, gameplay and gr
 | # | Name | Place | Idea |
 | --- | --- | --- | --- |
 | 1 | First Light | Grass islands and marble ruins at dawn | Learn the red/blue rhythm, then arches, a waterfall dive and a temple finish |
-| 2 | Stormcrown | Basalt spires in a violet storm | Climb a helix around one giant tower, then drop down its far side |
+| 2 | Stormcrown | Basalt spires in a violet storm | Fly straight in, take two left-hand laps up one giant tower, drop, then straight on. Marquee arrows mark every turn |
 | 3 | Moonwake | Snow, crystal and aurora by moonlight | Tight crystal caves, moving lanterns, a ride beside the whale |
 | 4 | Stormchase | Endless, day turns to night | A storm wall hunts you. Distance is the score. |
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ATMOS } from './atmosphere.js';
-import { surfaceUniforms } from './surfaces.js';
+import { LIVE_GLSL, surfaceUniforms } from './surfaces.js';
 import { detailTexture } from './textures.js';
 
 // Vertex lighting keeps the same palette while endless blends between biomes.
@@ -15,6 +15,10 @@ const colour = {
   copper: 'mix(vec3(0.75,0.34,0.12),vec3(0.13,0.35,0.36),t)',
   gold: 'vec3(1.0,0.58,0.17)',
   glow: 'uGlowCol * 3.2',
+  steel: 'mix(vec3(0.13,0.15,0.17),vec3(0.27,0.14,0.08),t*t)',
+  bronze: 'mix(vec3(0.40,0.23,0.11),vec3(0.16,0.17,0.13),t*t)',
+  brass: 'vec3(0.8,0.5,0.2)',
+  sign: 'vec3(0.80,0.42,0.07) * (0.20 + 0.80 * livePower(p.xyz))',
   thorn: 'vec3(1.6,0.055,0.23)',
   crystal: 'mix(vec3(0.12,0.8,1.7),vec3(0.83,0.23,1.8),t)',
   bark: 'vec3(0.28,0.15,0.07)',
@@ -41,15 +45,15 @@ export function lightTexture() {
 
 function materialFor(mesh, source, flat) {
   const attr = mesh.geometry.attributes;
-  const kind = source.userData.kind ?? (attr.aSurf ? 'body' : attr.aCloth ? 'cloth' : attr.aBend ? 'grass'
+  const kind = source.userData.kind?.replace(/^sign_.*/, 'sign') ?? (attr.aSurf ? 'body' : attr.aCloth ? 'cloth' : attr.aBend ? 'grass'
     : mesh.name === 'whale' ? 'whale' : source.map ? 'leaf' : attr.color ? 'painted' : 'plain');
-  const key = [kind, flat, mesh.isInstancedMesh, source.side, source.map?.id].join('/');
+  const key = [source.userData.kind ?? kind, flat, mesh.isInstancedMesh, source.side, source.map?.id].join('/');
   if (materials.has(key)) return materials.get(key);
-  const bright = ['glow', 'thorn', 'crystal'].includes(kind);
+  const bright = ['glow', 'thorn', 'crystal', 'sign'].includes(kind);
   const textured = !flat && ['terrain', 'rock', 'basalt', 'basaltRock', 'cave', 'marble', 'statue'].includes(kind);
   const snow = ['grass', 'terrain', 'rock', 'leaf', 'marble'].includes(kind);
   const material = new THREE.ShaderMaterial({
-    uniforms: { ...ATMOS, ...surfaceUniforms, map: { value: source.map }, tDetail: { value: textured ? lightTexture() : null } },
+    uniforms: { ...ATMOS, ...surfaceUniforms, map: { value: source.map }, tDetail: { value: textured ? lightTexture() : null }, ...source.userData.own },
     side: source.side,
     vertexColors: !!attr.color && ['painted', 'body', 'cloth', 'leaf'].includes(kind),
     vertexShader: /* glsl */ `
@@ -60,6 +64,7 @@ function materialFor(mesh, source, flat) {
       uniform float uSnow;
       varying vec3 vLit;
       varying vec2 vTex;
+      ${kind === 'sign' ? LIVE_GLSL + 'varying float vHaze;' : ''}
       void main() {
         #include <beginnormal_vertex>
         #include <skinbase_vertex>
@@ -81,7 +86,7 @@ function materialFor(mesh, source, flat) {
         ${kind === 'body' || kind === 'cloth' ? 'light += vec3(0.25);' : ''}
         float d = distance(cameraPosition,p.xyz);
         float haze = mix(min(0.75,d*uFogParams.x*0.78),1.0,smoothstep(uRange.x,uRange.y,d));
-        vLit = mix(${bright ? 'c' : 'c * light'},uHorizon,haze);
+        ${kind === 'sign' ? 'vHaze = haze; vLit = c;' : `vLit = mix(${bright ? 'c' : 'c * light'},uHorizon,haze);`}
         vTex = ${textured ? 'vec2(p.x + p.z*0.64, p.y + p.z*0.38 - p.x*0.23)*0.026' : 'uv'};
         gl_Position = projectionMatrix * viewMatrix * p;
       }`,
@@ -89,10 +94,14 @@ function materialFor(mesh, source, flat) {
       varying vec3 vLit;
       varying vec2 vTex;
       uniform sampler2D map, tDetail;
+      ${kind === 'sign' ? 'uniform sampler2D tPools, tPlan; uniform vec4 uChase; uniform vec3 uHorizon; varying float vHaze;' : ''}
       void main() {
         ${kind === 'leaf' ? 'if (texture2D(map,vTex).a < 0.38) discard;' : ''}
         vec3 c = vLit;
         ${textured ? 'vec4 grain = texture2D(tDetail,vTex); c *= 0.54 + 0.6*grain.r + 0.19*grain.b + 0.14*grain.g;' : ''}
+        ${kind === 'sign' ? `float lit = dot(texture2D(tPools,vTex),uChase);
+        c *= mix(0.10,1.0,smoothstep(0.44,0.56,texture2D(tPlan,vTex).b)) * (0.62 + 1.5*lit);
+        c = mix(c,uHorizon,vHaze);` : ''}
         gl_FragColor = vec4(c,1.0);
       }`,
   });

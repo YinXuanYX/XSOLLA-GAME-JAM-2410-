@@ -33,13 +33,12 @@ const RECIPES = {
   wall2: () => solid('marble', S.wall({ seed: 2, length: 16, height: 7 })),
   rotunda: () => solid('marble', S.rotunda({})),
   obelisk: () => solid('marble', S.obelisk({})),
-  ...Object.fromEntries([1, 2, 3, 4].map((seed) => [`basalt${seed}`, () => solid('basalt', S.basalt({ seed, radius: 11 + seed * 3.2, height: 34 + seed * 10, dome: 0.4 + seed * 0.06 }))])),
+  ...Object.fromEntries([1, 2, 3, 4].map((seed) => [`basalt${seed}`, () => solid('basalt', S.basalt({ seed, radius: 11 + seed * 3.2, height: 34 + seed * 10, below: 112, dome: 0.4 + seed * 0.06 }))])),
   basaltPad: () => solid('basalt', S.basalt({ seed: 6, radius: 25, height: 0.01, below: 52, dome: 0 })),
   spire: () => {
     const { stone, trim, glow } = S.spire({});
     return layered([{ kind: 'basalt', geometry: stone }, { kind: 'copper', geometry: trim }, { kind: 'glow', geometry: glow }]);
   },
-  ...Object.fromEntries([1, 2, 3].map((seed) => [`shard${seed}`, () => solid('basalt', S.ringShard({ seed, radius: 104, arc: 0.24 + seed * 0.12 }))])),
   ...Object.fromEntries([1, 2, 3].map((seed) => [`crystal${seed}`, () => solid('crystal', S.crystals({ seed, count: 7 + seed * 2, size: 8 + seed * 3 }))])),
   ...Object.fromEntries([1, 2].map((seed) => [`thorns${seed}`, () => solid('thorn', S.thorns({ seed }), { lethal: true, hookable: false })])),
   ...Object.fromEntries([1, 2, 3].map((seed) => [`boulder${seed}`, () => solid('rock', S.boulder({ seed, size: 3 }))])),

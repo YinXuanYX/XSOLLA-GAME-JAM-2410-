@@ -85,9 +85,10 @@ export class Lanterns {
     let next = null, count = 0, lamp = 0;
     const lamps = surfaceUniforms.uLamps.value;
     if (quality.detail) lamps.fill(0);
-    const reachLimit = Math.min(900, quality.distance);
+    const reachLimit = Math.min(900, quality.distance, level.sight), fade = reachLimit > 350 ? Math.min(400, reachLimit - 350) : 70;
     for (const l of level.lanterns) {
       const ahead = l.s - run.s;
+      if (Math.abs(ahead) > level.sight) continue;
       if (Math.abs(ahead) > reachLimit && l.home.distanceToSquared(camera.position) > 380 ** 2) continue;
       const i = count++, p = level.lanternAt(l, run.clock);
       const used = run.clock - (run.used.get(l) ?? -99) < 1.4;
@@ -99,12 +100,13 @@ export class Lanterns {
         const distance = p.distanceTo(camera.position);
         if (distance < 120) {
           p.toArray(lamps, lamp);
-          const fade = 1 - THREE.MathUtils.smoothstep(distance, 78, 120);
-          lamps[lamp + 3] = (l.side === 'left' ? -1 : 1) * fade * (1 + heat[l.index]);
+          const near = 1 - THREE.MathUtils.smoothstep(distance, 78, 120);
+          lamps[lamp + 3] = (l.side === 'left' ? -1 : 1) * near * (1 + heat[l.index]);
           lamp += 4;
         }
       }
-      const size = (1 + heat[l.index] * 0.55) * (isNext ? 1.12 + 0.06 * Math.sin(time * 6) : 1);
+      const reach = Math.min(1, Math.max(0, (reachLimit - Math.abs(ahead)) / fade));
+      const size = (1 + heat[l.index] * 0.55) * (isNext ? 1.12 + 0.06 * Math.sin(time * 6) : 1) * (level.sight < Infinity ? reach : 1);
       _q.setFromEuler(_e.set(Math.sin(time * 0.7 + l.index) * 0.12, time * (isNext ? 1.5 : 0.5) + l.index, Math.cos(time * 0.6 + l.index) * 0.12));
       _m.compose(_v.set(p.x, p.y + Math.sin(time * 1.1 + l.index) * 0.25, p.z), _q, _s.setScalar(size));
       this.frames.setMatrixAt(i, _m);
@@ -112,7 +114,6 @@ export class Lanterns {
       const color = sideColor(l.side), dim = ahead < 0 ? 0.45 : 1, power = (isNext ? 1.9 : 1.35) * dim + heat[l.index] * 4;
       this.cores.instanceColor.setXYZ(i, color.r * power + heat[l.index], color.g * power + heat[l.index], color.b * power + heat[l.index]);
       aPos.setXYZ(i, p.x, p.y, p.z);
-      const reach = Math.min(1, Math.max(0, (reachLimit - Math.abs(ahead)) / Math.min(400, reachLimit - 350)));
       aTint.setXYZW(i, color.r, color.g, color.b, (isNext ? 1.0 : 0.62) * dim * reach + heat[l.index]);
       const sizeK = quality.light ? 0.67 : 1;
       aSize.setXY(i, (6.2 + heat[l.index] * 9) * sizeK, (isNext ? 0.026 : 0.012) * sizeK);
@@ -185,6 +186,7 @@ const MEMBRANE = {
 
 export class Gates {
   constructor(level, detail) {
+    this.level = level;
     this.group = new THREE.Group();
     const n = level.gates.length + 1;
     this.frames = new THREE.InstancedMesh(gateFrame(), surface('gold', true), n);
@@ -205,7 +207,7 @@ export class Gates {
       root.lookAt(_v.copy(gate.position).add(gate.normal));
       root.scale.setScalar(gate.radius);
       root.updateMatrix();
-      return { gate, matrix: root.matrix, spin: 0, pop: 1, on: 1, next: 0 };
+      return { gate, home: root.matrix.clone(), matrix: root.matrix, spin: 0, pop: 1, on: 1, next: 0, show: 1 };
     });
   }
 
@@ -215,8 +217,14 @@ export class Gates {
 
   update(dt, time, run, camera, quality) {
     let count = 0, discs = 0;
+    const { sight } = this.level;
     this.items.forEach((g, i) => {
-      const passed = i < run.nextGate, next = i === run.nextGate;
+      const passed = i < run.nextGate, next = i === run.nextGate, ahead = g.gate.s - run.s;
+      if (sight < Infinity) {
+        g.show += (Number(next || g.gate.finish || (ahead < sight && ahead > -70)) - g.show) * damp(6, dt);
+        if (g.show < 0.02) return;
+        g.matrix.copy(g.home).scale(_s.setScalar(g.show));
+      }
       if (Math.abs(g.gate.s - run.s) > Math.min(1100, quality.distance)
         && g.gate.position.distanceToSquared(camera.position) > (350 + g.gate.radius) ** 2) return;
       g.pop = Math.min(1, g.pop + dt * 1.7);
@@ -258,17 +266,17 @@ export class Motes {
   reset() { this.fade.fill(1); }
 
   update(dt, time, run) {
-    const { aPos, aTint, aSize } = this.mesh.geometry.attributes, p = run.flight.position;
+    const { aPos, aTint, aSize } = this.mesh.geometry.attributes, p = run.flight.position, far = Math.min(420, this.level.sight);
     this.level.motes.forEach((m, i) => {
       const ahead = m.s - run.s;
-      if (ahead < -40 || ahead > 420) return this.shown[i] && (this.shown[i] = 0, aSize.setXY(i, 0, 0));
+      if (ahead < -40 || ahead > far) return this.shown[i] && (this.shown[i] = 0, aSize.setXY(i, 0, 0));
       this.shown[i] = 1;
       if (run.taken[i]) this.fade[i] = Math.max(0, this.fade[i] - dt * 5);
       const f = this.fade[i], pull = run.taken[i] ? 1 - f : 0;
       _v.copy(m.position).lerp(p, pull);
       _v.y += Math.sin(time * 2.4 + i * 0.9) * 0.22;
       aPos.setXYZ(i, _v.x, _v.y, _v.z);
-      const fade = Math.min(1, (420 - ahead) / 160);
+      const fade = Math.min(1, (far - ahead) / 160);
       aTint.setXYZW(i, 1.0, 0.70, 0.30, fade * (run.taken[i] ? f * 2 : 0.85 + 0.15 * Math.sin(time * 5 + i)));
       aSize.setXY(i, run.taken[i] ? 1.6 * f : 0.95, 0.0045);
     });
@@ -276,11 +284,11 @@ export class Motes {
   }
 }
 
-// Visible wind: long streaks that spiral along the flown line.
+// Visible wind: long streaks that spiral along the flown line. `show` draws it narrower than it reaches.
 export function windTunnel(level, current, detail) {
   const points = [];
   for (let s = current.from - 20; s <= current.to + 10; s += 12) points.push(level.flown(Math.max(0, s)).clone());
-  const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), points.length * 5, current.radius * 0.8, 40, false);
+  const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), points.length * 5, (current.show ?? current.radius) * 0.8, 40, false);
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms: { ...ATMOS, tDetail: { value: detail }, uLength: { value: current.to - current.from } },
     vertexShader: 'varying vec2 vUv; varying float vD; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }',

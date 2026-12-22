@@ -7,6 +7,7 @@ import { detailTexture } from '../render/textures.js';
 import { PALETTES, applyPalette, surface } from '../render/surfaces.js';
 import { prefab } from './prefabs.js';
 import { Gates, Lanterns, Motes, windTunnel } from './markers.js';
+import { SignLights } from './bulbs.js';
 import { Drift, Mist, StormWall, waterfall } from './scenery.js';
 import { createBirds, createWhale } from './setpieces.js';
 
@@ -44,8 +45,9 @@ export class LevelView {
     this.lanterns = new Lanterns(level);
     this.gates = new Gates(level, detailTexture());
     this.motes = new Motes(level);
-    this.root.add(this.lanterns.group, this.gates.group);
-    this.fx.add(this.lanterns.halos, this.lanterns.beam, this.gates.membrane, this.motes.group);
+    this.signs = new SignLights(level);
+    this.root.add(this.lanterns.group, this.gates.group, this.signs.group);
+    this.fx.add(this.signs.glow, this.lanterns.halos, this.lanterns.beam, this.gates.membrane, this.motes.group);
     this.tunnels = level.currents.map(c => windTunnel(level, c, detailTexture()));
     for (const mesh of this.tunnels) this.fx.add(mesh);
 
@@ -160,6 +162,7 @@ export class LevelView {
     this.lanterns.update(dt, time, run, camera, q);
     this.gates.update(dt, time, run, camera, q);
     this.motes.update(dt, time, run);
+    this.signs.update(dt, time, run, camera, q);
     const sun = pipeline.sun;
     if (q.shadow) {
       this.shadow ??= sun.shadow.clone();
@@ -237,6 +240,7 @@ export class LevelView {
         o.customDepthMaterial?.dispose();
       });
     }
+    this.signs.dispose();
     this.whale.dispose();
   }
 }

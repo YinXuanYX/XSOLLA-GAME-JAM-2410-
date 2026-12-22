@@ -7,6 +7,9 @@ function read() {
   try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; }
 }
 
+// Where a course keeps its record. A redrawn route gets a new `slot`, so old times and ghosts are never raced on it.
+export const slotOf = (course) => course.slot ?? course.id;
+
 export class Save {
   constructor() {
     const data = read();
@@ -20,10 +23,10 @@ export class Save {
 
   // Returns the record before this run plus whether this run beat it.
   submit(course, value, splits, ghost) {
-    const old = this.records[course.id];
+    const old = this.records[slotOf(course)];
     const better = !old || (course.endless ? value > old.best : value < old.best);
     const medal = medalFor(course, value);
-    if (better) this.records[course.id] = { best: value, medal, splits, ghost };
+    if (better) this.records[slotOf(course)] = { best: value, medal, splits, ghost };
     else if (RANK.indexOf(medal) > RANK.indexOf(old.medal)) old.medal = medal;
     this.write();
     return { old, better, medal };

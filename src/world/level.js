@@ -8,6 +8,7 @@ import { Track } from './track.js';
 import { prefab, registerPrefab } from './prefabs.js';
 import { rockArch, tunnel } from './shapes.js';
 import { endlessCourse } from './endless.js';
+import { raiseSigns } from './signs.js';
 
 registerPrefab('archStorm', () => {
   const geometry = rockArch({ seed: 9, span: 60, rise: 42, thick: 9 });
@@ -16,8 +17,8 @@ registerPrefab('archStorm', () => {
 
 mergeSetpieces();
 
-const matrixOf = (position, yaw = 0, tilt = 0, scale = 1) => new Matrix4().compose(
-  position, new Quaternion().setFromEuler(new Euler(0, yaw, tilt, 'YXZ')), new Vector3(scale, scale, scale));
+const matrixOf = (position, yaw = 0, tilt = 0, scale = 1, pitch = 0) => new Matrix4().compose(
+  position, new Quaternion().setFromEuler(new Euler(pitch, yaw, tilt, 'YXZ')), new Vector3(scale, scale, scale));
 
 // Turns course data into solids, lanterns, gates and motes. No rendering in here.
 export class Level {
@@ -31,12 +32,15 @@ export class Level {
     this.spawnYaw = this.track.yaw(20);
     this.currents = this.course.currents ?? [];
     this.hints = this.course.hints ?? [];
+    // How far down the line markers show. A course that crosses over itself keeps this short.
+    this.sight = this.course.sight ?? Infinity;
     this.motes = [];
     this.line = null;
     if (baked) this.#index(baked.line);
     this.#gates();
     this.#lanterns();
     if (props) for (const p of this.course.props) this.#prop(p);
+    this.signs = props ? raiseSigns(this) : [];
     if (baked) this.#sowMotes();
   }
 
@@ -121,8 +125,6 @@ export class Level {
       position = new Vector3();
       yaw = 0;
     }
-    if (o.ring) yaw = this.track.yaw(s) - Math.PI / 2 + (r > 0 ? 0 : Math.PI);
-    if (o.ring) yaw += Math.PI / 2;
     // Briars never sit right after a checkpoint or on the side the next lantern pulls you to.
     if (prefab(name).lethal) {
       if (this.gates.some((g) => s > g.s - 25 && s < g.s + 120)) return;
@@ -156,7 +158,7 @@ export class Level {
 
   place(name, position, yaw = 0, tilt = 0, scale = 1, options = {}) {
     const p = prefab(name);
-    const matrix = matrixOf(position, yaw, tilt, scale);
+    const matrix = matrixOf(position, yaw, tilt, scale, options.pitch);
     const item = this.solids.add(p, matrix);
     const placement = { name, prefab: p, matrix, scale, options, item, position: position.clone(), yaw };
     this.placements.push(placement);

@@ -57,7 +57,7 @@ function paintSky(name) {
 
 const COURSES = [
   { id: 1, name: 'First Light', tagline: 'Learn the rhythm. Red, blue, release.', biome: 'dawn', endless: false, medals: { author: 34.2, gold: 38, silver: 46, bronze: 60 } },
-  { id: 2, name: 'Stormcrown', tagline: 'Climb the great spire, then fall off the far side.', biome: 'storm', endless: false, medals: { author: 48.5, gold: 54, silver: 66, bronze: 85 } },
+  { id: 2, name: 'Stormcrown', tagline: 'Twice round the tower. Then fall off it.', biome: 'storm', endless: false, medals: { author: 48.5, gold: 54, silver: 66, bronze: 85 } },
   { id: 3, name: 'Moonwake', tagline: 'Crystal caves, moving lanterns and a whale.', biome: 'night', endless: false, medals: { author: 58, gold: 65, silver: 79, bronze: 100 } },
   { id: 4, name: 'Stormchase', tagline: 'The storm is right behind you. How far can you get?', biome: 'storm', endless: true, medals: { author: 5000, gold: 3000, silver: 1800, bronze: 900 } },
 ];
