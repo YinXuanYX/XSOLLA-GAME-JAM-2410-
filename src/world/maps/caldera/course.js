@@ -54,7 +54,7 @@ export default {
     { s: 0, text: 'The vents blow on a steady beat. Be over one <b>as it blows</b>.' }, { s: 330, text: 'Fly <b>low and fast</b> over the lava to fill Flow. Do not touch it.' },
     { s: 840, text: 'Hook the ore bucket.' }, { s: 1270, text: 'Catch the vent past the falls and go <b>over</b> the ridge.' }, { s: 2200, text: 'Let the hot air carry you up.' },
   ],
-  podium: { ahead: 80, u: -20 },
+  podium: { ahead: 78, u: -19.55 },
   // s, right, up, spread, size, how many: smoke that hangs in one place.
   smoke: [[2480, -34, 4, 26, 34, 7], [2490, 36, 0, 26, 34, 7], [2570, 0, 34, 34, 40, 7], [2620, -46, -30, 30, 38, 5], [2620, 46, -26, 30, 38, 5], [1964, 0, 30, 24, 26, 4], [2270, 0, 34, 24, 28, 4]],
   props: [
@@ -97,7 +97,7 @@ export default {
     ['ruin2', 3098, 34, -34, { yaw: 0.4 }], ['ruin1', 3208, -40, -44, { yaw: 1.1 }],
     ['chainSpan', 3256, 0, 48, { scale: 1.3, fixed: true }],
     // The Anvil.
-    ['anvil', 9999, 0, -20, { ahead: 92, fixed: true }], ['blade', 9999, 14, -16.5, { ahead: 106, yaw: 0.05, pitch: 0.62, fixed: true }], ['anvilRock', 9999, 0, -65, { ahead: 104 }], ['hammer', 9999, 96, -52, { ahead: 96, yaw: 0.7, tilt: 0.5, fixed: true }],
+    ['anvil', 9999, 0, -20, { ahead: 92, fixed: true }], ['blade', 9999, 14, -18.6, { ahead: 109, yaw: 0.05, pitch: 0.28, fixed: true }], ['anvilRock', 9999, 0, -65, { ahead: 104 }], ['hammer', 9999, 96, -52, { ahead: 96, yaw: 0.7, tilt: 0.5, fixed: true }],
     ['pillar1', 9999, -118, -40, { ahead: 60, fixed: true }], ['pillar3', 9999, 122, -40, { ahead: 150, fixed: true }],
   ],
   // Too far to reach: x, y, z, scale. Decor draws them as one mesh.
