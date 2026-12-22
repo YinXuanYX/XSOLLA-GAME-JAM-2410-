@@ -166,7 +166,7 @@ const BODY = /* glsl */ `
     vec2 tilt = (vec2(hash2(id + seat), hash2(id + seat + 9.0)) - 0.5) * (pane ? 0.030 : 0.05) * (1.0 - smoothstep(200.0, 500.0, dist));
     vec3 m = normalize(n + T * tilt.x + B * tilt.y + (fine.r - 0.5) * 0.02 * close * B), r = reflect(v, m);
     float away = max(dot(r, n), 0.10), path = 58.0 / away, lod = 0.8 + log2(1.0 + (dist + path) * 0.0011), fresnel = (pane ? 0.11 : 0.05) + 0.89 * pow(1.0 - face, 5.0);
-    vec3 hit = vW + r * path, mirror = opposite(dot(hit, T), hit.y, r, lod);
+    vec3 hit = vW + r * path, mirror = dist < 420.0 ? opposite(dot(hit, T), hit.y, r, lod) : skyBase(r) * 0.6 + 0.01;
     // Frames in the plane of the glass, then the reveal round it.
     vec2 rim = 0.055 / (size * (lo.zw - lo.xy)); float bar = pane ? 0.0 : max(step(min(h.x, 1.0 - h.x), rim.x), step(min(h.y, 1.0 - h.y), rim.y));
     if (!pane && kind != 9) bar = max(bar, max(step(abs(h.x - 0.5), rim.x * 0.5), step(abs(h.y - 0.74), rim.y * 0.5) * step(0.5, style)));

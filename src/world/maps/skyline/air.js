@@ -1,49 +1,17 @@
 import * as THREE from 'three';
 import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
+import { Pass, target } from '../../../render/pass.js';
 import { cloudVolume, detailTexture } from '../../../render/textures.js';
 import { STREET } from './facade.js';
 import { VOLUME_GLSL } from './glows.js';
 
-// One full screen pass does the wet work: mirrors in the puddles, neon caught by the haze, and the
-// lit smog that hides the streets.
-const AIR = /* glsl */ `
+// Neon caught by the haze and the lit smog that hides the streets, marched at half size.
+const THICK = /* glsl */ `
 precision highp sampler3D;
-varying vec3 vRay;
-uniform sampler2D tDetail, tDepth, tScene; uniform sampler3D tVolume; uniform mat4 uViewProj; uniform vec2 uScreen; uniform float uSteps, uHaze, uMirror;
+varying vec2 vUv;
+uniform sampler2D tDetail, tDepth; uniform sampler3D tVolume; uniform mat4 uInvViewProj; uniform vec3 uEye; uniform float uSteps, uHaze;
 ${SKY_GLSL}${STREET}${VOLUME_GLSL}
 const float TOP = -30.0, FLOOR = -128.0;
-
-vec3 at(vec2 uv, vec2 o, vec3 ray, vec3 rx, vec3 ry) { return normalize(ray + rx * o.x + ry * o.y) * texture2D(tDepth, uv + o / uScreen).r; }
-
-// Reflections in anything flat and wet. The floor is found from depth, the picture is this frame's.
-vec4 puddle(vec2 uv, vec3 ray, float dist) {
-  if (dist > 260.0) return vec4(0.0);
-  vec3 rx = dFdx(ray), ry = dFdy(ray), p = normalize(ray) * dist;
-  vec3 a = at(uv, vec2(1.0, 0.0), ray, rx, ry) - p, b = p - at(uv, vec2(-1.0, 0.0), ray, rx, ry), c = at(uv, vec2(0.0, 1.0), ray, rx, ry) - p, d = p - at(uv, vec2(0.0, -1.0), ray, rx, ry);
-  vec3 n = normalize(cross(dot(a, a) < dot(b, b) ? a : b, dot(c, c) < dot(d, d) ? c : d));
-  if (n.y < 0.985) return vec4(0.0);
-  vec3 w = cameraPosition + p, v = normalize(p);
-  float pool = smoothstep(0.40, 0.54, texture2D(tDetail, w.xz * 0.017).r * 0.62 + texture2D(tDetail, w.xz * 0.055).r * 0.42);
-  vec2 rough = texture2D(tDetail, w.xz * 0.31 + uClock.x * 0.05).rg - 0.5;
-  vec3 r = reflect(v, normalize(vec3(rough.x * mix(0.09, 0.012, pool), 1.0, rough.y * mix(0.09, 0.012, pool))));
-  float fresnel = 0.04 + 0.96 * pow(1.0 - max(-v.y, 0.0), 4.0), t = 0.6, jump = 0.6;
-  float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-  t += jump * j;
-  for (int i = 0; i < 26; i++) {
-    vec4 q = uViewProj * vec4(w + r * t, 1.0);
-    vec2 s = q.xy / q.w * 0.5 + 0.5;
-    if (q.w < 0.0 || s.x < 0.0 || s.x > 1.0 || s.y > 1.0 || s.y < 0.0) break;
-    float far = distance(w + r * t, cameraPosition), gap = far - texture2D(tDepth, s).r;
-    if (gap > 0.0 && gap < jump * 2.2 + 0.4) {
-      for (int k = 0; k < 4; k++) { jump *= 0.5; t += gap > 0.0 ? -jump : jump; q = uViewProj * vec4(w + r * t, 1.0); s = q.xy / q.w * 0.5 + 0.5; gap = distance(w + r * t, cameraPosition) - texture2D(tDepth, s).r; }
-      vec2 e = smoothstep(vec2(0.0), vec2(0.08), s) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - s);
-      float k = clamp(fresnel * mix(0.40, 1.15, pool), 0.0, 0.92) * e.x * e.y * smoothstep(260.0, 160.0, dist);
-      return vec4(min(texture2D(tScene, s).rgb, vec3(6.0)) * k, k);
-    }
-    t += jump; jump *= 1.24;
-  }
-  return vec4(0.0);
-}
 
 float thick(vec3 p, out float lid) {
   float swell = texture2D(tDetail, p.xz * 0.00115 + uClock.x * 0.0004).r, puff = texture(tVolume, vec3(p.xz * 0.0052 + uClock.x * 0.0009, p.y * 0.0075)).r;
@@ -53,10 +21,9 @@ float thick(vec3 p, out float lid) {
 }
 
 void main() {
-  vec3 d = normalize(vRay), eye = cameraPosition;
-  vec2 uv = gl_FragCoord.xy / uScreen;
-  float scene = texture2D(tDepth, uv).r, jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-  vec4 wet = uMirror > 0.5 && d.y < 0.0 ? puddle(uv, vRay, scene) : vec4(0.0);
+  vec4 far = uInvViewProj * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
+  vec3 eye = uEye, d = normalize(far.xyz / far.w - eye);
+  float scene = texture2D(tDepth, vUv).r, jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
 
   vec3 haze = vec3(0.0);
   float reach = min(scene, 380.0), past = 0.0;
@@ -90,25 +57,80 @@ void main() {
     }
     if (weight > 0.001) smog = applyAir(sum / weight, eye, d * (mean / weight)) * (1.0 - trans);
   }
-  gl_FragColor = vec4(smog + haze + wet.rgb * trans, 1.0 - trans * (1.0 - wet.a));
+  gl_FragColor = vec4(smog + haze, trans);
+}`;
+
+// Lays that over the picture without bleeding across edges, after mirroring the city in every puddle.
+const WET = /* glsl */ `
+varying vec3 vRay;
+uniform sampler2D tDetail, tDepth, tScene, tThick; uniform mat4 uViewProj; uniform vec2 uScreen, uHalf; uniform float uMirror; uniform vec3 uClock;
+vec3 at(vec2 uv, vec2 o, vec3 ray, vec3 rx, vec3 ry) { return normalize(ray + rx * o.x + ry * o.y) * texture2D(tDepth, uv + o / uScreen).r; }
+
+// Reflections in anything flat and wet. The floor is found from depth, the picture is this frame's.
+vec4 puddle(vec2 uv, vec3 ray, float dist) {
+  if (dist > 260.0) return vec4(0.0);
+  vec3 rx = dFdx(ray), ry = dFdy(ray), p = normalize(ray) * dist;
+  vec3 a = at(uv, vec2(1.0, 0.0), ray, rx, ry) - p, b = p - at(uv, vec2(-1.0, 0.0), ray, rx, ry), c = at(uv, vec2(0.0, 1.0), ray, rx, ry) - p, d = p - at(uv, vec2(0.0, -1.0), ray, rx, ry);
+  vec3 n = normalize(cross(dot(a, a) < dot(b, b) ? a : b, dot(c, c) < dot(d, d) ? c : d));
+  if (n.y < 0.985) return vec4(0.0);
+  vec3 w = cameraPosition + p, v = normalize(p);
+  float pool = smoothstep(0.40, 0.54, texture2D(tDetail, w.xz * 0.017).r * 0.62 + texture2D(tDetail, w.xz * 0.055).r * 0.42);
+  vec2 rough = texture2D(tDetail, w.xz * 0.31 + uClock.x * 0.05).rg - 0.5;
+  vec3 r = reflect(v, normalize(vec3(rough.x * mix(0.09, 0.012, pool), 1.0, rough.y * mix(0.09, 0.012, pool))));
+  float fresnel = 0.04 + 0.96 * pow(1.0 - max(-v.y, 0.0), 4.0), t = 0.6, jump = 0.6;
+  float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  t += jump * j;
+  for (int i = 0; i < 26; i++) {
+    vec4 q = uViewProj * vec4(w + r * t, 1.0);
+    vec2 s = q.xy / q.w * 0.5 + 0.5;
+    if (q.w < 0.0 || s.x < 0.0 || s.x > 1.0 || s.y > 1.0 || s.y < 0.0) break;
+    float far = distance(w + r * t, cameraPosition), gap = far - texture2D(tDepth, s).r;
+    if (gap > 0.0 && gap < jump * 2.2 + 0.4) {
+      for (int k = 0; k < 4; k++) { jump *= 0.5; t += gap > 0.0 ? -jump : jump; q = uViewProj * vec4(w + r * t, 1.0); s = q.xy / q.w * 0.5 + 0.5; gap = distance(w + r * t, cameraPosition) - texture2D(tDepth, s).r; }
+      vec2 e = smoothstep(vec2(0.0), vec2(0.08), s) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - s);
+      float k = clamp(fresnel * mix(0.40, 1.15, pool), 0.0, 0.92) * e.x * e.y * smoothstep(260.0, 160.0, dist);
+      return vec4(min(texture2D(tScene, s).rgb, vec3(6.0)) * k, k);
+    }
+    t += jump; jump *= 1.24;
+  }
+  return vec4(0.0);
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uScreen, g = uv * uHalf - 0.5, f = fract(g), base = (floor(g) + 0.5) / uHalf;
+  float d = min(texture2D(tDepth, uv).r, 4000.0), w = 0.0; vec4 s = vec4(0.0);
+  for (int i = 0; i < 4; i++) {
+    vec2 o = vec2(i & 1, i >> 1), q = base + o / uHalf; float e = min(texture2D(tDepth, q).r, 4000.0);
+    float k = (mix(1.0 - f.x, f.x, o.x) * mix(1.0 - f.y, f.y, o.y) + 0.002) / (0.02 + abs(e - d) / min(e, d));
+    s += texture2D(tThick, q) * k; w += k;
+  }
+  s /= w;
+  vec4 wet = uMirror > 0.5 && vRay.y < 0.0 ? puddle(uv, vRay, d) : vec4(0.0);
+  gl_FragColor = vec4(s.rgb + wet.rgb * s.a, 1.0 - s.a * (1.0 - wet.a));
 }`;
 
 export class Air {
   constructor(volume) {
-    this.uniforms = {
-      ...ATMOS, ...volume, tDetail: { value: detailTexture() }, tVolume: { value: cloudVolume() }, tDepth: { value: null }, tScene: { value: null }, uScreen: { value: new THREE.Vector2() },
-      uSteps: { value: 20 }, uHaze: { value: 10 }, uMirror: { value: 1 }, uViewProj: { value: new THREE.Matrix4() }, uInvViewProj: { value: new THREE.Matrix4() },
-    };
+    const scene = { tDetail: { value: detailTexture() }, tDepth: { value: null } };
+    this.thick = new Pass(THICK, { ...ATMOS, ...volume, ...scene, tVolume: cloudVolume(), uInvViewProj: new THREE.Matrix4(), uEye: new THREE.Vector3(), uSteps: 20, uHaze: 10 });
+    this.volume = volume.tLight.value;
+    this.uniforms = { ...ATMOS, ...scene, tScene: { value: null }, tThick: { value: null }, uScreen: { value: new THREE.Vector2() }, uHalf: { value: new THREE.Vector2(1, 1) }, uMirror: { value: 1 }, uViewProj: { value: new THREE.Matrix4() }, uInvViewProj: this.thick.uniforms.uInvViewProj };
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-      uniforms: this.uniforms, fragmentShader: AIR,
+      uniforms: this.uniforms, fragmentShader: WET,
       vertexShader: 'uniform mat4 uInvViewProj; varying vec3 vRay; void main() { vec4 p = uInvViewProj * vec4(position.xy, 1.0, 1.0); vRay = p.xyz / p.w - cameraPosition; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = -20;
+    // Drawn from inside the frame, once this frame's depth is ready.
+    this.mesh.onBeforeRender = (renderer) => {
+      const back = renderer.getRenderTarget();
+      this.thick.render(renderer, this.half);
+      renderer.setRenderTarget(back);
+    };
     // Low has no depth to march through, so there the smog is a rolling sheet.
     this.floor = new THREE.Mesh(new THREE.PlaneGeometry(2200, 2200, 56, 56).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-      uniforms: { ...ATMOS, tDetail: this.uniforms.tDetail },
+      uniforms: { ...ATMOS, tDetail: scene.tDetail },
       vertexShader: 'varying vec3 vP; uniform sampler2D tDetail; void main() { vec3 p = position + vec3(cameraPosition.x, -62.0, cameraPosition.z); p.y += (texture2D(tDetail, p.xz * 0.0015).r - 0.5) * 34.0; vP = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
       fragmentShader: /* glsl */ `varying vec3 vP; uniform sampler2D tDetail; uniform vec3 uHorizon, uMid, uClock; ${STREET}
         void main() {
@@ -122,23 +144,29 @@ export class Air {
   }
 
   setQuality(q) {
+    const u = this.thick.uniforms;
     this.mesh.visible = !q.light;
     this.floor.visible = q.light;
-    this.uniforms.uSteps.value = q.detail ? 36 : q.ao ? 24 : 15;
-    this.uniforms.uHaze.value = q.detail ? 14 : q.ao ? 9 : 6;
+    this.scale = q.detail ? 0.6 : 0.5;
+    u.uSteps.value = q.detail ? 36 : q.ao ? 24 : 15;
+    u.uHaze.value = q.detail ? 14 : q.ao ? 10 : 6;
     this.uniforms.uMirror.value = q.ao ? 1 : 0;
   }
 
   update(camera, pipeline) {
-    const u = this.uniforms;
-    u.tDepth.value = pipeline.linear?.texture ?? null;
-    u.tScene.value = pipeline.light ? null : pipeline.a.texture;
+    if (pipeline.light) return;
+    const { uniforms: u, thick: { uniforms: t } } = this, w = Math.round(pipeline.w * this.scale), h = Math.round(pipeline.h * this.scale);
+    if (this.half?.width !== w || this.half.height !== h) { this.half?.dispose(); this.half = target(w, h); u.uHalf.value.set(w, h); }
+    u.tThick.value = this.half.texture;
+    u.tDepth.value = pipeline.linear.texture;
+    u.tScene.value = pipeline.a.texture;
     u.uScreen.value.set(pipeline.w, pipeline.h);
     u.uViewProj.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    u.uInvViewProj.value.copy(u.uViewProj.value).invert();
+    t.uInvViewProj.value.copy(u.uViewProj.value).invert();
+    t.uEye.value.copy(camera.position);
   }
 
-  dispose() { this.floor.geometry.dispose(); this.floor.material.dispose(); this.uniforms.tLight.value.dispose(); }
+  dispose() { this.floor.geometry.dispose(); this.floor.material.dispose(); this.volume.dispose(); this.half?.dispose(); this.thick.material.dispose(); }
 }
 
 // Low cloud over the city, lit from underneath by whatever quarter lies below it.

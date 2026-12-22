@@ -169,10 +169,10 @@ const DESIGNS = {
       const y = base + i * tier, s = S - i * 2.1, p = chamfer(s, s, 3), wide = chamfer(s + 9, s + 9, 2.4);
       homes(k, i % 2 ? RUST : SAND, 4 + i, 2.0).prism(p, y, y + tier); slabs(k, p, y + 4, y + tier - 2, FLOOR, 0.32, 0.22, i % 2 ? SAND : RUST);
       metal(k, slate).prism(p, y - 2.2, y + 0.6, { to: wide, solid: false }).prism(wide, y + 0.6, y + 3.2, { to: scale(p, 1.02), solid: false });
-      if (k.detail) { for (const [q, z0, z1] of [[1, y + 0.8, y + 3.3]]) wide.forEach((a, j) => { const b = wide[(j + 1) % 8], c = p[j], d = p[(j + 1) % 8], m = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.8)); for (let t = 0; t <= m * q; t++) { const u = t / m; k.bar([a[0] + (b[0] - a[0]) * u, z0, a[1] + (b[1] - a[1]) * u], [c[0] + (d[0] - c[0]) * u, z1, c[1] + (d[1] - c[1]) * u], 0.13); } }); wide.forEach(([x, z], j) => { const [a, b] = ringPart(wide, j); neon(k, AMBER, 1.3).box(x * 0.985, y - 1.6, z * 0.985, 0.55, 0.95, 0.55, { bottom: true }).box(a * 0.985, y - 1.4, b * 0.985, 0.45, 0.8, 0.45, { bottom: true }); }); }
+      if (k.detail) { for (const [q, z0, z1] of [[1, y + 0.8, y + 3.3]]) wide.forEach((a, j) => { const b = wide[(j + 1) % 8], c = p[j], d = p[(j + 1) % 8], m = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.8)); for (let t = 0; t <= m * q; t++) { const u = t / m; k.bar([a[0] + (b[0] - a[0]) * u, z0, a[1] + (b[1] - a[1]) * u], [c[0] + (d[0] - c[0]) * u, z1, c[1] + (d[1] - c[1]) * u], 0.13); } }); wide.forEach(([x, z], j) => { const [a, b] = ringPart(wide, j); neon(k, WARM, 1.5).box(x * 0.985, y - 1.6, z * 0.985, 0.55, 0.95, 0.55, { bottom: true }).box(a * 0.985, y - 1.4, b * 0.985, 0.45, 0.8, 0.45, { bottom: true }); }); }
       solidOnly(k, () => k.prism(wide, y - 0.5, y + 1.5).cap(wide, y + 1.5).cap(wide, y - 0.5, { up: false }));
-      lit(k, { slot: AMBER, w: 0.55 }).prism(scale(p, 1.01), y - 2.6, y - 2.1, { solid: false });
-      for (let j = 0; j < 4; j++) { const a = (j * Math.PI) / 2; k.lamp(Math.sin(a) * (s / 2 + 4), y - 1.4, Math.cos(a) * (s / 2 + 4), 13, AMBER, 0.30); }
+      lit(k, { slot: WARM, w: 0.6 }).prism(scale(p, 1.01), y - 2.6, y - 2.1, { solid: false });
+      for (let j = 0; j < 4; j++) { const a = (j * Math.PI) / 2; k.lamp(Math.sin(a) * (s / 2 + 4), y - 1.4, Math.cos(a) * (s / 2 + 4), 10, WARM, 0.10); }
       if (k.detail) dress(k, r, s - 6, s, y + 4, y + tier - 3, { cell: 2.0, balconies: 0, coolers: 7, pipes: 0, signs: 0 });
     }
     const t = chamfer(S - n * 2.1 + 1, S - n * 2.1 + 1, 3);
