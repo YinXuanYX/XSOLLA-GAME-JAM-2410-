@@ -27,6 +27,7 @@ import { Ghost, Recorder, Save, medalFor, nextMedal, slotOf } from './game/save.
 import { Avatar } from './actors/Avatar.js';
 import { AudioEngine } from './audio/AudioEngine.js';
 import { UI } from './ui/UI.js';
+import { RaceMode } from './race/RaceMode.js';
 
 const params = new URLSearchParams(location.search);
 const GOLD = new THREE.Color(COLORS.GOLD), WHITE = new THREE.Color(1, 0.96, 0.88);
@@ -63,11 +64,11 @@ avatar.object3D.traverse((o) => { if (o.isSkinnedMesh && !o.customDepthMaterial)
 
 const state = { mode: 'menu', level: null, view: null, run: null, pilot: null, ghost: null, time: 0, clock: new FixedClock(), slow: 1, burst: 0, veiled: false, hint: null, biome: null, thunder: 6, frozen: false, lockedAt: 0 };
 const keys = new Set();
-const mouse = { left: false, right: false, burst: false };
+const mouse = { left: false, right: false, burst: false, item: false };
 const calm = { time: 0, goal: null };
 const handheld = matchMedia('(hover: none) and (pointer: coarse)').matches;
 const drawn = new THREE.Vector3(), ghostP = new THREE.Vector3(), ghostV = new THREE.Vector3(), _v = new THREE.Vector3();
-const input = { yaw: 0, pitch: 0, moveX: 0, moveZ: 0, left: false, right: false, burst: false, eye: new THREE.Vector3(), aim: new THREE.Vector3() };
+const input = { yaw: 0, pitch: 0, moveX: 0, moveZ: 0, left: false, right: false, burst: false, item: false, eye: new THREE.Vector3(), aim: new THREE.Vector3() };
 
 for (const { id } of RACE_LIST) {
   const t = baked[id]?.time;
@@ -89,12 +90,18 @@ const ui = new UI({
     chase.look(dx, dy, TOUCH_GAIN * save.settings.touchSensitivity);
   },
   onPress: (action) => press(action),
+  onRace: (action, data) => race.act(action, data),
 });
 ui.setInput(handheld ? 'touch' : 'mouse');
 
-const PRESS = { burst: () => { mouse.burst = true; }, restart, gate: () => state.run.reset(), pause };
-const KEYS = { Space: 'burst', KeyR: 'restart', KeyF: 'gate', Escape: 'pause', KeyP: 'pause' };
+const PRESS = { burst: () => { mouse.burst = true; }, item: () => { mouse.item = true; }, restart, gate: () => state.run.reset(), pause };
+const KEYS = { Space: 'burst', KeyR: 'restart', KeyF: 'gate', Escape: 'pause', KeyP: 'pause', KeyC: 'item' };
 function press(action) {
+  if (race.active) {
+    // A race never stops and never starts over, so Restart takes you to the last gate.
+    if (action === 'restart') action = 'gate';
+    if (state.overlay && action !== 'pause') return;
+  }
   if (state.mode === 'playing' || (state.mode === 'finishing' && action === 'restart')) PRESS[action]?.();
 }
 
@@ -218,6 +225,7 @@ function queuePreview(id) {
 }
 
 function attract() {
+  if (state.run.constructor !== Run) state.run = new Run(state.level);
   effects.reset();
   state.run.restart();
   state.pilot = new Pilot(state.run, { skill: 0.92, seed: Math.floor(Math.random() * 1e6) });
@@ -231,7 +239,7 @@ function attract() {
 function menu() {
   state.mode = 'menu';
   if (document.pointerLockElement) document.exitPointerLock();
-  if (state.level?.endless || !state.level) load(1);
+  if (state.level?.endless || state.level?.course.race || !state.level) load(1);
   attract();
   audio.setMood('menu');
   ui.showMenu({ courses: COURSE_LIST, records: save.records, settings: save.settings });
@@ -298,50 +306,62 @@ function lockPointer() {
   p?.catch?.(() => renderer.domElement.requestPointerLock()?.catch?.(() => {}));
 }
 
-function restart() {
+// Puts the current run on its start line with a clean picture.
+function stage() {
   const { run, level, view } = state;
   effects.reset();
   run.restart();
   run.drain();
-  state.mode = 'playing';
   state.slow = 1;
+  state.overlay = false;
   state.clock.reset();
   state.hint = null;
-  if (level.endless && state.biome !== 'dawn') { setBiome('dawn'); view.recolour('dawn', 'dawn', 0); }
   view.reset();
-  recorder.clear();
-  const record = save.records[slotOf(level.course)];
-  state.ghost = record?.ghost ? new Ghost(record.ghost) : null;
-  if (state.pilot) state.pilot = new Pilot(run, { skill: Number(params.get('auto')) || 1, seed: 5 });
   faceNext();
   camera.fov = fovFor(chase.settings.fov, camera.aspect);
   drawn.copy(run.flight.position);
   avatar.reset(drawn, level.spawnYaw);
   avatar.setVisible(true);
+  state.ghost = null;
+  ghostAvatar.setVisible(false);
+  ui.hint(null);
+  cover(false);
+}
+
+function restart() {
+  const { run, level, view } = state;
+  state.mode = 'playing';
+  if (level.endless && state.biome !== 'dawn') { setBiome('dawn'); view.recolour('dawn', 'dawn', 0); }
+  stage();
+  recorder.clear();
+  const record = save.records[slotOf(level.course)];
+  state.ghost = record?.ghost ? new Ghost(record.ghost) : null;
+  if (state.pilot) state.pilot = new Pilot(run, { skill: Number(params.get('auto')) || 1, seed: 5 });
   ghostAvatar.setVisible(Boolean(state.ghost));
   if (state.ghost) ghostAvatar.reset(drawn, level.spawnYaw);
   ui.showGame(level.course);
-  ui.hint(null);
-  cover(false);
   takeOver();
 }
 
 function pause() {
-  if (state.mode !== 'playing') return;
-  state.mode = 'paused';
+  if (state.mode !== 'playing' || state.overlay) return;
+  if (race.active) state.overlay = true;
+  else state.mode = 'paused';
   dropInput();
   if (document.pointerLockElement) document.exitPointerLock();
-  ui.showPause();
+  ui.showPause({ race: race.active });
 }
 
 function resume() {
-  state.mode = 'playing';
+  if (race.active && !state.overlay) return;
+  state.overlay = false;
+  if (!race.active) state.mode = 'playing';
   ui.showGame(state.level.course);
   takeOver();
 }
 
 function dropInput() {
-  mouse.left = mouse.right = false;
+  mouse.left = mouse.right = mouse.item = false;
   ui.touch.release();
 }
 
@@ -363,6 +383,8 @@ function readInput() {
   input.left = mouse.left || thumbs.left || has('KeyQ');
   input.right = mouse.right || thumbs.right || has('KeyE');
   input.burst = mouse.burst;
+  input.item = mouse.item;
+  if (state.overlay) Object.assign(input, { moveX: 0, moveZ: 0, left: false, right: false, burst: false, item: false });
 }
 
 // The aim ray starts at the camera, turned to where the mouse points right now.
@@ -380,7 +402,7 @@ function simulate(dt) {
     const command = state.pilot ? state.pilot.step(step) : input;
     run.step(step, command);
     if (state.mode === 'playing' && run.state === 'running') recorder.sample(run.time, run.flight.position);
-    input.burst = mouse.burst = false;
+    input.burst = mouse.burst = input.item = mouse.item = false;
   });
   drawn.lerpVectors(run.flight.previous, run.flight.position, alpha);
 }
@@ -388,6 +410,7 @@ function simulate(dt) {
 const PRAISE = ['Sync', 'Sync', 'In rhythm', 'In rhythm', 'Flowing', 'Flowing', 'Perfect line'];
 
 function react(e) {
+  if (race.react(e)) return;
   const { run, view, level } = state, p = run.flight.position, live = state.mode === 'playing', v = run.flight.velocity;
   const buzz = BUZZ[e.sync ? 'sync' : e.type];
   if (buzz && live && ui.input === 'touch' && save.settings.haptics) navigator.vibrate?.(buzz);
@@ -414,7 +437,7 @@ function react(e) {
       if (!live) break;
       if (e.hit) { audio.gate(e.index, e.total); chase.kick = 1; chase.shake(0.18); }
       const best = save.records[slotOf(level.course)]?.splits?.[e.index];
-      if (!level.endless) ui.split({ index: e.index + 1, total: e.total, delta: best === undefined ? null : e.time - best });
+      if (!level.endless && !race.active) ui.split({ index: e.index + 1, total: e.total, delta: best === undefined ? null : e.time - best });
       break;
     }
     case 'mote': if (live) audio.mote(e.chain); effects.spray(p, GOLD, { count: 3, speed: 5, carry: _v.copy(v).multiplyScalar(0.85), size: 0.09, life: 0.4, gravity: 0 }); break;
@@ -472,7 +495,7 @@ function complete(e) {
 
 function hints() {
   const { run, level } = state;
-  if (save.records[slotOf(level.course)] && !level.endless) return;
+  if (race.active || (save.records[slotOf(level.course)] && !level.endless)) return;
   let text = null;
   for (const h of level.hints) if (run.s >= h.s && run.s < h.s + 190) text = (ui.input === 'touch' && h.touch) || h.text;
   if (run.state === 'finished') text = null;
@@ -513,7 +536,7 @@ function updateHud(dt) {
   target.sync = Boolean(attached && h[attached].lantern.side === attached && h[attached].time < 0.25);
   Object.assign(hud, {
     time: run.time, speed: run.flight.speed, flow: run.flow, charges: run.charges, maxCharges: 3, gate: run.nextGate, totalGates: level.gates.length,
-    distance: Math.round(run.farthest), threat: run.threat, best: record?.best ?? null, left: h.left.active, right: h.right.active,
+    distance: Math.round(run.farthest), threat: run.threat, best: race.active ? null : record?.best ?? null, left: h.left.active, right: h.right.active,
   });
   ui.update(dt, hud);
 }
@@ -522,16 +545,17 @@ const avatarState = { position: drawn, velocity: null, yaw: 0, pitch: 0, hooks: 
 const ghostState = { position: ghostP, velocity: ghostV, yaw: 0, pitch: 0, hooks: { left: { active: false, anchor: new THREE.Vector3() }, right: { active: false, anchor: new THREE.Vector3() } }, grounded: false, flow: 0, burst: 0 };
 
 function frame(dt) {
-  const { run, level, view } = state;
   state.time += dt;
-  if (state.mode === 'playing' && ui.input === 'touch' && !state.pilot && run.state !== 'dead') {
+  if (state.mode === 'playing' && ui.input === 'touch' && !state.pilot && state.run.state !== 'dead' && !state.overlay) {
     chaseEye();
-    assist(chase, run, input.eye, dt, save.settings.touchAssist, calm);
+    assist(chase, state.run, input.eye, dt, save.settings.touchAssist, calm);
   }
+  const flown = race.before(dt);
   if (state.mode !== 'paused') {
-    simulate(dt);
-    for (const e of run.drain()) react(e);
+    if (flown) simulate(dt);
+    for (const e of state.run.drain()) react(e);
   }
+  const { run, level, view } = state;
   const live = state.mode === 'playing' || state.mode === 'finishing' || state.mode === 'results';
   const step = state.mode === 'paused' ? 0 : dt * state.slow;
   const { flight } = run;
@@ -555,7 +579,8 @@ function frame(dt) {
   state.burst = Math.max(0, state.burst - step * 1.8);
   Object.assign(avatarState, { velocity: flight.velocity, yaw: chase.yaw, pitch: chase.pitch, hooks: flight.hooks, grounded: flight.grounded, flow: run.flow, burst: state.burst });
   if (state.mode === 'menu') { avatarState.yaw = state.pilot.yaw; avatarState.pitch = state.pilot.pitch; }
-  if (step > 0) avatar.update(step, avatarState);
+  if (step > 0 && avatar.object3D.visible && !(race.active && state.mode === 'results')) avatar.update(step, avatarState);
+  race.camera(dt);
   if (state.ghost && live) {
     const on = state.ghost.sample(run.time, ghostP, ghostV) && ghostP.distanceTo(drawn) > 5;
     ghostAvatar.setVisible(on);
@@ -566,6 +591,8 @@ function frame(dt) {
   atmosphere.update(dt, state.time, camera, _v.copy(camera.position).addScaledVector(camera.getWorldDirection(_dir).setY(0).normalize(), atmosphere.shadowRadius * 0.62).setY(drawn.y - 8));
   view.update(step, state.time, run, camera, pipeline);
   if (level.endless) drift(run.s);
+  race.draw(step);
+  race.idle();
 
   weather(dt);
 
@@ -577,7 +604,7 @@ function frame(dt) {
   if (state.mode === 'playing') { hints(); updateHud(dt); }
   audio.update(dt, {
     speed: state.mode === 'menu' ? 12 : speed, flow: run.flow, left: live && flight.hooks.left.active, right: live && flight.hooks.right.active, altitude: drawn.y - SEA_Y,
-    state: state.mode === 'menu' ? 'menu' : state.mode === 'paused' ? 'paused' : state.mode === 'results' || state.mode === 'finishing' ? 'finished' : run.state === 'dead' ? 'dead' : run.state === 'ready' ? 'ready' : 'running',
+    state: state.mode === 'menu' ? 'menu' : state.mode === 'paused' ? 'paused' : state.mode === 'results' || state.mode === 'finishing' ? 'finished' : run.state === 'dead' ? 'dead' : run.state === 'ready' || run.state === 'grid' ? 'ready' : 'running',
   });
 }
 const _zero = new THREE.Vector3(), _dir = new THREE.Vector3();
@@ -611,7 +638,7 @@ function loop(now) {
   last = now;
   if (state.frozen) return;
   // Android stops drawing seconds before it reports the page hidden, so a long gap in flight means the player left.
-  if (ms > 1000 && ui.input === 'touch' && state.run.state === 'running' && !state.pilot) pause();
+  if (ms > 1000 && ui.input === 'touch' && state.run.state === 'running' && !state.pilot && !race.active) pause();
   if (!fps.hidden) {
     elapsed += ms;
     frames++;
@@ -654,16 +681,22 @@ addEventListener('pointerdown', (e) => {
 addEventListener('contextmenu', (e) => e.preventDefault());
 // Chrome can report one huge jump as it grabs the pointer, which would spin the view at the start.
 addEventListener('mousemove', (e) => {
-  if (!document.pointerLockElement || state.mode !== 'playing' || performance.now() - state.lockedAt < 120) return;
+  // A race starts on the signal, not on a click, so it can be flown before the pointer is caught.
+  if (!(document.pointerLockElement || race.flying) || state.overlay || state.mode !== 'playing' || performance.now() - state.lockedAt < 120) return;
   if (Math.abs(e.movementX) < 500 && Math.abs(e.movementY) < 500) chase.look(e.movementX, e.movementY);
 });
 addEventListener('mousedown', (e) => {
   audio.unlock();
   if (state.mode !== 'playing' || state.pilot || ui.input === 'touch') return;
-  if (!document.pointerLockElement) return lockPointer();
+  if (state.overlay) return;
+  if (!document.pointerLockElement) {
+    lockPointer();
+    if (!race.flying) return;
+  }
   if (e.button === 0) mouse.left = true;
   if (e.button === 2) mouse.right = true;
   if (e.button === 1) mouse.burst = true;
+  if (e.button > 2) mouse.item = true;
 });
 addEventListener('mouseup', (e) => {
   if (e.button === 0) mouse.left = false;
@@ -676,7 +709,10 @@ addEventListener('keydown', (e) => {
   if (state.mode !== 'playing') return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'Tab'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
+  if (state.overlay) return;
   keys.add(e.code);
+  const digit = race.active && /^Digit([1-6])$/.exec(e.code)?.[1];
+  if (digit) race.act('emote', { index: digit - 1 });
   press(KEYS[e.code]);
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -768,7 +804,28 @@ function bench(id = 1, from = 200, n = 90) {
   return { median: total[n >> 1], p95: total[Math.floor(n * 0.95)], size: [pipeline.w, pipeline.h], calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
 }
 
-window.game = { bench, strike, lightning, state, play, menu, restart, seek, view, chase, pipeline, atmosphere, renderer, scene, camera, audio, ui, save, avatar, THREE };
+const race = new RaceMode({
+  state, ui, audio, chase, effects, avatar, camera, scene, pipeline, drawn, load, stage, takeOver,
+  // `?auto=0.8` lets a bot fly the local racer too. The race tests use it.
+  run(run) {
+    state.run = run;
+    state.pilot = params.has('auto') && run === race.racer ? new Pilot(run, { skill: Number(params.get('auto')) || 0.8, seed: Math.floor(Math.random() * 1e6) }) : null;
+  },
+  attract() { state.mode = 'menu'; state.overlay = false; attract(); },
+  // Back to the title. Leaving a race map builds the first course again, so that happens under the wipe.
+  async home() {
+    state.overlay = false;
+    if (!state.level.course.race) return menu();
+    await ui.veil(true);
+    menu();
+    ui.veil(false);
+  },
+  release() { state.overlay = false; dropInput(); if (document.pointerLockElement) document.exitPointerLock(); },
+  // Behind the title card, so the first look at a map does not stutter.
+  compile: () => (pipeline.quality.light ? null : Promise.race([compile(true), new Promise((r) => setTimeout(r, 6000))])),
+});
+
+window.game = { race, bench, strike, lightning, state, play, menu, restart, seek, view, chase, pipeline, atmosphere, renderer, scene, camera, audio, ui, save, avatar, THREE };
 
 function measureBoot() {
   const gl = renderer.getContext(), pixel = new Uint8Array(4), times = [];
@@ -818,6 +875,7 @@ if (state.adaptive) save.write();
 applySettings();
 if (params.has('course')) await play(Number(params.get('course')));
 else menu();
+if (params.has('room')) race.enter(params.get('room'));
 document.getElementById('boot').classList.add('done');
 setTimeout(() => document.getElementById('boot')?.remove(), 900);
 last = performance.now();

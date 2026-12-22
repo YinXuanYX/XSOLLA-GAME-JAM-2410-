@@ -12,8 +12,8 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3
 
 Drift.KINDS.rush = { count: 420, box: [46, 34, 90], size: [0.022, 1.1], fall: [0, 0, 0], tint: [1.6, 1.6, 1.6], streak: 1, spin: 0, alpha: 0 };
 
-class Rope {
-  constructor(side) {
+export class Rope {
+  constructor(side, color = sideColor(side)) {
     this.side = side;
     this.out = 0;
     this.state = 'idle';
@@ -26,7 +26,6 @@ class Rope {
     const idx = [];
     for (let i = 0; i < SEGMENTS; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     g.setIndex(idx);
-    const color = sideColor(side);
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
       uniforms: { ...ATMOS, uColor: { value: color }, uLen: { value: 1 }, uFade: { value: 1 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',

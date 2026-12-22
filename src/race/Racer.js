@@ -55,6 +55,7 @@ export class Racer extends Run {
 
   step(dt, input) {
     if (this.state === 'grid') return this.#wait(dt, input);
+    if (this.state === 'finished') return this.#glide(dt);
     this.sinceGo += dt;
     this.jam = Math.max(0, this.jam - dt);
     this.ward = Math.max(0, this.ward - dt);
@@ -79,6 +80,14 @@ export class Racer extends Run {
     this.clock += dt;
     for (const side of SIDES) this.pressed[side] = input[side] ? (this.pressed[side] ?? 0) - dt : null;
     this.flight.step(dt, _still);
+  }
+
+  // Past the line you sail on and slow down.
+  #glide(dt) {
+    const { flight } = this;
+    this.clock += dt;
+    flight.velocity.multiplyScalar(Math.exp(-0.7 * dt)).y += FLIGHT.GRAVITY * 0.85 * dt;
+    flight.step(dt, _still);
   }
 
   // Reads the hooks fired in this step: tows, and the perfect start.
