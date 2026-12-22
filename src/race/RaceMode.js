@@ -338,7 +338,8 @@ export class RaceMode {
         audio.launch();
         effects.ring(p, GOLD, 14, 0.6);
         chase.kick = 1;
-        ui.race.callout({ title: 'Perfect start', tone: 'good' });
+        // GO is still on the screen for a moment.
+        setTimeout(() => this.stage === 'race' && ui.race.callout({ title: 'Perfect start', tone: 'good' }), 700);
         return true;
       case 'tow': {
         audio.tow();
