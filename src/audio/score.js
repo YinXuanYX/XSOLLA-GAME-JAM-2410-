@@ -5,6 +5,9 @@ import { MOODS, STEPS_PER_BAR, chordAt, parseChord } from './theory.js';
 const HORIZON = 0.4;
 const CALM_AFTER_FINALE = 4.4;
 const FINALE_LEVEL = 0.75;
+// Who must be heard when a light budget has no room for the whole band.
+const SOLOISTS = ['brass', 'choir', 'sub', 'horn', 'harp', 'taiko'];
+const seat = ({ inst }) => (SOLOISTS.includes(inst) ? SOLOISTS.indexOf(inst) : SOLOISTS.length);
 
 // `cutoff` is the lowpass at velocity 0 and 1, `ring` the longest a decaying note may last.
 const INSTRUMENTS = {
@@ -203,7 +206,7 @@ export class Score {
     this.finale = null;
     this.resolve();
     const start = now + 0.1;
-    for (const note of notes) {
+    for (const note of [...notes].sort((a, b) => seat(a) - seat(b))) {
       const drum = note.midi === null;
       playNote(mixer, mixer.music, { ...note, owner: this.party, at: start + note.at, vel: note.vel * FINALE_LEVEL, verb: drum ? 0.3 : 0.45, echo: drum ? 0 : 0.15 }, this.rand);
     }
