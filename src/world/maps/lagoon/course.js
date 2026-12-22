@@ -35,10 +35,10 @@ export default {
   pads: [
     // Three jets round the rock in the pool. Together they lift you up the inside of the lap.
     ...[[0.95, 0], [2.35, 2.2], [3.85, 0.4]].map(([a, phase]) => jet(lapAt(a), -13, { kick: 16, lift: 30, column: 74, radius: 8.5, beat: { every: 4.4, on: 1.7, phase } })),
-    // The low road: one jet to throw you at the ridge, the swell breathing through it, one to throw you back out.
+    // The low road. One swell runs down it, so if the first jet is blowing the next two will be when you get there.
     jetAt(-49, -1990, { kick: 22, lift: 34, column: 13, radius: 11, beat: { every: 3.6, on: 2.0, phase: 1.2 } }),
-    jetAt(-32, -2204, { kick: 22, lift: 10, column: 14, radius: 17, beat: { every: 3.6, on: 2.4, phase: 3.0 } }),
-    jetAt(-31, -2289, { kick: 20, lift: 27, column: 13, radius: 15, beat: { every: 3.6, on: 2.0, phase: 1.9 } }),
+    jetAt(-32, -2204, { kick: 22, lift: 5, column: 14, radius: 17, beat: { every: 3.6, on: 2.4, phase: 2.35 } }),
+    jetAt(-31, -2289, { kick: 20, lift: 27, column: 13, radius: 15, beat: { every: 3.6, on: 2.5, phase: 1.5 } }),
     // One either side before the last arch.
     jet(3028, -19, { kick: 18, lift: 25, column: 22, radius: 8, beat: { every: 3.6, on: 1.6 } }), jet(3028, 19, { kick: 18, lift: 25, column: 22, radius: 8, beat: { every: 3.6, on: 1.6, phase: 1.8 } }),
   ],

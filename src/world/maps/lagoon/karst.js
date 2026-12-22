@@ -117,7 +117,7 @@ export const ridge = () => {
     min: [-116, -9, -52], max: [84, 104, 52], cell: 2.4, rough, reach: REACH,
     fine: (x, y, z, d) => d - relief(x, y, z, o, 0.9) + notch(y), shade: shadeWith(plain, (x, y, z) => 0.55 * smooth(30, 8, Math.abs(z)) * smooth(30, 22, Math.abs(x - 2)) * smooth(26, 20, y)),
   });
-  return stalactites(g, { seed: 15, count: 90, long: 6, floor: 13 });
+  return stalactites(g, { seed: 15, count: 90, long: 5, floor: 17 });
 };
 
 // Natural arch for the last run. Two legs and a deck of rock, open 74 m wide.
