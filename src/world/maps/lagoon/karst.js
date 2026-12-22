@@ -197,8 +197,10 @@ function mountain(x, y, z) {
     d = smax(d, -pipe, 5);
     for (const s of SKYLIGHTS) d = smax(d, -Math.max(Math.hypot(x - s.x, z - s.z) - s.r - Math.max(0, y - 45) * 0.22, 14 - y), 4);
   }
-  // A rock in the middle of the pool, for the tree.
-  return far < 40 ? smin(d, smax(Math.hypot(dx + 6, dz - 4) - 10 + y * 0.55, y - 6.5, 5), 3) : d;
+  // The pillar in the middle of the pool. Hook it and it swings you round on the short way up.
+  if (far > 60) return d;
+  const px = dx - 1 - 3 * Math.sin(y * 0.045), pz = dz + 2 - 2.5 * Math.cos(y * 0.06), thick = 7.5 + 7 * smooth(14, 0, y) + 2.2 * Math.sin(y * 0.11 + 1) + 4 * smooth(58, 74, y);
+  return smin(d, smax(Math.sqrt(px * px + pz * pz) - thick, y - 80, 7), 4);
 }
 // Spires on the skyline: x, z, radius, height.
 const PEAKS = [[-104, -1150, 26, 134], [-92, -1272, 22, 122], [36, -1092, 20, 88], [-32, -1082, 24, 128], [96, -1010, 25, 92], [6, -960, 24, 84], [92, -920, 20, 70], [-14, -872, 17, 58], [112, -1256, 18, 80]];

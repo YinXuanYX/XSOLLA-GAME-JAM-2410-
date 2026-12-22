@@ -1,7 +1,7 @@
 import { beat } from '../beat.js';
 import { SHOALS } from './bay.js';
 import { MOUNTAIN_PARTS } from './kit.js';
-import { LAP_LONG, LAP_START, path, track } from './route.js';
+import { LAP_LONG, LAP_START, locate, path, track } from './route.js';
 
 // Everything stands in the water, so heights here are metres above the sea, not above the line.
 const at = (name, s, r, y = 0, o = {}) => [name, s, r, y - track.at(s).y, o];
@@ -10,6 +10,7 @@ const fixed = (name, s, world = [0, 0, 0], o = {}) => [name, s, 0, 0, { world, f
 
 // Blowholes stand in the sea, whatever height the line has there.
 const jet = (s, r, o) => ({ s, r, u: -(track.at(s).y + 7), ...o });
+const jetAt = (x, z, o) => { const { s, r } = locate(x, z); return jet(s, r, o); };
 const lapAt = (a) => LAP_START + (a / (Math.PI * 2)) * LAP_LONG;
 
 export default {
@@ -32,9 +33,11 @@ export default {
   skim: { y: 0, high: 9 },
   pads: [
     // Three jets round the rock in the pool. Together they lift you up the inside of the lap.
-    ...[[0.95, 0], [2.35, 2.2], [3.85, 0.4]].map(([a, phase]) => jet(lapAt(a), -25, { kick: 12, lift: 40, column: 74, radius: 8.5, beat: { every: 4.4, on: 1.7, phase } })),
-    // The swell breathes through the ridge on the low road.
-    jet(2676, -102, { kick: 20, lift: 9, column: 13, radius: 15, beat: { every: 3.4, on: 2.1 } }),
+    ...[[0.95, 0], [2.35, 2.2], [3.85, 0.4]].map(([a, phase]) => jet(lapAt(a), -13, { kick: 16, lift: 30, column: 74, radius: 8.5, beat: { every: 4.4, on: 1.7, phase } })),
+    // The low road: one jet to throw you at the ridge, the swell breathing through it, one to throw you back out.
+    jetAt(-49, -1990, { kick: 22, lift: 34, column: 13, radius: 11, beat: { every: 3.6, on: 2.0, phase: 1.2 } }),
+    jetAt(-32, -2204, { kick: 22, lift: 10, column: 14, radius: 17, beat: { every: 3.6, on: 2.4, phase: 3.0 } }),
+    jetAt(-31, -2289, { kick: 20, lift: 27, column: 13, radius: 15, beat: { every: 3.6, on: 2.0, phase: 1.9 } }),
     // One either side before the last arch.
     jet(3028, -19, { kick: 18, lift: 25, column: 22, radius: 8, beat: { every: 3.6, on: 1.6 } }), jet(3028, 19, { kick: 18, lift: 25, column: 22, radius: 8, beat: { every: 3.6, on: 1.6, phase: 1.8 } }),
   ],
@@ -63,7 +66,7 @@ export default {
     at('tooth3', 1840, -112, 0, { yaw: 3.3 }), at('tooth7', 1870, 105, 0, { yaw: 1.7, scale: 1.1 }), at('tooth4', 1985, -58, 0, { yaw: 1.2, scale: 1.05 }), at('tooth2', 1985, 62, 0, { yaw: 2.9 }),
     at('tooth1', 2075, -60, 0, { yaw: 3.6 }), at('tooth4', 2125, 66, 0, { yaw: 5.7 }), at('tooth3', 2180, 150, 0, { yaw: 1 }), at('tooth2', 2215, -118, 0, { yaw: 2 }),
     at('tooth6', 2262, -46, 0, { yaw: 2.2 }), at('tooth5', 2330, 72, 0, { yaw: 1.4 }), at('tooth3', 2390, 150, 0, { yaw: 4.4 }), at('tooth2', 2440, -135, 0, { yaw: 3.4 }),
-    at('tooth4', 2510, 62, 0, { yaw: 0.9 }), fixed('ridge', 2680, [-34, 0, -2262], { yaw: 0.10 }), at('tooth7', 2640, 112, 0, { yaw: 0.8 }), at('tooth6', 2715, 52, 0, { yaw: 4.1, scale: 1.2 }),
+    at('tooth4', 2510, 62, 0, { yaw: 0.9 }), fixed('tooth6', 2540, [-86, 0, -2126], { yaw: 0.4, scale: 1.05 }), fixed('tooth6', 2800, [-72, 0, -2404], { yaw: 2.6, scale: 1.1 }), fixed('ridge', 2680, [-34, 0, -2262], { yaw: 0.10 }), at('tooth7', 2640, 112, 0, { yaw: 0.8 }), at('tooth6', 2715, 52, 0, { yaw: 4.1, scale: 1.2 }),
     at('tooth5', 2800, 62, 0, { yaw: 3 }), at('tooth1', 2855, 74, 0, { yaw: 0.2 }), at('tooth3', 2935, 128, 0, { yaw: 2.2 }), at('tooth2', 2890, -138, 0, { yaw: 5 }),
     at('tooth6', 2965, -44, 0, { yaw: 0.7 }), at('tooth4', 2990, 66, 0, { yaw: 2.9 }), at('tooth3', 3045, -112, 0, { yaw: 1.9 }), fixed('gateArch', 3100, [-5, 0, -2658], { yaw: 0.04 }),
     at('tooth1', 3215, -84, 0, { yaw: 4 }), at('tooth2', 3240, 98, 0, { yaw: 0.9 }), at('tooth5', 3280, -70, 0, { yaw: 2 }),
