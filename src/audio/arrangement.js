@@ -1,5 +1,5 @@
 import {
-  MOODS, MOTIF, STEPS_PER_BAR, bassNote, chordAt, chordTones, degreeToMidi, ladder, voiceLead,
+  MOODS, STEPS_PER_BAR, bassNote, chordAt, chordTones, degreeToMidi, ladder, pitchClass, voiceLead,
 } from './theory.js';
 
 // Energy at which each layer starts to appear and is fully in.
@@ -48,6 +48,9 @@ const hit = (pattern, step) => Number(pattern[step]) / 9;
 const ROLL = [0, 2, 1, 3, 2, 4, 3, 5, 4, 6, 5, 3, 4, 2, 3, 1];
 const spread = (i, n, width) => (n > 1 ? ((i / (n - 1)) * 2 - 1) * width : 0);
 const pick = (notes, i) => notes[Math.min(notes.length - 1, i)];
+const fifth = (chord, root) => root + pitchClass(chord.tones[2] - chord.root);
+// A second player under the tune, on the first chord tone at least a third below it.
+const under = (chord, midi) => chordTones(chord, midi - 9, midi - 3).at(-1);
 
 const PARTS = {
   menu({ bar, step, cycle, chord, chordStart, chordBeats, voicing, theme, note, rand }) {
@@ -172,17 +175,186 @@ const PARTS = {
       if (cycle % 2 === 0) note('hint', 'glass', theme.midi + 12, 0.6, 4, { pan: 0.15 });
     }
   },
+
+  // The race moods change players on every pass of their 16 bars and come round after three.
+  // The middle pass drops the band for four bars and builds it back.
+  neon({ bar, step, cycle, chord, chordStart, chordBeats, voicing, theme, note, energy, rand }) {
+    const pass = cycle % 3;
+    const drop = pass === 1 && bar >= 8 && bar < 12;
+    const root = bassNote(chord);
+    if (chordStart) {
+      voicing.forEach((midi, i) => {
+        note('pad', 'aurora', midi + 12, 0.56, chordBeats + 0.6, { pan: spread(i, voicing.length, 0.9) });
+        note('pad', 'saw', midi, 0.42, chordBeats + 0.1, { pan: -spread(i, voicing.length, 0.7) });
+      });
+      if (energy < 0.5 || drop) note('bass', 'sub', root, 0.75, chordBeats * 0.94);
+      if (bar % 8 === 0 || (pass === 1 && bar === 12)) note('drums', 'cymbal', null, 0.55, 4, { pan: 0.3 });
+    }
+    // The low end breathes in between the kicks.
+    if (energy >= 0.5 && !drop) note('bass', 'sub', root, hit('0076007600760076', step) * 0.8, 0.24);
+    const v = hit(['9374837493748375', '9040704390407043', '9374939483749395'][pass], step);
+    if (v) {
+      const i = Number(['0010200100102013', '0000100200001003', '0012001200120123'][pass][step]);
+      note('pulse', 'pluck', [root, root + 12, fifth(chord, root), pick(chordTones(chord, root + 12, root + 24), 1)][i], v * 0.95, 0.4, { pan: step % 2 ? 0.3 : -0.3 });
+    }
+    if (step % 2 === 0 || energy > 0.46) {
+      const tones = chordTones(chord, 64, 90);
+      const i = ROLL[(pass === 1 ? 31 - step : step + (bar % 2) * 6) % 16];
+      note('arp', 'pluck', pick(tones, i), (step % 3 === 0 ? 0.66 : 0.42) + rand() * 0.08, 0.7, { pan: spread(i, 7, 0.8) });
+    }
+    if (pass !== 1 || bar % 2) {
+      const high = ladder('neon', chord, 79, 96);
+      if ((bar * 16 + step) % 6 === 0) note('arp', 'glass', high[(bar * 5 + step) % high.length], 0.5, 3, { pan: rand() * 1.6 - 0.8 });
+    }
+    note('perc', 'hat', null, hit('3050305030503054', step), 0.5, { pan: 0.35 });
+    note('perc', 'rim', null, hit(bar % 2 ? '0030040000300405' : '0030040000300400', step), 0.5, { pan: -0.4 });
+    note('perc', 'kick', null, drop ? 0 : hit('7000700070007000', step) * 0.75, 1);
+    if (drop) {
+      note('drums', 'boom', null, step === 0 && bar === 8 ? 0.8 : 0, 4);
+      note('drums', 'snare', null, bar < 10 ? 0 : hit(bar === 10 ? '3000300030003000' : '4040404056667789', step), 1);
+    } else {
+      note('drums', 'kick', null, hit(bar % 4 === 3 ? '9000900090009060' : '9000900090009000', step), 1);
+      note('drums', 'snare', null, hit(bar % 8 === 7 ? '0000900000609679' : '0000900000009000', step), 1, { pan: 0.05 });
+      note('drums', 'clap', null, hit('0000800000008000', step), 1, { pan: -0.1 });
+      note('drums', 'hat', null, hit('0090009000900093', step), 0.5, { pan: -0.3 });
+    }
+    if (bar % 8 === 7) note('drums', 'taikoMid', null, hit('0000000000070678', step), 1, { pan: 0.25 });
+    if (theme) {
+      if (pass === 1) {
+        note('lead', 'glass', theme.midi + 12, 0.95, 3, { pan: -0.15 });
+        note('lead', 'pluck', theme.midi, 1, theme.beats, { pan: 0.15 });
+        note('lead', 'flute', theme.midi + 12, 0.4, theme.beats * 0.96);
+      } else {
+        note('lead', 'saw', theme.midi, 1, theme.beats * 0.94, { pan: -0.12 });
+        note('lead', 'pluck', theme.midi + 12, 0.7, theme.beats, { pan: 0.25 });
+      }
+      if (pass === 2) note('lead', 'saw', under(chord, theme.midi), 0.55, theme.beats * 0.94, { pan: 0.35 });
+      if (pass !== 1) note('hint', 'glass', theme.midi + 12, 0.55, 3, { pan: 0.2 });
+    }
+  },
+
+  ember({ bar, step, cycle, chord, chordStart, chordBeats, voicing, theme, note, energy, rand }) {
+    const pass = cycle % 3;
+    const drop = pass === 1 && bar >= 8 && bar < 12;
+    const root = bassNote(chord);
+    if (chordStart) {
+      voicing.forEach((midi, i) => {
+        note('pad', 'strings', midi - 12, 0.62, chordBeats + 0.4, { pan: spread(i, voicing.length, 0.7) });
+        note('pad', 'choir', midi, bar < 8 ? 0.3 : 0.46, chordBeats + 0.4, { pan: -spread(i, voicing.length, 0.8) });
+      });
+      note('bass', 'sub', root, energy > 0.5 ? 0.42 : 0.72, chordBeats * 0.95);
+    }
+    if (energy > 0.5) note('bass', 'bass', root, hit(drop ? '9000000000000000' : '9000009000708000', step), 0.8);
+    // Threes across the four, so the ground never sits still.
+    const drive = hit(['9559559559559576', '9050905090509057', '9559559595595957'][pass], step);
+    if (drive) {
+      const tones = chordTones(chord, 43, 64);
+      const i = Number(['0010020010020123', '0010201020102010', '0010020100201021'][pass][step]);
+      note('pulse', 'spiccato', pick(tones, i), drive, 0.34, { pan: -0.4 });
+      note('pulse', 'spiccato', pick(tones, i) - 12, drive * 0.5, 0.3, { pan: 0.35 });
+    }
+    if (step % 2 === 0) {
+      const tones = chordTones(chord, 62, 88);
+      const i = ROLL[(step + (bar % 2 ? 8 : 0) + pass * 4) % 16];
+      note('arp', 'spiccato', pick(tones, i), step % 6 === 0 ? 0.72 : 0.46, 0.4, { pan: spread(i, 7, 0.6) });
+    }
+    if (step % 4 === 2 && rand() < 0.18) {
+      const sparks = ladder('ember', chord, 84, 98);
+      note('arp', 'glass', sparks[Math.floor(rand() * sparks.length)], 0.32, 2, { pan: rand() * 1.4 - 0.7 });
+    }
+    note('perc', 'taiko', null, hit(drop ? '9000000000006000' : ['9004007004009050', '9000906000907060'][bar % 2], step), 1, { pan: -0.12 });
+    note('perc', 'anvil', null, hit(bar % 2 ? '0000600000006005' : '0000600000006000', step), 1, { pan: 0.4 });
+    if (bar >= 8 && bar % 2 && bar < 12 && (step === 0 || step === 6)) {
+      [root, fifth(chord, root)].forEach((midi) => note('perc', 'brass', midi + 12, 0.62, 0.7, { pan: 0.15 }));
+    }
+    if (drop) {
+      note('drums', 'boom', null, step === 0 ? 0.85 : 0, 4);
+      note('drums', 'taikoMid', null, bar < 11 ? 0 : hit('4040505060667789', step), 1, { pan: 0.25 });
+    } else {
+      if (step === 0 && bar % 4 === 0) note('drums', 'boom', null, 0.85, 4);
+      if (step === 0 && (bar % 8 === 0 || bar === 12)) note('drums', 'cymbal', null, 0.55, 4, { pan: -0.3 });
+      note('drums', 'kick', null, hit('9000000090000000', step), 1);
+      note('drums', 'taikoMid', null, hit(bar % 8 === 7 ? '0060700634567899' : ['0050060500600507', '0060050700500676'][bar % 2], step), 1, { pan: 0.28 });
+      note('drums', 'slap', null, hit(bar % 4 === 3 ? '0000900000009067' : '0000900000009000', step), 1, { pan: -0.2 });
+    }
+    if (theme) {
+      const length = theme.beats * 0.95;
+      note('lead', pass === 1 ? 'horn' : 'brass', theme.midi - 12, 0.92, length, { pan: 0.12 });
+      note('lead', 'horn', theme.midi, 0.6, length, { pan: -0.25 });
+      // Flat out, the dark tune grows a bright top and a second voice.
+      if (energy > 0.8) {
+        note('lead', 'brass', theme.midi, 0.62, length, { pan: -0.1 });
+        if (pass !== 0) note('lead', 'horn', under(chord, theme.midi), 0.6, length, { pan: 0.35 });
+        if (pass === 2) note('lead', 'flute', theme.midi + 12, 0.5, length, { pan: 0.2 });
+      }
+      if (pass !== 1) note('hint', 'glass', theme.midi, 0.5, 3, { pan: -0.2 });
+    }
+  },
+
+  tide({ bar, step, cycle, chord, chordStart, chordBeats, voicing, theme, note, energy, rand }) {
+    const pass = cycle % 3;
+    const drop = pass === 1 && bar >= 8 && bar < 12;
+    const root = bassNote(chord);
+    if (chordStart) {
+      voicing.forEach((midi, i) => {
+        note('pad', 'choir', midi, 0.6, chordBeats + 0.5, { pan: spread(i, voicing.length, 0.7) });
+        note('pad', 'strings', midi + 12, 0.2, chordBeats + 0.3, { pan: -spread(i, voicing.length, 0.8) });
+      });
+      if (energy < 0.5 || drop) note('bass', 'sub', root, 0.75, chordBeats * 0.92);
+      if (bar % 8 === 0 || (pass === 1 && bar === 12)) note('drums', 'cymbal', null, 0.45, 4, { pan: 0.25 });
+    }
+    if (energy >= 0.5 && !drop) {
+      const v = hit('9000008000706000', step);
+      if (v) note('bass', 'bass', step === 6 ? fifth(chord, root) : step === 10 ? root + 12 : root, v, step === 0 ? 1.2 : 0.6);
+    }
+    const p = hit(['9006009006009060', '9040604090406040', '9060096009600960'][pass], step);
+    if (p) note('pulse', 'marimba', pick(chordTones(chord, 52, 76), [0, 2, 1, 3, 2, 4, 3, 1][(step + bar) % 8]), p * 0.95, 1, { pan: -0.3 });
+    // A small guitar on the off beats, and drops of water over it.
+    const strum = hit(bar % 2 ? '0060007000600705' : '0060007000600070', step);
+    if (strum) chordTones(chord, 64, 81).slice(0, 3).forEach((midi, i) => note('arp', 'harp', midi, strum * 0.7, 0.5, { late: i * 0.013, pan: 0.35 + i * 0.05 }));
+    if (step % 2 === 0 ? pass !== 1 || step % 4 === 0 : energy > 0.55) {
+      const tones = ladder('tide', chord, 76, 95);
+      const i = ROLL[(step + (bar % 2) * 5 + pass * 3) % 16];
+      note('arp', pass === 1 ? 'glass' : 'marimba', pick(tones, i), (step % 3 === 0 ? 0.6 : 0.36) + rand() * 0.08, 0.8, { pan: spread(i, 7, -0.65) });
+    }
+    note('perc', 'shaker', null, hit('6283628362836284', step), 0.5, { pan: 0.4 });
+    note('perc', 'conga', null, hit(bar % 4 === 3 ? '0050060800500868' : '0050060800500800', step), 1, { pan: -0.3 });
+    note('perc', 'congaLow', null, hit('5000000050000077', step), 1, { pan: -0.15 });
+    if (drop) {
+      note('drums', 'conga', null, bar < 11 ? 0 : hit('4004004050556789', step), 1, { pan: -0.2 });
+    } else {
+      note('drums', 'kick', null, hit('9000600080006000', step), 1);
+      note('drums', 'clap', null, hit(bar % 8 === 7 ? '0000800000008608' : '0000800000008000', step), 1, { pan: 0.08 });
+      note('drums', 'rim', null, hit(bar % 2 ? '0000800080000000' : '9009009000000000', step), 0.5, { pan: 0.45 });
+      note('drums', 'hat', null, hit('0070007000700073', step), 0.5, { pan: -0.35 });
+      if (bar % 8 === 7) note('drums', 'frame', null, hit('0000000070707889', step), 1, { pan: 0.2 });
+    }
+    if (theme) {
+      const length = theme.beats * 0.96;
+      if (pass === 1) {
+        note('lead', 'marimba', theme.midi, 1, theme.beats, { pan: -0.15 });
+        note('lead', 'glass', theme.midi + 12, 0.7, 3, { pan: 0.2 });
+        note('lead', 'horn', theme.midi - 12, 0.6, length, { pan: 0.1 });
+      } else {
+        note('lead', 'flute', theme.midi, 0.85, length, { pan: -0.12 });
+        note('lead', 'marimba', theme.midi, 0.8, theme.beats, { pan: 0.12 });
+        note('lead', 'horn', theme.midi - 12, 0.55, length, { pan: 0.2 });
+      }
+      if (pass === 2) note('lead', 'flute', under(chord, theme.midi), 0.55, length, { pan: 0.35 });
+      if (pass !== 1) note('hint', 'glass', theme.midi, 0.55, 3, { pan: 0.2 });
+    }
+  },
 };
 
 // All notes that start on one sixteenth. `beats` is length, `late` is seconds of strum offset.
 export function arrange(moodName, stepIndex, energy = 1, rand = Math.random) {
-  const { bars } = MOODS[moodName];
+  const { bars, tune } = MOODS[moodName];
   const step = stepIndex % STEPS_PER_BAR;
   const absoluteBar = Math.floor(stepIndex / STEPS_PER_BAR);
   const bar = absoluteBar % bars.length;
   const split = bars[bar].length > 1;
   const chord = chordAt(moodName, bar, step);
-  const motif = MOTIF.find((m) => m.bar === bar && m.beat * 4 === step);
+  const motif = tune.find((m) => m.bar === bar && m.beat * 4 === step);
   const notes = [];
   PARTS[moodName]({
     bar,

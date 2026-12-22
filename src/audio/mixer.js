@@ -180,19 +180,20 @@ export class Mixer {
   }
 
   // Plays one buffer through its own short chain, which is dropped when the sound ends.
-  // `filter` is a lowpass cutoff in Hz.
+  // `filter` is a lowpass cutoff in Hz. A light budget keeps the share `spare` of the slots free of this sound.
   play(source, {
     out, owner, kind = 'world', at = this.context.currentTime, rate = 1, gain = 1, pan = 0, panTo, verb = 0, echo = 0,
-    filter, attack = 0, length, release = 0.05, vibrato,
+    filter, attack = 0, length, release = 0.05, vibrato, spare = 0,
   } = {}) {
     const { context } = this;
     const voices = this.voices[kind];
     const start = Math.max(at, context.currentTime);
-    if (voices.size >= this.limits[kind]) {
+    const limit = this.limits[kind] * (this.budget ? 1 - spare : 1);
+    if (voices.size >= limit) {
       // `ended` events can arrive late, so clear out what has already finished before judging.
       for (const voice of voices) if (voice.end < context.currentTime) voices.delete(voice);
     }
-    if (voices.size >= this.limits[kind]) {
+    if (voices.size >= limit) {
       if (kind === 'music') return null;
       voices.values().next().value.stop(start, 0.015);
     }
