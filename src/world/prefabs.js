@@ -44,7 +44,12 @@ const RECIPES = {
   ...Object.fromEntries([1, 2, 3].map((seed) => [`boulder${seed}`, () => solid('rock', S.boulder({ seed, size: 3 }))])),
 };
 
-export function registerPrefab(name, build) { RECIPES[name] = build; }
+// The same code may register a name again: a tunnel is rebuilt with its level. Two different things under one
+// name would quietly put one map's rock into another.
+export function registerPrefab(name, build) {
+  if (RECIPES[name] && String(RECIPES[name]) !== String(build)) throw new Error(`Two prefabs are called "${name}"`);
+  RECIPES[name] = build;
+}
 
 export function prefab(name) {
   let p = cache.get(name);

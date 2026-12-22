@@ -188,7 +188,8 @@ export class Gates {
   constructor(level, detail) {
     this.level = level;
     this.group = new THREE.Group();
-    const n = level.gates.length + 1;
+    const rings = level.gates.flatMap((gate, index) => [gate, ...gate.also].map(({ position, radius }) => ({ gate, index, position, radius })));
+    const n = rings.length + 1;
     this.frames = new THREE.InstancedMesh(gateFrame(), surface('gold', true), n);
     this.rotors = new THREE.InstancedMesh(gateRotor(), new THREE.MeshBasicMaterial(), n);
     this.rotors.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
@@ -201,25 +202,25 @@ export class Gates {
     }), n);
     this.group.add(this.frames, this.rotors);
     for (const m of [this.frames, this.rotors, this.membrane]) m.frustumCulled = false;
-    this.items = level.gates.map((gate) => {
+    this.items = rings.map(({ gate, index, position, radius }) => {
       const root = new THREE.Object3D();
-      root.position.copy(gate.position);
-      root.lookAt(_v.copy(gate.position).add(gate.normal));
-      root.scale.setScalar(gate.radius);
+      root.position.copy(position);
+      root.lookAt(_v.copy(position).add(gate.normal));
+      root.scale.setScalar(radius);
       root.updateMatrix();
-      return { gate, home: root.matrix.clone(), matrix: root.matrix, spin: 0, pop: 1, on: 1, next: 0, show: 1 };
+      return { gate, index, home: root.matrix.clone(), matrix: root.matrix, spin: 0, pop: 1, on: 1, next: 0, show: 1 };
     });
   }
 
-  hit(index) { this.items[index].pop = 0; }
+  hit(index) { for (const g of this.items) if (g.index === index) g.pop = 0; }
 
   reset() { for (const g of this.items) { g.on = 1; g.pop = 1; } }
 
   update(dt, time, run, camera, quality) {
     let count = 0, discs = 0;
     const { sight } = this.level;
-    this.items.forEach((g, i) => {
-      const passed = i < run.nextGate, next = i === run.nextGate, ahead = g.gate.s - run.s;
+    this.items.forEach((g) => {
+      const passed = g.index < run.nextGate, next = g.index === run.nextGate, ahead = g.gate.s - run.s;
       if (sight < Infinity) {
         g.show += (Number(next || g.gate.finish || (ahead < sight && ahead > -70)) - g.show) * damp(6, dt);
         if (g.show < 0.02) return;

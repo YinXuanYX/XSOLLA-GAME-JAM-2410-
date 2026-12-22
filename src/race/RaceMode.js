@@ -394,6 +394,7 @@ export class RaceMode {
         this.idle0 = null;
         return false;
       case 'skim': ui.toast('Skimming', 'flow'); return true;
+      case 'surf': ui.toast('On the wave', 'flow'); chase.kick = 1; return true;
       case 'pad':
         audio.burst();
         chase.kick = 1;

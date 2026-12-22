@@ -48,6 +48,7 @@ export class Level {
     this.pads = (this.course.pads ?? []).map((p) => ({ radius: 9, kick: 18, lift: 0, ...p, position: this.flown(p.s).clone().addScaledVector(this.track.right(p.s, _a), p.r ?? 0).add(_b.set(0, p.u ?? 0, 0)) }));
     this.rides = this.course.rides ?? [];
     this.skim = this.course.skim ?? null;
+    this.waves = this.course.waves ?? [];
   }
 
   // Start line for races: two rows of four, the front row level with the solo spawn.
@@ -85,10 +86,9 @@ export class Level {
   #gates() {
     this.gates = this.course.gates.map((g) => {
       const s = g.s < 0 ? this.track.length + g.s : g.s;
-      return {
-        s, radius: g.radius ?? 14, finish: Boolean(g.finish),
-        position: this.flown(s).clone(), normal: this.track.tangent(s).clone(),
-      };
+      const at = ({ r = 0, u = 0, radius = 14 }) => ({ radius, position: this.flown(s).clone().addScaledVector(this.track.right(s, _a), r).add(_b.set(0, u, 0)) });
+      // `also` lists more rings at the same distance, for a route that parts there. Any of them counts.
+      return { s, finish: Boolean(g.finish), ...at(g), also: (g.also ?? []).map(at), normal: this.track.tangent(s).clone() };
     });
   }
 

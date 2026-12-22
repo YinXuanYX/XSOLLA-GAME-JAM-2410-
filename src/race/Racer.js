@@ -17,10 +17,16 @@ const TAILWIND = { most: 9, per: 22, push: 14 };  // for people far behind: a hi
 const WARD_SECONDS = 12;
 const RIDE = { range: 105, cone: Math.cos((10 * Math.PI) / 180), seconds: 2.6, boost: 20, over: 18 };
 const PAD_REST = 1.6;
-const SKIM = { speed: 45, flow: 0.11 };
+const SKIM = { speed: 45, flow: 0.35, over: 6 };
+const WAVE = { flow: 0.2, high: 30 };
 
 // Whether something that works on a beat is on at `time`: { every, on, phase }, all in seconds.
-export const onBeat = (beat, time) => !beat || (((time + (beat.phase ?? 0)) % beat.every) + beat.every) % beat.every < beat.on;
+// `then: { from, every, on, phase }` is another beat it changes to later in the race.
+export function onBeat(beat, time) {
+  if (!beat) return true;
+  const { every, on, phase = 0 } = beat.then && time >= beat.then.from ? beat.then : beat;
+  return (((time + phase) % every) + every) % every < on;
+}
 const START = { early: -0.18, late: 0.22, boost: 26, over: 16 };
 
 // A run flown against others. It adds the grid, rivals you can hook, slipstream and relics.
@@ -59,6 +65,7 @@ export class Racer extends Run {
     this.skim = 0;
     // Each racer keeps their own copy, because the server's rooms share one level.
     this.rides = this.level.rides.map((plan, i) => ({ id: `ride${i}`, plan, position: new Vector3(), velocity: new Vector3(), s: 0, out: true }));
+    this.waves = this.level.waves.map((plan) => ({ plan, s: 0, out: true, on: 0 }));
   }
 
   // Rides are a pure function of race time, so every screen and every bot sees the same one in the same place.
@@ -70,6 +77,11 @@ export class Racer extends Run {
       ride.out = ride.s > to;
       track.place(Math.min(ride.s, to), r, u, ride.position);
       track.tangent(Math.min(ride.s, to), ride.velocity).multiplyScalar(speed);
+    }
+    for (const wave of this.waves) {
+      const { from, to, speed, at, every = Infinity } = wave.plan, since = this.time - at;
+      wave.s = from + (every === Infinity ? since : since % every) * speed;
+      wave.out = since < 0 || wave.s > to;
     }
   }
 
@@ -96,7 +108,8 @@ export class Racer extends Run {
       const tow = this.tow[side], h = this.flight.hooks[side];
       if (!tow) continue;
       if (h.active) h.anchor.copy(tow.rival.position);
-      if (!h.active || tow.rival.out || h.time > (tow.rival.plan ? RIDE.seconds : TOW_SECONDS) || h.anchor.distanceTo(this.flight.position) < FLIGHT.LANTERN_PASS) this.#letGo(side, h.active);
+      const low = tow.rival.plan?.floor !== undefined && this.flight.position.y < tow.rival.plan.floor && this.flight.velocity.y < 0;
+      if (!h.active || low || tow.rival.out || h.time > (tow.rival.plan ? RIDE.seconds : TOW_SECONDS) || h.anchor.distanceTo(this.flight.position) < FLIGHT.LANTERN_PASS) this.#letGo(side, h.active);
     }
     const jammed = this.jam > 0, { chain } = this;
     super.step(dt, jammed ? Object.assign(_jammed, input, { left: false, right: false, burst: false }) : input);
@@ -109,6 +122,7 @@ export class Racer extends Run {
     this.#collect();
     this.#throw();
     this.#skimmed(dt);
+    this.#surf(dt);
   }
 
   // On the grid only gravity acts. Presses are remembered so an early one counts from the signal.
@@ -280,7 +294,24 @@ export class Racer extends Run {
     this.skim = low ? Math.min(1, before + dt * 3) : Math.max(0, before - dt * 3);
     if (!low) return;
     this.gain(SKIM.flow * dt);
+    flight.overdrive = Math.max(flight.overdrive, SKIM.over * this.skim);
     if (before < 1 && this.skim === 1) this.emit('skim');
+  }
+
+  // A wave runs down the course on the race clock. On its face you are carried, above or behind it you are not.
+  #surf(dt) {
+    const { flight, level } = this;
+    for (const wave of this.waves) {
+      const { length = 60, high = WAVE.high, push = 20, over = 14 } = wave.plan, ahead = this.s - wave.s;
+      const on = !wave.out && ahead > -8 && ahead < length && flight.position.y - (wave.plan.y ?? 0) < high;
+      const before = wave.on;
+      wave.on = on ? Math.min(1, before + dt * 4) : Math.max(0, before - dt * 2);
+      if (!on) continue;
+      flight.overdrive = Math.max(flight.overdrive, over);
+      flight.velocity.addScaledVector(level.track.tangent(this.s, _dir), push * dt);
+      this.gain(WAVE.flow * dt);
+      if (before < 1 && wave.on === 1) this.emit('surf');
+    }
   }
 
   // The server decides what a relic held.

@@ -274,8 +274,8 @@ export class Run {
       if (now < 0 || this.s < g.s - 60) return;
       const before = _dir.subVectors(flight.previous, g.position).dot(g.normal);
       const t = before < 0 ? before / (before - now) : 1;
-      _dir.lerpVectors(flight.previous, flight.position, t).sub(g.position);
-      const hit = _dir.length() < g.radius && before < 0;
+      _dir.lerpVectors(flight.previous, flight.position, t);
+      const hit = before < 0 && (_dir.distanceTo(g.position) < g.radius || g.also.some((o) => _dir.distanceTo(o.position) < o.radius));
       const index = this.nextGate++;
       this.checkpoint = index;
       this.splits.push(this.time);

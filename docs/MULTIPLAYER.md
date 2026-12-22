@@ -235,7 +235,11 @@ lastCall()  drawTick(progress)  podium(place)
 - Every race map has a signature: something you can only do there, that changes how you race it. The rules live in `Racer`, a map only lists them in its course and draws them in its decor. They run on race time, so everyone sees the same thing at the same moment.
   - `rides: [{ from, to, r, u, speed, every, phase }]` something that travels along the course at `speed` from `from` to `to`, again every `every` seconds. Hook it and it slings you forward harder than a rival does. Draw it at `run.rides[i].position` while `run.rides[i].out` is false.
   - `pads: [{ s, r, u, radius, kick, lift, column, beat }]` a place that throws you: `kick` m/s along the course, or along `way: [x, y, z]` where the course bends off, `lift` m/s up. `column` makes it that many metres tall. `beat: { every, on, phase }` makes it fire only part of the time. `onBeat(beat, run.time)` from `src/race/Racer.js` says when. Positions are in `level.pads`. The racer emits `pad { index, pad }`.
-  - `skim: { y, high }` flying fast below `high` metres over `y` fills Flow. `run.skim` is 0..1 for spray and glow.
+  - A ride may have `floor`: below that height it lets go of you, so it never drags anyone into the water.
+  - A beat may change once: `beat: { every, on, phase, then: { from: 32, every, on, phase } }`, for an eruption late in the race.
+  - `waves: [{ from, to, speed, at, every, y, high, length, push, over }]` a front that rolls down the course from race time `at`. Whoever is on its face, up to `length` metres in front of it and lower than `high`, is carried along. `run.waves[i]` has `s`, `out` and `on`.
+  - A gate may have `r`, `u` and `radius`, and `also: [{ r, u, radius }]` for more rings at the same distance where the route parts. Any of them counts.
+  - `skim: { y, high }` flying fast below `high` metres over `y` fills Flow and lifts top speed by 6 m/s. `run.skim` is 0..1 for spray and glow.
 - `baked.json` comes from `node tools/pilot.mjs <id> --bake`.
 
 ## Hosting

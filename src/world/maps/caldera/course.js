@@ -79,7 +79,7 @@ export default {
     // The Gap, the vent behind it, and the ridge you go over or round.
     ['aqueduct', 1326, 0, 36, { frame: true }],
     ['fang4', 1326, 196, -46, { fixed: true }], ['fang4', 1322, -200, -48, { fixed: true, yaw: 2.4 }],
-    ['ridge', null, 0, 0, { world: [4, 33, -1546], fixed: true }],
+    ['cinderRidge', null, 0, 0, { world: [4, 33, -1546], fixed: true }],
     // Towers and broken columns along it, with a gap between two fires where the blast carries you over.
     ...[['fang3', -84, 14, -1552, 1], ['organ3', -64, -6, -1512, 2], ['organ1', 58, -24, -1518, 0], ['fang1', 84, -6, -1556, 2.6], ['organ3', 104, 16, -1530, 4], ['fang2', 138, -30, -1548, 1.2], ['fang3', -118, -14, -1536, 3]].map(([name, x, y, z, yaw]) => [name, null, 0, 0, { world: [x, y, z], yaw, fixed: true }]),
     ['beacon', null, 0, 0, { world: [-20, 32.5, -1530], fixed: true }], ['beacon', null, 0, 0, { world: [26, 32.5, -1534], fixed: true }],

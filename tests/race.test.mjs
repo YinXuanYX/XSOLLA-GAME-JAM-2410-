@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { Vector3 } from 'three';
 import { FLIGHT } from '../src/core/constants.js';
 import { Pilot, eyeFor } from '../src/game/pilot.js';
-import { Racer } from '../src/race/Racer.js';
+import { Racer, onBeat } from '../src/race/Racer.js';
+import { registerPrefab } from '../src/world/prefabs.js';
 import { Level } from '../src/world/level.js';
 
 const course = {
@@ -177,4 +178,42 @@ test('skimming the floor fills Flow, flying high does not', () => {
   steps(low, idle(), 40);
   steps(high, idle(), 40);
   assert.ok(low.flow > high.flow + 0.02);
+});
+
+test('a wave carries whoever is on its face and nobody else', () => {
+  const waves = [{ from: 0, to: 600, speed: 60, at: 10, high: 30, length: 60 }];
+  const flown = (time, y) => { const run = fresh({ waves }, -120, y); run.time = time; const seen = steps(run, idle(), 90); return { surf: seen.some((e) => e.type === 'surf'), speed: Math.hypot(run.flight.velocity.x, run.flight.velocity.z) }; };
+  const on = flown(11.5, 24), early = flown(4, 24), above = flown(11.5, 90);
+  assert.deepEqual([on.surf, early.surf, above.surf], [true, false, false]);
+  assert.ok(on.speed > early.speed + 8, `${on.speed} against ${early.speed}`);
+});
+
+test('a ride lets go above its floor instead of drowning you', () => {
+  const rides = [{ from: 60, to: 420, u: -30, speed: 50, every: 60, floor: 5 }], run = fresh({ rides }, -90, 14), input = idle();
+  run.time = 0.8;
+  steps(run, idle(), 1);
+  lookAt(run, input, run.rides[0].position);
+  input.left = true;
+  let low = Infinity, hooked = false;
+  for (let i = 0; i < 120; i++) { steps(run, input, 1); hooked ||= Boolean(run.tow.left); if (hooked && !run.tow.left) break; low = Math.min(low, run.flight.position.y); }
+  assert.ok(hooked, 'it was hooked at all');
+  assert.equal(run.tow.left, null);
+  assert.ok(low > 3, `dragged down to ${low}`);
+});
+
+test('where the route parts either ring counts', () => {
+  const gates = [{ s: 170, also: [{ r: -40, u: 10, radius: 12 }] }, { s: 420 }, { s: -14, finish: true, radius: 20 }];
+  const through = (x, y) => { const run = new Racer(toy({ gates })); run.begin(); run.drain(); run.flight.reset(new Vector3(x, y, -150), new Vector3(0, 0, -60)); run.s = 150; return steps(run, idle(), 60).find((e) => e.type === 'gate').hit; };
+  assert.deepEqual([through(0, 12), through(-40, 22), through(40, 22)], [true, true, false]);
+});
+
+test('a beat can change once, late in the race', () => {
+  const beat = { every: 4, on: 1, then: { from: 30, every: 2, on: 1 } };
+  assert.deepEqual([0.5, 2.5, 30.5, 32.5, 31.5].map((t) => onBeat(beat, t)), [true, false, true, true, false]);
+});
+
+test('two maps cannot use one name for different rocks', () => {
+  registerPrefab('test-rock', () => ({ a: 1 }));
+  registerPrefab('test-rock', () => ({ a: 1 }));
+  assert.throws(() => registerPrefab('test-rock', () => ({ a: 2 })), /test-rock/);
 });
