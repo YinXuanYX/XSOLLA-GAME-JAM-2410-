@@ -153,10 +153,10 @@ void main() {
   vec3 tile = texture2D(tLava, vUv).rgb, map = texture2D(tShore, vMap).rgb;
   float wave = fract(uBreath / 4.4 + vP.z / 343.0), breath = smoothstep(0.88, 1.0, wave) + smoothstep(0.26, 0.0, wave);
   float heat = map.b + map.g + breath * 0.14, edge = map.r * map.r * map.r;
-  float T = tile.g * (0.62 + 0.46 * heat) + max(0.0, heat - 0.62) * tile.b * 1.5 + edge * (0.35 + 0.8 * tile.b);
+  float T = tile.g * (0.66 + 0.55 * heat) + max(0.0, heat - 0.44) * tile.b * 1.7 + edge * (0.35 + 0.8 * tile.b);
   T = clamp(max(T, vFar.x * (0.16 + 0.34 * heat)), 0.0, 1.0);
   float T2 = T * T;
-  vec3 col = vec3(0.030, 0.029, 0.034) + tile.r * vec3(0.066, 0.066, 0.080);
+  vec3 col = vec3(0.012, 0.011, 0.014) + tile.r * vec3(0.060, 0.058, 0.068);
   col = mix(col, vec3(1.75 * T, 1.25 * T2 * T, 0.42 * T2 * T2 * T), smoothstep(0.16, 0.52, T));
   col = mix(col, vec3(0.50, 0.155, 0.040), vFar.x * 0.42);
   gl_FragColor = vec4(mix(col, vec3(0.235, 0.115, 0.095), vFar.y), 1.0);

@@ -278,7 +278,7 @@ const strap = (w, d, h, y, out = 0.55) => {
 // Stack of worn courses. `broken` leaves the head unfinished.
 function shaft({ seed, w, d, from, to, course = 6.6, batter = 0.0012, wear = 0.26, broken = 0 }) {
   const r = rng(seed * 13), parts = [];
-  if (plain) return [box(w * (1 + (to - from) * batter * 0.5), to - from, d * (1 + (to - from) * batter * 0.5), 0, (from + to) / 2, 0)];
+  if (plain) return [move(new THREE.BoxGeometry(w * (1 + (to - from) * batter * 0.5), to - from, d * (1 + (to - from) * batter * 0.5), 1, Math.ceil((to - from) / 16), 1), 0, (from + to) / 2, 0)];
   for (let y = from, k = 0; y < to; k++) {
     const h = course * r.range(0.86, 1.14), grow = 1 + (to - y) * batter;
     parts.push(move(slab(w * grow - r() * 0.16, h - 0.05, d * grow - r() * 0.16, 0.22, wear, r() * 99), r.range(-0.07, 0.07), y + h / 2, r.range(-0.07, 0.07), 0, r.range(-0.006, 0.006), 0));

@@ -5,10 +5,10 @@ const own = { uniforms: () => LAVA, pars: LIT_GLSL, shade: true, flat: 0 };
 // Phones: one colour per corner, no light sums in the pixel. Cool daylight from above, the lake from below,
 // and a bright line where rock meets lava. `uv.x` says what the corner is made of, see prefabs.js.
 const AT = 'max(p.y + 34.0, 0.0)';
-const low = (albedo, reach = 30) => ({
+const low = (albedo, reach = 22) => ({
   bright: true, textured: true,
-  light: `(${albedo}) * (mix(vec3(0.10,0.105,0.14), vec3(0.62,0.74,1.0), smoothstep(-0.35, 1.0, n.y)) + max(0.0, dot(n, uSunDir)) * uSunCol * 0.34 + uClock.y)
-    + (${albedo}) * vec3(1.0,0.36,0.065) * 11.0 * pow(0.5 - 0.5 * n.y, 1.1) * (exp(-${AT} / ${reach.toFixed(1)}) + 0.05)
+  light: `(${albedo}) * (mix(vec3(0.15,0.17,0.24), vec3(0.62,0.74,1.0), smoothstep(-0.1, 1.0, n.y)) + max(0.0, dot(n, uSunDir)) * uSunCol * 0.34 + uClock.y)
+    + (${albedo}) * vec3(1.0,0.35,0.06) * (exp(-${AT} / ${reach.toFixed(1)}) * 7.5 + 0.35) * pow(0.5 - 0.5 * n.y, 1.5)
     + vec3(1.15,0.30,0.02) * exp(-${AT} * 0.42)`,
 });
 const ROCKY = 'mix(vec3(0.034,0.033,0.040), vec3(0.125,0.122,0.130), smoothstep(0.45,0.9,n.y) * 0.85 + t * 0.15)';

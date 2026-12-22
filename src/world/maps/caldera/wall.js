@@ -71,7 +71,7 @@ function painted(g) {
   const p = g.attributes.position, n = g.attributes.normal, c = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), h = Math.max(0, y - LAKE), up = n.getY(i), grain = 0.72 + 0.6 * noise3(x * 0.021, y * 0.05, z * 0.021) + 0.35 * noise3(x * 0.09, y * 0.12, z * 0.09);
-    const rock = (0.030 + 0.055 * smoothstep(0.45, 0.9, up)) * grain, low = Math.exp(-h / 42), glow = 0.5 - 0.5 * up;
+    const rock = (0.026 + 0.034 * smoothstep(0.55, 0.95, up)) * grain, low = Math.exp(-h / 34), glow = 0.5 - 0.5 * up;
     const day = 0.55 + 0.75 * up + 0.5 * Math.max(0, n.getX(i) * 0.42 + up * 0.57 - n.getZ(i) * 0.70);
     c[i * 3] = rock * day * 0.92 + low * (0.20 + 0.42 * glow) + 0.030;
     c[i * 3 + 1] = rock * day * 1.0 + low * (0.055 + 0.13 * glow) + 0.034;
@@ -90,9 +90,9 @@ export class Crater {
     this.dispose();
     this.low = low;
     if (low) {
-      const parts = [grid(150, 11, (u, v, p) => wallAt(u * TAU, v, p)), grid(40, 12, (u, v, p) => coneAt(-u * TAU, v, p)), rocks];
+      const parts = [grid(170, 17, (u, v, p) => wallAt(u * TAU, v, p)), grid(40, 12, (u, v, p) => coneAt(-u * TAU, v, p)), rocks];
       this.plain ??= new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide });
-      this.root.add(new THREE.Mesh(painted(mergeGeometries(parts.map((g) => { const out = g.index ? g.toNonIndexed() : g; out.computeVertexNormals(); return out; }))), this.plain));
+      this.root.add(new THREE.Mesh(painted(mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)))), this.plain));
     } else {
       const wall = surface('craterWall'), chunks = 8;
       for (let k = 0; k < chunks; k++) {

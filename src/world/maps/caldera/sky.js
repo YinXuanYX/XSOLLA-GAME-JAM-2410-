@@ -113,7 +113,7 @@ void main() {
   #endif
   gl_FragColor = vec4(min(c, vec3(18.0)), 1.0);
   #ifdef PORTRAIT
-    gl_FragColor = portrait;
+    gl_FragColor = vec4(portrait.rgb, portrait.a * smoothstep(0.99, 0.52, vUv.y) * smoothstep(0.5, 0.42, abs(vUv.x - 0.5)));
   #endif
 }`;
 
