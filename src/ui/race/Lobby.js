@@ -148,7 +148,7 @@ export class Lobby {
       node.classList.toggle('is-me', p.id === me);
       node.classList.toggle('is-ready', p.ready);
       node.classList.toggle('is-away', !p.online);
-      const tag = !p.online ? 'Reconnecting' : p.bot ? 'Bot' : [p.id === me && 'You', p.id === room.host && 'Host'].filter(Boolean).join(', ');
+      const tag = !p.online ? 'Away' : p.bot ? 'Bot' : [p.id === me && 'You', p.id === room.host && 'Host'].filter(Boolean).join(', ');
       if (node.children[2].textContent !== tag) node.children[2].textContent = tag;
       const points = room.cup.race > 1 || p.points ? `${p.points}` : '';
       if (node.children[4].textContent !== points) node.children[4].textContent = points;

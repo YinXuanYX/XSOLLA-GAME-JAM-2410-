@@ -83,7 +83,7 @@
 .ah-ui .find { position: absolute; left: var(--edge-l); top: 22%; width: 44rem; }
 .ah-ui .quick { position: relative; display: block; font: italic 700 9.2rem/.9 var(--face); letter-spacing: -.01em; }
 .ah-ui .quick kbd { position: absolute; left: 100%; bottom: .75rem; margin-left: 1.4rem; font-size: 1.05rem; font-style: normal; letter-spacing: 0; }
-.ah-ui .quick > span { position: relative; display: block; padding-bottom: 1.1rem; }
+.ah-ui .quick > span { position: relative; display: block; padding-bottom: 1.1rem; white-space: nowrap; }
 .ah-ui .quick > span::after { content: ""; position: absolute; left: .2rem; right: 0; bottom: 0; height: .42rem; background: #fff; transform: skewX(-24deg) scaleX(.12); transform-origin: 0 50%; transition: transform .4s var(--out); }
 .ah-ui .quick.is-focus > span::after { transform: skewX(-24deg); }
 .ah-ui .find-line { margin-top: 1.1rem; font-size: 1.12rem; }
@@ -147,7 +147,7 @@
   align-items: end;
   row-gap: .95rem;
 }
-.ah-ui .lobby-head h2 { grid-area: title; font: italic 700 4rem/.9 var(--face); }
+.ah-ui .lobby-head h2 { grid-area: title; font: italic 700 4rem/.9 var(--face); white-space: nowrap; }
 .ah-ui .lobby .cup { grid-area: title; justify-self: end; display: flex; align-items: center; gap: .9rem; font: 600 1.2rem/1 var(--face); }
 .ah-ui .when { display: flex; align-items: baseline; gap: .7rem; margin-left: 3rem; font: 600 1.25rem/1 var(--face); font-variant-numeric: tabular-nums; }
 .ah-ui .when b { min-width: 1.1em; text-align: right; font: italic 700 3.4rem/.8 var(--face); }
@@ -198,6 +198,7 @@
 .ah-ui .map-line { margin-top: .3rem; min-height: 2.6em; font-size: .95rem; line-height: 1.3; text-wrap: balance; }
 .ah-ui .map-mine { position: absolute; right: 0; bottom: 0; z-index: 4; display: none; align-items: center; gap: .45em; padding: .42em 1em .42em .8em; background: var(--c); color: rgb(var(--night)); font: 700 1.05rem/1 var(--face); text-shadow: none; }
 .ah-ui .is-mine .map-mine { display: flex; }
+.ah-ui .is-mine .map-line { max-width: 62%; }
 .ah-ui .is-mine::before { box-shadow: inset 0 -.36rem var(--c); }
 .ah-ui .has-votes .map:not(.is-leader, .is-focus) .pic { opacity: .72; }
 .ah-ui .is-leader .pic { opacity: 1; }
@@ -370,7 +371,7 @@
 @keyframes race-alarm { to { background: #fff; } }
 .ah-ui .incoming-icon { width: 1.7rem; height: 1.7rem; }
 .ah-ui .incoming .i-icon { --tone: rgb(var(--night)); }
-.ah-ui .edge-hit { background: radial-gradient(farthest-corner, transparent 55%, rgb(255 110 90 / .2) 74%, rgb(255 92 80 / .72)); transition: opacity .12s; }
+.ah-ui .edge-hit { background: radial-gradient(farthest-corner, transparent 55%, rgb(255 110 90 / .18) 76%, rgb(255 92 80 / .55)); transition: opacity .12s; }
 .ah-ui .edge-hit.on { opacity: 1; }
 
 .ah-ui .callout { position: absolute; left: 0; right: 0; top: calc(var(--safe-t) + 13.4rem); opacity: 0; text-align: center; font-style: italic; text-shadow: var(--loose-shadow); }
@@ -427,6 +428,7 @@
 .ah-ui .watching { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 1.8rem); display: none; align-items: center; gap: 1.6rem; transform: translateX(-50%); }
 .ah-ui.is-watching .watching { display: flex; }
 .ah-ui.is-watching :is(.held, .states, .reticle, .lock, .flow, .speed) { display: none; }
+.ah-ui .watching::before { content: ""; position: absolute; inset: -3rem -9rem -5rem; z-index: -1; background: radial-gradient(closest-side, rgb(var(--ink) / .6), rgb(var(--ink) / .4) 50%, transparent); }
 .ah-ui .watching p { min-width: 12rem; text-align: center; font: italic 700 2.6rem/1 var(--face); }
 .ah-ui .watching small { display: block; margin-bottom: .2rem; font: 600 1.15rem/1 var(--face); }
 .ah-ui .watching button { display: flex; align-items: center; gap: .7rem; min-width: 44px; height: 4rem; justify-content: center; }
@@ -437,7 +439,7 @@
 /* ---- results: the race on the left, the cup on the right, the podium between them ---- */
 
 .ah-ui .table { --race-w: 27rem; --cup-w: 20rem; --row: 2.62rem; }
-.ah-ui .table-scrim { inset: 0; background: linear-gradient(90deg, rgb(var(--ink) / .86), rgb(var(--ink) / .74) 24%, transparent 40%, transparent 64%, rgb(var(--ink) / .7) 78%, rgb(var(--ink) / .84)), linear-gradient(to top, rgb(var(--ink) / .5), transparent 22%); }
+.ah-ui .table-scrim { inset: 0; background: linear-gradient(90deg, rgb(var(--ink) / .86), rgb(var(--ink) / .74) 30%, transparent 42%, transparent 64%, rgb(var(--ink) / .7) 78%, rgb(var(--ink) / .84)), linear-gradient(to top, rgb(var(--ink) / .5), transparent 22%); }
 .ah-ui :is(.table-race, .table-cup) { position: absolute; bottom: calc(var(--safe-b) + 6.6rem); }
 .ah-ui .table-race { left: var(--edge-l); width: var(--race-w); }
 .ah-ui .table-cup { right: var(--edge-r); width: var(--cup-w); }
@@ -494,3 +496,321 @@
 
 .ah-ui .race-lost { position: absolute; left: 50%; top: calc(var(--safe-t) + 1rem); display: none; padding: .5rem 1.2rem; background: rgb(var(--ink) / .9); color: var(--behind); font: 600 1.25rem/1 var(--face); transform: translateX(-50%); }
 .ah-ui:not([data-screen="game"], [data-screen="menu"]) .race-lost.on { display: block; }
+
+/* ---- portrait ---- */
+
+@media (orientation: portrait) {
+  .ah-ui .race-home-scrim { background: linear-gradient(to top, rgb(var(--ink) / .8), rgb(var(--ink) / .56) 55%, rgb(var(--ink) / .5)); }
+  .ah-ui .you { left: var(--edge-l); right: var(--edge-r); top: calc(var(--safe-t) + 8.4rem); width: auto; }
+  .ah-ui .swatch-label { margin-top: 1.5rem; }
+  .ah-ui .swatches { margin: .4rem -.5rem 0; gap: 0; }
+  .ah-ui .find { right: var(--edge-r); top: auto; bottom: calc(var(--safe-b) + 6.4rem); width: auto; }
+  .ah-ui .quick { font-size: 6.7rem; }
+  .ah-ui .quick kbd { display: none; }
+  .ah-ui .friends { margin-top: .9rem; padding-top: 1.2rem; }
+  .ah-ui .friends h3 { display: none; }
+  .ah-ui .friends .entry { margin-top: 0; }
+  .ah-ui .join { margin-top: 1rem; }
+  .ah-ui .race-home-foot { bottom: calc(var(--safe-b) + 1.2rem); }
+
+  .ah-ui .lobby { --edge: 1.4rem; grid-template-rows: auto minmax(0, 1fr) auto; gap: .9rem; padding: calc(var(--safe-t) + 1rem) var(--edge-r) calc(var(--safe-b) + .9rem) var(--edge-l); display: grid; }
+  .ah-ui .lobby :is(.lobby-head, .maps, .lobby-side) { position: relative; inset: auto; width: auto; }
+  .ah-ui .lobby-head { row-gap: .7rem; }
+  .ah-ui .lobby-head h2 { font-size: 2.4rem; }
+  .ah-ui .lobby:not(.is-timed) .when { grid-area: bar; margin: 0; }
+  .ah-ui .lobby:not(.is-timed) .time-bar { display: none; }
+  .ah-ui .lobby .cup { display: none; }
+  .ah-ui .lobby-head .when { margin-left: .8rem; margin-right: 3.2rem; gap: .4rem; font-size: 1.1rem; }
+  .ah-ui .lobby-head .when b { font-size: 2.4rem; }
+  .ah-ui .lobby-settings { top: calc(var(--safe-t) + .35rem); }
+  .ah-ui .lobby .maps { grid-template-columns: repeat(2, 1fr); gap: .5rem; margin: 0 1.3rem; transform: skewX(-6deg); }
+  .ah-ui .map .pic { transform: skewX(6deg); }
+  .ah-ui .map.is-focus .pic { transform: skewX(6deg) scale(1.06); }
+  .ah-ui .map-in { padding: .5rem .8rem .6rem .5rem; transform: skewX(6deg); }
+  .ah-ui .map-top { padding-left: .5rem; margin-right: -.6rem; }
+  .ah-ui .map-new { font-size: .9rem; }
+  .ah-ui .map-count { font-size: 1rem; }
+  .ah-ui .map-count b { font-size: 2.1rem; }
+  .ah-ui .map-line { display: none; }
+  .ah-ui .map-votes { gap: .2rem; min-height: 1.3rem; margin-bottom: .3rem; }
+  .ah-ui .map-votes .chip { font-size: .84rem; }
+  .ah-ui .map-name { font-size: 1.7rem; }
+  .ah-ui .map-mine { inset: .4rem auto auto 4rem; gap: 0; padding: .3rem .5rem; font-size: 0; }
+  .ah-ui .map:not(:has(.map-new)) .map-mine { left: 1rem; }
+  .ah-ui .map-mine .mark { width: 1.1rem; height: 1.1rem; }
+  .ah-ui .map:nth-child(3) { --i: 1; } .ah-ui .map:nth-child(4) { --i: 2; } .ah-ui .map:nth-child(5) { --i: 2; } .ah-ui .map:nth-child(6) { --i: 3; }
+  .ah-ui .room-code { align-items: center; margin-bottom: .4rem; }
+  .ah-ui .room-code p { display: flex; align-items: baseline; gap: .7rem; }
+  .ah-ui .room-code b { margin: 0; font-size: 2.4rem; }
+  .ah-ui .seats { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.2rem; }
+  .ah-ui .seat { height: 2.1rem; gap: .4rem; grid-template-columns: auto minmax(0, 1fr) auto auto 1.25rem; font-size: 1.15rem; }
+  .ah-ui .seat .chip { margin-left: .15rem; font-size: .88rem; }
+  .ah-ui .seat-tag { font-size: .82rem; }
+  .ah-ui .seat-emote { right: 2.6rem; top: .1rem; }
+  .ah-ui .lobby .foot { left: var(--edge-l); bottom: calc(var(--safe-b) + .9rem); height: 4rem; width: 5.4rem; }
+  .ah-ui .lobby-go { margin: .7rem 0 0 6.2rem; flex-direction: row-reverse; gap: 1.2rem; }
+  .ah-ui .lobby-go .slab { height: 4rem; }
+
+  .ah-ui .stage-in { bottom: calc(var(--safe-b) + 21rem); }
+  .ah-ui .stage-name { font-size: min(7.4rem, 22vw); }
+  .ah-ui .stage-line { font-size: 1.25rem; }
+  .ah-ui .stage-low { grid-template-columns: 1fr; gap: 1.2rem; bottom: calc(var(--safe-b) + 1.6rem); }
+  .ah-ui .stage-low { display: flex; flex-direction: column-reverse; align-items: stretch; height: 18.6rem; justify-content: flex-end; }
+  .ah-ui :is(.tip, .loading) { min-height: 0; }
+  .ah-ui .loaders { display: grid; grid-template-columns: 1fr 1fr; }
+  .ah-ui .loaders li { min-width: 0; white-space: nowrap; }
+  .ah-ui .reel { top: 20%; height: 26%; }
+  .ah-ui :is(.reel-strip, .reel-frame) { --w: 22rem; }
+  .ah-ui .stage[data-view="reel"] .stage-in { bottom: auto; top: 54%; }
+  .ah-ui .stage[data-view="reel"] .stage-name { font-size: min(6rem, 18vw); }
+
+  .ah-ui .table { --edge: 1.2rem; --row: 1.95rem; --race-w: 13.6rem; --cup-w: 10.9rem; }
+  .ah-ui .table-scrim { background: linear-gradient(to top, rgb(var(--ink) / .92), rgb(var(--ink) / .8) 30%, transparent 48%, transparent 72%, rgb(var(--ink) / .7) 86%); }
+  .ah-ui :is(.table-race, .table-cup) { bottom: calc(var(--safe-b) + 5rem); }
+  .ah-ui .table-mine { position: fixed; left: var(--edge-l); right: var(--edge-r); top: calc(var(--safe-t) + 1.2rem); display: grid; grid-template-columns: auto 1fr; column-gap: 1.2rem; align-items: end; }
+  .ah-ui .table-course { grid-column: 1 / -1; font-size: 1.6rem; }
+  .ah-ui .table-place { font-size: 7.4rem; }
+  .ah-ui .table-winner { font-size: 4rem; }
+  .ah-ui .table-time { flex-direction: column; gap: .5rem; margin: 0; white-space: normal; }
+  .ah-ui .trs { font-size: 1.12rem; }
+  .ah-ui .tr { gap: .4rem; padding-left: 1.2rem; grid-template-columns: auto 1fr 2.1rem; }
+  .ah-ui .tr-time { display: none; }
+  .ah-ui .table-cup .tr { padding-left: 0; grid-template-columns: auto 1fr 1.9rem; }
+  .ah-ui .table-cup .tr-place { display: none; }
+  .ah-ui .table-cup header { margin-bottom: .6rem; }
+  .ah-ui .table-cup h3 { font-size: 1.15rem; white-space: nowrap; }
+  .ah-ui .table-cup .cup-ticks { display: none; }
+  .ah-ui .tr .chip { font-size: .86rem; }
+  .ah-ui .tr-name { display: block; text-overflow: ellipsis; }
+  .ah-ui .table .is-champion .tr-crown { display: inline-block; margin-left: .4rem; vertical-align: -.1em; }
+  .ah-ui .tr-total { font-size: 1.4rem; }
+  .ah-ui .tr-place { font-size: 1.2rem; }
+  .ah-ui .table-champ { top: calc(var(--safe-t) + 1.6rem); }
+  .ah-ui .champ-name { font-size: min(7rem, 16vw); }
+  .ah-ui .table .foot { bottom: calc(var(--safe-b) + .8rem); }
+}
+
+/* ---- phone on its side ---- */
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .ah-ui .find { top: calc(var(--safe-t) + 6rem); width: 31rem; }
+  .ah-ui .quick { font-size: 6rem; }
+  .ah-ui .quick kbd { display: none; }
+  .ah-ui .quick > span { padding-bottom: .8rem; }
+  .ah-ui .find-line { margin-top: .6rem; }
+  .ah-ui .find-error { margin-top: .2rem; }
+  .ah-ui .friends { display: flex; align-items: flex-end; gap: 2.6rem; margin-top: .2rem; padding-top: .9rem; }
+  .ah-ui .friends h3 { display: none; }
+  .ah-ui .friends .entry { margin: 0; font-size: 1.9rem; }
+  .ah-ui .join { margin: 0; gap: 1.3rem; }
+  .ah-ui .code-boxes i { width: 2.5rem; height: 2.9rem; font-size: 2rem; }
+  .ah-ui .you { top: calc(var(--safe-t) + 6rem); width: 21rem; }
+  .ah-ui .name input { height: 3.6rem; margin-top: .2rem; font-size: 2.6rem; }
+  .ah-ui .name::after { height: 1.9rem; bottom: .75rem; }
+  .ah-ui .swatch-label { margin-top: 1.1rem; }
+  .ah-ui .swatches { margin: .2rem -.6rem 0; }
+  .ah-ui .race-home-foot { bottom: calc(var(--safe-b) + .5rem); }
+
+  .ah-ui .lobby { --side: 19.5rem; --gap: 1.8rem; }
+  .ah-ui .lobby-head { top: calc(var(--safe-t) + .9rem); row-gap: .5rem; }
+  .ah-ui .lobby-head h2 { font-size: 2.3rem; }
+  .ah-ui .lobby .cup { font-size: 1.05rem; }
+  .ah-ui .lobby-head .when { margin-left: 1.6rem; font-size: 1.05rem; }
+  .ah-ui .lobby-head .when b { font-size: 2.3rem; }
+  .ah-ui .lobby .cup .cup-ticks { display: none; }
+  .ah-ui .maps { left: calc(var(--edge-l) + 1.5rem); right: calc(var(--edge-r) + var(--side) + var(--gap) + 1.5rem); top: calc(var(--safe-t) + 4.7rem); bottom: calc(var(--safe-b) + 4rem); gap: .5rem; }
+  .ah-ui .map-in { padding: .5rem .8rem .6rem .5rem; }
+  .ah-ui .map-top { padding-left: 1rem; margin-right: -.8rem; }
+  .ah-ui .map-new { font-size: .92rem; }
+  .ah-ui .map-count { font-size: 1rem; }
+  .ah-ui .map-count b { font-size: 2.1rem; }
+  .ah-ui .map-line { display: none; }
+  .ah-ui .map-votes { gap: .2rem; min-height: 1.3rem; margin-bottom: .35rem; }
+  .ah-ui .map-votes .chip { font-size: .85rem; }
+  .ah-ui .map-name { font-size: 1.8rem; }
+  .ah-ui .map-mine { inset: .4rem auto auto 4.4rem; gap: 0; padding: .3rem .5rem; font-size: 0; }
+  .ah-ui .map:not(:has(.map-new)) .map-mine { left: 1.2rem; }
+  .ah-ui .map-mine .mark { width: 1.1rem; height: 1.1rem; }
+  .ah-ui .lobby-side { top: calc(var(--safe-t) + .8rem); bottom: calc(var(--safe-b) + .6rem); }
+  .ah-ui .lobby-settings { top: calc(var(--safe-t) + .1rem); }
+  .ah-ui .room-code { height: 3rem; margin: 0 4.4rem .5rem 0; align-items: center; }
+  .ah-ui .room-code p { display: flex; align-items: baseline; gap: .6rem; }
+  .ah-ui .room-code small { display: none; }
+  .ah-ui .room-code b { margin: 0; font-size: 2.5rem; }
+  .ah-ui .is-open .seats { margin-top: 3.4rem; }
+  .ah-ui .seat { height: 1.92rem; gap: .55rem; grid-template-columns: auto auto 1fr auto 1.4rem; font-size: 1.2rem; }
+  .ah-ui .seat .chip { font-size: .92rem; }
+  .ah-ui .seat-tag { font-size: .85rem; }
+  .ah-ui .seat-emote { right: 3.4rem; top: 0; font-size: 1.2rem; }
+  .ah-ui .seats-note { display: none; }
+  .ah-ui .bots { position: absolute; right: calc(100% + var(--gap)); bottom: -.4rem; width: 23rem; margin: 0; }
+  .ah-ui .lobby-go { margin-top: .5rem; gap: 1.3rem; }
+  .ah-ui .lobby-go .slab { height: 3.7rem; font-size: 2.1rem; }
+  .ah-ui .lobby-go .link { font-size: 1.3rem; }
+  .ah-ui .lobby .foot { bottom: calc(var(--safe-b) + .1rem); }
+
+  .ah-ui .stage-in { bottom: calc(var(--safe-b) + 9.4rem); }
+  .ah-ui .stage-over { font-size: 1.2rem; }
+  .ah-ui .stage-name { margin-top: .7rem; font-size: 8.4rem; }
+  .ah-ui .stage-line { margin-top: .9rem; font-size: 1.25rem; }
+  .ah-ui .stage-low { grid-template-columns: 19rem 1fr; gap: 2.6rem; bottom: calc(var(--safe-b) + .8rem); padding-top: .9rem; align-items: start; }
+  .ah-ui :is(.tip, .loading) { min-height: 6rem; }
+  .ah-ui :is(.tip b, .loading-text) { font-size: 1.4rem; }
+  .ah-ui .tip p { font-size: 1rem; }
+  .ah-ui .loaders { gap: .25rem 1.2rem; margin-top: .6rem; font-size: 1.1rem; }
+  .ah-ui .loaders .chip { font-size: .85rem; }
+  .ah-ui .stage-leave { top: calc(var(--safe-t) + .6rem); }
+  .ah-ui .reel { top: 12%; }
+  .ah-ui :is(.reel-strip, .reel-frame) { --w: 25rem; }
+  .ah-ui .stage[data-view="reel"] .stage-in { bottom: calc(var(--safe-b) + .6rem); }
+  .ah-ui .stage[data-view="reel"] .stage-name { font-size: 6.4rem; }
+  .ah-ui .stage[data-view="reel"] .stage-line { display: none; }
+
+  .ah-ui .table { --row: 1.72rem; --race-w: 19rem; --cup-w: 14.4rem; }
+  .ah-ui :is(.table-race, .table-cup) { bottom: calc(var(--safe-b) + 3.7rem); }
+  .ah-ui .table-mine { display: grid; grid-template-columns: auto 1fr; column-gap: 1.2rem; align-items: end; margin-bottom: .8rem; }
+  .ah-ui .table-course { grid-column: 1 / -1; font-size: 1.4rem; }
+  .ah-ui .table-place { margin-top: .5rem; font-size: 5.8rem; }
+  .ah-ui .table-winner { font-size: 3rem; }
+  .ah-ui .table-time { flex-direction: column; gap: .3rem; margin: 0; font-size: 1.15rem; white-space: normal; }
+  .ah-ui .table-time b { font-size: 2.1rem; }
+  .ah-ui .trs { font-size: 1.12rem; }
+  .ah-ui .tr { gap: .5rem; padding-left: 1.4rem; grid-template-columns: auto 1fr auto 2.2rem; }
+  .ah-ui .table-cup .tr { grid-template-columns: auto 1fr 2rem; }
+  .ah-ui .tr .chip { font-size: .85rem; }
+  .ah-ui .tr-place { font-size: 1.2rem; }
+  .ah-ui .tr-total { font-size: 1.35rem; }
+  .ah-ui .table-cup header { margin-bottom: .6rem; }
+  .ah-ui .table-cup h3 { font-size: 1.25rem; }
+  .ah-ui .table-cup .cup-ticks i { width: .9rem; }
+  .ah-ui .table .foot { bottom: calc(var(--safe-b) + .1rem); }
+  .ah-ui .table-champ { top: calc(var(--safe-t) + .8rem); }
+  .ah-ui .champ-over { font-size: 1.4rem; }
+  .ah-ui .champ-name { margin-top: .2rem; font-size: 5.4rem; }
+  .ah-ui .champ-line { margin-top: .2rem; font-size: 1.15rem; }
+}
+
+/* ---- touch ---- */
+
+/* The HUD fits around the touch controls, which are sized in px, so it is too. */
+.ah-ui[data-input="touch"] {
+  & :is(.map, .quick, .slab, .swatch, .emotes button):active { opacity: .75; }
+  & :is(.bots, .emotes) button { min-height: 44px; }
+  & .bots button { min-width: 44px; padding: 0 .5rem; text-align: center; }
+  & .lobby-settings span { display: none; }
+  & .lobby-settings { min-width: 44px; justify-content: flex-end; }
+  & .lobby-settings .icon { width: 1.9rem; height: 1.9rem; }
+  & .emotes button { font-size: 1.9rem; }
+
+  & .race-shade { background: radial-gradient(270px 90px at 50% 100%, rgb(var(--ink) / .46), rgb(var(--ink) / .24) 50%, transparent), radial-gradient(210px 150px at calc(var(--safe-l) + 230px) 0, rgb(var(--ink) / .4), transparent), radial-gradient(330px 210px at 100% 0, rgb(var(--ink) / .5), rgb(var(--ink) / .28) 55%, transparent); }
+  & .way { top: calc(var(--safe-t) + 11px); width: 280px; margin-left: -140px; }
+  & .runner .chip { font-size: 11px; width: 13px; height: 13px; left: -7px; top: -8px; }
+  & .runner.is-me .chip { font-size: 14px; width: 18px; height: 18px; left: -9px; top: -10px; }
+  & .place { left: calc(var(--safe-l) + 172px); top: calc(var(--safe-t) + 8px); }
+  & .place b { font-size: 66px; }
+  & .place sup { margin: 4px 0 0 2px; font-size: 22px; }
+  & .place span { margin: 0 0 2px -12px; font-size: 15px; }
+  & .ranks { --rank-h: 22px; left: calc(var(--safe-l) + 14px); top: calc(var(--safe-t) + 100px); width: 190px; }
+  & .rank { grid-template-columns: 6px 1fr 16px 42px; gap: 7px; font-size: 15px; }
+  & .rank.is-me { font-size: 16px; }
+  & .rank .chip { width: 5px; height: 15px; }
+  & .rank-icon { height: 15px; }
+  & .rank.is-me::before { inset: 1px -7px; }
+  & .plate-in { font-size: 14px; }
+  & .plate-emote { font-size: 30px; }
+
+  & .held { left: 0; right: 0; bottom: calc(var(--safe-b) + 52px); width: auto; height: auto; margin: 0; justify-content: center; }
+  & .held :is(kbd, .slot, .held-text b) { display: none; }
+  & .held-text { position: static; }
+  & .held-text span { font-size: 15px; }
+  & .states { bottom: calc(var(--safe-b) + 12px); gap: 18px; }
+  & .state { grid-template-columns: 20px auto; font-size: 15px; }
+  & .state .i-icon { width: 20px; height: 20px; }
+  & .state .meter { min-width: 56px; height: 4px; }
+  &[data-race] .toasts { bottom: calc(var(--safe-b) + 24%); }
+
+  & .watching { gap: 6px; bottom: calc(var(--safe-b) + 14px); }
+  & .watching button { width: 56px; height: 56px; }
+  & .watching .mark { width: 26px; height: 26px; }
+  & .watching p { min-width: 150px; font-size: 28px; }
+  & .watching small { font-size: 14px; }
+  & .has-tray .tray { display: flex; position: absolute; right: calc(var(--safe-r) + 10px); top: calc(var(--safe-t) + 62px); width: 312px; padding: 5px 2px; }
+  & .tray button { height: 48px; font-size: 27px; }
+  & .tray button::before { inset: 0 1px; background: rgb(var(--ink) / .84); }
+
+  & .table .link { min-height: 44px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .ah-ui[data-input="touch"] {
+    & .way { width: 250px; margin-left: -125px; }
+    & .ranks { --rows: 4; --rank-h: 19px; left: auto; right: calc(var(--safe-r) + 14px); top: calc(var(--safe-t) + 62px); width: 172px; }
+    & .rank { font-size: 14px; }
+    & .rank.is-me { font-size: 15px; }
+    & .rank-emote { left: auto; right: calc(100% + 10px); font-size: 20px; }
+    & .notices { top: calc(var(--safe-t) + 78px); gap: 4px; }
+    & .last-call { font-size: 17px; }
+    & .last-call .meter { width: 60px; }
+    & .incoming { padding: 4px 14px; font-size: 18px; }
+    & .incoming-icon { width: 18px; height: 18px; }
+    & .callout { top: calc(var(--safe-t) + 104px); }
+    & .callout b { font-size: 36px; }
+    & .callout span { font-size: 16px; }
+    & .count { top: calc(var(--safe-t) + 74px); height: 92px; }
+    & .count > b { font-size: 118px; }
+    & .hookline-red { right: calc(50% + 60px); }
+    & .hookline-blue { left: calc(50% + 60px); }
+  }
+}
+@media (orientation: landscape) and (max-height: 345px) {
+  .ah-ui[data-input="touch"] .ranks { --rows: 3; --rank-h: 17px; }
+}
+@media (orientation: portrait) {
+  .ah-ui[data-input="touch"] {
+    & .way { width: min(240px, 100vw - 150px); margin-left: calc(min(240px, 100vw - 150px) / -2); }
+    & .place { left: calc(var(--safe-l) + 14px); top: calc(var(--safe-t) + 16px); }
+    & .place b { font-size: 48px; }
+    & .place sup { font-size: 17px; }
+    & .place span { position: absolute; left: 0; top: 44px; margin: 0; font-size: 14px; }
+    & .ranks { --rows: 5; --rank-h: 19px; top: calc(var(--safe-t) + 194px); width: 146px; }
+    & .rank { grid-template-columns: 5px 1fr 14px 36px; gap: 5px; font-size: 14px; }
+    & .rank.is-me { font-size: 15px; }
+    & .race-shade { background: radial-gradient(150px 150px at 50% 100%, rgb(var(--ink) / .46), rgb(var(--ink) / .24) 50%, transparent), radial-gradient(230px 200px at 0 calc(var(--safe-t) + 230px), rgb(var(--ink) / .42), rgb(var(--ink) / .24) 55%, transparent), linear-gradient(rgb(var(--ink) / .34), transparent 260px); }
+    & .notices { left: 63%; top: calc(var(--safe-t) + 96px); gap: 4px; }
+    & .last-call { font-size: 17px; }
+    & .last-call .meter { display: none; }
+    & .incoming { padding: 4px 12px; font-size: 17px; }
+    & .incoming-icon { width: 18px; height: 18px; }
+    & .callout { top: calc(var(--safe-t) + 292px); }
+    & .callout b { font-size: 34px; }
+    & .callout span { font-size: 15px; }
+    & .count { top: calc(var(--safe-t) + 176px); height: 130px; }
+    & .count > b { font-size: 160px; }
+    & .hookline { height: 8px; }
+    & .hookline-red { right: calc(50% + 82px); }
+    & .hookline-blue { left: calc(50% + 82px); }
+    & .states { flex-direction: column; align-items: center; bottom: calc(var(--safe-b) + 16px); gap: 6px; }
+    & .held { bottom: calc(var(--safe-b) + 246px); }
+    &[data-race] .toasts { top: calc(50% + 4.2rem); bottom: auto; }
+    & .has-tray .tray { top: calc(var(--safe-t) + 168px); }
+  }
+}
+@media (orientation: portrait) and (max-height: 700px) {
+  .ah-ui .lobby { gap: .6rem; padding-top: calc(var(--safe-t) + .7rem); }
+  .ah-ui .seats-note { display: none; }
+  .ah-ui .seat { height: 1.95rem; }
+  .ah-ui .lobby-go { margin-top: .4rem; }
+  .ah-ui .map-votes { margin-bottom: .1rem; }
+  .ah-ui .map-name { font-size: 1.5rem; }
+  .ah-ui .find { bottom: calc(var(--safe-b) + 5rem); }
+  .ah-ui .find-line { display: none; }
+  .ah-ui .you { top: calc(var(--safe-t) + 6.6rem); }
+  .ah-ui .quick { font-size: 6rem; }
+  .ah-ui .stage-in { bottom: calc(var(--safe-b) + 19.8rem); }
+}
+@media (orientation: portrait) and (min-width: 601px) {
+  .ah-ui .swatches { margin-right: 0; }
+  .ah-ui[data-input="touch"] .ranks { --rows: 8; width: 200px; }
+  .ah-ui .table { --race-w: 22rem; --cup-w: 15rem; }
+  .ah-ui .tr-time { display: block; }
+  .ah-ui .table-race .tr { grid-template-columns: auto 1fr auto 2.4rem; }
+}

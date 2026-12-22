@@ -215,7 +215,7 @@ export class RaceHud {
     this.$('.held').classList.toggle('is-full', Boolean(name));
     if (!name) return;
     this.$('.held-text b').textContent = name;
-    this.$('.held-text span').textContent = line;
+    this.$('.held-text span').innerHTML = `<i data-on="touch">${name}. </i>${line}`;
     replay(this.$('.held-text span'), [{ opacity: 1 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }], { duration: 3600, fill: 'forwards' });
   }
 

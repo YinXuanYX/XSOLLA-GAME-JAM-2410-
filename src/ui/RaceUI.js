@@ -72,7 +72,7 @@ export class RaceUI {
       if (was?.phase !== 'lobby') this.lobby.enter();
       this.lobby.render(room, this.#context);
     } else if (screen === 'table') this.table.render(room, { ...this.#context, playerOf: (id) => this.#known.get(id) ?? NOBODY });
-    else if (screen === 'stage' || this.#started !== room.round) this.#host.biome(this.#course?.biome);
+    else if (screen === 'stage' || this.#started !== room.round) this.#host.biome(room.phase === 'draw' && room.tied ? '' : this.#course?.biome);   // a tie must not give the winner away by its colours
 
     // Until `start` is called for this race there is nothing to fly yet, so the title card stays.
     if (screen === 'stage' || (flying && this.#started !== room.round)) {
