@@ -1,306 +1,205 @@
 import { rng } from '../../../core/noise.js';
 import { AMBER, CYAN, K, Kit, MAGENTA, WARM, chamfer, ngon, rect, scale, shift } from './kit.js';
+import { CONC, DARK, FLOOR, PALE, RUST, SAND, TEAL, blade, crane, dish, dress, dressWall, fan, fins, hash, homes, ledge, lit, mast, metal, neon, offices, plain, railing, roof, rooftop, screen, slabs, solidOnly, tank, tubeRing, wideSign } from './parts.js';
 
-const PALE = [0.27, 0.27, 0.28], CONC = [0.17, 0.175, 0.19], DARK = [0.065, 0.07, 0.085], RUST = [0.22, 0.135, 0.095], TEAL = [0.095, 0.14, 0.15], SAND = [0.25, 0.21, 0.17];
-const FLOOR = 3.2;
+const pick = (v, ...list) => list[v % list.length];
+const ringPart = (p, i) => { const [x, z] = p[i], [a, b] = p[(i + 1) % p.length]; return [(x + a) / 2, (z + b) / 2]; };
 
-const homes = (k, tint = CONC, seed = 0, w = 2.3) => k.use(K.WINDOW, { w, h: FLOOR, tint, seed });
-const offices = (k, tint = DARK, seed = 0, w = 1.5) => k.use(K.GLASS, { w, h: FLOOR * 1.25, tint, seed });
-const plain = (k, tint = CONC) => k.use(K.CONCRETE, { tint });
-const metal = (k, tint = DARK) => k.use(K.METAL, { tint });
-const neon = (k, slot, gain = 1.5) => k.use(K.NEON, { slot, w: gain });
-const lit = (k, o) => k.use(K.LIT, { h: 4, ...o });
-const roof = (k, tint = [0.15, 0.155, 0.17]) => k.use(K.ROOF, { tint });
-
-function ledge(k, pts, y, h, out, tint = CONC) {
-  const big = pts.map(([x, z]) => { const l = Math.hypot(x, z); return [x * (1 + out / l), z * (1 + out / l)]; });
-  plain(k, tint).prism(big, y, y + h, { solid: false }).cap(big, y + h, { solid: false }).cap(big, y, { up: false, solid: false });
-}
-
-function tubeRing(k, pts, y, slot, gain = 1.4, r = 0.22, out = 0.35) {
-  neon(k, slot, gain);
-  const big = pts.map(([x, z]) => { const l = Math.hypot(x, z); return [x * (1 + out / l), z * (1 + out / l)]; });
-  big.forEach(([x, z], i) => { const [a, b] = big[(i + 1) % big.length]; k.bar([x, y, z], [a, y, b], r); });
-}
-
-function mast(k, x, y, z, h, r = 0.5) {
-  metal(k).bar([x, y, z], [x, y + h * 0.6, z], r).bar([x, y + h * 0.6, z], [x, y + h, z], r * 0.45);
-  if (k.detail) for (let i = 1; i < 4; i++) k.bar([x - 1.6 / i, y + h * (0.2 + i * 0.17), z], [x + 1.6 / i, y + h * (0.2 + i * 0.17), z], 0.09);
-  neon(k, 0, 2.2).use(K.NEON, { tint: [1, 0.34, 0.10], w: 2.6 }).box(x, y + h, z, 0.5, 0.6, 0.5);
-  k.lamp(x, y + h + 0.3, z, 7, AMBER, 1.3, 2.2 + (h % 1.7));
-}
-
-// Everything that makes a flat roof look used.
-function rooftop(k, r, w, d, y, { x = 0, z = 0, tall = 1, masts = 1, tank = 0.5 } = {}) {
-  roof(k).cap(shift(rect(w, d), x, z), y);
-  plain(k, DARK);
-  for (const [cx, cz, sx, sz] of [[0, d / 2 - 0.3, w, 0.6], [0, -d / 2 + 0.3, w, 0.6], [w / 2 - 0.3, 0, 0.6, d - 1.2], [-w / 2 + 0.3, 0, 0.6, d - 1.2]]) k.box(x + cx, y, z + cz, sx, 1.3, sz);
-  const bx = x + r.range(-0.2, 0.2) * w, bz = z + r.range(-0.15, 0.15) * d, bw = w * r.range(0.26, 0.42), bd = d * r.range(0.3, 0.45), bh = r.range(5, 9) * tall;
-  plain(k).prism(shift(rect(bw, bd), bx, bz), y, y + bh); roof(k).cap(shift(rect(bw, bd), bx, bz), y + bh);
-  if (masts) mast(k, bx + bw * 0.3, y + bh, bz, r.range(12, 30) * tall);
-  if (!k.detail) return;
-  if (masts > 1) mast(k, bx - bw * 0.35, y + bh, bz + bd * 0.2, r.range(7, 16) * tall, 0.3);
-  for (let i = 0; i < 7; i++) {
-    const px = x + r.range(-0.42, 0.42) * w, pz = z + r.range(-0.42, 0.42) * d;
-    if (Math.abs(px - bx) < bw / 2 + 2 && Math.abs(pz - bz) < bd / 2 + 2) continue;
-    metal(k, r() < 0.5 ? CONC : DARK).box(px, y + 0.4, pz, r.range(2.2, 4.6), r.range(1.4, 2.6), r.range(1.8, 3.4));
-  }
-  if (r() < tank) {
-    const tx = x - Math.sign(bx - x || 1) * w * 0.3, tz = z + r.sign() * d * 0.28;
-    metal(k, RUST).prism(shift(ngon(2.6, 10), tx, tz), y + 3, y + 8.4, { smooth: true, solid: false }).prism(shift(ngon(2.7, 10), tx, tz), y + 8.4, y + 10, { to: shift(ngon(0.2, 10), tx, tz), solid: false });
-    metal(k); for (const [a, b] of rect(3.6, 3.6)) k.bar([tx + a, y, tz + b], [tx + a, y + 3.2, tz + b], 0.16);
-  }
-  metal(k, RUST).tube([[bx + bw / 2, y + 1.2, bz], [x + w * 0.42, y + 1.2, bz], [x + w * 0.42, y + 1.2, z + d * 0.4]], 0.45);
-  lit(k, { slot: WARM, w: 1.1 }).box(bx, y + 2.6, bz + bd / 2 + 0.06, 1.6, 0.35, 0.12);
-  k.lamp(bx, y + 2.6, bz + bd / 2 + 0.6, 5, WARM, 0.5);
-}
-
-// Upright sign standing out from a wall. The wall is at the origin and faces +z.
-function blade(k, x, y, z, yaw, h, w, slot, seed, out = 1.4) {
-  k.at(x, 0, z, yaw + Math.PI / 2, () => {
-    const cx = -(out + w / 2), rows = Math.max(2, Math.round(h / w));
-    metal(k).box(cx, y, 0, w + 0.7, h, 0.7, { bottom: true });
-    for (const t of [0.12, 0.5, 0.88]) k.bar([0, y + h * t, 0], [-out, y + h * t, 0], 0.16);
-    k.use(K.SIGN, { slot, w: 1.25, seed }).panel(cx, y + 0.3, 0.42, w, h - 0.6, 1, rows, false);
-    k.at(0, 0, 0, Math.PI, () => k.panel(-cx, y + 0.3, 0.42, w, h - 0.6, 1, rows, false));
-    neon(k, slot, 1.35);
-    for (const s of [-1, 1]) k.bar([cx + s * (w / 2 + 0.35), y, 0], [cx + s * (w / 2 + 0.35), y + h, 0], 0.13);
-    for (let i = 0; i < Math.ceil(h / 12); i++) k.lamp(cx, y + (i + 0.5) * (h / Math.ceil(h / 12)), 0, 9 + w * 1.4, slot, 0.42);
-  });
-}
-
-function wideSign(k, x, y, z, yaw, w, h, slot, seed) {
-  k.at(x, 0, z, yaw, () => {
-    metal(k).box(0, y - 0.3, 0.5, w + 0.8, h + 0.6, 0.8, { bottom: true });
-    k.use(K.SIGN, { slot, w: 1.2, seed }).panel(0, y, 0.95, w, h, Math.round(w / h), 1, false);
-    k.lamp(0, y + h / 2, 2, w * 0.75, slot, 0.42);
-  });
-}
-
-function screen(k, x, y, z, yaw, w, h, seed, slot = MAGENTA) {
-  k.at(x, 0, z, yaw, () => {
-    metal(k).box(0, y - 0.8, 0.35, w + 1.6, h + 1.6, 1.1, { bottom: true });
-    k.use(K.SCREEN, { w, h, seed }).panel(0, y, 0.95, w, h, w, h, false);
-    neon(k, slot, 1.1);
-    for (const s of [-1, 1]) k.bar([s * (w / 2 + 0.8), y - 0.8, 1], [s * (w / 2 + 0.8), y + h + 0.8, 1], 0.14);
-    k.lamp(0, y + h / 2, 3, Math.max(w, h) * 0.62, slot, 0.30);
-  });
-}
-
-function boxes(k, r, w, y0, y1, z, count) {
-  if (!k.detail) return;
-  for (let i = 0; i < count; i++) {
-    const x = (Math.floor(r() * (w / 3.1)) + 0.5) * 3.1 - w / 2, y = Math.floor(r.range(y0, y1) / FLOOR) * FLOOR + 0.1;
-    metal(k, r() < 0.6 ? PALE : RUST).box(x, y, z + 0.35, 1.2, 0.8, 0.7, { bottom: true });
-  }
-}
-
-// Towers stand on y = 0, deep under the smog, and are lowered until their roof is where the plan wants it.
-export const TOWERS = {
-  // Home block with balconies, air conditioners and a wall of signs.
-  slab: { w: 46, d: 24, h: 300, draw(k, r, H) {
-    homes(k, CONC).prism(rect(46, 24), 0, H, { skip: (i) => i % 2 });
-    plain(k, SAND).prism(rect(46, 24), 0, H, { skip: (i) => !(i % 2) });
+// Each design is drawn from a variant number, so two towers of one kind still differ in size, crown,
+// colour and everything hung on them. They stand on y = 0, deep under the smog, and are lowered until
+// their roof is where the plan wants it.
+const DESIGNS = {
+  // Home block: balconies, coolers, pipes, stairs and a wall of signs.
+  slab: { size: (v) => [pick(v, 46, 36, 54), pick(v, 24, 20, 22), 300], draw(k, r, H, v, W, D) {
+    const low = H * 0.42;
+    homes(k, pick(v, CONC, SAND, TEAL), v, pick(v, 2.3, 2.0, 2.6)).prism(rect(W, D), 0, H, { skip: (i) => i % 2 });
+    plain(k, pick(v, SAND, CONC, PALE)).prism(rect(W, D), 0, H, { skip: (i) => !(i % 2) });
     for (const s of [-1, 1]) {
-      plain(k, DARK).box(s * 23, 0, 0, 5, H + 6, 9, { solid: true });
-      if (k.detail) { metal(k, RUST).tube([[s * 26, 0, 5.5], [s * 26, H - 8, 5.5]], 0.5); k.tube([[s * 25, 0, -6], [s * 25, H - 20, -6]], 0.35); }
+      const x = s * (W / 2);
+      plain(k, DARK).box(x, 0, 0, 5, H + 6, 9, { solid: true });
+      if (!k.detail) continue;
+      metal(k, RUST).tube([[x + s * 3, 0, 5.5], [x + s * 3, H - 8, 5.5]], 0.5); metal(k, PALE).tube([[x + s * 2, 0, -6], [x + s * 2, H - 20, -6]], 0.35);
+      for (let y = low; y < H; y += FLOOR * 2) { lit(k, { slot: WARM, w: 0.8 }).box(x + s * 2.55, y + 1.2, 0, 0.1, 1.1, 1.4, { bottom: true, top: false }); metal(k, DARK).box(x + s * 2.7, y, 0, 0.5, 0.12, 6.5, { bottom: true }); }
+      k.at(x + s * 0.02, 0, 0, (s * Math.PI) / 2, () => { metal(k, PALE); for (const e of [-1, 1]) for (let y = low; y < H - 6; y += FLOOR * 3) k.box(e * (D / 2 - 2.2), y, 0.2, 1.6, 1.2, 0.5, { bottom: true }); });
     }
-    if (k.detail) {
-      plain(k, PALE);
-      for (let y = FLOOR * 34; y < H; y += FLOOR) for (const s of [-1, 1]) for (const c of [-11.6, 11.6]) if (hash(y * s + c) > 0.12) k.box(c, y - 0.2, s * 12.8, 15.4, 0.32, 1.6, { bottom: true });
-      boxes(k, r, 44, H * 0.45, H - 4, 12, 90); k.at(0, 0, 0, Math.PI, () => boxes(k, r, 44, H * 0.45, H - 4, 12, 90));
-    }
-    rooftop(k, r, 46, 24, H, { masts: 2, tank: 1 });
-    blade(k, 24, H - 64, 12, 0, 40, 5, MAGENTA, 0.31); blade(k, -24, H - 48, 12, 0, 26, 4, AMBER, 0.72); blade(k, 24, H - 90, -12, Math.PI, 34, 4.4, CYAN, 0.55);
+    slabs(k, rect(W, D), low, H, FLOOR * pick(v, 1, 2, 3), 0.42, 0.3, pick(v, PALE, SAND, CONC));
+    dress(k, r, W, D, low, H - 4, { only: [0, 2], cell: pick(v, 2.3, 2.0, 2.6), balconies: pick(v, 5, 4, 7), coolers: 90, pipes: 4, signs: 3, stairs: pick(v, 0, 1, 1) });
+    rooftop(k, r, W, D, H, { masts: 2, water: 1 });
+    blade(k, W / 2 + 1, H - 64, D / 2, 0, 40, 5, MAGENTA, 0.31); if (v !== 1) blade(k, -W / 2 - 1, H - 48, D / 2, 0, 26, 4, AMBER, 0.72); blade(k, W / 2 + 1, H - 90, -D / 2, Math.PI, 34, 4.4, CYAN, 0.55);
+    if (v === 1) wideSign(k, 0, H + 1.6, D / 2 - 1.5, 0, 22, 5, WARM, 0.6);
   } },
-  // Office tower in three steps with lit corners and a glowing crown.
-  glass: { w: 42, d: 42, h: 340, draw(k, r, H) {
-    const a = chamfer(42, 42, 5), b = chamfer(34, 34, 5), c = chamfer(25, 25, 4);
-    const steps = [[a, 0, H * 0.62], [b, H * 0.62, H * 0.86], [c, H * 0.86, H * 0.97]];
+  // Office tower in steps, ribbed glass, plant floors and a crown.
+  glass: { size: (v) => [pick(v, 42, 36, 48), pick(v, 42, 36, 40), 340], draw(k, r, H, v, W, D) {
+    const c = pick(v, 5, 8, 3), a = chamfer(W, D, c), b = chamfer(W * 0.81, D * 0.81, c), e = chamfer(W * 0.6, D * 0.6, c * 0.8), tint = pick(v, DARK, TEAL, [0.075, 0.07, 0.068]);
+    const steps = pick(v, [[a, 0, 0.62], [b, 0.62, 0.86], [e, 0.86, 0.97]], [[a, 0, 0.80], [e, 0.80, 0.94]], [[a, 0, 0.50], [b, 0.50, 0.95]]).map(([p, y0, y1]) => [p, Math.round((y0 * H) / 4) * 4, Math.round((y1 * H) / 4) * 4]);
     for (const [pts, y0, y1] of steps) {
-      offices(k).prism(pts, y0, y1);
-      roof(k).cap(pts, y1);
-      for (let y = y1 - 42; y > Math.max(y0, H * 0.35); y -= 50) ledge(k, pts, y, 5, 0.35, DARK);
-      ledge(k, pts, y1 - 1, 2.2, 0.5, PALE);
-      tubeRing(k, pts, y1 + 1.4, CYAN, 1.5, 0.2, 0.65);
+      offices(k, tint, v, pick(v, 1.5, 1.8, 1.35)).prism(pts, y0, y1); roof(k).cap(pts, y1);
+      const from = Math.max(y0, H * 0.38);
+      fins(k, pts, from, y1, pick(v, 3, 5.4, 2.7), pick(v, 0.55, 0.9, 0.35), pick(v, PALE, DARK, SAND)); slabs(k, pts, from, y1, FLOOR * pick(v, 3.75, 1.25, 7.5), 0.3, 0.35, DARK);
+      for (let y = y1 - 42; y > from; y -= 50) { ledge(k, pts, y, 5, 0.7, DARK); if (k.detail) { metal(k, PALE); for (let j = 0; j < 7; j++) k.prism(scale(pts, 1.045), y + 0.4 + j * 0.65, y + 0.62 + j * 0.65, { solid: false }); } }
+      ledge(k, pts, y1 - 1, 2.4, 0.6, PALE); railing(k, pts, y1 + 1.4, 1, 3); tubeRing(k, pts, y1 - 1.1, WARM, 0.9, 0.08, 0.9);
     }
-    neon(k, CYAN, 1.25);
-    for (const [pts, y0, y1] of steps) for (const i of [0, 2, 4, 6]) { const [x, z] = pts[i], [p, q] = pts[(i + 7) % 8], m = [(x + p) / 2 * 1.012, (z + q) / 2 * 1.012]; k.bar([m[0], Math.max(y0, H * 0.4), m[1]], [m[0], y1, m[1]], 0.22); }
-    const crown = chamfer(17, 17, 3);
-    lit(k, { tint: [0.72, 0.86, 1.0], w: 0.62, h: 3 }).prism(crown, H * 0.97, H); roof(k).cap(crown, H);
-    metal(k); for (const [x, z] of scale(crown, 1.12)) k.bar([x, H * 0.97, z], [x * 0.86, H + 9, z * 0.86], 0.35);
-    mast(k, 0, H, 0, 46, 0.9);
-    k.lamp(0, H * 0.985, 0, 30, CYAN, 0.30);
+    const top = steps.at(-1)[2], base = steps.at(-1)[0];
+    if (k.detail) for (const [p, , y] of steps.slice(0, -1)) for (let j = 0; j < p.length; j += 2) { const [x, z] = ringPart(p, j); fan(k, x * 0.91, y, z * 0.91, 1.2); }
+    if (v === 0) {
+      const crown = chamfer(17, 17, 3); lit(k, { tint: [0.72, 0.86, 1.0], w: 0.55, h: 3 }).prism(crown, top, H); roof(k).cap(crown, H); metal(k); for (const [x, z] of scale(crown, 1.12)) k.bar([x, top, z], [x * 0.86, H + 9, z * 0.86], 0.35);
+      k.lamp(0, H * 0.985, 0, 30, CYAN, 0.25); mast(k, 0, H, 0, 46, 0.9);
+    } else if (v === 1) {
+      for (const s of [-1, 1]) { const p = shift(chamfer(W * 0.5, 2.6, 0.8), 0, s * 7), q = shift(chamfer(W * 0.22, 2, 0.6), 4, s * 6.4); offices(k, TEAL, 9, 1.8).prism(p, top, H + 26, { to: q }); lit(k, { slot: WARM, w: 0.7, h: 3 }).box(0, top + 0.4, s * 5.4, W * 0.4, 2.8, 0.1); }
+      metal(k, PALE); for (let y = top + 6; y < H + 20; y += 5) k.bar([1, y, -7], [1, y, 7], 0.2); mast(k, 3, H - 10, 0, 62, 0.6);
+    } else { rooftop(k, r, base[1][0] * 1.7, base[2][1] * 1.7, top + 1, { masts: 2, water: 0, tall: 1.4 }); screen(k, 0, top - 40, base[0][1] + 0.6, 0, 20, 30, 0.12); }
   } },
-  // Eight sided, with fins and a dome.
-  octo: { w: 42, d: 42, h: 320, draw(k, r, H) {
-    const p = ngon(21, 8), q = ngon(17, 8), t = ngon(12.5, 8);
-    offices(k, TEAL, 2, 1.7).prism(p, 0, H * 0.78); roof(k).cap(p, H * 0.78);
-    offices(k, TEAL, 3, 1.7).prism(q, H * 0.78, H * 0.92); roof(k).cap(q, H * 0.92);
-    plain(k, PALE); if (k.detail) p.forEach(([x, z]) => k.bar([x * 1.02, H * 0.25, z * 1.02], [x * 1.02, H * 0.80, z * 1.02], 0.8));
-    ledge(k, p, H * 0.78 - 3, 4, 1.4, PALE); ledge(k, p, H * 0.55, 6, 0.5, DARK);
-    tubeRing(k, p, H * 0.78 + 1.4, AMBER, 1.5, 0.24, 1.5); tubeRing(k, q, H * 0.92, AMBER, 1.5, 0.24, 0.6);
-    lit(k, { slot: WARM, w: 0.75, h: 3 }).prism(t, H * 0.92, H * 0.95); metal(k, TEAL).prism(scale(t, 1.15), H * 0.95, H, { to: scale(t, 0.35), smooth: true }).cap(scale(t, 0.35), H);
-    mast(k, 0, H, 0, 34, 0.7); k.lamp(0, H * 0.94, 0, 26, WARM, 0.35);
-    if (k.detail) k.use(K.SIGN, { slot: AMBER, w: 1.1, seed: 0.41 }).prism(ngon(21.6, 8), H * 0.64, H * 0.64 + 6.4, { solid: false });
+  // Many-sided, with deep ribs and a dome or a ring on top.
+  octo: { size: (v) => [pick(v, 42, 38, 46), pick(v, 42, 38, 46), 320], draw(k, r, H, v, W) {
+    const n = pick(v, 8, 6, 12), R = W / 2, p = ngon(R, n), q = ngon(R * 0.82, n), t = ngon(R * 0.6, n), y1 = Math.round(H * 0.195) * 4, y2 = Math.round(H * 0.23) * 4, tint = pick(v, TEAL, DARK, [0.10, 0.085, 0.075]);
+    offices(k, tint, 2, 1.7).prism(p, 0, y1); roof(k).cap(p, y1); offices(k, tint, 3, 1.7).prism(q, y1, y2); roof(k).cap(q, y2);
+    fins(k, p, H * 0.38, y1, pick(v, 2.7, 4, 3), 0.7, PALE); fins(k, q, y1, y2, 2.4, 0.5, PALE); slabs(k, p, H * 0.40, y1, 8, 0.45, 0.35, DARK); slabs(k, q, y1, y2, 4, 0.5, 0.3, DARK);
+    plain(k, PALE); if (k.detail) p.forEach(([x, z]) => k.bar([x * 1.02, H * 0.25, z * 1.02], [x * 1.02, y1 + 5, z * 1.02], 0.7));
+    ledge(k, p, y1 - 3, 4, 1.4, PALE); ledge(k, p, Math.round(H * 0.1375) * 4, 6, 0.6, DARK); railing(k, scale(p, 1.05), y1 + 1, 1.1, 2.6); tubeRing(k, p, y1 - 3.2, WARM, 1.0, 0.1, 1.2);
+    if (k.detail) p.forEach(([x, z], i) => { if (i % 2 === 0) fan(k, x * 0.9, y1, z * 0.9, 1.1); });
+    lit(k, { slot: WARM, w: 0.65, h: 3 }).prism(t, y2, y2 + 9.6); fins(k, t, y2, y2 + 9.6, 2.2, 0.5, DARK);
+    if (v < 2) { metal(k, TEAL).prism(scale(t, 1.15), y2 + 9.6, H + 4, { to: scale(t, 0.35), smooth: true }).cap(scale(t, 0.35), H + 4); mast(k, 0, H + 4, 0, 34, 0.7); } else { roof(k).cap(t, y2 + 9.6); tubeRing(k, ngon(R * 0.8, 24), H + 6, MAGENTA, 1.6, 0.3, 0); metal(k, PALE); ngon(R * 0.8, 6).forEach(([x, z]) => k.bar([x * 0.7, y2 + 9, z * 0.7], [x, H + 6, z], 0.3)); mast(k, 0, y2 + 9, 0, 40, 0.6); }
+    k.lamp(0, y2 + 5, 0, 26, WARM, 0.35);
+    if (k.detail && v !== 1) k.use(K.SIGN, { slot: AMBER, w: 1.0, seed: 0.41 }).prism(ngon(R + 0.7, n), y1 - 48, y1 - 44, { solid: false });
   } },
   // A heap of blocks at different heights with roof gardens and tanks.
-  terrace: { w: 58, d: 44, h: 280, draw(k, r, H) {
-    const parts = [[-14, 6, 30, 32, 1], [14, 10, 30, 24, 0.86], [10, -10, 38, 24, 0.94], [-20, -14, 18, 16, 0.78], [24, -4, 12, 20, 0.72]];
+  terrace: { size: () => [58, 44, 280], draw(k, r, H, v) {
+    const parts = pick(v, [[-14, 6, 30, 32, 1], [14, 10, 30, 24, 0.86], [10, -10, 38, 24, 0.94], [-20, -14, 18, 16, 0.78], [24, -4, 12, 20, 0.72]], [[12, 2, 32, 40, 0.9], [-14, 9, 30, 26, 1], [-12, -12, 34, 20, 0.82], [25, -10, 8, 22, 0.98]], [[-19, 0, 20, 44, 0.94], [2, 8, 26, 28, 1], [20, -2, 18, 36, 0.84], [0, -14, 40, 16, 0.76]]);
     parts.forEach(([x, z, w, d, t], i) => {
-      const y = Math.round((H * t) / FLOOR) * FLOOR;
-      (i % 2 ? homes(k, SAND, i, 2.1) : homes(k, CONC, i, 2.5)).prism(shift(rect(w, d), x, z), 0, y);
-      rooftop(k, r, w, d, y, { x, z, masts: i === 0 ? 2 : 0, tank: 0.8, tall: 0.7 });
-      if (k.detail) { plain(k, PALE); for (let f = y - FLOOR * 14; f < y; f += FLOOR * 2) k.box(x, f, z, w + 0.7, 0.5, d + 0.7, { bottom: true }); }
+      const y = Math.round((H * t) / FLOOR) * FLOOR, cell = pick(i + v, 2.5, 2.1, 2.3);
+      homes(k, pick(i + v, CONC, SAND, TEAL), i + v, cell).prism(shift(rect(w, d), x, z), 0, y);
+      rooftop(k, r, w, d, y, { x, z, masts: i === 0 ? 2 : 0, water: 0.8, tall: 0.7 });
+      if (k.detail) { slabs(k, shift(rect(w, d), 0, 0), y - FLOOR * 16, y - 1, FLOOR * 4, 0.35, 0.4, pick(i, PALE, SAND)); dress(k, r, w, d, y - 74, y - 4, { x, z, only: Math.abs(z) > 4 ? (z > 0 ? [0, 1, 3] : [1, 2, 3]) : null, cell, balconies: 2, coolers: 24, pipes: 1, signs: i < 3 ? 1 : 0, stairs: i === 1 ? 1 : 0 }); }
     });
-    blade(k, 29, H * 0.55, 6, Math.PI / 2, 30, 4.4, CYAN, 0.83); wideSign(k, -14, H - 14, 22, 0, 24, 6, MAGENTA, 0.12);
-    if (k.detail) boxes(k, r, 28, H * 0.5, H * 0.84, 22, 60);
-    neon(k, WARM, 0.9); k.bar([-29, H * 0.78 + 1.6, -5], [-29, H * 0.78 + 1.6, -22], 0.14); k.bar([-1, H + 1.5, 22], [-29, H + 1.5, 22], 0.14);
+    blade(k, 29, H * 0.55, 6, Math.PI / 2, 30, 4.4, CYAN, 0.83); wideSign(k, parts[0][0], H * parts[0][4] - 14, parts[0][1] + parts[0][3] / 2, 0, 24, 6, MAGENTA, 0.12);
   } },
   // Dark glass held by outside bracing, with a machine hall on top.
-  brace: { w: 40, d: 40, h: 330, draw(k, r, H) {
-    const p = rect(38, 38), top = H - 26, step = 58;
-    offices(k, DARK, 5, 1.8).prism(p, 0, top); roof(k).cap(p, top);
-    metal(k, PALE);
-    for (let y = top; y > H * 0.2; y -= step) for (let s = 0; s < 4; s++) k.at(0, 0, 0, (s * Math.PI) / 2, () => {
-      k.bar([-19.6, y, 19.7], [19.6, y - step, 19.7], 0.55).bar([19.6, y, 19.7], [-19.6, y - step, 19.7], 0.55).bar([-20, y, 19.7], [20, y, 19.7], 0.6);
+  brace: { size: (v) => [pick(v, 40, 34, 44), pick(v, 40, 34, 36), 330], draw(k, r, H, v, W, D) {
+    const w = W - 2, d = D - 2, p = rect(w, d), top = Math.round((H - 26) / 4) * 4, step = pick(v, 58, 44, 76), steel = pick(v, PALE, RUST, TEAL);
+    offices(k, DARK, 5 + v, 1.8).prism(p, 0, top); roof(k).cap(p, top); slabs(k, p, H * 0.4, top, 4, 0.22, 0.45, DARK);
+    for (let s = 0; s < 4; s++) k.at(0, 0, 0, (s * Math.PI) / 2, () => {
+      const a = (s % 2 ? d : w) / 2 + 0.6, z = (s % 2 ? w : d) / 2 + 0.75;
+      metal(k, steel); for (let y = top; y > H * 0.2; y -= step) k.bar([-a, y, z], [a, y - step, z], 0.5).bar([a, y, z], [-a, y - step, z], 0.5).bar([-a, y, z], [a, y, z], 0.55);
+      if (!k.detail) return;
+      for (let y = top; y > H * 0.35; y -= step) { metal(k, steel).box(0, y - step / 2 - 1.2, z + 0.2, 2.6, 2.4, 0.9, { bottom: true }); lit(k, { slot: WARM, w: 1.6 }).box(0, y - step / 2 - 0.2, z + 0.75, 0.6, 0.25, 0.15, { bottom: true }); k.lamp(0, y - step / 2, z + 2, 9, WARM, 0.4); }
+      metal(k, CONC); for (let i = -3; i <= 3; i++) { k.box(i * a * 0.24, top + 2, z - 2.1, a * 0.18, 9, 0.8, { bottom: true }); for (let j = 0; j < 6; j++) metal(k, DARK).box(i * a * 0.24, top + 2.8 + j * 1.3, z - 1.6, a * 0.16, 0.5, 0.1, { bottom: true }); metal(k, CONC); }
+      lit(k, { tint: [1, 0.50, 0.16], w: 0.8 }).box(0, top + 12.4, z - 2.1, a * 1.6, 0.25, 0.3, { bottom: true });
     });
-    for (const [x, z] of rect(39.6, 39.6)) k.bar([x, 0, z], [x, top + 14, z], 0.95);
-    metal(k, DARK).prism(rect(34, 34), top, top + 14); roof(k).cap(rect(34, 34), top + 14);
-    if (k.detail) for (let s = 0; s < 4; s++) k.at(0, 0, 0, (s * Math.PI) / 2, () => {
-      metal(k, CONC); for (let i = -3; i <= 3; i++) k.box(i * 4.6, top + 2, 17.3, 3.4, 9, 0.8, { bottom: true });
-      lit(k, { tint: [1, 0.42, 0.10], w: 0.9 }); k.box(0, top + 12.4, 17.3, 30, 0.4, 0.3, { bottom: true });
-    });
-    for (const s of [-1, 1]) { metal(k, RUST).prism(shift(ngon(3.4, 12), s * 8, 0), top + 14, H + 10, { smooth: true, to: shift(ngon(2.7, 12), s * 8, 0) }); neon(k, AMBER, 1.4); k.lamp(s * 8, H + 11, 0, 16, AMBER, 0.45); tubeRingAt(k, s * 8, 0, 2.9, H + 9, AMBER); }
-    mast(k, 0, top + 14, -12, 40, 0.6);
-    screen(k, 0, H - 84, 20.4, 0, 27, 40, 0.02);
+    metal(k, steel); for (const [x, z] of rect(w + 1.6, d + 1.6)) k.bar([x, 0, z], [x, top + 14, z], 0.9);
+    metal(k, DARK).prism(rect(w - 4, d - 4), top, top + 14); rooftop(k, r, w - 4, d - 4, top + 14, { house: v === 1, masts: 1, water: 0 });
+    if (v !== 1) for (const s of [-1, 1]) { const c = shift(ngon(3.4, 12), s * 8, 0), e = shift(ngon(2.7, 12), s * 8, 0); metal(k, RUST).prism(c, top + 14, H + 10, { smooth: true, to: e }); k.lamp(s * 8, H + 11, 0, 16, AMBER, 0.45); for (const h of [0, 6, 12]) tubeRing(k, shift(ngon(3.2, 12), 0, 0).map(([x, z]) => [x + s * 8, z]), top + 17 + h, h === 12 ? AMBER : 0, h === 12 ? 1.2 : 0.02, 0.18, 0); }
+    mast(k, 0, top + 14, -12, 40, 0.6); if (v !== 2) screen(k, 0, H - 84, d / 2 + 1.6, 0, 27, 40, 0.02); else { blade(k, W / 2, H - 100, d / 2, 0, 52, 6, AMBER, 0.2); }
   } },
   // Bolted-on living pods with round windows.
-  capsule: { w: 30, d: 30, h: 250, draw(k, r, H) {
-    const core = rect(16, 16);
+  capsule: { size: () => [30, 30, 250], draw(k, r, H, v) {
+    const core = rect(16, 16), shell = pick(v, PALE, SAND, CONC);
     plain(k, DARK).prism(core, 0, H + 4); roof(k).cap(core, H + 4);
-    if (!k.detail) { k.use(K.PORT, { w: 4.4, h: 4.2, tint: PALE }).prism(rect(25, 25), 0, H - 4); roof(k).cap(rect(25, 25), H - 4); } else {
+    if (!k.detail) { k.use(K.PORT, { w: 4.4, h: 4.2, tint: shell }).prism(rect(25, 25), 0, H - 4); roof(k).cap(rect(25, 25), H - 4); } else {
       for (let s = 0; s < 4; s++) k.at(0, 0, 0, (s * Math.PI) / 2, () => {
-        for (let y = H * 0.32; y < H - 4; y += 4.2) for (let i = 0; i < 3; i++) {
-          if (r() < 0.10) continue;
-          const out = r.range(3.2, 6.6), x = -6.6 + i * 4.8 + (s % 2 ? 0.8 : 0);
-          k.use(K.PORT, { w: 4.4, h: 3.8, tint: r() < 0.16 ? RUST : PALE, seed: r() });
-          k.quad([[x - 2.2, y, 8 + out], [x + 2.2, y, 8 + out], [x + 2.2, y + 3.8, 8 + out], [x - 2.2, y + 3.8, 8 + out]], [[0, 0], [4.4, 0], [4.4, 3.8], [0, 3.8]]);
-          plain(k, PALE);
-          for (const e of [-1, 1]) k.quad(e > 0 ? [[x + 2.2, y, 8 + out], [x + 2.2, y, 8], [x + 2.2, y + 3.8, 8], [x + 2.2, y + 3.8, 8 + out]] : [[x - 2.2, y, 8], [x - 2.2, y, 8 + out], [x - 2.2, y + 3.8, 8 + out], [x - 2.2, y + 3.8, 8]], [[0, 0], [out, 0], [out, 3.8], [0, 3.8]]);
-          k.cap([[x - 2.2, 8 + out], [x + 2.2, 8 + out], [x + 2.2, 8], [x - 2.2, 8]], y + 3.8, { solid: false }).cap([[x - 2.2, 8 + out], [x + 2.2, 8 + out], [x + 2.2, 8], [x - 2.2, 8]], y, { up: false, solid: false });
+        for (let y = H * 0.40; y < H - 4; y += 4.2) for (let i = 0; i < 3; i++) {
+          if (r() < 0.10) { metal(k, RUST).box(-6.6 + i * 4.8, y + 0.4, 9, 2.4, 1.6, 1.6, { bottom: true }); continue; }
+          const out = r.range(3.2, 6.6), x = -6.6 + i * 4.8 + (s % 2 ? 0.8 : 0), z = 8 + out, box = [[x - 2.2, z], [x + 2.2, z], [x + 2.2, 8], [x - 2.2, 8]];
+          k.use(K.PORT, { w: 4.4, h: 3.8, tint: r() < 0.16 ? RUST : shell, seed: r() }).quad([[x - 2.2, y, z], [x + 2.2, y, z], [x + 2.2, y + 3.8, z], [x - 2.2, y + 3.8, z]], [[0, 0], [4.4, 0], [4.4, 3.8], [0, 3.8]]);
+          plain(k, shell).wall(x + 2.2, z, x + 2.2, 8, y, y + 3.8).wall(x - 2.2, 8, x - 2.2, z, y, y + 3.8);
+          k.cap(box, y + 3.8, { solid: false }).cap(box, y, { up: false, solid: false });
+          const e = r(); if (e < 0.35) { metal(k, PALE).box(x - 1.2, y + 0.3, z + 0.3, 0.9, 0.7, 0.5, { bottom: true }); } else if (e < 0.5) dish(k, x + 1.2, y + 3.8, z - 0.8, 0.6, r() * 6); else if (e < 0.62) { lit(k, { slot: WARM, w: 2 }).box(x + 1.7, y + 3.2, z + 0.12, 0.4, 0.15, 0.2, { bottom: true }); k.lamp(x + 1.7, y + 2.8, z + 0.9, 5, WARM, 0.5); }
         }
+        metal(k, RUST).tube([[-9.6, H * 0.35, 9.4], [-9.6, H + 6, 9.4]], 0.4).tube([[9.8, H * 0.35, 9], [9.8, H - 12, 9]], 0.25);
       });
-      k.use(K.PORT, { w: 4.4, h: 4.2, tint: PALE }).prism(rect(25, 25), 0, H * 0.32);
+      k.use(K.PORT, { w: 4.4, h: 4.2, tint: shell }).prism(rect(25, 25), 0, H * 0.40); roof(k).cap(rect(25, 25), H * 0.40, { solid: false });
     }
     solidOnly(k, () => k.prism(rect(26, 26), 0, H - 3).cap(rect(26, 26), H - 3));
     metal(k, RUST); for (const [x, z] of rect(15, 15)) k.tube([[x, H * 0.3, z], [x, H + 14, z]], 0.7);
-    mast(k, 0, H + 4, 0, 26, 0.5); blade(k, 8, H - 40, 14, 0, 32, 4.2, AMBER, 0.24); neon(k, CYAN, 1.2); k.bar([-13, H - 60, 14.8], [-13, H - 6, 14.8], 0.16);
+    mast(k, 0, H + 4, 0, 26, 0.5); if (k.detail) { tank(k, 4, H + 4, -4, 1.8); railing(k, core, H + 4); } blade(k, 8, H - 40, 14, 0, 32, 4.2, AMBER, 0.24); if (v) blade(k, -8, H - 70, -14, Math.PI, 28, 4, MAGENTA, 0.5);
   } },
-  // Round tower ringed with light, a landing pad hanging off one side.
-  drum: { w: 40, d: 40, h: 310, draw(k, r, H) {
-    const n = k.detail ? 28 : 14, p = ngon(19, n), q = ngon(15, n);
-    offices(k, DARK, 8, 1.7).prism(p, 0, H * 0.88, { smooth: true }); roof(k).cap(p, H * 0.88);
-    homes(k, PALE, 8, 2.2).prism(q, H * 0.88, H, { smooth: true }); roof(k).cap(q, H);
-    for (let y = H * 0.88 - 1, i = 0; y > H * 0.3; y -= 28, i++) { ledge(k, p, y - 2, 2.6, 1.1, PALE); tubeRing(k, p, y - 0.7, i % 3 ? WARM : MAGENTA, i % 3 ? 0.8 : 1.6, 0.26, 1.25); }
-    ledge(k, q, H - 1.5, 2.6, 0.7, DARK); mast(k, 5, H, -4, 30, 0.5); mast(k, -6, H, 3, 17, 0.35);
-    const pad = shift(ngon(10, 16), 24, 0);
-    k.use(K.DECK, { tint: [0.2, 0.21, 0.23], w: 10 }).cap(pad, H * 0.80); plain(k, DARK).cap(pad, H * 0.80 - 1.4, { up: false }).prism(pad, H * 0.80 - 1.4, H * 0.80);
-    metal(k); k.bar([32, H * 0.80 - 1.4, 0], [18, H * 0.80 - 14, 0], 0.6); k.bar([24, H * 0.80 - 1.4, 7], [16, H * 0.80 - 12, 4], 0.4); k.bar([24, H * 0.80 - 1.4, -7], [16, H * 0.80 - 12, -4], 0.4);
-    for (let i = 0; i < 8; i++) { const [x, z] = ngon(9.7, 8)[i]; k.use(K.NEON, { tint: [0.3, 1, 0.75], w: 1.4 }).box(24 + x, H * 0.80, z, 0.4, 0.35, 0.4); }
-    k.lamp(24, H * 0.8 + 1, 0, 14, CYAN, 0.25);
+  // Round tower with deep sunshades and a landing pad hanging off one side.
+  drum: { size: (v) => [pick(v, 40, 34, 46), pick(v, 40, 34, 46), 310], draw(k, r, H, v, W) {
+    const n = k.detail ? 28 : 14, R = W / 2 - 1, p = ngon(R, n), q = ngon(R * 0.79, n), y1 = Math.round(H * 0.22) * 4;
+    offices(k, pick(v, DARK, TEAL, SAND), 8, 1.7).prism(p, 0, y1, { smooth: true }); roof(k).cap(p, y1);
+    homes(k, PALE, 8, 2.2).prism(q, y1, H, { smooth: true }); rooftop(k, r, R * 1.05, R * 1.05, H + 0.02, { masts: 2, water: 0.4 }); roof(k).cap(q, H);
+    if (v !== 1) fins(k, p, H * 0.4, y1, 9, 0.9, DARK); slabs(k, p, H * 0.4, y1 - 2, pick(v, 8, 4, 12), pick(v, 0.8, 1.2, 0.5), 0.25, PALE);
+    for (let y = y1 - 1, i = 0; y > H * 0.35; y -= 28, i++) { ledge(k, p, y - 2, 2.6, 1.2, PALE); if (i % 2 === 0) tubeRing(k, p, y - 2.2, WARM, 0.85, 0.12, 1.1); }
+    railing(k, scale(p, 1.05), y1 + 0.6, 1.1, 5); ledge(k, q, H - 1.5, 2.6, 0.7, DARK); slabs(k, q, y1, H - 2, FLOOR * 2, 0.4, 0.3, SAND);
+    const py = Math.round(H * pick(v, 0.8, 0.66, 0.72)), pad = shift(ngon(10, 16), R + 5, 0);
+    k.use(K.DECK, { tint: [0.12, 0.125, 0.14], w: 10 }).cap(pad, py); plain(k, DARK).cap(pad, py - 1.4, { up: false }).prism(pad, py - 1.4, py);
+    metal(k, PALE).bar([R + 13, py - 1.4, 0], [R - 1, py - 14, 0], 0.6).bar([R + 5, py - 1.4, 7], [R - 3, py - 12, 4], 0.4).bar([R + 5, py - 1.4, -7], [R - 3, py - 12, -4], 0.4);
+    ngon(9.7, 8).forEach(([x, z]) => k.use(K.NEON, { tint: [0.4, 1, 0.75], w: 1.2 }).box(R + 5 + x, py, z, 0.3, 0.25, 0.3)); k.lamp(R + 5, py + 1, 0, 14, CYAN, 0.2); railing(k, shift(ngon(10.2, 16), R + 5, 0), py - 0.6, 0.6, 3);
+    if (v === 2) k.use(K.SIGN, { slot: CYAN, w: 1.0, seed: 0.2 }).prism(ngon(R + 1.4, 28), y1 - 20, y1 - 15, { solid: false });
   } },
-  // One wall is a screen sixty metres high.
-  screen: { w: 48, d: 22, h: 290, draw(k, r, H) {
-    offices(k, DARK, 11, 1.6).prism(rect(48, 22), 0, H); rooftop(k, r, 48, 22, H, { masts: 2, tank: 0.3 });
-    screen(k, 0, H - 72, 11.3, 0, 38, 62, 0.02); screen(k, 0, H - 60, -11.3, Math.PI, 36, 42, 0.09, CYAN);
-    wideSign(k, 0, H + 2, 8, 0, 30, 6, AMBER, 0.77); metal(k); for (const x of [-12, 0, 12]) k.bar([x, H, 5], [x, H + 8, 8], 0.25);
-    ledge(k, rect(48, 22), H - 104, 5, 0.6, PALE);
-    k.use(K.SIGN, { slot: CYAN, w: 1.1, seed: 0.2 }); if (k.detail) k.prism(rect(49, 23), H - 98, H - 94, { solid: false });
+  // One wall is a screen sixty metres high, the rest is what holds it up.
+  screen: { size: (v) => [pick(v, 48, 40, 52), pick(v, 22, 26, 20), 290], draw(k, r, H, v, W, D) {
+    offices(k, pick(v, DARK, TEAL, DARK), 11 + v, 1.6).prism(rect(W, D), 0, H); rooftop(k, r, W, D, H, { masts: 2, water: 0.3 });
+    slabs(k, rect(W, D), H * 0.4, H - 1, 4, 0.35, 0.4, DARK); fins(k, rect(W, D), H * 0.4, H, pick(v, 3.2, 4.8, 2.4), 0.6, pick(v, DARK, PALE, RUST));
+    const h = pick(v, 62, 46, 54); screen(k, 0, H - h - 10, D / 2 + 0.8, 0, W * 0.78, h, 0.02); screen(k, 0, H - 60, -D / 2 - 0.8, Math.PI, W * 0.74, 42, 0.09, CYAN);
+    if (v !== 1) { wideSign(k, 0, H + 2.4, D / 2 - 3, 0, W * 0.62, 6, AMBER, 0.77); metal(k); for (const x of [-12, 0, 12]) k.bar([x, H, D / 2 - 6], [x, H + 8, D / 2 - 3], 0.25); }
+    ledge(k, rect(W, D), H - 104, 5, 0.8, PALE); if (k.detail) { k.use(K.SIGN, { slot: CYAN, w: 1.0, seed: 0.2 }).prism(rect(W + 1.4, D + 1.4), H - 97, H - 94, { solid: false }); dress(k, r, W, D, H - 150, H - 108, { only: [0, 2], cell: 3.2, balconies: 0, coolers: 0, pipes: 2, signs: 3 }); }
   } },
-  // Still being built: bare floors on top and a crane.
-  frame: { w: 40, d: 34, h: 270, draw(k, r, H) {
-    const p = rect(38, 32), top = Math.round((H - 62) / FLOOR) * FLOOR;
-    offices(k, TEAL, 13, 1.9).prism(p, 0, top); roof(k).cap(p, top);
-    const step = FLOOR * 1.6;
+  // Still being built: bare floors on top, netting, a hoist and a crane.
+  frame: { size: () => [40, 34, 270], draw(k, r, H, v) {
+    const p = rect(38, 32), top = Math.round((H - 62) / 4) * 4, step = FLOOR * 1.6;
+    offices(k, TEAL, 13, 1.9).prism(p, 0, top); roof(k).cap(p, top); slabs(k, p, H * 0.4, top, 4, 0.25, 0.4, CONC); fins(k, p, H * 0.4, top, 3.8, 0.3, DARK);
     for (let y = top, i = 0; y < H; y += step, i++) {
       plain(k, PALE).box(0, y + step - 0.6, 0, 38, 0.6, 32, { bottom: true, solid: true });
       for (const x of [-18, -6, 6, 18]) for (const z of [-15, 15]) k.bar([x, y, z], [x, y + step - 0.6, z], 0.5);
-      if (k.detail && r() < 0.8) { const x = r.range(-14, 14); lit(k, { tint: [1, 0.72, 0.40], w: 1.5 }).box(x, y + step - 1.1, r.range(-10, 10), 5, 0.2, 0.3, { bottom: true }); if (i % 2) k.lamp(x, y + step - 1.5, 12, 9, WARM, 0.5); }
+      if (!k.detail) continue;
+      railing(k, rect(37.6, 31.6), y, 1.1, 4); if (i) metal(k, r() < 0.5 ? RUST : SAND).box(r.range(-15, 15), y, r.range(-11, 11), 3, 1.4, 2);
+      if (r() < 0.8) { const x = r.range(-14, 14); lit(k, { tint: [1, 0.72, 0.40], w: 1.5 }).box(x, y + step - 1.1, r.range(-10, 10), 5, 0.2, 0.3, { bottom: true }); if (i % 2) k.lamp(x, y + step - 1.5, 12, 9, WARM, 0.5); }
     }
-    plain(k, DARK).prism(rect(9, 9), top, H + 8); roof(k).cap(rect(9, 9), H + 8);
-    crane(k, -19, H - 20, 10, 62, 0.7);
-    if (k.detail) { metal(k, [0.45, 0.24, 0.06]); for (let y = top; y < H - 6; y += 6) k.bar([19.6, y, -15], [19.6, y + 6, 15], 0.12).bar([19.6, y, 15], [19.6, y + 6, -15], 0.12); }
-  } },
-  // Thin mast with a lookout, for flying round.
-  needle: { w: 16, d: 16, h: 330, draw(k, r, H) {
-    const y = H - 62;
-    plain(k, PALE).prism(ngon(6.4, 10), 0, y, { to: ngon(3.9, 10), smooth: true }).prism(ngon(3.2, 10), y + 12, H, { to: ngon(1.1, 10), smooth: true });
-    metal(k, DARK).prism(ngon(4.2, 20), y - 7, y, { to: ngon(12.5, 20), smooth: true });
-    offices(k, DARK, 3, 1.9).prism(ngon(12.5, 20), y, y + 5, { smooth: true }); metal(k, PALE).prism(ngon(12.9, 20), y + 5, y + 12, { to: ngon(3.2, 20), smooth: true });
-    tubeRing(k, ngon(12.5, 20), y, MAGENTA, 2.0, 0.25, 0.4); tubeRing(k, ngon(12.9, 20), y + 5.1, MAGENTA, 1.5, 0.18, 0.2);
-    for (let i = 1; i < 9; i++) tubeRing(k, ngon(4 + i * 0.22, 10), y - 7 - i * 11, i % 2 ? CYAN : MAGENTA, 1.2, 0.13, 0.35);
-    mast(k, 0, H, 0, 24, 0.5); k.lamp(0, y + 3, 0, 34, MAGENTA, 0.4);
+    plain(k, DARK).prism(rect(9, 9), top, H + 8); roof(k).cap(rect(9, 9), H + 8); crane(k, -19, H - 20, 10, pick(v, 62, 54, 70), pick(v, 0.7, 2.4, -1.2));
+    if (!k.detail) return;
+    metal(k, [0.45, 0.24, 0.06]); for (let y = H * 0.5; y < H - 6; y += 4) k.bar([19.8, y, -5], [19.8, y + 4, -2], 0.09).bar([19.8, y, -2], [19.8, y + 4, -5], 0.09); for (const z of [-5, -2]) k.bar([19.9, H * 0.4, z], [19.9, H + 4, z], 0.14); metal(k, PALE).box(20.9, H - 40, -3.5, 1.8, 2.6, 2.6, { bottom: true });
+    metal(k, [0.10, 0.17, 0.12]); for (let y = top + 6; y < H - 8; y += step * 2) k.quad([[-19.2, y, 16.3], [-2, y, 16.3], [-2, y + step * 1.7, 16.3], [-19.2, y + step * 1.7, 16.3]], [[0, 0], [17, 0], [17, 8], [0, 8]]);
   } },
   // Broad hill of a building for the middle distance.
-  arco: { w: 120, d: 80, h: 300, draw(k, r, H) {
+  arco: { size: () => [120, 80, 300], draw(k, r, H) {
     [[120, 80, 0.55], [98, 64, 0.70], [74, 50, 0.84], [48, 34, 0.94], [22, 20, 1]].forEach(([w, d, t], i) => {
       const y0 = i ? H * [0.55, 0.70, 0.84, 0.94][i - 1] : 0, p = chamfer(w, d, 8), q = scale(p, 0.95);
       (i % 2 ? offices(k, DARK, i, 2.2) : homes(k, CONC, i, 2.6)).prism(p, y0, H * t, { to: q }); roof(k).cap(q, H * t);
-      ledge(k, q, H * t - 1.2, 2.4, 0.8, PALE); tubeRing(k, q, H * t + 1.4, i % 2 ? WARM : AMBER, 1.2, 0.3, 0.9);
-      if (k.detail && i < 4) for (const s of [-1, 1]) { metal(k, CONC); for (let x = -w * 0.4; x <= w * 0.4; x += 13) k.box(x, H * t, s * (d / 2 - 7), 6, r.range(3, 7), 5); }
+      ledge(k, q, H * t - 1.2, 2.4, 0.8, PALE); tubeRing(k, q, H * t - 1.4, WARM, 1.0, 0.18, 1.1); railing(k, q, H * t + 1.2, 1, 5);
+      if (k.detail && i < 4) for (const s of [-1, 1]) for (let x = -w * 0.4; x <= w * 0.4; x += 13) { metal(k, CONC).box(x, H * t, s * (d / 2 - 7), 6, r.range(3, 7), 5); fan(k, x + 5, H * t, s * (d / 2 - 7), 1.3); }
     });
     plain(k, DARK); for (const s of [-1, 1]) k.box(0, 0, s * 38, 26, H * 0.62, 12, { solid: true });
     mast(k, 0, H, 0, 50, 1); mast(k, 7, H, 4, 26, 0.5); screen(k, 0, H * 0.62 - 44, 44.4, 0, 22, 38, 0.14, AMBER);
   } },
-  // Flared eaves every dozen floors, lit from below in amber.
-  pagoda: { w: 40, d: 40, h: 300, draw(k, r, H) {
-    const tier = FLOOR * 9, n = 7, base = H - n * tier - 8;
-    homes(k, SAND, 4, 2.0).prism(chamfer(32, 32, 3), 0, base);
+  // Flared eaves every nine floors, lit from below in amber.
+  pagoda: { size: (v) => [pick(v, 40, 36, 44), pick(v, 40, 36, 44), 300], draw(k, r, H, v, W) {
+    const floors = pick(v, 9, 7, 11), tier = FLOOR * floors, n = pick(v, 6, 8, 5), base = Math.round((H - n * tier - 8) / FLOOR) * FLOOR, S = W - 8, slate = [0.075, 0.062, 0.060];
+    homes(k, SAND, 4, 2.0).prism(chamfer(S, S, 3), 0, base); slabs(k, chamfer(S, S, 3), H * 0.35, base, FLOOR * 3, 0.4, 0.35, RUST);
     for (let i = 0; i < n; i++) {
-      const y = base + i * tier, s = 32 - i * 2.1, p = chamfer(s, s, 3), wide = chamfer(s + 9, s + 9, 2.4);
-      homes(k, i % 2 ? RUST : SAND, 4 + i, 2.0).prism(p, y, y + tier);
-      metal(k, [0.12, 0.085, 0.075]).prism(p, y - 2.2, y + 0.6, { to: wide, solid: false }).prism(wide, y + 0.6, y + 3.2, { to: scale(p, 1.02), solid: false });
+      const y = base + i * tier, s = S - i * 2.1, p = chamfer(s, s, 3), wide = chamfer(s + 9, s + 9, 2.4);
+      homes(k, i % 2 ? RUST : SAND, 4 + i, 2.0).prism(p, y, y + tier); slabs(k, p, y + 4, y + tier - 2, FLOOR, 0.32, 0.22, i % 2 ? SAND : RUST);
+      metal(k, slate).prism(p, y - 2.2, y + 0.6, { to: wide, solid: false }).prism(wide, y + 0.6, y + 3.2, { to: scale(p, 1.02), solid: false });
+      if (k.detail) { for (const [q, z0, z1] of [[1, y + 0.8, y + 3.3]]) wide.forEach((a, j) => { const b = wide[(j + 1) % 8], c = p[j], d = p[(j + 1) % 8], m = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.8)); for (let t = 0; t <= m * q; t++) { const u = t / m; k.bar([a[0] + (b[0] - a[0]) * u, z0, a[1] + (b[1] - a[1]) * u], [c[0] + (d[0] - c[0]) * u, z1, c[1] + (d[1] - c[1]) * u], 0.13); } }); wide.forEach(([x, z], j) => { const [a, b] = ringPart(wide, j); neon(k, AMBER, 1.3).box(x * 0.985, y - 1.6, z * 0.985, 0.55, 0.95, 0.55, { bottom: true }).box(a * 0.985, y - 1.4, b * 0.985, 0.45, 0.8, 0.45, { bottom: true }); }); }
       solidOnly(k, () => k.prism(wide, y - 0.5, y + 1.5).cap(wide, y + 1.5).cap(wide, y - 0.5, { up: false }));
-      tubeRing(k, wide, y + 0.6, AMBER, 1.7, 0.16, 0.1);
-      if (k.detail) wide.forEach(([x, z], j) => { if (j % 2) return; k.use(K.NEON, { slot: AMBER, w: 1.5 }).box(x, y - 2.4, z, 0.9, 1.5, 0.9, { bottom: true }); });
-      k.lamp(0, y - 1, s / 2 + 5, 15, AMBER, 0.28); k.lamp(0, y - 1, -s / 2 - 5, 15, AMBER, 0.28); k.lamp(s / 2 + 5, y - 1, 0, 15, AMBER, 0.28); k.lamp(-s / 2 - 5, y - 1, 0, 15, AMBER, 0.28);
+      lit(k, { slot: AMBER, w: 0.55 }).prism(scale(p, 1.01), y - 2.6, y - 2.1, { solid: false });
+      for (let j = 0; j < 4; j++) { const a = (j * Math.PI) / 2; k.lamp(Math.sin(a) * (s / 2 + 4), y - 1.4, Math.cos(a) * (s / 2 + 4), 13, AMBER, 0.30); }
+      if (k.detail) dress(k, r, s - 6, s, y + 4, y + tier - 3, { cell: 2.0, balconies: 0, coolers: 7, pipes: 0, signs: 0 });
     }
-    const t = chamfer(17, 17, 3);
-    metal(k, [0.12, 0.085, 0.075]).prism(chamfer(27, 27, 2.4), H - 8, H + 3, { to: scale(t, 0.3), smooth: false }).cap(scale(t, 0.3), H + 3); mast(k, 0, H + 3, 0, 24, 0.6);
+    const t = chamfer(S - n * 2.1 + 1, S - n * 2.1 + 1, 3);
+    metal(k, slate).prism(scale(t, 1.6), H - 8, H + 5, { to: scale(t, 0.2) }).cap(scale(t, 0.2), H + 5); mast(k, 0, H + 5, 0, 24, 0.6); blade(k, S / 2 - 3, base - 46, S / 2, 0, 36, 4.6, MAGENTA, 0.4);
   } },
 };
 
-const hash = (v) => { const s = Math.sin(v * 91.7) * 43758.5; return s - Math.floor(s); };
-
-function tubeRingAt(k, x, z, r, y, slot) { const p = shift(ngon(r, 12), x, z); neon(k, slot, 1.5); p.forEach(([a, b], i) => { const [c, d] = p[(i + 1) % 12]; k.bar([a, y, b], [c, y, d], 0.2); }); }
-
-// Touchable but never drawn, for shapes too busy to collide with.
-function solidOnly(k, build) {
-  const { full } = k;
-  k.full = false;
-  build();
-  k.full = full;
-}
-
-export function crane(k, x, y, z, h, yaw) {
-  const steel = [0.42, 0.24, 0.05];
-  k.at(x, y, z, yaw, () => {
-    metal(k, steel);
-    for (const [a, b] of rect(2.4, 2.4)) k.bar([a, 0, b], [a, h, b], 0.16);
-    if (k.detail) for (let i = 0; i < h - 3; i += 3) { k.bar([-1.2, i, 1.2], [1.2, i + 3, 1.2], 0.09).bar([1.2, i, -1.2], [-1.2, i + 3, -1.2], 0.09).bar([1.2, i, 1.2], [1.2, i + 3, -1.2], 0.09).bar([-1.2, i, -1.2], [-1.2, i + 3, 1.2], 0.09); }
-    k.box(0, h, 0, 3.4, 3, 3.4); k.bar([0, h + 3, 0], [0, h + 11, 0], 0.4);
-    for (const [a, b] of [[-0.9, 0], [0.9, 0], [0, 1.8]]) k.bar([a, h + 3 + b, -16], [a, h + 3 + b * 0.6, 46], 0.15);
-    if (k.detail) for (let i = -14; i < 44; i += 3) k.bar([-0.9, h + 3, i], [0, h + 4.6, i + 1.5], 0.07).bar([0.9, h + 3, i], [0, h + 4.6, i + 1.5], 0.07).bar([-0.9, h + 3, i], [0.9, h + 3, i + 3], 0.07);
-    k.bar([0, h + 11, 0], [0, h + 4.6, 34], 0.07).bar([0, h + 11, 0], [0, h + 4.6, -14], 0.07); plain(k, CONC).box(0, h + 0.4, -14, 3, 3.4, 4, { bottom: true });
-    metal(k).bar([0, h + 3, 30], [0, h - 16, 30], 0.05); k.use(K.NEON, { tint: [1, 0.34, 0.1], w: 2.4 }).box(0, h + 4.6, 45.6, 0.5, 0.5, 0.5, { bottom: true });
-    k.lamp(0, h + 4.8, 45.6, 7, AMBER, 1.2, 1.7); k.lamp(0, h + 11, 0, 7, AMBER, 1.2, 1.9);
-  });
+export const TOWERS = {
+  // Thin mast with a lookout, for flying round.
+  needle: { w: 16, d: 16, h: 330, draw(k, r, H) {
+    const y = H - 62;
+    plain(k, PALE).prism(ngon(6.4, 14), 0, y, { to: ngon(3.9, 14), smooth: true }).prism(ngon(3.2, 14), y + 12, H, { to: ngon(1.1, 14), smooth: true });
+    metal(k, DARK).prism(ngon(4.2, 24), y - 7, y, { to: ngon(12.5, 24), smooth: true }); metal(k, PALE); ngon(1, 12).forEach(([x, z]) => k.bar([x * 4.4, y - 7.6, z * 4.4], [x * 12.7, y - 0.2, z * 12.7], 0.22));
+    offices(k, DARK, 3, 1.9).prism(ngon(12.5, 24), y, y + 4, { smooth: true }); fins(k, ngon(12.5, 24), y, y + 4, 3.3, 0.4, PALE); metal(k, PALE).prism(ngon(12.9, 24), y + 4, y + 12, { to: ngon(3.2, 24), smooth: true }); railing(k, ngon(13.4, 24), y - 0.2, 1.1, 3.4);
+    tubeRing(k, ngon(12.5, 24), y - 0.4, MAGENTA, 1.7, 0.2, 0.7); tubeRing(k, ngon(12.9, 24), y + 4.1, WARM, 1.1, 0.12, 0.2);
+    for (let i = 1; i < 8; i++) { ledge(k, ngon(4 + i * 0.22, 14), y - 7 - i * 12, 0.7, 0.8, DARK); tubeRing(k, ngon(4 + i * 0.22, 14), y - 7.2 - i * 12, i % 2 ? CYAN : WARM, 1.1, 0.09, 0.7); k.lamp(0, y - 7 - i * 12, 6, 9, i % 2 ? CYAN : WARM, 0.3); }
+    if (k.detail) { metal(k, RUST).tube([[5.6, 40, 3], [4.2, y - 6, 2]], 0.3).tube([[-5.6, 40, 3], [-4.2, y - 6, 2]], 0.2); for (let a = 0; a < 6; a++) dish(k, Math.cos(a) * 3, y + 12.5, Math.sin(a) * 3, 1, a); }
+    mast(k, 0, H, 0, 24, 0.5); k.lamp(0, y + 3, 0, 34, MAGENTA, 0.4);
+  } },
+};
+for (const [name, { size, draw }] of Object.entries(DESIGNS)) for (let v = 0; v < (name === 'arco' ? 1 : 3); v++) {
+  const [w, d, h] = size(v);
+  TOWERS[v ? name + (v + 1) : name] = { w, d, h, draw: (k, r, H) => draw(k, r, H, v, w, d) };
 }
 
 export function buildTower(name, full, detail) {
   const t = TOWERS[name], k = new Kit(full, detail);
-  t.draw(k, rng(name.length * 97 + name.charCodeAt(0) * 13), t.h);
+  t.draw(k, rng(name.length * 97 + name.charCodeAt(0) * 13 + name.charCodeAt(name.length - 1)), t.h);
   return k;
 }
-export { blade, boxes, homes, hash, ledge, mast, lit, metal, neon, offices, plain, roof, rooftop, screen, solidOnly, tubeRing, wideSign, PALE, CONC, DARK, RUST, TEAL, SAND, FLOOR };

@@ -132,44 +132,58 @@ const BODY = /* glsl */ `
   float run = clamp(texture2D(tDetail, vec2(vS.x * 0.23 + seed, vS.y * 0.012)).r * 0.75 + fine.r * 0.25, 0.0, 1.0);
   float low = exp(-max(vW.y + 66.0, 0.0) / 46.0);
   vec3 bounce = cityTint(vW.xz) * low * (0.75 - 0.6 * n.y);
-  col = vCol.rgb * mix(0.55, 0.95, broad.r) * mix(0.80, 1.10, fine.b);
+  float close = 1.0 - smoothstep(70.0, 170.0, dist), age = fract(vInst.x * 7.3);
+  col = vCol.rgb * mix(0.55, 0.95, broad.r) * mix(0.80, 1.10, fine.b) * mix(vec3(0.72, 0.80, 0.92), vec3(1.20, 1.04, 0.88), age);
+  float film = close * smoothstep(0.50, 0.72, texture2D(tDetail, vec2(vS.x * 0.61 + seed, vS.y * 0.035 + uClock.x * 0.022)).a);
   if (kind == 1 || kind == 2 || kind == 9 || kind == 11) {
     bool pane = kind == 2 || kind == 11;
-    vec2 cell = vS / vMat.zw, fw = px / vMat.zw, id = floor(cell), f = cell - id;
-    vec2 seat = floor(vec2(seed * 251.0, seed * 97.0));
-    float wide = pane ? 3.0 : 1.0;
+    vec2 size = vMat.zw, cell = vS / size, fw = px / size, id = floor(cell), f = cell - id, seat = floor(vec2(seed * 251.0, seed * 97.0));
+    float wide = pane ? 3.0 : 1.0, style = fract(vInst.x * 3.7 + vMat.y * 0.61);
     vec2 group = vec2(cell.x / wide, cell.y), gid = floor(group);
     vec4 w = textureGrad(tWin, (gid + 0.5 + seat) / 256.0, dFdx(group) / 256.0, dFdy(group) / 256.0);
-    vec4 lo = pane ? vec4(0.030, 0.17, 0.970, 0.985) : kind == 9 ? vec4(0.10, 0.10, 0.90, 0.90) : vec4(0.17, 0.27, 0.83, 0.84);
+    vec4 lo = pane ? vec4(0.045, 0.20, 0.955, 0.975) : kind == 9 ? vec4(0.10, 0.10, 0.90, 0.90) : style < 0.4 ? vec4(0.17, 0.27, 0.83, 0.84) : style < 0.7 ? vec4(0.07, 0.33, 0.93, 0.82) : vec4(0.24, 0.17, 0.76, 0.88);
     float hole = stripe(cell.x, fw.x, lo.x, lo.z) * stripe(cell.y, fw.y, lo.y, lo.w);
-    if (kind == 9) hole *= smoothstep(0.44, 0.44 - max(fw.y, 0.02) * 1.5, length((f - 0.5) * vec2(vMat.z / vMat.w, 1.0)));
-    float lit = max((pane ? w.g : w.r) - 0.05, 0.0) * vInst.y, blind = max(fract(w.a * 13.0) - 0.35, 0.0) * 1.3;
+    vec3 d = vec3(dot(v, T), dot(v, B), max(-dot(v, n), 0.07));
+    // The glass sits back in the wall, so the sides of the opening slide into view as you pass.
+    vec2 g = f + d.xy / d.z * ((pane ? 0.17 : 0.36) * close) / size, soft = max(fw, vec2(0.003)), h = (g - lo.xy) / (lo.zw - lo.xy);
+    if (kind == 9) { vec2 c = (vec2(f.x, f.y) - 0.5) * size, q = (g - 0.5) * size; float R = 0.42 * size.y, e = max(px.y, 0.01); hole *= smoothstep(R + e, R - e, length(c)); h = q / (2.0 * R) + 0.5; }
+    vec2 bound = smoothstep(-soft, soft, h) * smoothstep(1.0 + soft, 1.0 - soft, h);
+    float glass = kind == 9 ? hole * smoothstep(0.5 + soft.y, 0.5 - soft.y, length(h - 0.5)) : mix(hole, hole * bound.x * bound.y, close);
+    float lit = max((pane ? w.g : w.r) - 0.05, 0.0) * vInst.y, dice = hash2(id + seat + 3.0), blind = max(fract(w.a * 13.0) - 0.55, 0.0) * 1.9;
     vec3 tone = lampTone(w.b);
-    float shade = smoothstep(1.0 - blind, 1.0 - blind + 0.05, f.y), level = mix(0.20 + 0.75 * f.y * f.y, 0.50, shade) * (0.75 + 0.5 * hash2(id + seat + 3.0));
-    vec3 inside = tone * lit * mix(level, 0.50, clamp(max(fw.x, fw.y) * 2.0, 0.0, 1.0));
+    float shade = smoothstep(1.0 - blind, 1.0 - blind + 0.04, g.y), level = mix(0.20 + 0.75 * f.y * f.y, 0.42, shade) * (0.70 + 0.6 * dice);
+    vec3 inside = tone * lit * mix(level, 0.48, clamp(max(fw.x, fw.y) * 2.0, 0.0, 1.0));
     float near = 1.0 - smoothstep(60.0, 150.0, dist);
-    if (near > 0.0 && hole > 0.0) {
-      vec3 d = vec3(dot(v, T), dot(v, B), max(-dot(v, n), 0.02));
-      vec3 seen = room(vec2(fract(group.x), f.y), vec2(vMat.z * wide, vMat.w), d, w, tone) * (lit * 1.15 + 0.012);
-      seen = mix(seen, tone * lit * (0.30 + 0.14 * stripe(vS.y * 7.0, px.y * 7.0, 0.0, 0.6)), shade);
+    if (near > 0.0 && glass > 0.0) {
+      vec3 seen = room(vec2((mod(id.x, wide) + g.x) / wide, g.y), vec2(size.x * wide, size.y), d, w, tone) * (lit * 1.2 + 0.010);
+      seen = mix(seen, tone * lit * (0.24 + 0.16 * stripe(vS.y * 7.0, px.y * 7.0, 0.0, 0.6)), shade * 0.96);
+      if (!pane) {
+        float cloth = step(0.45, dice) * step(min(h.x, 1.0 - h.x), 0.10 + 0.22 * fract(dice * 7.0));
+        seen = mix(seen, mix(tone, neon(1.0 + floor(dice * 9.0)), 0.25) * lit * (0.16 + 0.10 * sin(h.x * 70.0)), cloth);
+      }
       inside = mix(inside, seen, near);
     }
-    vec2 tilt = (vec2(hash2(id + seat), hash2(id + seat + 9.0)) - 0.5) * (pane ? 0.035 : 0.05) * (1.0 - smoothstep(200.0, 500.0, dist));
-    vec3 m = normalize(n + T * tilt.x + B * tilt.y), r = reflect(v, m);
-    float away = max(dot(r, n), 0.10), path = 58.0 / away;
-    vec3 hit = vW + r * path;
-    float lod = 0.8 + log2(1.0 + (dist + path) * 0.0011);
-    float fresnel = (pane ? 0.10 : 0.05) + 0.90 * pow(1.0 - face, 5.0);
-    vec3 mirror = opposite(dot(hit, T), hit.y, r, lod);
-    glow = (inside * (1.0 - fresnel) + mirror * fresnel * mix(1.0, 0.7, run)) * hole;
-    col = mix(col * mix(0.75, 1.05, run), vec3(0.012, 0.015, 0.020), hole);
-    rough = mix(0.46 - 0.18 * run, 0.10, hole); metal = pane ? 0.35 * (1.0 - hole) : 0.0;
-    float slab = stripe(cell.y, fw.y, 0.0, pane ? 0.05 : 0.10);
-    col *= 1.0 - 0.45 * slab;
-    bump = -hole * (pane ? 0.05 : 0.22) * (1.0 - smoothstep(40.0, 110.0, dist));
+    vec2 tilt = (vec2(hash2(id + seat), hash2(id + seat + 9.0)) - 0.5) * (pane ? 0.030 : 0.05) * (1.0 - smoothstep(200.0, 500.0, dist));
+    vec3 m = normalize(n + T * tilt.x + B * tilt.y + (fine.r - 0.5) * 0.02 * close * B), r = reflect(v, m);
+    float away = max(dot(r, n), 0.10), path = 58.0 / away, lod = 0.8 + log2(1.0 + (dist + path) * 0.0011), fresnel = (pane ? 0.11 : 0.05) + 0.89 * pow(1.0 - face, 5.0);
+    vec3 hit = vW + r * path, mirror = opposite(dot(hit, T), hit.y, r, lod);
+    // Frames in the plane of the glass, then the reveal round it.
+    vec2 rim = 0.055 / (size * (lo.zw - lo.xy)); float bar = pane ? 0.0 : max(step(min(h.x, 1.0 - h.x), rim.x), step(min(h.y, 1.0 - h.y), rim.y));
+    if (!pane && kind != 9) bar = max(bar, max(step(abs(h.x - 0.5), rim.x * 0.5), step(abs(h.y - 0.74), rim.y * 0.5) * step(0.5, style)));
+    bar *= close * glass;
+    vec3 wall = col * (kind == 9 ? 1.0 : 1.0 - 0.30 * smoothstep(0.35, 0.75, run) * step(lo.x, f.x) * step(f.x, lo.z) * smoothstep(0.0, lo.y, f.y) * step(f.y, lo.y));
+    wall *= 1.0 + 0.55 * stripe(cell.y, fw.y, lo.y - 0.045, lo.y) * (pane ? 0.0 : 1.0) * step(lo.x - 0.03, f.x) * step(f.x, lo.z + 0.03);
+    float reveal = max(hole - glass, 0.0), side = h.y < 0.0 ? 1.35 : h.y > 1.0 ? 0.22 : 0.55;
+    float clean = glass * (1.0 - bar);
+    glow = (inside * (1.0 - fresnel) + mirror * fresnel * mix(1.0, 0.75, run)) * clean + wall * tone * lit * reveal * 1.1;
+    col = mix(mix(wall, wall * side, reveal / max(hole, 1e-3)), mix(vec3(0.010, 0.013, 0.018), dice > 0.5 && !pane ? vec3(0.20) : vec3(0.035), bar), glass);
+    rough = mix(mix(0.62, 0.42, run) - 0.32 * film, mix(0.07 + 0.10 * fine.r, 0.35, bar), glass); metal = pane ? 0.35 * (1.0 - glass) : 0.0;
+    col *= 1.0 - (pane ? 0.35 : 0.5) * stripe(cell.y, fw.y, 0.0, pane ? 0.05 : 0.045);
+    if (!pane && kind != 9) col *= 1.0 - 0.35 * stripe(cell.x * 0.25, fw.x * 0.25, 0.0, 0.012);
+    bump = -hole * (pane ? 0.03 : 0.05) * (1.0 - smoothstep(40.0, 110.0, dist)) + (1.0 - hole) * fine.r * 0.02;
     if (kind == 11) {
       float rib = stripe(vS.x / 14.0, px.x / 14.0, 0.0, 0.035), wave = fract(vS.y / 190.0 - uClock.x * 0.42);
-      glow += neon(slot) * rib * (0.55 + 2.6 * pow(wave, 9.0)) + neon(slot) * hole * 0.10 * pow(wave, 5.0);
+      glow += neon(slot) * rib * (0.30 + 2.6 * pow(wave, 9.0)) + neon(slot) * hole * 0.10 * pow(wave, 5.0);
     }
   } else if (kind == 3 || kind == 10) {
     float pool = smoothstep(0.46, 0.56, broad.r * 0.62 + texture2D(tDetail, vW.xz * 0.055).r * 0.42 + (kind == 10 ? -0.02 : 0.03));
@@ -177,7 +191,7 @@ const BODY = /* glsl */ `
     vec3 m = normalize(n + vec3(wave * 0.10, 0.0, wave * 0.07)), r = reflect(v, m);
     vec3 mirror = opposite(atan(r.x, r.z) * 95.0, vW.y + r.y / max(length(r.xz), 0.05) * 95.0, r, 2.0 + 2.5 * (1.0 - pool));
     float fresnel = 0.03 + 0.97 * pow(1.0 - face, 5.0);
-    col *= mix(0.75, 0.42, pool); rough = mix(0.55, 0.06, pool); bump = wave * 0.012 * pool + fine.b * 0.03 * (1.0 - pool);
+    col *= mix(0.75, 0.42, pool); rough = mix(0.55, 0.06, pool); bump = wave * 0.012 * pool + fine.b * 0.006 * (1.0 - pool);
     float seam = max(stripe(vS.x / 6.0, px.x / 6.0, 0.0, 0.012), stripe(vS.y / 6.0, px.y / 6.0, 0.0, 0.012));
     col *= 1.0 - seam * 0.5;
     glow = mirror * fresnel * mix(0.22, 0.95, pool);
@@ -212,15 +226,19 @@ const BODY = /* glsl */ `
     float bars = stripe(vS.x / 1.6, px.x / 1.6, 0.0, 0.92) * stripe(vS.y / 3.5, px.y / 3.5, 0.0, 0.94), high = vMat.w > 3.5 ? 1.0 : bars * (0.35 + 0.85 * fract(vS.y / 3.5) * fract(vS.y / 3.5));
     glow = (slot > 0.5 ? neon(slot) : vCol.rgb) * vMat.z * high; col = vCol.rgb * 0.2; rough = 0.4;
   } else if (kind == 4) {
-    col *= mix(0.55, 1.1, run); rough = 0.34 + 0.25 * fine.r; metal = 0.55; bump = fine.r * 0.02;
+    float rust = smoothstep(0.60, 0.78, broad.r * 0.35 + run * 0.45 + fine.r * 0.30);
+    col = mix(col * mix(0.7, 1.1, fine.b), vec3(0.17, 0.070, 0.030) * (0.6 + fine.r), rust * 0.75); rough = mix(0.30 + 0.20 * fine.r, 0.75, rust) - 0.15 * film; metal = 0.55 * (1.0 - rust); bump = fine.r * 0.012 + rust * fine.b * 0.012;
   } else {
-    vec2 g = vS / vec2(4.8, 3.6), fw = px / vec2(4.8, 3.6);
-    float seam = max(stripe(g.x, fw.x, 0.0, 0.016), stripe(g.y, fw.y, 0.0, 0.022));
-    col *= (1.0 - 0.55 * seam) * mix(0.62, 1.10, run) * (0.86 + 0.28 * hash2(floor(g) + seat0()));
-    rough = mix(0.30, 0.62, run); bump = -seam * 0.05 + fine.r * 0.03;
+    vec2 g = vS / vec2(4.8, 3.2), fw = px / vec2(4.8, 3.2), f = fract(g);
+    float seam = max(stripe(g.x, fw.x, 0.0, 0.012), stripe(g.y, fw.y, 0.0, 0.018)), pick = hash2(floor(g) + seat0());
+    vec2 bolt = abs(abs(f - 0.5) * vec2(4.8, 3.2) - vec2(1.95, 1.2));
+    float hole = close * smoothstep(0.10, 0.06, length(bolt)), leak = smoothstep(0.48, 0.80, run) * smoothstep(0.0, 0.9, 1.0 - f.y);
+    col *= (1.0 - 0.60 * max(seam, hole)) * (0.80 + 0.36 * pick) * mix(1.12, 0.70, run);
+    col = mix(col, vec3(0.115, 0.060, 0.032), leak * 0.45 * step(0.55, fract(pick * 5.0)));
+    rough = mix(0.66, 0.40, run) - 0.30 * film; bump = -max(seam, hole) * 0.05 + fine.r * 0.03;
   }
   vec3 spill = lightAt(vW + n * 5.0);
-  glow += col * (bounce * 1.9 + spill * 2.4) + spill * (1.0 - rough) * 0.05;`;
+  glow += col * (bounce * 1.9 + spill * 2.0) + spill * (1.0 - rough) * (0.025 + 0.22 * pow(1.0 - face, 4.0));`;
 
 const own = { tLight: { value: null }, uLightMin: { value: new THREE.Vector3() }, uLightSize: { value: new THREE.Vector3(1, 1, 1) } };
 // The city's own light, filled in when a level is drawn.

@@ -68,7 +68,7 @@ void main() {
     haze += lightAt(p) * (next - past) * wisp * exp(-t * 0.0035);
     past = next;
   }
-  haze *= 0.0085;
+  haze *= 0.0075;
 
   float a = (TOP - eye.y) / d.y, b = (FLOOR - eye.y) / d.y, t0 = max(min(a, b), 0.0), t1 = min(max(a, b), min(scene, 3600.0));
   float trans = 1.0; vec3 smog = vec3(0.0);

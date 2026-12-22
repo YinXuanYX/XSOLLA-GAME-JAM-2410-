@@ -32,10 +32,10 @@ export class Kit {
 
   // Corners bottom left, bottom right, top right, top left, as seen from outside.
   quad(p, uv, { solid = false, normals = null, w = this.m.w, h = this.m.h } = {}) {
-    if (!solid && !this.full) return;
+    if (!solid && !this.full) return this;
     const at = p.map((q) => _a.set(q[0], q[1], q[2]).applyMatrix4(this.matrix).toArray());
     if (solid) for (const i of [0, 1, 2, 0, 2, 3]) this.solid.push(...at[i]);
-    if (!this.full) return;
+    if (!this.full) return this;
     const { kind, seed, tint, slot } = this.m, base = this.pos.length / 3;
     let n;
     if (!normals) {
@@ -50,12 +50,13 @@ export class Kit {
       this.col.push(...tint, slot / 8);
     }
     this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    return this;
   }
 
   wall(ax, az, bx, bz, y0, y1, o = {}) {
     const len = Math.hypot(bx - ax, bz - az), cells = Math.max(1, Math.round(len / this.m.w));
     const { cx = ax, cz = az, dx = bx, dz = bz } = o;
-    this.quad([[ax, y0, az], [bx, y0, bz], [dx, y1, dz], [cx, y1, cz]], [[0, y0], [len, y0], [len, y1], [0, y1]],
+    return this.quad([[ax, y0, az], [bx, y0, bz], [dx, y1, dz], [cx, y1, cz]], [[0, y0], [len, y0], [len, y1], [0, y1]],
       { solid: o.solid, normals: o.normals, w: this.m.kind === K.WINDOW || this.m.kind === K.GLASS || this.m.kind === K.PORT ? len / cells : this.m.w });
   }
 

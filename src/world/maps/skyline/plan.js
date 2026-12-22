@@ -46,7 +46,7 @@ export function layout(track, air, taken) {
   for (const side of [-1, 1]) {
     let s = -30 + side * 9, pick = side > 0 ? 3 : 0;
     while (s < track.length + 60) {
-      const name = FIRST[pick++ % FIRST.length], t = TOWERS[name], turned = r() < 0.22 && t.d > 30, k = r.range(0.88, 1.12);
+      const name = FIRST[pick % FIRST.length] + ['', '2', '3'][(pick++ * 5 + (side > 0 ? 1 : 0) + Math.floor(pick / 14)) % 3], t = TOWERS[name], turned = r() < 0.22 && t.d > 30, k = r.range(0.88, 1.12);
       const along = (turned ? t.d : t.w) * k, deep = (turned ? t.w : t.d) * k, mid = s + along / 2, at = Math.max(0, Math.min(track.length, mid));
       const p = track.at(at).clone(), right = track.right(at).clone(), yaw = track.yaw(at) - side * Math.PI / 2 + (turned ? Math.PI / 2 : 0);
       p.addScaledVector(ahead, Math.max(0, mid - track.length));
@@ -66,7 +66,7 @@ export function layout(track, air, taken) {
     let d = Infinity, s = 0;
     for (const p of samples) { const e = Math.hypot(p.x - px, p.z - pz); if (e < d) { d = e; s = p.s; } }
     if (d > 1150 || (d > 420 && r() < 0.35) || (d > 760 && r() < 0.4)) continue;
-    const name = d < 170 ? r.pick(REST.slice(0, 9)) : r.pick(REST), k = d > 420 ? r.range(1.1, 1.6) : r.range(0.9, 1.25);
+    const kind = d < 170 ? r.pick(REST.slice(0, 9)) : r.pick(REST), name = kind === 'arco' ? kind : kind + r.pick(['', '2', '3']), k = d > 420 ? r.range(1.1, 1.6) : r.range(0.9, 1.25);
     const crowd = Math.sin(px * 0.006 + 1.3) * Math.sin(pz * 0.0047) * 60;
     add(name, px, pz, r.pick([0, 1, 2, 3]) * Math.PI / 2 + Math.sin(pz * 0.002) * 0.3, k, 30 + crowd + r.range(0, 150) + 130 * r() ** 4 + (d > 420 ? 40 : 0), d < 150 ? near : far, s);
   }

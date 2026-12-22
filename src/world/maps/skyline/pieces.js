@@ -1,7 +1,7 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { rng } from '../../../core/noise.js';
 import { AMBER, CYAN, K, Kit, MAGENTA, WARM, chamfer, ngon, rect, scale, shift } from './kit.js';
-import { CONC, DARK, FLOOR, PALE, RUST, SAND, TEAL, blade, boxes, crane, homes, ledge, lit, mast, metal, neon, offices, plain, roof, screen, solidOnly, tubeRing, wideSign } from './towers.js';
+import { CONC, DARK, FLOOR, PALE, RUST, SAND, TEAL, blade, crane, dish, door, dress, dressWall, fan, fins, homes, ladder, ledge, lit, mast, metal, neon, offices, plain, railing, roof, rooftop, screen, slabs, solidOnly, tank, tubeRing, wideSign } from './parts.js';
 
 const DEEP = -190;
 
@@ -53,8 +53,7 @@ export const PIECES = {
           for (const [x, z] of [[-17.5, 20], [17.5, 21]]) { metal(k, RUST).prism(shift(ngon(2.4, 12), x, z), y + 2.8, y + 8, { smooth: true, solid: false }).prism(shift(ngon(2.5, 12), x, z), y + 8, y + 9.6, { to: shift(ngon(0.2, 12), x, z), solid: false }); metal(k); for (const [a, b] of rect(3.2, 3.2)) k.bar([x + a, y, z + b], [x + a, y + 3, z + b], 0.15); }
           for (let i = 0; i < 6; i++) metal(k, i % 2 ? CONC : PALE).box(-18.6 + (i % 2) * 0.4, y, -8 + i * 4.2, 3, 1.7, 2.4), metal(k, i % 2 ? PALE : CONC).box(18.8, y, -6 + i * 4.2, 2.6, 1.5, 2.6);
           metal(k, RUST).tube([[-16.5, y + 0.5, 24], [-16.5, y + 0.5, -12], [-20.8, y + 0.5, -12]], 0.3).tube([[16.8, y + 0.5, 24], [16.8, y + 0.5, 6]], 0.24);
-          boxes(k, r, 40, y - 60, y - 6, 36, 40);
-          k.at(0, 0, -6, Math.PI, () => boxes(k, r, 40, y - 60, y - 6, 10, 40));
+          k.at(0, 0, 10, Math.PI, () => dressWall(k, r, 44, y - 70, y - 5, 26, { balconies: 3, coolers: 50, pipes: 3, signs: 0, stairs: 1 }));
         }
         mast(k, -13, y + 7, 31, 26, 0.35); mast(k, 14, y + 7, 30, 17, 0.3);
         blade(k, 22, y - 34, -15.8, Math.PI, 26, 4, MAGENTA, 0.31); blade(k, -22, y - 40, -15.8, Math.PI, 30, 4.4, AMBER, 0.55, 1.4);
@@ -117,7 +116,7 @@ export const PIECES = {
           wideSign(k, 0, y1 + 10, D + 0.5, 0, 46, 9, AMBER, 0.41);
           for (const s of [-1, 1]) { blade(k, s * 54, 44, D, 0, 60, 7, s > 0 ? MAGENTA : CYAN, s > 0 ? 0.31 : 0.72); k.lamp(s * IN, 8, D + 2, 26, MAGENTA, 0.4); }
           screen(k, 40, y1 + 34, D + 0.2, 0, 26, 40, 0.02); screen(k, -40, -70, D + 0.2, 0, 26, 40, 0.09);
-          if (k.detail) { plain(k, PALE); for (let y = -90; y < y0 - 8; y += FLOOR * 2) k.box(0, y, D + 0.7, 40, 0.35, 1.5, { bottom: true }); k.at(0, 0, 0, 0, () => boxes(k, r, 120, 40, 140, D, 90)); }
+          if (k.detail) { plain(k, PALE); for (let y = -90; y < y0 - 8; y += FLOOR * 2) k.box(0, y, D + 0.7, 40, 0.35, 1.5, { bottom: true }); dressWall(k, r, 60, 48, 140, D, { cell: 2.4, balconies: 5, coolers: 60, pipes: 3, signs: 0 }); }
         });
         if (k.detail) {
           for (let i = 0; i < 9; i++) { const s = i % 2 ? 1 : -1; car(k, s * (24.6 + (i % 3) * 0.3) + s * 3.2, y0, -38 + i * 9.4, s * 1.45, [[0.10, 0.10, 0.12], [0.30, 0.06, 0.12], [0.06, 0.16, 0.18], [0.34, 0.26, 0.08]][i % 4]); }

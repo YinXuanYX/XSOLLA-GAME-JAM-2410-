@@ -19,7 +19,7 @@ export function worldLamps(list) {
 const CELL = 8, NX = 64, NY = 44, NZ = 424;
 export const VOLUME_GLSL = /* glsl */ `
 uniform highp sampler3D tLight; uniform vec3 uLightMin, uLightSize;
-vec3 lightAt(vec3 p) { vec3 q = (p - uLightMin) / uLightSize; vec3 e = step(0.0, q) * step(q, vec3(1.0)); vec3 c = texture(tLight, q).rgb; return c * c * 3.0 * (e.x * e.y * e.z); }`;
+vec3 lightAt(vec3 p) { vec3 q = (p - uLightMin) / uLightSize; vec3 e = step(0.0, q) * step(q, vec3(1.0)); vec3 c = texture(tLight, q).rgb; return c * c * 2.2 * (e.x * e.y * e.z); }`;
 
 export function lightVolume(lamps, centre) {
   const min = new THREE.Vector3(centre.x - (NX * CELL) / 2, -76, 60 - NZ * CELL), sum = new Float32Array(NX * NY * NZ * 3);

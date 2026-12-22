@@ -3,7 +3,7 @@ import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
 import { detailTexture } from '../../../render/textures.js';
 import { rng } from '../../../core/noise.js';
 import { CYAN, K, Kit, WARM, rect, scale, shift } from './kit.js';
-import { DARK, PALE, lit, metal, neon } from './towers.js';
+import { DARK, PALE, lit, metal, neon } from './parts.js';
 import { railCurve } from './pieces.js';
 
 const N = 256, ROADS = 7;
@@ -79,7 +79,7 @@ class Traffic {
         void main() { vec3 n = normalize(vN), v = normalize(vW - cameraPosition); vec3 c = vec3(0.012, 0.014, 0.018) * (1.5 + n.y) + skyBase(reflect(v, n)) * (0.08 + 0.6 * pow(1.0 + min(dot(v, n), 0.0), 4.0));
           float glass = step(0.45, vL.y) * step(n.y, 0.8); c = mix(c, vec3(0.05, 0.10, 0.12), glass * 0.6);
           c += vec3(1.0, 0.82, 0.60) * 2.2 * step(vL.z, -2.42) * step(0.10, vL.y) * step(vL.y, 0.32) + vec3(1.0, 0.24, 0.05) * 2.0 * step(2.42, vL.z) * step(0.14, vL.y) * step(vL.y, 0.32);
-          c += vec3(0.10, 0.55, 0.60) * 0.9 * step(vL.y, -0.44);
+          c += vec3(0.10, 0.55, 0.60) * 1.3 * step(vL.y, -0.44) * step(abs(abs(vL.x) - 0.62), 0.09) * step(abs(vL.z), 1.7);
           gl_FragColor = vec4(applyAir(c, cameraPosition, vW - cameraPosition), 1.0); }`,
     }));
     const quad = new THREE.BufferGeometry();
@@ -257,7 +257,7 @@ class Beams {
         void main() { float t = uClock.x * 0.16 + aTurn.x, lean = aTurn.y * (0.55 + 0.45 * sin(t * 1.3 + aTurn.x)); vec3 u = normalize(vec3(cos(t) * lean, 1.0, sin(t) * lean)), x = normalize(cross(u, vec3(0.0, 0.0, 1.0))), z = cross(x, u);
           float w = 15.0; vec3 p = aBase.xyz + (x * position.x + z * position.z) * w + u * position.y * aBase.w, n = x * normal.x + z * normal.z;
           vY = position.y; vF = abs(dot(n, normalize(cameraPosition - p))); vD = distance(p, cameraPosition); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
-      fragmentShader: 'varying float vY, vF, vD; void main() { gl_FragColor = vec4(vec3(0.60, 0.72, 0.95) * 0.085 * pow(1.0 - vY, 1.6) * vF * vF * smoothstep(8.0, 60.0, vD), 1.0); }',
+      fragmentShader: 'varying float vY, vF, vD; void main() { gl_FragColor = vec4(vec3(0.60, 0.72, 0.95) * 0.060 * pow(1.0 - vY, 1.6) * vF * vF * smoothstep(8.0, 60.0, vD), 1.0); }',
     })));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1;
