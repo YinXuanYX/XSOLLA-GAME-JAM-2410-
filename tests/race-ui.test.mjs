@@ -107,7 +107,7 @@ test('arrow keys move to the neighbour on screen and stop at the edge', () => {
 
 test('the lobby says what everyone is waiting for', () => {
   assert.equal(lobbyStatus(room({ endsAt: 5 }), 1), 'Race starts in');
-  assert.equal(lobbyStatus(room(), 1), 'Start when your friends are in');
+  assert.equal(lobbyStatus(room(), 1), 'Start when everyone is in');
   assert.equal(lobbyStatus(room(), 2), 'Mika starts the race');
   assert.equal(lobbyStatus(room({ open: true }), 2), 'Waiting for players');
   assert.equal(seatsNote(room()), 'Bots take the 5 open seats');

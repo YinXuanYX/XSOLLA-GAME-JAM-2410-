@@ -71,7 +71,7 @@ export function boxToward(boxes, from, way) {
 export function lobbyStatus(room, me) {
   if (room.endsAt !== null) return 'Race starts in';
   if (room.open) return 'Waiting for players';
-  if (room.host === me) return 'Start when your friends are in';
+  if (room.host === me) return 'Start when everyone is in';
   const host = room.players.find((p) => p.id === room.host);
   return host ? `${host.name} starts the race` : 'Starts when everyone is ready';
 }

@@ -97,6 +97,7 @@ export class RaceUI {
   count(n) { this.hud.count(n); }
 
   frame(dt, live) {
+    if (!this.on) return;
     if (this.#host.screen === 'pause') {
       if (live.place !== this.#pausedPlace) this.#host.pauseLine(this.placeText(this.#pausedPlace = live.place));
       return;

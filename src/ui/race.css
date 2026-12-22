@@ -143,13 +143,14 @@
   right: calc(var(--edge-r) + var(--side) + var(--gap));
   top: calc(var(--safe-t) + 2.5rem);
   display: grid;
-  grid-template: "title when" auto "bar bar" auto / 1fr auto;
+  grid-template: "title cup when" auto "bar bar bar" auto / auto 1fr auto;
   align-items: end;
   row-gap: .95rem;
 }
 .ah-ui .lobby-head h2 { grid-area: title; font: italic 700 4rem/.9 var(--face); white-space: nowrap; }
-.ah-ui .lobby .cup { grid-area: title; justify-self: end; display: flex; align-items: center; gap: .9rem; font: 600 1.2rem/1 var(--face); }
-.ah-ui .when { display: flex; align-items: baseline; gap: .7rem; margin-left: 3rem; font: 600 1.25rem/1 var(--face); font-variant-numeric: tabular-nums; }
+.ah-ui .lobby .cup { grid-area: cup; justify-self: end; margin-left: 1.5rem; white-space: nowrap; display: flex; align-items: center; gap: .9rem; font: 600 1.2rem/1 var(--face); }
+.ah-ui .when { display: flex; align-items: baseline; gap: .7rem; margin-left: 2.6rem; font: 600 1.25rem/1 var(--face); font-variant-numeric: tabular-nums; }
+.ah-ui .when-text { max-width: 15rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.3; }
 .ah-ui .when b { min-width: 1.1em; text-align: right; font: italic 700 3.4rem/.8 var(--face); }
 .ah-ui .lobby-head .when { grid-area: when; }
 .ah-ui .lobby:not(.is-timed) .when b { display: none; }
@@ -701,6 +702,9 @@
   & .lobby-settings { min-width: 44px; justify-content: flex-end; }
   & .lobby-settings .icon { width: 1.9rem; height: 1.9rem; }
   & .emotes button { font-size: 1.9rem; }
+  & .lobby .emotes { align-self: flex-end; min-width: max(100%, 268px); }
+  & :is(.screen, .race-home) .link { min-width: 44px; }
+  & .you { min-width: 26rem; }
 
   & .race-shade { background: radial-gradient(270px 90px at 50% 100%, rgb(var(--ink) / .46), rgb(var(--ink) / .24) 50%, transparent), radial-gradient(210px 150px at calc(var(--safe-l) + 230px) 0, rgb(var(--ink) / .4), transparent), radial-gradient(330px 210px at 100% 0, rgb(var(--ink) / .5), rgb(var(--ink) / .28) 55%, transparent); }
   & .way { top: calc(var(--safe-t) + 11px); width: 280px; margin-left: -140px; }
@@ -743,6 +747,10 @@
 @media (orientation: landscape) and (max-height: 500px) {
   .ah-ui[data-input="touch"] {
     & .way { width: 250px; margin-left: -125px; }
+    & .you { min-width: 0; }
+    & .swatches { display: grid; grid-template-columns: repeat(4, 1fr); }
+    & .swatch { height: 46px; }
+    & .swatch i { width: 86%; height: 1.9rem; }
     & .ranks { --rows: 4; --rank-h: 19px; left: auto; right: calc(var(--safe-r) + 14px); top: calc(var(--safe-t) + 62px); width: 172px; }
     & .rank { font-size: 14px; }
     & .rank.is-me { font-size: 15px; }
@@ -759,6 +767,21 @@
     & .count > b { font-size: 118px; }
     & .hookline-red { right: calc(50% + 60px); }
     & .hookline-blue { left: calc(50% + 60px); }
+  }
+}
+@media (orientation: landscape) and (max-width: 720px) {
+  .ah-ui[data-input="touch"] {
+    & .way { width: 180px; margin-left: -90px; }
+    & .place b { font-size: 50px; }
+    & .place sup { font-size: 17px; }
+    & .place span { margin-left: -8px; font-size: 13px; }
+  }
+}
+@media (orientation: portrait) and (max-width: 385px) {
+  .ah-ui[data-input="touch"] {
+    & .swatches { display: grid; grid-template-columns: repeat(4, 1fr); }
+    & .swatch { height: 46px; }
+    & .swatch i { width: 86%; height: 1.9rem; }
   }
 }
 @media (orientation: landscape) and (max-height: 345px) {
