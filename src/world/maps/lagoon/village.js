@@ -239,3 +239,29 @@ export function bridge(half) {
   for (let i = 0; i < 12; i++) { const x0 = -half + (i / 12) * half * 2, x1 = x0 + half / 6, a = line(x0, -1, 0), b = line(x1, -1, 0), d = line(x1, 1, 0), e = line(x0, 1, 0); for (const [p, q, s] of [[a, b, d], [a, d, e]]) for (const v of [p, q, s]) c.hull.push(v.x, v.y, v.z); }
   return c.build();
 }
+
+// Lift net on a platform: four bent poles hold a square net over the water, a hut and a counterweight behind.
+export function liftnet() {
+  const c = new Carpenter(rng(260)), { r } = c, y = 2.6;
+  stilts(c, [-1.7, 1.7], [0.6, 3.4, 6.2], y - 0.1);
+  deck(c, -2.1, 0.2, 2.1, 6.6, y, { along: 'z', width: 0.32, gone: 0.05 });
+  for (const s of [-1, 1]) { c.pole([V(s * 1.8, y, 6.4), V(s * 1.8, y + 1, 6.4)], 0.06, 'bamboo', { sides: 5 }); c.pole([V(s * 1.8, y + 0.95, 0.3), V(s * 1.8, y + 0.98, 6.4)], 0.045, 'bamboo', { sides: 5 }); }
+  // The big arm, pivoting at the edge of the deck.
+  const tip = V(0, 13.4, -7.4);
+  for (const s of [-1, 1]) c.pole([V(s * 1.5, y, 0.5), V(s * 0.8, 8, -3.6), tip], (t) => 0.17 - 0.07 * t, 'bamboo', { sides: 7, solid: true });
+  c.pole([V(0, y + 0.3, 1.2), V(0, 10.6, 3.6)], 0.15, 'bamboo', { sides: 6, solid: true });
+  c.rope(V(0, 10.6, 3.6), tip, 0.02, 0.05, 6); c.rope(V(0, 10.6, 3.6), V(0, y + 0.4, 6.3), 0.03, 0.05, 6);
+  for (const s of [-0.5, 0.5]) c.rope(V(s, 9.8, 3.4), V(s, 5.2, 4.8), 0.02, 0.035, 3);
+  for (let i = 0; i < 5; i++) c.within(c.at((i - 2) * 0.42, 4.8 - 0.25 * (i % 2), 4.9, r() * 6), () => c.lathe([[0, -0.3], [0.24, -0.2], [0.27, 0.05], [0.15, 0.25], [0, 0.3]], 7, 'iron'));
+  // Four long poles spring from the tip and hold the corners.
+  const low = (u, v) => V(u * 6.4, 4.6 + 1.5 * (u * u + v * v) - 1.1, -7.4 + v * 6.4), corner = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  for (const [u, v] of corner) { const p = low(u, v); c.pole([0, 0.25, 0.5, 0.75, 1].map((t) => V().lerpVectors(tip, p, t).add(V(u * 1.5 * Math.sin(t * 3.14), 1.9 * Math.sin(t * 3.14), v * 1.5 * Math.sin(t * 3.14)))), (t) => 0.085 * (1 - 0.6 * t), 'bamboo', { sides: 5 }); }
+  const n = 13;
+  for (let i = 0; i <= n; i++) { const k = (i / n) * 2 - 1, edge = i === 0 || i === n ? 0.03 : 0.012; for (const flip of [0, 1]) c.pole([-1, -0.6, -0.2, 0.2, 0.6, 1].map((q) => (flip ? low(k, q) : low(q, k))), edge, 'rope', { sides: 3 }); }
+  thatchCap(c, 0, y + 2.3, 5.2);
+  for (const x of [-1.3, 1.3]) for (const z of [4.1, 6.2]) c.pole([V(x, y, z), V(x, y + 2.35, z)], 0.07, 'bamboo', { sides: 5 });
+  basket(c, 1.2, y + 0.05, 2.2, 1); basket(c, -1.3, y + 0.05, 3.0, 0.8); jar(c, 1.3, y + 0.05, 3.3, 0.8); crate(c, -1.2, y + 0.05, 5.6, 0.8);
+  return c.build();
+}
+
+function thatchCap(c, x, y, z) { c.within(c.at(x, y, z), () => thatch(c, 2.6, 2.1, 0, 1.0, 0.55, 3)); }

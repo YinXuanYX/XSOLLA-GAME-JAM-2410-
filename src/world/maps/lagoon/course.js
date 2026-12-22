@@ -66,6 +66,10 @@ export default {
 
     at('tooth3', 1840, -112, 0, { yaw: 3.3 }), at('tooth7', 1870, 105, 0, { yaw: 1.7, scale: 1.1 }), at('tooth4', 1985, -58, 0, { yaw: 1.2, scale: 1.05 }), at('tooth2', 1985, 62, 0, { yaw: 2.9 }),
     at('tooth1', 2075, -60, 0, { yaw: 3.6 }), at('tooth4', 2125, 66, 0, { yaw: 5.7 }), at('tooth3', 2180, 150, 0, { yaw: 1 }), at('tooth2', 2215, -118, 0, { yaw: 2 }),
+    // Lift nets stand along the reef, and a few boats that came for the race.
+    ...[[2292, -34, 1.5], [2352, 48, -1.4], [2468, -40, 1.9], [2602, 50, -1.2], [2748, -34, 1.3], [2838, 50, -1.7], [3155, -40, 1.2], [3205, 46, -1.3]].map(([s, r, yaw], i) => at('liftnet', s, r, 0, { yaw, fixed: true, scale: 1.15 + 0.2 * Math.sin(i * 2.1) })),
+    ...[[0, 2318, -44, 0.6], [1, 2620, 56, 2.1], [0, 2770, -46, 1.2], [1, 3140, 34, 0.4], [0, 3222, -34, 2.6], [1, 3190, -52, 1.1]].map(([k, s, r, yaw]) => at(`sampan${k}`, s, r, 0, { yaw, fixed: true })),
+    at('junk', 2300, 96, 0, { yaw: 2.2, fixed: true }), at('junk', 3172, 72, 0, { yaw: -0.4, fixed: true }), at('junk', 3258, -88, 0, { yaw: 0.9, fixed: true, scale: 0.95 }),
     at('tooth6', 2262, -46, 0, { yaw: 2.2 }), at('tooth5', 2330, 72, 0, { yaw: 1.4 }), at('tooth3', 2390, 150, 0, { yaw: 4.4 }), at('tooth2', 2440, -135, 0, { yaw: 3.4 }),
     at('tooth4', 2510, 62, 0, { yaw: 0.9 }), fixed('tooth6', 2540, [-86, 0, -2126], { yaw: 0.4, scale: 1.05 }), fixed('tooth6', 2800, [-72, 0, -2404], { yaw: 2.6, scale: 1.1 }), fixed('ridge', 2680, [-34, 0, -2262], { yaw: 0.10 }), at('tooth7', 2640, 112, 0, { yaw: 0.8 }), at('tooth6', 2715, 52, 0, { yaw: 4.1, scale: 1.2 }),
     at('tooth5', 2800, 62, 0, { yaw: 3 }), at('tooth1', 2855, 74, 0, { yaw: 0.2 }), at('tooth3', 2935, 128, 0, { yaw: 2.2 }), at('tooth2', 2890, -138, 0, { yaw: 5 }),

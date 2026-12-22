@@ -44,8 +44,8 @@ const KARST = /* glsl */ `
   vec3 bs = soft(warped * vec3(1.0, 0.36, 1.0), n, 0.047), ds = soft(vW * vec3(1.0, 0.62, 1.0), n, 0.19);
   bump = (crack * 0.16 + bs.r * 1.7) * wide + ds.r * 0.52 * middle;
   // Pockets the rain has eaten into the face, thick in some places and missing in others.
-  float eaten = smoothstep(0.50, 0.66, a.g * 0.35 + b.a * 0.45 + a.b * 0.3) * steep, pocket = smoothstep(0.66, 0.90, soft(vW * vec3(1.0, 0.72, 1.0) + b.r * 2.0, n, 0.052).g) * eaten * wide;
-  rock *= 1.0 - 0.58 * pocket; bump -= pocket * 0.55;
+  float eaten = smoothstep(0.54, 0.74, a.r * 0.55 + b.a * 0.30 + a.b * 0.25) * steep, pocket = smoothstep(0.66, 0.90, soft(vW * vec3(1.0, 0.72, 1.0) + b.r * 2.0, n, 0.052).g) * eaten * mix(0.30, 1.0, middle) * wide;
+  rock *= 1.0 - 0.52 * pocket; bump -= pocket * 0.55;
   if (near > 0.01) {
     vec4 grain = tri(warped, n, 0.71);
     rock *= 1.0 + (grain.r - 0.5) * 0.62 * near;
