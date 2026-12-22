@@ -13,7 +13,7 @@ import { Rides } from './rides.js';
 // How far off the line a building may stand and still be seen on Low.
 const SIGHT = 480;
 const kitCentre = (kit) => { const c = new THREE.Vector3(); for (let i = 0; i < kit.pos.length; i += 3) { c.x += kit.pos[i]; c.y += kit.pos[i + 1]; c.z += kit.pos[i + 2]; } return c.multiplyScalar(3 / kit.pos.length); };
-const vp = new THREE.Matrix4(), frustum = new THREE.Frustum(), _y = new THREE.Vector3(0, 1, 0);
+const vp = new THREE.Matrix4(), frustum = new THREE.Frustum(), _v = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
 
 // Every copy of one building. Two meshes, close and distant, repacked only when what you see changes.
 class Stock {
@@ -127,7 +127,9 @@ class PhoneCity {
       const kit = PIECES[name] ? buildPiece(name, track, true, false) : buildTower(name, true, false);
       for (const { matrix, inst, s, off } of items) {
         if (off > SIGHT) continue;
-        parts.push({ kit, matrix, inst, s: s ?? track.project(kitCentre(kit), 0, 0, track.length) });
+        let facing = null;
+        if (off > 45) { facing = track.at(s, new THREE.Vector3()).sub(_v.setFromMatrixPosition(matrix)).setY(0).normalize(); facing.y = off > 160 ? 9 : 2.5; }
+        parts.push({ kit, matrix, inst, facing, s: s ?? track.project(kitCentre(kit), 0, 0, track.length) });
         for (const l of kit.lamps) lamps.push([matrix, l, inst[2]]);
       }
     }

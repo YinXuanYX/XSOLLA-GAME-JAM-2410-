@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ATMOS } from '../../../render/atmosphere.js';
 
-const COLOURS = [[1, 1, 1], [1.0, 0.075, 0.42], [0.035, 0.70, 0.76], [1.0, 0.43, 0.09], [1.0, 0.64, 0.34]];
+const COLOURS = [[1, 1, 1], [0.86, 0.065, 0.36], [0.030, 0.60, 0.68], [1.0, 0.43, 0.09], [1.0, 0.64, 0.34]];
 const _v = new THREE.Vector3();
 
 // Every lamp of the city in world space: x, y, z, size, r, g, b, blink.

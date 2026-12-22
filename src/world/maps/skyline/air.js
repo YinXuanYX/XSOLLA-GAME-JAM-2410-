@@ -36,7 +36,7 @@ void main() {
     haze += lightAt(p) * (next - past) * wisp * exp(-t * 0.0035);
     past = next;
   }
-  haze *= 0.0075;
+  haze *= 0.0058;
 
   float a = (TOP - eye.y) / d.y, b = (FLOOR - eye.y) / d.y, t0 = max(min(a, b), 0.0), t1 = min(max(a, b), min(scene, 3600.0));
   float trans = 1.0; vec3 smog = vec3(0.0);
@@ -69,7 +69,7 @@ vec3 at(vec2 uv, vec2 o, vec3 ray, vec3 rx, vec3 ry) { return normalize(ray + rx
 
 // Reflections in anything flat and wet. The floor is found from depth, the picture is this frame's.
 vec4 puddle(vec2 uv, vec3 ray, float dist) {
-  if (dist > 260.0) return vec4(0.0);
+  if (dist > 260.0 || ray.y > -0.02 * length(ray)) return vec4(0.0);
   vec3 rx = dFdx(ray), ry = dFdy(ray), p = normalize(ray) * dist;
   vec3 a = at(uv, vec2(1.0, 0.0), ray, rx, ry) - p, b = p - at(uv, vec2(-1.0, 0.0), ray, rx, ry), c = at(uv, vec2(0.0, 1.0), ray, rx, ry) - p, d = p - at(uv, vec2(0.0, -1.0), ray, rx, ry);
   vec3 n = normalize(cross(dot(a, a) < dot(b, b) ? a : b, dot(c, c) < dot(d, d) ? c : d));
@@ -79,9 +79,10 @@ vec4 puddle(vec2 uv, vec3 ray, float dist) {
   vec2 rough = texture2D(tDetail, w.xz * 0.31 + uClock.x * 0.05).rg - 0.5;
   vec3 r = reflect(v, normalize(vec3(rough.x * mix(0.09, 0.012, pool), 1.0, rough.y * mix(0.09, 0.012, pool))));
   float fresnel = 0.04 + 0.96 * pow(1.0 - max(-v.y, 0.0), 4.0), t = 0.6, jump = 0.6;
+  if (fresnel * mix(0.40, 1.15, pool) < 0.05) return vec4(0.0);
   float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   t += jump * j;
-  for (int i = 0; i < 26; i++) {
+  for (int i = 0; i < 18; i++) {
     vec4 q = uViewProj * vec4(w + r * t, 1.0);
     vec2 s = q.xy / q.w * 0.5 + 0.5;
     if (q.w < 0.0 || s.x < 0.0 || s.x > 1.0 || s.y > 1.0 || s.y < 0.0) break;
@@ -92,7 +93,7 @@ vec4 puddle(vec2 uv, vec3 ray, float dist) {
       float k = clamp(fresnel * mix(0.40, 1.15, pool), 0.0, 0.92) * e.x * e.y * smoothstep(260.0, 160.0, dist);
       return vec4(min(texture2D(tScene, s).rgb, vec3(6.0)) * k, k);
     }
-    t += jump; jump *= 1.24;
+    t += jump; jump *= 1.36;
   }
   return vec4(0.0);
 }

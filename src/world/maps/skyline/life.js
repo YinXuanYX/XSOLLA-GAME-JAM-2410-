@@ -91,8 +91,7 @@ class Traffic {
           float shine = smoothstep(-0.25, 0.75, face); vQ = position.xy;
           vC = (position.z > 0.0 ? vec3(1.0, 0.80, 0.55) * 1.25 : vec3(1.0, 0.26, 0.06) * 0.85) * shine * on * exp(-uFogParams.x * d * 0.36) * uFar;
           vec4 mv = viewMatrix * vec4(p, 1.0), tail = viewMatrix * vec4(p - f * position.z * 6.0, 1.0);
-          float r = max(0.75, d * 0.0017); vec2 dir = tail.xy / -tail.z - mv.xy / -mv.z; float len = length(dir); dir = len > 1e-5 ? dir / len : vec2(1.0, 0.0);
-          mv.xy += (dir * position.x * (1.0 + min(len * d / r, 2.0) * 0.5) + vec2(-dir.y, dir.x) * position.y) * r * 1.7;
+          float r = max(0.62, d * 0.0021); mv.xy += position.xy * r * 1.5 + (tail.xy - mv.xy) * 0.10 * max(position.x, 0.0);
           gl_Position = shine * on > 0.01 ? projectionMatrix * mv : vec4(0.0, 0.0, 9.0, 1.0); }`,
       fragmentShader: 'varying vec2 vQ; varying vec3 vC; void main() { float k = max(0.0, 1.0 - dot(vQ, vQ)); gl_FragColor = vec4(vC * (k * k * 0.35 + pow(k, 7.0) * 2.2), 1.0); }',
     })));
@@ -102,7 +101,7 @@ class Traffic {
   }
 
   setQuality(q) {
-    const n = Math.round(this.count * (q.flat ? 0.3 : q.light ? 0.5 : q.lod < Infinity ? 0.75 : 1));
+    const n = Math.round(this.count * (q.flat ? 0.22 : q.light ? 0.34 : q.lod < Infinity ? 0.75 : 1));
     this.lights.geometry.instanceCount = n;
     this.bodies.geometry.instanceCount = q.flat ? 0 : n;
     this.bodies.visible = !q.flat;

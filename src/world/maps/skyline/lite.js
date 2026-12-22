@@ -134,7 +134,7 @@ const street = (x, z) => {
 const BOTTOM = -82, _light = [0, 0, 0];
 
 // Turns the quads of a kit into lit, tiled quads in world space.
-export function bake(bin, kit, matrix, inst, lampAt) {
+export function bake(bin, kit, matrix, inst, lampAt, facing = null) {
   const e = matrix.elements, { pos, nor, uv, mat, col } = kit, seed = inst[0], turn = Math.floor(inst[2] * 2.99), hue = (seed * 7.3) % 1;
   const px = new Float64Array(4), py = new Float64Array(4), pz = new Float64Array(4), shift = Math.floor(seed * 16) / 16, ground = street(e[12] || pos[0], e[14] || pos[2]);
   for (let i = 0; i < pos.length / 3; i += 4) {
@@ -143,6 +143,12 @@ export function bake(bin, kit, matrix, inst, lampAt) {
     const tall = Math.max(py[2], py[3]) - Math.min(py[0], py[1]);
     if (Math.max(py[0], py[1], py[2], py[3]) < BOTTOM + 6) continue;
     const nx = e[0] * nor[i * 3] + e[8] * nor[i * 3 + 2], ny = nor[i * 3 + 1], nz = e[2] * nor[i * 3] + e[10] * nor[i * 3 + 2];
+    // From the street you never see the back of a block in the second row, nor its smallest parts.
+    if (facing) {
+      if (nx * facing.x + nz * facing.z < -0.35) continue;
+      const wide = Math.hypot(px[1] - px[0], py[1] - py[0], pz[1] - pz[0]) * Math.hypot(px[3] - px[0], py[3] - py[0], pz[3] - pz[0]);
+      if (wide < facing.y) continue;
+    }
     let tile = WALL, su = 1 / 19.2, sv = 1 / 19.2, ou = shift, ov = shift, gain = 0;
     let tr = col[i * 4], tg = col[i * 4 + 1], tb = col[i * 4 + 2];
     if (kind === K.WINDOW) { tile = (seed * 3.7 + mat[i * 4 + 1] * 0.61) % 1 < 0.55 ? HOMES : RIBBON; su = 1 / (w * 16); sv = 1 / (h * 16); }
@@ -154,14 +160,14 @@ export function bake(bin, kit, matrix, inst, lampAt) {
     else if (kind === K.NEON || kind === K.LIT) { tile = SOLID; gain = Math.min(1.5, w) * (kind === K.LIT ? 0.8 : 1); }
     if (gain) { const c = slot === 0 ? [tr, tg, tb] : slot > 3 ? NEON[4] : NEON[1 + ((slot - 1 + turn) % 3)]; tr = c[0] * gain; tg = c[1] * gain; tb = c[2] * gain; }
     else { const k = 1.15 + hue * 0.35; tr *= k * (0.78 + 0.40 * hue); tg *= k * (0.86 + 0.16 * hue); tb *= k * (1.05 - 0.20 * hue); }
-    const steps = !gain && tall > 34 ? Math.min(12, Math.ceil(tall / 30)) : 1;
+    const steps = !gain && tall > 34 ? Math.min(facing ? 4 : 12, Math.ceil(tall / (facing ? 70 : 30))) : 1;
     const corner = (j, k, t) => {
       const x = px[j] + (px[k] - px[j]) * t, y = py[j] + (py[k] - py[j]) * t, z = pz[j] + (pz[k] - pz[j]) * t, u = (uv[(i + j) * 2] + (uv[(i + k) * 2] - uv[(i + j) * 2]) * t) * su + ou, v = (uv[(i + j) * 2 + 1] + (uv[(i + k) * 2 + 1] - uv[(i + j) * 2 + 1]) * t) * sv + ov;
       if (gain || tile === SCREENS) return bin.put(x, y, z, u, v, tr, tg, tb, tile);
       const up = ny * 0.5 + 0.5, low = Math.exp(-Math.max(y + 66, 0) / 46) * (0.95 - 0.6 * ny), key = Math.max(0, nx * 0.32 + ny * 0.62 - nz * 0.72);
       lampAt?.(x + nx * 5, y + ny * 5, z + nz * 5, _light);
       const L = lampAt ? _light : [0, 0, 0];
-      bin.put(x, y, z, u, v, tr * (0.13 + 0.05 * up + 0.16 * key + ground[0] * low * 1.5 + L[0] * 1.5), tg * (0.13 + 0.10 * up + 0.21 * key + ground[1] * low * 1.5 + L[1] * 1.5), tb * (0.18 + 0.22 * up + 0.34 * key + ground[2] * low * 1.5 + L[2] * 1.5), tile);
+      bin.put(x, y, z, u, v, tr * (0.075 + 0.03 * up + 0.13 * key + ground[0] * low * 1.5 + L[0] * 1.5), tg * (0.080 + 0.06 * up + 0.17 * key + ground[1] * low * 1.5 + L[1] * 1.5), tb * (0.110 + 0.14 * up + 0.28 * key + ground[2] * low * 1.5 + L[2] * 1.5), tile);
     };
     // Nothing under the smog is ever seen, so walls start there.
     const cut = tall > 34 && py[0] < BOTTOM && Math.abs(py[0] - py[1]) < 1 && Math.abs(py[2] - py[3]) < 1 ? (BOTTOM - py[0]) / (py[3] - py[0]) : 0;
@@ -171,15 +177,15 @@ export function bake(bin, kit, matrix, inst, lampAt) {
 
 const STRETCH = 170;
 export class LiteCity {
-  // items: { kit, matrix, inst, s }
+  // items: { kit, matrix, inst, s, facing }. facing points at the line, and its y is the smallest part worth drawing.
   constructor(items, lampAt) {
     this.root = new THREE.Group();
     this.meshes = [];
     const bins = new Map();
-    for (const { kit, matrix, inst, s } of items) {
+    for (const { kit, matrix, inst, s, facing } of items) {
       const key = Math.floor(s / STRETCH);
       if (!bins.has(key)) bins.set(key, new Bin());
-      bake(bins.get(key), kit, matrix, inst, lampAt);
+      bake(bins.get(key), kit, matrix, inst, lampAt, facing);
     }
     for (const bin of bins.values()) {
       const mesh = new THREE.Mesh(bin.geometry(), liteMaterial());
