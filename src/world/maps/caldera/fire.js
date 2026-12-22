@@ -52,7 +52,7 @@ export class Fountains {
           vec3 axis = normalize(v + 0.001), side = normalize(cross(axis, eye));
           float size = burst.w * (soft ? mix(2.6, 5.0, r1) : mix(0.16, 0.72, pow(r1 * r2, 0.7) + 0.1)) * (1.0 - 0.35 * age / life);
           size = max(size, d * 0.0010);
-          float tall = soft ? size * 1.35 : size * (1.3 + length(v) * 0.022);
+          float tall = soft ? size * 1.35 : size * (1.5 + length(v) * 0.050);
           vHot = vec2(soft ? 0.42 * (1.0 - age / life) : 1.02 - 0.62 * pow(age / life, 0.8) - r2 * 0.12, soft ? 1.0 : 0.0);
           vW = p + side * position.x * size + axis * position.y * tall;
           gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);

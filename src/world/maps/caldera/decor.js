@@ -7,8 +7,8 @@ import { Falls } from './falls.js';
 import { Lake } from './lake.js';
 import { EmberSky } from './sky.js';
 import { FIRES, LAKE, LAVA, bakeTextures } from './lava.js';
-import { farRocks } from './prefabs.js';
-import { Haze, Smoke } from './smoke.js';
+import { SKYLIGHTS, farRocks } from './prefabs.js';
+import { Haze, Shafts, Smoke } from './smoke.js';
 import { Crater, VENT, runs } from './wall.js';
 
 const HOLE = new THREE.Vector3(0.46, 0.66, -0.76).normalize();
@@ -39,8 +39,13 @@ export class Decor {
     this.draft = new Draft(level, level.currents.filter((c) => c.speed > 80));
     this.haze = new Haze();
     this.smoke = new Smoke(this.#banks());
+    const [from, to] = level.course.tube;
+    this.shafts = new Shafts(SKYLIGHTS.map(({ at, turn, size }) => {
+      const s = from + (to - from) * at;
+      return { at: level.track.place(s, Math.cos(turn) * 34, 6 + Math.sin(turn) * 34).clone(), size };
+    }), HOLE);
     this.root.add(this.lake.mesh, this.falls.mesh, this.crater.root, this.vents.cones, this.vents.bubble, this.ore.root, this.sky.mesh, this.sky.card);
-    this.fx.add(this.haze.mesh, this.bombs.mesh, this.fountains.mesh, this.smoke.mesh, this.sparks.mesh, this.draft.mesh, this.vents.jet, this.ore.glow, this.wake.mesh);
+    this.fx.add(this.haze.mesh, this.shafts.mesh, this.bombs.mesh, this.fountains.mesh, this.smoke.mesh, this.sparks.mesh, this.draft.mesh, this.vents.jet, this.ore.glow, this.wake.mesh);
     // Every column of light in the place: falls first, then the vents that are blowing.
     this.lights = this.falls.list.map((f) => ({ x: f.foot.x * 0.4 + f.at.x * 0.6, y0: LAKE, y1: f.at.y, z: f.foot.z * 0.4 + f.at.z * 0.6, power: 430 * f.width ** 0.7, d: 0 }));
     this.jets = level.pads.map(({ position: p, lift }) => ({ x: p.x, y0: LAKE, y1: LAKE + 26 + lift, z: p.z, power: 0, d: 0 }));
@@ -66,7 +71,7 @@ export class Decor {
     this.crater.setQuality(Boolean(q.light), farRocks(this.level, this.level.course.distant ?? [], q.light));
     this.sky.setQuality(q);
     this.vents.setQuality(q);
-    this.haze.mesh.visible = this.smoke.mesh.visible = this.bombs.mesh.visible = !q.light;
+    this.haze.mesh.visible = this.shafts.mesh.visible = this.smoke.mesh.visible = this.bombs.mesh.visible = !q.light;
     this.sparks.mesh.visible = this.fountains.mesh.visible = !q.flat;
     this.draft.mesh.visible = !q.light;
     this.draft.mesh.geometry.instanceCount = Math.round(this.draft.count * q.particles);
@@ -119,7 +124,7 @@ export class Decor {
       pads.forEach((p, i) => { const d = p.position.distanceTo(eye); if (d < near && !JETS.some((k) => k < slot && this.held[k] === i)) { near = d; best = i; } });
       this.held[slot] = best;
       if (best < 0) this.fountains.sites[slot].w = 0;
-      else this.fountains.set(slot, state[best].x, LAKE, state[best].w, size[best].y * 0.8, { start: time - state[best].y, length: 1.25, spread: 0.17, size: 1.5 });
+      else this.fountains.set(slot, state[best].x, LAKE, state[best].w, size[best].y * 0.8, { start: time - state[best].y, length: 1.25, spread: 0.19, size: 0.85 });
     }
   }
 

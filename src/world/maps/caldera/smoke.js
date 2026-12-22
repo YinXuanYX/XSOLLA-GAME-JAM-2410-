@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
 import { detailTexture } from '../../../render/textures.js';
 import { rng } from '../../../core/noise.js';
@@ -122,5 +123,27 @@ export class Smoke {
   update(pipeline) {
     this.uniforms.tDepth.value = pipeline.linear?.texture ?? null;
     this.uniforms.uScreen.value.set(pipeline.w, pipeline.h);
+  }
+}
+
+// Daylight falling through the holes in the tube's roof.
+export class Shafts {
+  constructor(tops, sun) {
+    const parts = tops.map(({ at, size }) => {
+      const g = new THREE.CylinderGeometry(size * 0.62, size * 1.05, 62, 20, 1, true).translate(0, -31, 0);
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), sun));
+      return g.translate(at.x, at.y, at.z);
+    });
+    this.mesh = new THREE.Mesh(mergeGeometries(parts), new THREE.ShaderMaterial({
+      uniforms: { ...ATMOS, tDetail: { value: detailTexture() } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      vertexShader: 'varying vec3 vW, vN; varying vec2 vT; void main() { vT = uv; vW = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+      fragmentShader: /* glsl */ `varying vec3 vW, vN; varying vec2 vT; uniform sampler2D tDetail; uniform vec3 uClock;
+        void main() {
+          vec3 v = cameraPosition - vW; float d = length(v), face = abs(dot(normalize(vN), v / d));
+          float dust = texture2D(tDetail, vec2(vT.x * 1.0, vT.y * 0.22 + uClock.x * 0.004)).a * 0.6 + texture2D(tDetail, vW.xz * 0.02 + uClock.x * 0.006).r * 0.6;
+          gl_FragColor = vec4(vec3(0.34, 0.45, 0.66) * pow(face, 1.6) * smoothstep(0.0, 0.75, vT.y) * smoothstep(1.0, 0.94, vT.y) * dust * smoothstep(3.0, 26.0, d) * 0.40, 1.0);
+        }`,
+    }));
+    this.mesh.renderOrder = 2;
   }
 }

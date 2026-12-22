@@ -368,7 +368,7 @@ export function forgeGate({ span = 52, height = 50, below = 74, w = 17, d = 15 }
 const GAP = 19;
 export const AQUEDUCT_FALLS = [-1, 1].map((s) => ({ at: [s * (GAP + 0.4), 0.7, 0], dir: [-s, 0, 0], width: 8.6, thick: 2.3, speed: 1.9 }));
 export function aqueduct({ spans = 4, span = 38, depth = 12, below = 84 }) {
-  const stones = [], blocks = [], channel = [];
+  const stones = [], blocks = [], channel = [], drips = [];
   for (const side of [-1, 1]) {
     const x0 = GAP, end = GAP + 15 + spans * span, shape = new THREE.Shape();
     shape.moveTo(x0, -0.5);
@@ -403,6 +403,10 @@ export function aqueduct({ spans = 4, span = 38, depth = 12, below = 84 }) {
       for (const z of [-1, 1]) if (x < x0 + 6 ? z > 0 : r() > 0.12) blocks.push(move(slab(5.9, 3.2 + r() * 0.5, 2.1, 0.3, 0.22, x + z), x + 3, 1.0, z * (depth / 2 - 0.7), 0, r.range(-0.03, 0.03), 0));
     }
     const body = new THREE.ExtrudeGeometry(shape, { depth: depth - 0.7, bevelEnabled: !plain, bevelSize: 0.35, bevelThickness: 0.35, bevelSegments: 1, curveSegments: plain ? 5 : 12 }).translate(0, 0, -(depth - 0.7) / 2);
+    if (!plain) for (let i = 0; i < 26; i++) {
+      const f = r(), l = r.range(1.5, 8) * (1 - f * 0.55), x = x0 + 1 + f * 26;
+      drips.push(move(new THREE.ConeGeometry(l * 0.11 + 0.16, l, 6, 3), side * x, (f < 0.12 ? -6 : -20 - f * 4) - l / 2 + 1.5, r.range(-0.42, 0.42) * depth, Math.PI));
+    }
     const lava = new THREE.PlaneGeometry(end - x0 + 1.2, depth - 3.2, plain ? 1 : 40, plain ? 1 : 4).rotateX(-Math.PI / 2).translate((x0 + end) / 2 - 0.6, 0.55, 0);
     const uv = lava.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i) * (depth - 3.2), uv.getX(i) * (end - x0));
@@ -410,7 +414,7 @@ export function aqueduct({ spans = 4, span = 38, depth = 12, below = 84 }) {
     stones.push(...blocks.splice(0).map((g) => (side < 0 ? g.rotateY(Math.PI) : g)), body);
     channel.push(lava);
   }
-  return { stone: stone(stones), lava: mergeGeometries(channel) };
+  return { stone: stone([...stones, ...drips]), lava: mergeGeometries(channel) };
 }
 
 // Tipped ladle the size of a house. The lip is at the origin side of -X and pours straight down.
@@ -634,3 +638,29 @@ export function oreBucket() {
   ore.computeVertexNormals();
   return { iron: iron(parts), ore };
 }
+
+// A pier that fell: drums and corner stones lying where the lake let them settle.
+export function ruin({ seed = 1, length = 40, w = 11 }) {
+  const r = rng(seed * 67), stones = [], metal = [];
+  let x = -length / 2, sink = r.range(-1, 1), lean = 0;
+  while (x < length / 2) {
+    const l = r.range(5, 9), gap = r() < 0.3 ? r.range(1.5, 5) : 0.15;
+    lean += r.range(-0.10, 0.10) + (gap > 1 ? r.range(-0.3, 0.3) : 0);
+    stones.push(move(slab(l, w * r.range(0.92, 1), w * r.range(0.92, 1), 0.4, 0.5, r() * 99), x + l / 2, sink, r.range(-0.8, 0.8), lean, r.range(-0.08, 0.08), r.range(-0.09, 0.09)));
+    if (r() < 0.35) metal.push(move(slab(2.2, w * 1.12, w * 1.12, 0.2, 0.05, 2), x + l / 2, sink, 0, lean));
+    x += l + gap;
+    sink += r.range(-1.6, 1);
+  }
+  for (let i = 0; i < 12; i++) { const s = r.range(1.2, 4); stones.push(move(slab(s * 1.5, s, s * 1.2, 0.3, 0.4, i), r.range(-0.6, 0.6) * length, r.range(-3, 0), r.sign() * r.range(w * 0.6, w * 1.5), r() * 3, r() * 3, r() * 3)); }
+  return { stone: stone(stones), iron: iron(metal.length ? metal : [box(1, 1, 1, 0, -4, 0)]) };
+}
+
+// A fire bowl on a tripod, tall as a house, to mark a way for people who fly.
+export function beacon({ height = 13 } = {}) {
+  const metal = [], ring = (r, y) => Array.from({ length: plain ? 8 : 18 }, (_, i) => { const a = (i / (plain ? 8 : 18)) * TAU; return [Math.cos(a) * r, y, -Math.sin(a) * r]; });
+  metal.push(loft([ring(0.8, height - 2.6), ring(2.6, height - 1.6), ring(3.5, height), ring(3.7, height + 0.1), ring(3.2, height), ring(2.3, height - 1.2)], { capStart: [0, height - 2.6, 0], capEnd: [0, height - 1.2, 0] }));
+  for (let i = 0; i < 3; i++) { const a = (i / 3) * TAU + 0.4; metal.push(leg(a, height)); }
+  metal.push(torus(1.7, 0.2, 6, 20).rotateX(Math.PI / 2).translate(0, height * 0.52, 0));
+  return { stone: stone([box(7, 1.4, 7, 0, 0.2, 0)], [new THREE.IcosahedronGeometry(2.7, plain ? 0 : 1).scale(1, 0.7, 1).translate(0, height - 0.1, 0)]), iron: iron(metal) };
+}
+const leg = (a, height) => move(tubeOf(0.26, 0.42, height - 0.6, 7), Math.cos(a) * 1.7, height / 2 - 0.6, -Math.sin(a) * 1.7, Math.sin(a) * 0.13, 0, Math.cos(a) * 0.13);

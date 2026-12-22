@@ -25,7 +25,7 @@ const vent = (s, r, o = {}) => ({ s, r, u: -46, column: 92, radius: 9, kick: 24,
 export default {
   id: 6, name: 'Cinder Maw', biome: 'ember', endless: false, race: true, whale: false, birds: 0, mist: false,
   tagline: 'The mountain breathes. Ride it.',
-  deathY: LAKE_Y + 2, path,
+  deathY: LAKE_Y + 2, tube: TUBE, path,
   lanterns: [
     ...beat(62, 402, 68), ...beat(472, 842, 74, { start: 'left', r: 7.5, u: 15 }), ...beat(912, 1908, 66.4, { start: 'left' }),
     ...beat(1972, 2230, 64, { start: 'right', u: 14 }), ...beat(2290, 2570, 56, { start: 'left' }), ...beat(2836, 3340, 66, { start: 'right', r: 8 }),
@@ -73,12 +73,16 @@ export default {
     // Slung from pier to pier, some straight across and some corner to corner.
     ['chainSpan', 916, 0, 58, { fixed: true }], ['chainSlant', 957, 0, 47, { yaw: 0.72, scale: 1.35, fixed: true }], ['chainSpan', 1080, 0, 58, { fixed: true }], ['chainSlant', 1121, 0, 47, { yaw: -0.72, scale: 1.35, fixed: true }], ['chainSpan', 1162, 0, 56, { fixed: true }],
     ['chainHang', 998, 35.5, 44, { fixed: true }], ['chainHang', 1080, -35.5, 44, { fixed: true, yaw: 1 }],
+    ['ruin1', 960, 34, -48, { yaw: 0.5 }], ['ruin2', 1122, -30, -49, { yaw: 2.1 }], ['ruin1', 1206, 36, -50, { yaw: 2.6 }],
     ['gallows', 1036, 92, -20, { fixed: true }], ['crucible', 1036, 92, -20, { fixed: true }],
     ['cog', 1130, -88, -14, { yaw: 1.2, tilt: 0.2, fixed: true }], ['cog', 1240, 84, -26, { yaw: -1.0, tilt: 0.35, scale: 0.8, fixed: true }],
     // The Gap, the vent behind it, and the ridge you go over or round.
     ['aqueduct', 1326, 0, 36, { frame: true }],
     ['fang4', 1326, 196, -46, { fixed: true }], ['fang4', 1322, -200, -48, { fixed: true, yaw: 2.4 }],
     ['ridge', null, 0, 0, { world: [4, 33, -1546], fixed: true }],
+    // Towers and broken columns along it, with a gap between two fires where the blast carries you over.
+    ...[['fang3', -84, 14, -1552, 1], ['organ3', -64, -6, -1512, 2], ['organ1', 58, -24, -1518, 0], ['fang1', 84, -6, -1556, 2.6], ['organ3', 104, 16, -1530, 4], ['fang2', 138, -30, -1548, 1.2], ['fang3', -118, -14, -1536, 3]].map(([name, x, y, z, yaw]) => [name, null, 0, 0, { world: [x, y, z], yaw, fixed: true }]),
+    ['beacon', null, 0, 0, { world: [-20, 32.5, -1530], fixed: true }], ['beacon', null, 0, 0, { world: [26, 32.5, -1534], fixed: true }],
     // Something to hook on the far side, for whoever came over the top.
     ['pillar2', null, 0, 0, { world: [-46, -18, -1690], yaw: 0.5, fixed: true }], ['fang1', null, 0, 0, { world: [52, -36, -1690], yaw: 1, fixed: true }],
     ['organ1', 1450, -66, -40], ['organ2', 1590, -80, -34, { yaw: 1 }], ['fang1', 1716, -72, -36, { yaw: 3 }], ['fang2', 1840, -80, -34, { yaw: 1 }],
@@ -90,6 +94,7 @@ export default {
     // The Cinder Field.
     ['fang1', 2900, -54, -24, { fixed: true, yaw: 2.2 }], ['organ3', 2970, 60, -22], ['raft2', 2972, -36, -20, { yaw: 1 }], ['organ1', 3050, 74, -26, { yaw: 3 }],
     ['fang3', 3070, -68, -24, { yaw: 1 }], ['pillar2', 3160, -56, -28, { fixed: true, yaw: Math.PI / 2 }], ['pillar3', 3160, 56, -28, { fixed: true }], ['pillar1', 3256, -62, -18, { fixed: true }], ['pillar4', 3256, 62, -18, { fixed: true }],
+    ['ruin2', 3098, 34, -34, { yaw: 0.4 }], ['ruin1', 3208, -40, -44, { yaw: 1.1 }],
     ['chainSpan', 3256, 0, 48, { scale: 1.3, fixed: true }],
     // The Anvil.
     ['anvil', 9999, 0, -20, { ahead: 92, fixed: true }], ['blade', 9999, 14, -16.5, { ahead: 106, yaw: 0.05, pitch: 0.62, fixed: true }], ['anvilRock', 9999, 0, -65, { ahead: 104 }], ['hammer', 9999, 96, -52, { ahead: 96, yaw: 0.7, tilt: 0.5, fixed: true }],
