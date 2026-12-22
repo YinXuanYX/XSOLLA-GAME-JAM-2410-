@@ -53,6 +53,28 @@ export function lightTexture() {
   return texture;
 }
 
+// Rivals are drawn in one go: `aWho` picks each one's place, colour and row of bones.
+const CROWD = {
+  pars: /* glsl */ `
+      attribute float aWho;
+      uniform vec4 uAt[SEATS], uTeams[SEATS];
+      vec4 uTeam;
+      ${TEAM_GLSL.replace(/uniform vec4 uTeam;.*/, '')}`,
+  bones: /* glsl */ `
+      uniform highp sampler2D tBones;
+      const mat4 bindMatrix = mat4(1.0), bindMatrixInverse = mat4(1.0);
+      mat4 getBoneMatrix(float bone) {
+        ivec2 at = ivec2(int(bone) * 3, int(aWho));
+        return transpose(mat4(texelFetch(tBones, at, 0), texelFetch(tBones, at + ivec2(1, 0), 0), texelFetch(tBones, at + ivec2(2, 0), 0), vec4(0.0, 0.0, 0.0, 1.0)));
+      }`,
+};
+export function crowdMaterial(kind, seats, uniforms) {
+  return build({
+    kind, textured: false, crowd: true, defines: { SEATS: seats, ...(kind === 'body' ? { USE_SKINNING: '' } : {}) },
+    uniforms, side: kind === 'cloth' ? THREE.DoubleSide : THREE.FrontSide, vertexColors: true,
+  });
+}
+
 function materialFor(mesh, source, flat) {
   const attr = mesh.geometry.attributes;
   const kind = source.userData.kind?.replace(/^sign_.*/, 'sign') ?? (attr.aSurf ? 'body' : attr.aCloth ? 'cloth' : attr.aBend ? 'grass'
@@ -60,16 +82,25 @@ function materialFor(mesh, source, flat) {
   const team = ['body', 'cloth'].includes(kind) && source.userData.uniforms?.uTeam;
   const key = [source.userData.kind ?? kind, team && source.id, flat, mesh.isInstancedMesh, source.side, source.map?.id].join('/');
   if (materials.has(key)) return materials.get(key);
-  const bright = BRIGHT.has(kind);
   const textured = !flat && TEXTURED.has(kind);
-  const snow = ['grass', 'terrain', 'rock', 'leaf', 'marble'].includes(kind);
-  const material = new THREE.ShaderMaterial({
-    uniforms: { ...ATMOS, ...surfaceUniforms, map: { value: source.map }, tDetail: { value: textured ? lightTexture() : null }, ...source.userData.own, ...(team ? { uTeam: team } : {}) },
-    side: source.side,
+  const material = build({
+    kind, textured, team, side: source.side,
+    uniforms: { map: { value: source.map }, tDetail: { value: textured ? lightTexture() : null }, ...source.userData.own, ...(team ? { uTeam: team } : {}) },
     vertexColors: !!attr.color && ['painted', 'body', 'cloth', 'leaf'].includes(kind),
+  });
+  materials.set(key, material);
+  return material;
+}
+
+function build({ kind, textured, team = false, crowd = false, uniforms, ...options }) {
+  const bright = BRIGHT.has(kind);
+  const snow = ['grass', 'terrain', 'rock', 'leaf', 'marble'].includes(kind);
+  return new THREE.ShaderMaterial({
+    ...options,
+    uniforms: { ...ATMOS, ...surfaceUniforms, ...uniforms },
     vertexShader: /* glsl */ `
       #include <common>
-      #include <skinning_pars_vertex>
+      ${crowd ? CROWD.pars + (kind === 'body' ? CROWD.bones : '') : '#include <skinning_pars_vertex>'}
       uniform vec3 uGrassA,uGrassB,uRockA,uRockB,uLeafA,uLeafB,uMarble,uMarbleDark,uGlowCol;
       uniform vec3 uHorizon,uSunDir,uSunCol,uClock,uRange,uFogParams;
       uniform float uSnow;
@@ -78,6 +109,7 @@ function materialFor(mesh, source, flat) {
       ${kind === 'sign' ? LIVE_GLSL + 'varying float vHaze;' : ''}
       ${team ? TEAM_GLSL : ''}
       void main() {
+        ${crowd ? 'uTeam = uTeams[int(aWho)];' : ''}
         #include <beginnormal_vertex>
         #include <skinbase_vertex>
         #include <skinnormal_vertex>
@@ -89,9 +121,10 @@ function materialFor(mesh, source, flat) {
           objectNormal = mat3(instanceMatrix) * objectNormal;
         #endif
         p = modelMatrix * p;
+        ${crowd ? 'p.xyz = p.xyz * uAt[int(aWho)].w + uAt[int(aWho)].xyz;' : ''}
         vec3 n = normalize(mat3(modelMatrix) * objectNormal);
         float t = 0.48 + 0.29 * sin(dot(p.xyz,vec3(0.21,0.38,0.07))) + 0.18 * n.x;
-        vec3 c = ${team ? colour[kind] : colour[kind].replace(/teamed\((.*)\)/, '$1')};
+        vec3 c = ${team || crowd ? colour[kind] : colour[kind].replace(/teamed\((.*)\)/, '$1')};
         ${snow ? 'c = mix(c,vec3(0.82,0.9,1.0),uSnow*smoothstep(0.38,0.83,n.y));' : ''}
         float sun = max(0.0, dot(n,uSunDir));
         vec3 light = mix(vec3(0.24,0.18,0.19),vec3(0.44,0.52,0.67),n.y*0.5+0.5) + sun*uSunCol*0.31 + uClock.y;
@@ -117,8 +150,6 @@ function materialFor(mesh, source, flat) {
         gl_FragColor = vec4(c,1.0);
       }`,
   });
-  materials.set(key, material);
-  return material;
 }
 
 export function setLightMaterial(mesh, quality) {

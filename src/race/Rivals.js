@@ -1,16 +1,20 @@
 import * as THREE from 'three';
 import { Avatar } from '../actors/Avatar.js';
 import { courierGeometry } from '../actors/courier.js';
-import { Rope } from '../game/effects.js';
+import { RopeSet } from '../game/effects.js';
 import { COLORS, FLAG, SEATS } from '../net/protocol.js';
 import { setLightMaterial } from '../render/light.js';
 import { simplify } from '../world/batches.js';
+import { Crowd } from './Crowd.js';
 import { Motion, blankSample } from './motion.js';
 
 const WHITE = new THREE.Color(1, 0.96, 0.9);
 const FAR = 320, LEAVE = 1.1;
 // Distance from the eye, triangle size in metres.
 const DETAIL = [[120, 0.055], [30, 0.021]];
+// On Low a pose lasts a little longer the smaller it is on the screen: [distance, seconds].
+const HOLD = [[60, 0.05], [25, 0.025]], UNSEEN = 0.1;
+const SIDES = ['left', 'right'];
 const _v = new THREE.Vector3(), _m = new THREE.Vector3();
 
 export const colorOf = (player) => new THREE.Color(COLORS[player?.color]?.hex ?? COLORS[0].hex);
@@ -23,13 +27,15 @@ export class Rivals {
     this.bodies = [];
     this.list = [];
     this.byId = new Map();
+    this.lines = new RopeSet(Array.from({ length: (SEATS - 1) * 2 }, (_, i) => SIDES[i % 2]), { shy: true });
+    fx.add(this.lines.mesh);
+    scene.add(this.lines.claws);
   }
 
   #body(i) {
     if (this.bodies[i]) return this.bodies[i];
-    const avatar = new Avatar(), ropes = { left: new Rope('left', { shy: true }), right: new Rope('right', { shy: true }) };
+    const avatar = new Avatar({ rival: true }), ropes = { left: this.lines.ropes[i * 2], right: this.lines.ropes[i * 2 + 1] };
     avatar.body.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-    avatar.trails.mesh.visible = false;
     const body = this.bodies[i] = { avatar, ropes, hooks: { left: { active: false, anchor: new THREE.Vector3() }, right: { active: false, anchor: new THREE.Vector3() } } };
     if (this.quality) this.#quality(body);
     return body;
@@ -40,26 +46,51 @@ export class Rivals {
     this.clear();
     players.filter((p) => p.id !== me && p.racing).slice(0, SEATS - 1).forEach((player, i) => {
       const body = this.#body(i), color = colorOf(player), now = blankSample();
-      const rival = { id: player.id, player, track: i + 1, body, color, motion: new Motion(), now, position: now.position, velocity: now.velocity, s: 0, out: true, seen: false, gone: 0, flags: 0, skip: 0 };
+      const rival = { id: player.id, player, track: i + 1, body, color, motion: new Motion(), now, position: now.position, velocity: now.velocity, s: 0, out: true, seen: false, gone: 0, flags: 0, skip: 0, spin: false };
       body.avatar.setTeam(color);
       body.avatar.bodyMaterial.userData.uniforms.uAura.value = 1;
       this.wakes.reset(rival.track, color);
-      for (const rope of Object.values(body.ropes)) { rope.state = 'idle'; this.fx.add(rope.mesh); this.scene.add(rope.claw); }
-      this.scene.add(body.avatar.object3D, body.avatar.scarf.mesh);
       body.avatar.setVisible(false);
       this.list.push(rival);
       this.byId.set(rival.id, rival);
     });
+    this.#place();
   }
 
   clear() {
     for (const { body, track } of this.list) {
-      for (const node of [body.avatar.object3D, body.avatar.scarf.mesh, body.ropes.left.mesh, body.ropes.right.mesh, body.ropes.left.claw, body.ropes.right.claw]) node.removeFromParent();
+      this.#leave(body.avatar);
       this.wakes.reset(track);
     }
+    this.lines.reset();
+    this.crowd?.dispose();
+    this.crowd = null;
+    this.close = false;
     this.list = [];
     this.byId.clear();
   }
+
+  // The podium is seen from close by, so everyone stands there in full.
+  stage() {
+    this.lines.reset();
+    this.close = true;
+    this.#place();
+  }
+
+  // Low draws everyone together, the other presets one by one.
+  #place() {
+    this.crowd?.dispose();
+    this.crowd = null;
+    if (!this.list.length) return;
+    const avatars = this.list.map((r) => r.body.avatar), together = this.quality?.light && !this.close;
+    for (const avatar of avatars) together ? this.#leave(avatar) : this.scene.add(avatar.object3D, avatar.scarf.mesh);
+    if (!together) return;
+    this.crowd = new Crowd(avatars, this.quality.flat);
+    this.list.forEach((r, i) => { this.crowd.dye(i, r.color); this.crowd.pose(i, r.body.avatar); });
+    this.scene.add(this.crowd.root);
+  }
+
+  #leave({ object3D, scarf }) { object3D.removeFromParent(); scarf.mesh.removeFromParent(); }
 
   drop(id) {
     const rival = this.byId.get(id);
@@ -68,13 +99,15 @@ export class Rivals {
 
   setQuality(q) {
     this.quality = q;
+    setLightMaterial(this.lines.claws, q);
     for (const body of this.bodies) this.#quality(body);
+    this.#place();
   }
 
-  #quality({ avatar, ropes }) {
+  #quality({ avatar }) {
     const q = this.quality;
     avatar.setQuality(q);
-    for (const mesh of [avatar.body, avatar.scarf.mesh, ropes.left.claw, ropes.right.claw]) setLightMaterial(mesh, q);
+    for (const mesh of [avatar.body, avatar.scarf.mesh]) setLightMaterial(mesh, q);
     avatar.bodyMaterial.userData.uniforms.uDetail.value = q.detail;
   }
 
@@ -96,12 +129,14 @@ export class Rivals {
     }
   }
 
-  draw(dt, eye) {
-    for (const r of this.list) {
+  draw(dt, camera) {
+    const { crowd } = this, eye = camera.position;
+    crowd?.look(camera);
+    this.list.forEach((r, i) => {
       const { avatar, ropes, hooks } = r.body, p = r.position, v = r.velocity;
       const far = p.distanceTo(eye), near = r.shown && far < FAR;
       if (r.seen && !r.shown && far < FAR) this.effects.spray(p, r.color, { count: 40, speed: 16, size: 0.26, life: 0.8, gravity: 5, carry: _v.copy(v).multiplyScalar(0.3) });
-      for (const side of ['left', 'right']) {
+      for (const side of SIDES) {
         const h = hooks[side], was = h.active;
         h.active = near && Boolean(r.flags & FLAG[side]);
         h.anchor.copy(r.now[side]);
@@ -110,28 +145,33 @@ export class Rivals {
           if (far < 160) this.effects.ring(h.anchor, r.color, 3.4, 0.3);
         }
       }
-      if (near && !r.near) avatar.reset(p, r.now.yaw);
+      if (near && !r.near) { avatar.reset(p, r.now.yaw); r.skip = 1; }
       r.near = near;
       avatar.setVisible(near);
-      avatar.trails.mesh.visible = false;
       this.wakes.feed(r.track, dt, r.shown ? _v.copy(p).setY(p.y + 0.1) : null, v.length());
       r.seen = r.shown;
-      if (!near) { for (const rope of Object.values(ropes)) { rope.state = 'idle'; rope.update(0, p, hooks.left, eye); } continue; }
-      if (!this.quality?.light) {
+      if (!near) { for (const side of SIDES) { ropes[side].state = 'idle'; ropes[side].shown = false; } return; }
+      if (!crowd) {
         const cell = DETAIL.find(([beyond]) => far > beyond)?.[1];
         const shape = cell ? simplify(courierGeometry(), cell) : courierGeometry();
         if (avatar.body.geometry !== shape) avatar.body.geometry = shape;
       }
+      const seen = !crowd || crowd.sees(p);
       // Someone 150 m away does not need a fresh pose every frame.
       r.skip += dt;
-      if (far < 90 || r.skip > 0.03) {
-        const gale = r.flags & FLAG.gale && !(r.before & FLAG.gale);
-        avatar.update(r.skip, { position: p, velocity: v, yaw: r.now.yaw, hooks, grounded: Boolean(r.flags & FLAG.grounded), flow: r.now.flow, burst: gale ? 1 : 0 });
+      if (r.flags & FLAG.gale && !(r.before & FLAG.gale)) r.spin = true;
+      if (r.skip > (crowd ? (seen ? HOLD.find(([beyond]) => far > beyond)?.[1] ?? 0 : UNSEEN) : far < 90 ? 0 : 0.03)) {
+        avatar.update(r.skip, { position: p, velocity: v, yaw: r.now.yaw, hooks, grounded: Boolean(r.flags & FLAG.grounded), flow: r.now.flow, burst: Number(r.spin) });
+        crowd?.pose(i, avatar);
         r.skip = 0;
-      } else { avatar.object3D.position.copy(p); avatar.scarf.mesh.position.copy(p); }
-      for (const side of ['left', 'right']) ropes[side].update(dt, avatar.getMuzzle(side, _m), hooks[side], eye);
+        r.spin = false;
+      } else avatar.slide(p);
+      if (seen) crowd?.show(i, p, far);
+      for (const side of SIDES) ropes[side].update(dt, avatar.getMuzzle(side, _m), hooks[side]);
       if (r.flags & FLAG.jam && Math.random() < dt * 30) this.effects.spray(p, WHITE, { count: 2, speed: 9, size: 0.12, life: 0.3, gravity: 0, carry: v });
-    }
+    });
+    crowd?.flush();
+    this.lines.flush();
   }
 
   // Name plate positions in CSS pixels.

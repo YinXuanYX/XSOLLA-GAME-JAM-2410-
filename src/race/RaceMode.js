@@ -663,11 +663,11 @@ export class RaceMode {
     game.state.mode = 'results';
     game.effects.reset();
     game.release();
+    this.rivals.stage();
     this.stand = room.results.map(({ id, place }) => {
       const mine = id === this.id, rival = this.rivals.byId.get(id), body = mine ? game.avatar : rival?.body.avatar;
       if (!body) return null;
       const at = this.podium.spot(place, new THREE.Vector3());
-      if (rival) for (const rope of Object.values(rival.body.ropes)) { rope.state = 'idle'; rope.mesh.visible = rope.claw.visible = false; }
       body.reset(at, this.podium.yaw + Math.PI);
       body.setVisible(true);
       if (body.trails) body.trails.mesh.visible = false;
@@ -730,7 +730,7 @@ export class RaceMode {
     if (!this.active || !this.rivals) return;
     const { camera, state, drawn, ui } = this.game, { racer, live } = this;
     if (this.stage === 'podium') { this.#celebrate(dt); this.wakes.update(); this.itemFx.update(dt, camera.position, []); return; }
-    this.rivals.draw(dt, camera.position);
+    this.rivals.draw(dt, camera);
     this.wakes.update();
     const s = this.stage === 'watch' ? this.ghost.s : racer.s;
     this.relics.update(dt, state.time, s, this.stage === 'watch' ? NONE : racer.relics, Boolean(racer.item));

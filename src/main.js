@@ -596,7 +596,7 @@ function frame(dt) {
     ghostAvatar.setVisible(on);
     if (on && step > 0) ghostAvatar.update(step, ghostState);
   }
-  effects.update(step, { muzzle: (side, out) => avatar.getMuzzle(side, out), hooks: flight.hooks, eye: camera.position, velocity: state.mode === 'menu' ? _zero : flight.velocity });
+  effects.update(step, { muzzle: (side, out) => avatar.getMuzzle(side, out), hooks: flight.hooks, velocity: state.mode === 'menu' ? _zero : flight.velocity });
   PLAYER_UNIFORM.value.set([drawn.x, drawn.y - 1, drawn.z]);
   atmosphere.update(dt, state.time, camera, _v.copy(camera.position).addScaledVector(camera.getWorldDirection(_dir).setY(0).normalize(), atmosphere.shadowRadius * 0.62).setY(drawn.y - 8));
   view.update(step, state.time, run, camera, pipeline);
@@ -770,7 +770,7 @@ function frameSim(dt) {
   chase.update(dt, drawn, state.run.flight.velocity, state.level.solids, state.time);
   Object.assign(avatarState, { velocity: state.run.flight.velocity, yaw: chase.yaw, pitch: chase.pitch, hooks: state.run.flight.hooks, grounded: state.run.flight.grounded, flow: state.run.flow, burst: state.burst = Math.max(0, state.burst - dt * 1.8) });
   avatar.update(dt, avatarState);
-  effects.update(dt, { muzzle: (side, out) => avatar.getMuzzle(side, out), hooks: state.run.flight.hooks, eye: camera.position, velocity: state.run.flight.velocity });
+  effects.update(dt, { muzzle: (side, out) => avatar.getMuzzle(side, out), hooks: state.run.flight.hooks, velocity: state.run.flight.velocity });
 }
 
 function hold(dt) {
