@@ -141,6 +141,11 @@ export class LevelView {
     if (q.shadow === 0 && !this.blob) this.fx.add(this.blob = createBlob());
     if (this.blob) this.blob.visible = false;
     this.decor?.setQuality(q);
+    this.#dress(q);
+  }
+
+  // Gives every surface the material of a preset.
+  #dress(q) {
     const swap = (mesh) => setLightMaterial(mesh, q);
     this.root.traverse(swap);
     for (const batch of this.batches.batches.values()) swap(batch.mesh);
@@ -236,7 +241,8 @@ export class LevelView {
   }
 
   dispose() {
-    this.setQuality({ light: false });
+    // Light materials are shared by every course, so they come off before anything is thrown away.
+    this.#dress({ light: false });
     this.root.removeFromParent();
     this.fx.removeFromParent();
     this.batches.dispose();

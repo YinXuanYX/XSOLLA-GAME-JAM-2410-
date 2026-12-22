@@ -184,7 +184,18 @@ function compile(wait) {
   renderer.setRenderTarget(pipeline.a);
   pipeline.fx.environment = scene.environment;
   const method = wait ? 'compileAsync' : 'compile';
-  return Promise.all([renderer[method](scene, camera), renderer[method](pipeline.fx, camera)]);
+  // Scenery joins the scene when it comes into view, which is too late to build its shaders.
+  const loose = new THREE.Group();
+  if (state.view) loose.children.push(...[...state.view.batches.batches.values()].map((b) => b.mesh), ...state.view.batches.grass);
+  return Promise.all([renderer[method](scene, camera), renderer[method](loose, camera, scene), pipeline.fx.parent ? null : renderer[method](pipeline.fx, camera)]);
+}
+
+// Builds everything the map will show while the title card is up. The world stands still meanwhile, because
+// drawing with a shader that is not ready would block the page until it is.
+async function settle() {
+  state.frozen = true;
+  await Promise.race([compile(true), new Promise((r) => setTimeout(r, 6000))]);
+  state.frozen = false;
 }
 
 // Builds the shaders of every biome behind the boot screen, so no course hitches on first sight.
@@ -844,8 +855,7 @@ const race = new RaceMode({
     state.letGo = Boolean(document.pointerLockElement);
     if (state.letGo) document.exitPointerLock();
   },
-  // Behind the title card, so the first look at a map does not stutter.
-  compile: () => (pipeline.quality.light ? null : Promise.race([compile(true), new Promise((r) => setTimeout(r, 6000))])),
+  compile: settle,
 });
 
 window.game = { race, bench, strike, lightning, state, play, menu, restart, seek, view, chase, pipeline, atmosphere, renderer, scene, camera, audio, ui, save, avatar, THREE };
