@@ -56,7 +56,7 @@ function sheet(n) {
 
 const FRAG = /* glsl */ `
 varying vec3 vP;
-uniform sampler2D tDetail, tLava, tCrust, tShore; uniform vec4 uShore;
+uniform sampler2D tDetail, tLava, tCrust, tShore; uniform vec4 uShore; uniform float uBreath;
 ${SKY_GLSL}${EMBER_GLSL}${HEAT_GLSL}
 float seam(float d, float w, float f) { return (1.0 - smoothstep(w * 0.35, w + f, d)) * w / (w + f * 0.6); }
 void main() {
@@ -67,6 +67,9 @@ void main() {
   vec2 shore = texture2D(tShore, s).rg * k.x * k.y;
   float edge = (1.0 - shore.r) * ${RING.toFixed(1)} * step(0.003, shore.r) + 99.0 * step(shore.r, 0.003);
   float heat = lakeHeat(p, t);
+  // Each breath runs down the lake as a wave of light, in step with the vents.
+  float wave = fract(uBreath / 4.4 + p.y / 343.0), breath = smoothstep(0.90, 1.0, wave) + smoothstep(0.24, 0.0, wave);
+  heat += breath * 0.16;
   vec2 warp = vec2(texture2D(tDetail, p * 0.0036 + t * 0.0010).r, texture2D(tDetail, p * 0.0036 + vec2(0.41, 0.77) - t * 0.0008).r) - 0.5;
   vec2 drift = vec2(-0.25, 1.05) * t;
   float px = dist * 0.0011, foot = sqrt(px * px / max(v.y, 0.04));
@@ -154,8 +157,9 @@ void main() {
 export class Lake {
   constructor(level, hot) {
     this.shore = shoreMap(level, hot);
+    this.uniforms = { ...ATMOS, tDetail: { value: detailTexture() }, tLava: LAVA.tLava, tCrust: LAVA.tCrust, tShore: { value: this.shore.map }, uShore: { value: this.shore.rect }, uBreath: { value: 0 } };
     const material = new THREE.ShaderMaterial({
-      uniforms: { ...ATMOS, tDetail: { value: detailTexture() }, tLava: LAVA.tLava, tCrust: LAVA.tCrust, tShore: { value: this.shore.map }, uShore: { value: this.shore.rect } },
+      uniforms: this.uniforms,
       vertexShader: /* glsl */ `
         varying vec3 vP; uniform vec3 uClock;
         void main() {

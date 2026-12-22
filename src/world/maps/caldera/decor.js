@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { rng } from '../../../core/noise.js';
+import { OreLine, Vents, Wake } from './breath.js';
 import { Bombs, Draft, Fountains, Sparks, SITES } from './fire.js';
 import { Falls } from './falls.js';
 import { Lake } from './lake.js';
@@ -9,7 +10,7 @@ import { Haze, Smoke } from './smoke.js';
 import { Crater, VENT, runs } from './wall.js';
 
 const HOLE = new THREE.Vector3(0.46, 0.66, -0.76).normalize();
-const GEYSER = { slots: [1, 2, 3], length: 4.6, rest: 15 };
+const JETS = [1, 2, 3];
 
 export class Decor {
   constructor(level) {
@@ -20,30 +21,33 @@ export class Decor {
       at: new THREE.Vector3(...f.at).applyMatrix4(matrix), dir: new THREE.Vector3(...f.dir).transformDirection(matrix).setY(0).normalize(),
       width: f.width * scale, thick: f.thick, speed: f.speed, lift: f.lift ?? 0,
     }))), runs());
-    this.geysers = (level.course.geysers ?? []).map(([s, r, height]) => ({ s, height, spot: level.track.place(s, r, 0).clone().setY(LAKE - 1), last: -99, slot: 0 }));
     this.lake = new Lake(level, [
       ...this.falls.list.map(({ foot, width }) => ({ x: foot.x, z: foot.z, reach: 26 + width * 1.6 })),
-      ...this.geysers.map(({ spot, height }) => ({ x: spot.x, z: spot.z, reach: 16 + height * 0.45 })),
+      ...level.pads.map(({ position: p, radius }) => ({ x: p.x, z: p.z, reach: radius * 2.7 })),
     ]);
     this.sky = new EmberSky(VENT, HOLE);
     this.crater = new Crater();
     this.fountains = new Fountains();
     this.bombs = new Bombs(VENT);
     this.sparks = new Sparks();
+    this.vents = new Vents(level);
+    this.ore = new OreLine(level);
+    this.wake = new Wake();
     this.draft = new Draft(level, level.currents.filter((c) => c.speed > 80));
     this.haze = new Haze();
     this.smoke = new Smoke(this.#banks());
-    this.root.add(this.lake.mesh, this.falls.mesh, this.crater.root, this.sky.mesh);
-    this.fx.add(this.haze.mesh, this.bombs.mesh, this.fountains.mesh, this.smoke.mesh, this.sparks.mesh, this.draft.mesh);
-    // Every column of light in the place: falls first, then the geyser slots.
+    this.root.add(this.lake.mesh, this.falls.mesh, this.crater.root, this.vents.cones, this.vents.bubble, this.ore.root, this.sky.mesh);
+    this.fx.add(this.haze.mesh, this.bombs.mesh, this.fountains.mesh, this.smoke.mesh, this.sparks.mesh, this.draft.mesh, this.vents.jet, this.ore.glow, this.wake.mesh);
+    // Every column of light in the place: falls first, then the vents that are blowing.
     this.lights = this.falls.list.map((f) => ({ x: f.foot.x * 0.4 + f.at.x * 0.6, y0: LAKE, y1: f.at.y, z: f.foot.z * 0.4 + f.at.z * 0.6, power: 430 * f.width ** 0.7, d: 0 }));
-    this.jets = GEYSER.slots.map(() => ({ x: 0, y0: LAKE, y1: 0, z: 0, power: 0, d: 0, start: -99, peak: 0 }));
+    this.jets = level.pads.map(({ position: p, lift }) => ({ x: p.x, y0: LAKE, y1: LAKE + 26 + lift, z: p.z, power: 0, d: 0 }));
     this.lights.push(...this.jets);
+    this.held = [];
     this.fountains.set(0, VENT.x, VENT.y, VENT.z, 300, { spread: 0.24, size: 13 });
     this.falls.list.slice(0, SITES - 4).forEach(({ foot, width }, i) => this.fountains.set(4 + i, foot.x, LAKE, foot.z, 7 + width * 0.7, { spread: 0.62, size: 0.8 }));
   }
 
-  // Smoke that stays put: round the top of the climb, at the feet of the falls and over the geysers.
+  // Smoke that stays put: round the top of the climb and at the feet of the falls.
   #banks() {
     const { level } = this, r = rng(17), out = [];
     const add = (p, spread, size) => out.push([p.x + r.range(-1, 1) * spread, p.y + r.range(-0.5, 0.5) * spread, p.z + r.range(-1, 1) * spread, size * r.range(0.75, 1.3)]);
@@ -56,6 +60,7 @@ export class Decor {
     this.lake.setQuality(q);
     this.falls.setQuality(q);
     this.sky.setQuality(q);
+    this.vents.setQuality(q);
     this.haze.mesh.visible = this.smoke.mesh.visible = this.bombs.mesh.visible = !q.light;
     this.fountains.mesh.visible = this.sparks.mesh.visible = this.draft.mesh.visible = !q.flat;
     this.draft.mesh.geometry.instanceCount = Math.round(this.draft.count * (q.light ? 0.3 : q.particles));
@@ -73,26 +78,34 @@ export class Decor {
     this.sky.update(dt, camera);
     this.sparks.uniforms.uVel.value.copy(run.flight.velocity);
     if (this.haze.mesh.visible) { this.haze.update(camera, pipeline); this.smoke.update(pipeline); }
-    this.#erupt(time, run.s);
+    this.vents.update(time, run.time);
+    this.ore.update(time, run);
+    this.wake.update(dt, time, run);
+    this.#breathe(time, camera.position);
+    this.haze.uniforms.uSkim.value = run.skim ?? 0;
+    this.lake.uniforms.uBreath.value = run.time;
+    this.#warm(run.skim ?? 0, pipeline);
     this.#shine(time, camera.position);
   }
 
-  // Geysers wait for the player, then go off just ahead.
-  #erupt(time, s) {
-    for (const g of this.geysers) {
-      const ahead = g.s - s;
-      if (ahead < 70 || ahead > 230 || time - g.last < GEYSER.rest) continue;
-      const k = this.jets.findIndex((j) => time - j.start > GEYSER.length + 2.5);
-      if (k < 0) return;
-      const jet = this.jets[k];
-      g.last = jet.start = time;
-      Object.assign(jet, { x: g.spot.x, y1: LAKE + g.height * 0.7, z: g.spot.z, peak: g.height * 95 });
-      this.fountains.set(GEYSER.slots[k], g.spot.x, g.spot.y, g.spot.z, g.height, { start: time, length: GEYSER.length, spread: 0.17, size: 1 + g.height * 0.022 });
+  // A blast lights the rock round it, and the three nearest vents also throw clots of lava.
+  #breathe(time, eye) {
+    const { pads, state, size } = this.vents;
+    this.jets.forEach((jet, i) => { const x = state[i].y; jet.power = 5200 * Math.min(1, x * 9) * Math.max(0, 1 - x / 1.9) + state[i].z ** 2 * 900; });
+    for (const slot of JETS) {
+      let best = -1, near = 420;
+      pads.forEach((p, i) => { const d = p.position.distanceTo(eye); if (d < near && !JETS.some((k) => k < slot && this.held[k] === i)) { near = d; best = i; } });
+      this.held[slot] = best;
+      if (best < 0) this.fountains.sites[slot].w = 0;
+      else this.fountains.set(slot, state[best].x, LAKE, state[best].w, size[best].y * 0.8, { start: time - state[best].y, length: 1.25, spread: 0.17, size: 1.5 });
     }
-    for (const jet of this.jets) {
-      const x = time - jet.start;
-      jet.power = x < GEYSER.length + 2 ? jet.peak * Math.min(1, x * 1.6) * Math.max(0, Math.min(1, (GEYSER.length + 2 - x) / 2.5)) : 0;
-    }
+  }
+
+  // Skimming turns the light from below up, so the hero glows with the heat they are taking.
+  #warm(skim, { scene }) {
+    this.hemi ??= scene.children.find((o) => o.isHemisphereLight);
+    if (!this.hemi || this.light) return;
+    this.hemi.groundColor.setRGB(0.62 + 2.1 * skim, 0.20 + 0.62 * skim, 0.065 + 0.13 * skim);
   }
 
   // Hands the nearest columns of light to the rock shaders.
@@ -110,7 +123,7 @@ export class Decor {
   }
 
   dispose() {
-    for (const part of [this.lake, this.falls, this.sky, this.crater]) part.dispose();
+    for (const part of [this.lake, this.falls, this.sky, this.crater, this.vents, this.ore]) part.dispose();
     this.unbake?.();
     LAVA.uFirePower.value.fill(0);
   }

@@ -554,3 +554,30 @@ export function tube({ seed = 1, points, radius = 27, wall = 15, segs = 60, skyl
   g.computeVertexNormals();
   return g;
 }
+
+// The lip a vent builds for itself out of its own spatter.
+export function spatterCone({ radius = 9, height = 6.5 } = {}) {
+  const segs = 40, rows = [];
+  for (const [d, y] of [[1.75, -4], [1.62, -0.2], [1.34, 0.30], [1.12, 0.72], [0.98, 1], [0.86, 0.86], [0.78, 0.4], [0.74, -0.2], [0.7, -4]]) rows.push(Array.from({ length: segs }, (_, i) => {
+    const a = (i / segs) * TAU, c = Math.cos(a), s = Math.sin(a), n = noise3(c * 2.4, y * 1.3, s * 2.4), rag = noise3(c * 5.5 + 9, y * 2.6, s * 5.5);
+    const r = radius * d * (1 + n * 0.16 + rag * 0.10), lift = y > 0 ? y * height * (0.72 + 0.75 * (noise3(c * 1.7, 4, s * 1.7) + 0.35)) + rag * 0.9 : y;
+    return [c * r, lift, -s * r];
+  }));
+  return loft(rows);
+}
+
+// An ore bucket on its hanger. The origin is the middle of the bucket, the cable runs 9.4 m above.
+export function oreBucket() {
+  const n = 18, ring = (r, y) => Array.from({ length: n }, (_, i) => { const a = ((i + 0.5) / n) * TAU, k = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)), 0.80); return [Math.cos(a) * r * k * 0.8, y, -Math.sin(a) * r * k]; });
+  const parts = [loft([ring(1.5, -2.7), ring(1.9, -2.5), ring(2.9, 1.7), ring(3.15, 1.8), ring(3.15, 2.2), ring(2.75, 2.2), ring(2.6, 1.3), ring(1.6, -2)], { capStart: [0, -2.7, 0], capEnd: [0, -2, 0] })];
+  for (const y of [-1.3, 0.5]) parts.push(move(loft([ring(2.12 + (y + 1.3) * 0.24, y - 0.24), ring(2.36 + (y + 1.3) * 0.24, y - 0.16), ring(2.40 + (y + 1.3) * 0.24, y + 0.16), ring(2.2 + (y + 1.3) * 0.24, y + 0.24)]), 0, 0, 0));
+  for (const s of [-1, 1]) {
+    parts.push(move(block(0.34, 7.2, 0.7, 0.08), s * 2.75, 4.9, 0, 0, 0, s * 0.10), move(new THREE.CylinderGeometry(0.55, 0.55, 0.9, 10), s * 2.85, 1.3, 0, 0, 0, Math.PI / 2));
+    parts.push(move(new THREE.CylinderGeometry(1.15, 1.15, 0.5, 18), 0, 9.9, s * 1.5, 0, 0, Math.PI / 2), move(new THREE.CylinderGeometry(0.3, 0.3, 1.1, 8), 0, 9.9, s * 1.5, 0, 0, Math.PI / 2));
+  }
+  parts.push(move(block(5.2, 0.7, 0.8, 0.1), 0, 8.5, 0), move(block(0.7, 1.5, 4.4, 0.12), 0, 9.3, 0));
+  const ore = new THREE.SphereGeometry(2.35, 14, 6, 0, TAU, 0, Math.PI / 2).scale(0.92, 0.42, 1).translate(0, 1.35, 0), p = ore.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + noise3(p.getX(i) * 1.4, 2, p.getZ(i) * 1.4) * 0.7);
+  ore.computeVertexNormals();
+  return { iron: iron(parts), ore };
+}

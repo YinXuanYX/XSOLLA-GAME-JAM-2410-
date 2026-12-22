@@ -68,7 +68,7 @@ export default {
     ...[[916, 1], [998, 2], [1080, 3], [1162, 1]].flatMap(([s, k], i) => [
       [`pillar${k}`, s, -47, -8, { fixed: true, yaw: i }], [`pillar${(k % 3) + 1}`, s, 47, -8, { fixed: true, yaw: i + 2 }],
     ]),
-    ['chainSpan', 916, 0, 52], ['chainSlant', 957, 0, 42, { yaw: 0.8 }], ['chainSpan', 1080, 0, 52], ['chainSlant', 1121, 0, 42, { yaw: -0.9 }], ['chainSpan', 1162, 0, 50],
+    ['chainSpan', 916, 0, 62], ['chainSlant', 957, 0, 50, { yaw: 0.8 }], ['chainSpan', 1080, 0, 62], ['chainSlant', 1121, 0, 50, { yaw: -0.9 }], ['chainSpan', 1162, 0, 60],
     ['chainHang', 1036, -27, 62], ['chainHang', 1200, 27, 66, { yaw: 1 }],
     ['gallows', 1036, 92, -20, { fixed: true }], ['crucible', 1036, 92, -20, { fixed: true }],
     ['cog', 1130, -88, -14, { yaw: 1.2, tilt: 0.2, fixed: true }], ['cog', 1240, 84, -26, { yaw: -1.0, tilt: 0.35, scale: 0.8, fixed: true }],

@@ -7,14 +7,14 @@ import { LAKE } from './lava.js';
 // Glowing air that lies on the lake, and the way it bends whatever is seen through it.
 export class Haze {
   constructor() {
-    this.uniforms = { ...ATMOS, tDetail: { value: detailTexture() }, tDepth: { value: null }, tScene: { value: null }, uInvViewProj: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() } };
+    this.uniforms = { ...ATMOS, tDetail: { value: detailTexture() }, tDepth: { value: null }, tScene: { value: null }, uInvViewProj: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() }, uSkim: { value: 0 } };
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       uniforms: this.uniforms, transparent: true, depthWrite: false, depthTest: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: `uniform mat4 uInvViewProj; uniform vec3 uEye; varying vec2 vUv; varying vec3 vDir;
         void main() { vUv = position.xy * 0.5 + 0.5; vec4 p = uInvViewProj * vec4(position.xy, 1.0, 1.0); vDir = p.xyz / p.w - uEye; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
       fragmentShader: /* glsl */ `
-        varying vec2 vUv; varying vec3 vDir; uniform sampler2D tDetail, tDepth, tScene; uniform vec3 uEye;
+        varying vec2 vUv; varying vec3 vDir; uniform sampler2D tDetail, tDepth, tScene; uniform vec3 uEye; uniform float uSkim;
         ${SKY_GLSL}
         float layer(float h, float dy, float dist, float deep, float thick) {
           float k = dy / deep, x = k * dist;
@@ -43,6 +43,8 @@ export class Haze {
               col += bent * (1.0 - alpha) * shake; alpha = 1.0 - (1.0 - alpha) * (1.0 - shake);
             }
           }
+          vec2 rim = vUv - vec2(0.5, 0.62);
+          col += vec3(1.0, 0.33, 0.06) * uSkim * smoothstep(0.25, 0.85, length(rim)) * (0.10 + 0.22 * texture2D(tDetail, rim * 1.3 + vec2(0.0, -t * 1.4)).r) * smoothstep(0.9, 0.2, vUv.y);
           gl_FragColor = vec4(col, alpha);
         }`,
     }));
