@@ -16,10 +16,7 @@ const PHASE = {
     enter(room) {
       if (room.cup.over) for (const p of room.players.values()) p.points = p.wins = 0;
       room.cup = { race: room.cup.over ? 1 : room.cup.race + 1, over: false };
-      for (const p of room.players.values()) {
-        if (p.gone) room.players.delete(p.id);
-        Object.assign(p, { ready: false, vote: null, racing: false });
-      }
+      for (const p of room.players.values()) Object.assign(p, { ready: p.bot, vote: null, racing: false });
       Object.assign(room, { map: null, tied: null, race: null, startAt: null, grid: [], results: [], readyAt: null });
       room.crew();
     },
@@ -45,23 +42,27 @@ const PHASE = {
   },
   load: {
     next: 'grid',
-    enter() {},
+    // The grid is drawn here, because the games build the map around their own slot. `ready` now says who has built it.
+    enter(room) {
+      const racers = [...room.players.values()].filter((p) => p.racing), lot = new Map(racers.map((p) => [p, room.random()]));
+      racers.sort((a, b) => (room.cup.race > 1 ? a.points - b.points : 0) || lot.get(a) - lot.get(b));
+      room.grid = racers.map((p) => p.id);
+      for (const p of racers) p.ready = p.bot || p.loaded === room.round;
+    },
     ends: (room) => room.since + room.phases.load.ms,
     // Our own copy of the map has to be there too. That only matters right after the server starts.
-    done: (room, late) => Boolean(room.levels.get(room.map)) && (late || room.people.every((p) => !p.racing || !p.online || p.loaded === room.round)),
+    done: (room, late) => Boolean(room.levels.get(room.map)) && (late || room.people.every((p) => !p.racing || !p.online || p.ready)),
   },
   grid: {
     next: 'race',
     enter(room, now) {
-      const racers = [...room.players.values()].filter((p) => p.racing), bots = racers.filter((p) => p.bot);
-      const lot = new Map(racers.map((p) => [p, room.random()]));
-      racers.sort((a, b) => (room.cup.race > 1 ? a.points - b.points : 0) || lot.get(a) - lot.get(b));
-      room.grid = racers.map((p) => p.id);
+      // Someone who left while loading leaves their slot empty.
+      const racers = room.grid.map((id, slot) => ({ id, slot, player: room.players.get(id) })).filter((r) => r.player);
+      const cast = castBots(room.bots === 'off' ? 'mixed' : room.bots, racers.filter((r) => r.player.bot).length, room.random);
       room.startAt = now + room.phases.grid.ms;
-      const cast = castBots(room.bots === 'off' ? 'mixed' : room.bots, bots.length, room.random);
       room.race = new Race({
         level: room.levels.get(room.map), startAt: room.startAt, limit: room.phases.race.ms, now, random: room.random,
-        racers: racers.map((p) => ({ id: p.id, character: p.bot ? cast.pop() : null })),
+        racers: racers.map(({ id, slot, player }) => ({ id, slot, character: player.bot ? cast.pop() : null })),
         emit: (message) => room.toAll(message), tell: (id, message) => room.send([id], message),
       });
       for (const p of room.people) if (!p.online) room.race.drop(p.id);
@@ -84,6 +85,7 @@ const PHASE = {
       room.cup = { race: room.cup.race, over: room.cup.race >= CUP_RACES };
       for (const { id, place, time, gained } of room.results) {
         const p = room.players.get(id);
+        if (!p) continue;
         p.points += gained;
         if (place === 1 && time !== null) p.wins++;
       }
@@ -101,7 +103,7 @@ const HEARD = {
   ready: { in: ['lobby'], run(room, p, { on }) { p.ready = on; } },
   option: { run(room, p, { bots }) { if (p === room.host && BOT_LEVELS.includes(bots)) { room.bots = bots; room.crew(); } } },
   start: { in: ['lobby'], run(room, p, _, now) { if (p === room.host && !room.open) room.go('draw', now); } },
-  loaded: { run(room, p, { round }) { if (round === room.round) p.loaded = round; } },
+  loaded: { run(room, p, { round }) { if (round === room.round) { p.loaded = round; if (room.phase === 'load') p.ready = true; } } },
   gate: { in: RACING, run: (room, p, m, now) => room.race.gate(p.id, m, now) },
   finish: { in: RACING, run: (room, p, m, now) => room.race.finish(p.id, m, now) },
   grab: { in: RACING, run: (room, p, m) => room.race.grab(p.id, m) },
@@ -134,13 +136,13 @@ export class Room {
 
   // ---- who is here ----
 
-  get people() { return [...this.players.values()].filter((p) => !p.bot && !p.gone); }
+  get people() { return [...this.players.values()].filter((p) => !p.bot); }
   get full() { return this.people.length >= SEATS; }
   // The one who has been here longest. Someone who dropped is passed over until they are back.
   get host() { const { people } = this; return people.find((p) => p.online) ?? people[0]; }
 
   #add(id, { name, color, bot = false }) {
-    const p = { id, name, color: null, bot, ready: false, vote: null, points: 0, wins: 0, online: true, racing: false, gone: false, loaded: 0, emotedAt: 0, votesAt: null };
+    const p = { id, name, color: null, bot, ready: bot, vote: null, points: 0, wins: 0, online: true, racing: false, loaded: 0, emotedAt: 0, votesAt: null };
     this.players.set(id, p);
     this.tint(p, color);
     return p;
@@ -168,16 +170,12 @@ export class Room {
     if (!p) return;
     p.online = true;
     if (!this.#sync()) this.send([id], this.state());
-    this.race?.back(id);
+    this.race?.back(id, this.now());
   }
 
-  // Someone who leaves with a race on stays listed until the next lobby, so the results can name them.
   leave(id) {
-    const p = this.players.get(id);
-    if (!p) return;
+    if (!this.players.delete(id)) return;
     this.race?.leave(id);
-    if (this.race) Object.assign(p, { online: false, racing: false, gone: true });
-    else this.players.delete(id);
     this.crew();
     this.#sync();
   }
@@ -200,7 +198,7 @@ export class Room {
   // Gives `p` the colour they want if nobody else has it. In the lobby bots step aside for people.
   tint(p, wanted) {
     const others = [...this.players.values()].filter((o) => o !== p), used = new Set(others.map((o) => o.color));
-    const people = new Set(others.filter((o) => !o.bot && !o.gone).map((o) => o.color));
+    const people = new Set(others.filter((o) => !o.bot).map((o) => o.color));
     const yields = !p.bot && this.phase === 'lobby', taken = yields ? people : used;
     const free = (set) => COLORS.map((c) => c.id).filter((id) => !set.has(id));
     const first = p.bot ? this.pick(free(used)) : free(used)[0];
@@ -218,17 +216,15 @@ export class Room {
     return { votes, leaders: [...votes.keys()].filter((map) => votes.get(map) === most) };
   }
 
-  // Bots join whatever the people lean towards, a moment later.
+  // Once the people have one favourite, bots cheer for it a moment later. While people are level they keep out of it,
+  // so what the lobby shows never disagrees with what is drawn.
   botsVote(now) {
-    const { leaders } = this.tally();
+    const { leaders } = this.tally(), favourite = leaders.length === 1 ? leaders[0] : null;
     for (const p of this.players.values()) {
-      if (!p.bot) continue;
-      if (!leaders.length) p.vote = p.votesAt = null;
-      if (!leaders.length || leaders.includes(p.vote)) continue;
-      p.votesAt ??= now + 500 + this.random() * 3000;
-      if (now < p.votesAt) continue;
-      p.vote = this.pick(leaders);
-      p.votesAt = null;
+      if (!p.bot || (favourite && p.vote === favourite)) continue;
+      p.vote = null;
+      p.votesAt = favourite ? p.votesAt ?? now + 500 + this.random() * 3000 : null;
+      if (favourite && now >= p.votesAt) { p.vote = favourite; p.votesAt = null; }
     }
   }
 
@@ -238,7 +234,7 @@ export class Room {
 
   message(id, m) {
     const p = this.players.get(id), heard = HEARD[m.type];
-    if (!p || p.gone || !heard || (heard.in && !heard.in.includes(this.phase))) return;
+    if (!p || !heard || (heard.in && !heard.in.includes(this.phase))) return;
     heard.run(this, p, m, this.now());
     this.#sync();
   }

@@ -81,13 +81,15 @@ export class Hub {
     }
   }
 
-  close(client) {
+  // `done`: they closed it themselves and are not coming back, so the seat is free at once.
+  close(client, done = false) {
     if (!this.clients.delete(client)) return;
     const { person } = client;
-    if (!person || person.client !== client) return;
+    if (!person) return;
     person.client = null;
     person.lostAt = this.now();
-    if (person.room) this.#guard(person.room, () => person.room.drop(person.id));
+    if (person.room && done) this.leave(person);
+    else if (person.room) this.#guard(person.room, () => person.room.drop(person.id));
     else this.#forget(person);
   }
 
@@ -97,21 +99,35 @@ export class Hub {
       this.#refuse(client, 'version');
       return this.#hangUp(client, 1000);
     }
-    let person = this.people.get(token);
+    const kept = this.people.get(token), old = kept?.client;
+    if (!this.#welcome(client, kept ?? this.#newPerson(client.address), { name, color })) return;
+    // The other tab goes on as somebody new. Hanging up on it would make it call back and take the seat again.
+    if (old) {
+      this.#tell(old, { type: 'gone', reason: 'replaced' });
+      this.#welcome(old, this.#newPerson(old.address), kept);
+    }
+  }
+
+  #welcome(client, person, { name, color }) {
+    client.person = person;
     if (!person) {
-      const id = this.#newId();
-      if (!id) { this.#refuse(client, 'busy'); return this.#hangUp(client, 1013); }
-      person = { id, token: randomBytes(18).toString('base64url'), room: null, address: client.address };
-      this.people.set(person.token, person);
-      this.byId.set(id, person);
-    } else if (person.client) {
-      this.#tell(person.client, { type: 'gone', reason: 'replaced' });
-      this.#hangUp(person.client, 1000);
+      this.#refuse(client, 'busy');
+      this.#hangUp(client, 1013);
+      return false;
     }
     Object.assign(person, { client, name: name || person.name || `Flyer ${person.id}`, color, activeAt: this.now() });
-    client.person = person;
     this.#tell(client, { type: 'welcome', id: person.id, token: person.token, v: VERSION, ...(person.room && { room: person.room.code }) });
     person.room?.back(person.id);
+    return true;
+  }
+
+  #newPerson(address) {
+    const id = this.#newId();
+    if (!id) return null;
+    const person = { id, token: randomBytes(18).toString('base64url'), client: null, room: null, address };
+    this.people.set(person.token, person);
+    this.byId.set(id, person);
+    return person;
   }
 
   #newId() {
@@ -129,8 +145,6 @@ export class Hub {
   }
 
   #hangUp(client, code) {
-    const { person } = client;
-    if (person?.client === client && code === 1000) person.client = null; // the seat goes to whoever took over
     this.close(client);
     client.socket.close(code);
   }

@@ -74,6 +74,8 @@ test('bots wait for a person to vote, then agree, and never decide', () => {
   t.pass(4000);
   assert.ok(cast().every((v) => v === 6));
   t.say(2, 'vote', { map: 7 });
+  t.pass(50);
+  assert.ok(cast().every((v) => v === null), 'people are level, so bots keep out of it');
   t.say(3, 'vote', { map: 7 });
   t.until('draw');
   assert.equal(t.state.map, 7);
@@ -269,15 +271,50 @@ test('a racer who leaves is out, and the race ends without them', () => {
   t.race();
   t.pass(9000);
   t.room.leave(2);
-  assert.equal(t.player(2).racing, false);
+  assert.equal(t.player(2), undefined);
   t.home(1);
   t.home(3);
   t.pass(50);
   assert.equal(t.room.phase, 'results');
   assert.deepEqual(t.state.results.at(-1), { id: 2, place: 3, time: null, gained: 0 });
-  assert.equal(t.player(2).name, 'P2', 'the results can still name them');
-  t.until('lobby');
-  assert.equal(t.player(2), undefined);
+});
+
+test('the grid is known while the map loads, and `ready` tells who has built it', () => {
+  const t = table({ people: [1, 2, 3], bots: 'mixed' });
+  t.say(1, 'ready', { on: true });
+  t.until('load');
+  const { grid } = t.state;
+  assert.deepEqual([...grid].sort(), t.state.players.map((p) => p.id).sort());
+  const ready = () => t.state.players.filter((p) => !p.bot && p.ready).map((p) => p.id);
+  assert.deepEqual(ready(), []);
+  assert.ok(t.state.players.every((p) => !p.bot || p.ready));
+  t.say(2, 'loaded', { round: t.state.round });
+  assert.deepEqual(ready(), [2]);
+  t.room.leave(3);
+  t.say(1, 'loaded', { round: t.state.round });
+  t.until('race');
+  assert.deepEqual(t.state.grid, grid, 'nobody changes slots after someone left');
+  t.pass(9000);
+  t.home(1);
+  t.home(2);
+  t.until('results');
+  assert.ok(!t.state.results.some((r) => r.id === 3));
+});
+
+test('a racer we stop hearing from is taken out of the air until they are back', () => {
+  const t = table({ people: [1, 2], bots: 'off' });
+  const seen = () => unpackMotion(t.motion(2).at(-1), MOTION.down).find((s) => s.id === 1);
+  t.race();
+  t.pass(1000);
+  t.at(1, 60);
+  t.pass(1000);
+  assert.equal(seen().flags & FLAG.dead, 0);
+  t.pass(2000);
+  assert.ok(seen().flags & FLAG.dead);
+  assert.ok(seen().t > 3500, 'with a fresh time, or the games would skip it');
+  t.at(1, 90);
+  t.pass(50);
+  assert.equal(seen().flags & FLAG.dead, 0);
 });
 
 test('a cup is four races, the leader starts last, and then points go back to zero', () => {
@@ -437,6 +474,17 @@ test('someone whose line broke in a race flies on from where they are', () => {
   t.say(1, 'gate', { index: 1, t: 8 }); // gate 0 was passed while the line was down
   t.say(1, 'finish', { t: 10 });
   assert.equal(t.heard(2, 'finish')[0].id, 1);
+});
+
+test('a finish made while the line was down keeps its time', () => {
+  const t = table({ people: [1, 2], bots: 'off' });
+  t.race();
+  t.pass(7000);
+  t.room.drop(1);
+  t.pass(8000);
+  t.room.back(1);
+  t.home(1, 9);
+  assert.equal(t.heard(2, 'finish')[0].t, 9);
 });
 
 test('motion is stamped with its real sender and old races are ignored', () => {

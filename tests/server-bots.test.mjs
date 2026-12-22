@@ -14,8 +14,8 @@ await levels.warm();
 function field(map, skill, { count = 5, pace = null, seed = 1 } = {}) {
   const level = levels.get(map), random = rng(seed), heard = [], person = 1;
   let clock = 0;
-  const racers = castBots(skill, count, random).map((character, i) => ({ id: 240 + i, character }));
-  if (pace) racers.push({ id: person, character: null });
+  const racers = castBots(skill, count, random).map((character, slot) => ({ id: 240 + slot, slot, character }));
+  if (pace) racers.push({ id: person, slot: count, character: null });
   const race = new Race({ level, racers, startAt: 4200, limit: 240000, now: 0, random, emit: (m) => heard.push({ ...m, at: clock }), tell() {} });
   const moved = {};
   let top = 0;
@@ -53,9 +53,8 @@ test('bots wait for the signal and react at different speeds', () => {
 });
 
 test('bots hang back for a slow person', () => {
-  const alone = field(1, 'mixed', { seed: 4 }).times, slow = field(1, 'mixed', { pace: 32, seed: 4 });
-  const s = slow.race.list.filter((e) => e.bot).map((e) => e.time ?? Infinity);
-  assert.ok(Math.min(...s) > alone[0] + 8, `alone ${alone}, with a slow person ${s}`);
+  const alone = field(1, 'mixed', { seed: 4 }).times, slow = field(1, 'mixed', { pace: 32, seed: 4 }).times;
+  assert.ok(slow[0] > alone[0] + 8, `alone ${alone}, with a slow person ${slow}`);
 });
 
 test('bots pick up relics and use them on the ones ahead', () => {

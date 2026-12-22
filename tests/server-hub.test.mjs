@@ -110,15 +110,28 @@ test('a dropped player keeps the seat for 20 s and comes back with their token',
   assert.notEqual(stranger.last('welcome').token, token);
 });
 
-test('a second tab with the same token takes over the seat', () => {
+test('a second tab with the same token takes the seat, and the first one goes on as somebody new', () => {
   const s = service(), a = s.player('A');
   a.say('create');
-  const code = codeOf(a), tab = s.player('A', { token: a.last('welcome').token });
+  const code = codeOf(a), mine = a.last('welcome'), tab = s.player('A', { token: mine.token });
+  assert.deepEqual([tab.last('welcome').id, tab.last('welcome').room], [mine.id, code]);
   assert.equal(a.last('gone').reason, 'replaced');
-  assert.notEqual(a.closed, null);
+  assert.equal(a.closed, null, 'hanging up would make it dial again and take the seat back');
+  assert.notEqual(a.last('welcome').token, mine.token);
+  a.say('create');
+  assert.notEqual(codeOf(a), code);
   a.cut();
-  assert.equal(tab.last('welcome').room, code);
   assert.equal(tab.last('room').players[0].online, true);
+});
+
+test('closing the game on purpose frees the seat at once', () => {
+  const s = service(), a = s.player('A'), b = s.player('B');
+  a.say('create');
+  b.say('join', { code: codeOf(a) });
+  s.hub.close(b.client, true);
+  assert.equal(a.last('room').players.filter((p) => !p.bot).length, 1);
+  s.hub.close(a.client, true);
+  assert.equal(s.rooms, 0);
 });
 
 test('a room closes when the last person is gone, whatever way they went', () => {

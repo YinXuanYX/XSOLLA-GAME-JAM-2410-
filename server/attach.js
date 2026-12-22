@@ -61,7 +61,7 @@ export function attachRace(httpServer, { path = PATH, log = console.log, origins
     heard();
     ws.on('pong', heard);
     ws.on('message', (data, binary) => { heard(); hub.receive(client, data, binary); });
-    ws.on('close', () => { beats.delete(ws); hub.close(client); });
+    ws.on('close', (code) => { beats.delete(ws); hub.close(client, code === 1000); });
     ws.on('error', () => ws.terminate());
   }
 

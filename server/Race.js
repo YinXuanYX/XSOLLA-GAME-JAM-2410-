@@ -12,18 +12,21 @@ const EARLY = 0.35, LATE = 2.5;  // seconds a clock may be ahead, a message may 
 export const AWAY = 20;          // seconds a dropped player's seat is kept
 const AFK = 10;                  // seconds without progress after which bots stop waiting for a person
 const RELIC_NEAR = 160;          // metres
+const STALE = 2;                 // seconds without motion after which a person is taken out of the air
+const GLIDE = 1.5;               // seconds a bot sails on behind the line
+const RESENT = 5;                // seconds a returning player has to report what happened while they were away
 
 // One race from the grid to the last racer home. It knows racers, not rooms or sockets.
 // `emit(message)` goes to everyone, `tell(id, message)` to one person.
 export class Race {
-  // racers: [{ id, character }] in grid order. A racer without a character is a person. limit: the longest race in ms.
+  // racers: [{ id, slot, character }]. A racer without a character is a person. limit: the longest race in ms.
   constructor({ level, racers, startAt, limit, now, random, emit, tell }) {
     Object.assign(this, { level, startAt, limit, random, emit, tell });
     this.tick = Math.ceil((now - startAt) / 1000 / DT);
     this.length = level.track.length;
     this.least = quickest(level);
-    this.entries = new Map(racers.map(({ id, character }, slot) => [id, {
-      id, here: true, out: false, time: null, gates: 0, gateAt: 0, gap: false,
+    this.entries = new Map(racers.map(({ id, slot, character }) => [id, {
+      id, here: true, out: false, time: null, gates: 0, gateAt: 0, gap: false, backAt: -Infinity,
       item: null, taken: new Set(), snap: null, s: 0, best: 0, movedAt: 0, hitAt: -Infinity, hits: new Set(),
       body: { id, position: level.gridAt(slot).clone(), velocity: new Vector3(), s: 0, out: !character },
       slot, character, bot: null,
@@ -71,10 +74,11 @@ export class Race {
   }
 
   // Messages from while they were gone are lost, so the next gate may skip ahead.
-  back(id) {
+  back(id, now) {
     const e = this.entries.get(id);
     if (!e) return;
     e.here = e.gap = true;
+    e.backAt = now;
     if (e.item) this.tell(id, { type: 'item', kind: e.item });
   }
 
@@ -99,7 +103,7 @@ export class Race {
     const e = this.#flying(id), last = this.least.length - 1;
     if (!e || (e.gates < last && !e.gap) || !this.#possible(e, last, t, now)) return;
     const clock = (now - this.startAt) / 1000;
-    this.#home(e, clamp(t, clock - (e.gap ? AWAY : LATE), clock));
+    this.#home(e, clamp(t, clock - (now - e.backAt < RESENT * 1000 ? AWAY : LATE), clock));
   }
 
   // Nobody passes a gate in the future, or faster than a straight line at full speed.
@@ -172,14 +176,14 @@ export class Race {
   // Flies the bots up to `now` in fixed steps. The signal comes at step 0 whatever the caller's rhythm.
   step(now) {
     const goal = Math.min(Math.floor((now - this.startAt) / 1000 / DT), this.tick + MAX_STEPS);
-    const bots = this.list.filter((e) => e.bot && e.time === null);
+    const bots = this.list.filter((e) => e.bot && (e.time === null || this.tick * DT < e.time + GLIDE));
     if (!bots.length) { this.tick = Math.max(this.tick, goal); this.#track(now); return; }
     this.#track(this.startAt + this.tick * DT * 1000);
     while (this.tick < goal) {
       if (this.tick === 0) for (const e of bots) e.bot.racer.begin();
       this.tick++;
       for (const { bot, body } of this.list) if (!bot && !body.out) body.position.addScaledVector(body.velocity, DT);
-      for (const e of bots) if (e.time === null) this.#fly(e);
+      for (const e of bots) this.#fly(e);
     }
   }
 
@@ -202,7 +206,7 @@ export class Race {
     body.position.copy(racer.flight.position);
     body.velocity.copy(racer.flight.velocity);
     body.s = e.s = racer.s;
-    body.out = racer.state === 'dead';
+    body.out = racer.state !== 'running';
     if (!racer.events.length) return;
     for (const event of racer.drain()) Race.#heard[event.type]?.(this, e, event);
   }
@@ -221,10 +225,13 @@ export class Race {
     finish: (race, e, { time }) => race.#home(e, time),
   };
 
-  // Everyone's latest motion, for the wire.
+  // Everyone's latest motion, for the wire. A person we stopped hearing from is sent as fallen, not left hanging in the sky.
   snapshots() {
     const t = this.tick * DT * 1000;
-    return this.list.map((e) => (e.out ? null : e.bot ? e.bot.snapshot(e.id, t) : e.snap)).filter(Boolean);
+    return this.list.filter((e) => !e.out && (e.bot || e.snap)).map((e) => {
+      if (e.bot) return e.bot.snapshot(e.id, t);
+      return e.time === null && t - e.snap.t > STALE * 1000 ? { ...e.snap, t, flags: FLAG.dead } : e.snap;
+    });
   }
 }
 
