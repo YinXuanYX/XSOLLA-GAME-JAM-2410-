@@ -16,9 +16,10 @@ function wallAt(a, v, out = new THREE.Vector3()) {
   const open = smoothstep(0.80, 0.97, -s);
   const rim = (205 + 150 * ridged3(x * 0.0021, 3.7, z * 0.0021, 3) + 46 * noise3(x * 0.012, 8.1, z * 0.012)) * (1 - open * 0.94);
   const y = LAKE - 14 + rim * v;
-  const fin = ridged3(x * 0.0052, y * 0.0016 + 4, z * 0.0052, 3) - 0.48, crag = ridged3(x * 0.017 + 5, y * 0.012, z * 0.017, 3) - 0.45, chip = noise3(x * 0.06, y * 0.045, z * 0.06);
-  const shelf = Math.floor(v * 5 + fin * 1.4) / 5;
-  const back = (v * 0.42 + shelf * 0.58) * rim * 0.62 - fin * 150 * (0.55 + v * 0.45) - crag * 34 - chip * 5;
+  const fin = ridged3(x * 0.0050, 4, z * 0.0050, 3) - 0.48, crag = ridged3(x * 0.018 + 5, y * 0.004, z * 0.018, 3) - 0.45, chip = noise3(x * 0.06, y * 0.03, z * 0.06);
+  // Lava came up in layers: a cliff, a sloping shelf, another cliff.
+  const bed = v * 5.2 + fin * 0.9 + crag * 0.35, part = bed - Math.floor(bed), shelf = (Math.floor(bed) + smoothstep(0.62, 1, part)) / 5.2;
+  const back = (v * 0.12 + shelf * 0.88) * rim * 0.62 - fin * 175 * (0.6 + v * 0.4) - crag * 46 * (1 - smoothstep(0.62, 1, part) * 0.6) - chip * 7;
   return out.set(x + nx * back, y + (v > 0.94 ? crag * 26 : 0), z + nz * back);
 }
 
@@ -70,7 +71,7 @@ export class Crater {
     const material = surface('craterWall'), chunks = 10;
     for (let k = 0; k < chunks; k++) {
       const from = (k / chunks) * TAU - Math.PI / 2, span = TAU / chunks;
-      this.root.add(new THREE.Mesh(grid(58, 30, (u, v, p) => wallAt(from + u * span, v, p)), material));
+      this.root.add(new THREE.Mesh(grid(104, 44, (u, v, p) => wallAt(from + u * span, v, p)), material));
     }
     this.root.add(new THREE.Mesh(grid(150, 34, (u, v, p) => coneAt(-u * TAU, v, p)), material));
     this.meshes = [...this.root.children];

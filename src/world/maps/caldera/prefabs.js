@@ -1,9 +1,9 @@
 import { registerPrefab } from '../../prefabs.js';
-import { join, rockArch } from '../../shapes.js';
+import { rockArch } from '../../shapes.js';
 import * as S from './shapes.js';
 
 const solid = (kind, geometry, extra = {}) => ({ meshes: [{ kind, geometry }], geometry, ...extra });
-const layered = (meshes, extra = {}) => ({ meshes, geometry: join(meshes.map((m) => m.geometry.clone())), ...extra });
+const layered = (meshes, extra = {}) => ({ meshes, geometry: S.pack(meshes.map((m) => m.geometry.clone())), ...extra });
 const forged = ({ stone, iron, ...rest }, extra = {}) => layered([{ kind: 'forgeStone', geometry: stone }, { kind: 'forgeIron', geometry: iron }], { coarse: 1.5, ...rest, ...extra });
 
 const ROCK = { coarse: 3, clearance: 15 };
@@ -30,6 +30,7 @@ const RECIPES = {
   chainHang: () => solid('forgeIron', S.chainHang({}), { coarse: 0.9, clearance: 11 }),
   cog: () => solid('forgeIron', S.cog({}), { coarse: 1.4, clearance: 14 }),
   anvil: () => solid('forgeIron', S.anvil({})),
+  blade: () => solid('hotIron', S.blade({})),
   hammer: () => solid('forgeIron', S.hammer({}), { coarse: 1.4 }),
   anvilRock: () => solid('cinderRock', S.mesa({ seed: 5, radius: 104, depth: 70, squash: 0.62, segs: 110, rows: 28 }), { coarse: 3.4 }),
   shelf: () => solid('cinderRock', S.mesa({ seed: 2, radius: 46, depth: 74, squash: 0.8 }), ROCK),
@@ -49,5 +50,5 @@ const RECIPES = {
 for (const [name, build] of Object.entries(RECIPES)) registerPrefab(name, build);
 
 export function registerTube(name, points) {
-  registerPrefab(name, () => solid('lavaTube', S.tube({ seed: 3, points }), { coarse: 2.4 }));
+  registerPrefab(name, () => solid('lavaTube', S.tube({ seed: 3, points, skylights: [{ at: 0.27, turn: 1.9, size: 13 }, { at: 0.47, turn: 1.25, size: 17 }, { at: 0.70, turn: 1.75, size: 12 }] }), { coarse: 2.4 }));
 }

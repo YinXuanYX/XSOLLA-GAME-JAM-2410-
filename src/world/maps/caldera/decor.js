@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { rng } from '../../../core/noise.js';
-import { Bombs, Fountains, Sparks, SITES } from './fire.js';
+import { Bombs, Draft, Fountains, Sparks, SITES } from './fire.js';
 import { Falls } from './falls.js';
 import { Lake } from './lake.js';
 import { EmberSky } from './sky.js';
@@ -30,10 +30,11 @@ export class Decor {
     this.fountains = new Fountains();
     this.bombs = new Bombs(VENT);
     this.sparks = new Sparks();
+    this.draft = new Draft(level, level.currents.filter((c) => c.speed > 80));
     this.haze = new Haze();
     this.smoke = new Smoke(this.#banks());
     this.root.add(this.lake.mesh, this.falls.mesh, this.crater.root, this.sky.mesh);
-    this.fx.add(this.haze.mesh, this.bombs.mesh, this.fountains.mesh, this.smoke.mesh, this.sparks.mesh);
+    this.fx.add(this.haze.mesh, this.bombs.mesh, this.fountains.mesh, this.smoke.mesh, this.sparks.mesh, this.draft.mesh);
     // Every column of light in the place: falls first, then the geyser slots.
     this.lights = this.falls.list.map((f) => ({ x: f.foot.x * 0.4 + f.at.x * 0.6, y0: LAKE, y1: f.at.y, z: f.foot.z * 0.4 + f.at.z * 0.6, power: 430 * f.width ** 0.7, d: 0 }));
     this.jets = GEYSER.slots.map(() => ({ x: 0, y0: LAKE, y1: 0, z: 0, power: 0, d: 0, start: -99, peak: 0 }));
@@ -56,7 +57,8 @@ export class Decor {
     this.falls.setQuality(q);
     this.sky.setQuality(q);
     this.haze.mesh.visible = this.smoke.mesh.visible = this.bombs.mesh.visible = !q.light;
-    this.fountains.mesh.visible = this.sparks.mesh.visible = !q.flat;
+    this.fountains.mesh.visible = this.sparks.mesh.visible = this.draft.mesh.visible = !q.flat;
+    this.draft.mesh.geometry.instanceCount = Math.round(this.draft.count * (q.light ? 0.3 : q.particles));
     this.smoke.mesh.geometry.instanceCount = q.particles < 1 ? Math.round(this.smoke.count * 0.7) : this.smoke.count;
     this.sparks.mesh.geometry.instanceCount = Math.round(this.sparks.count * (q.light ? 0.12 : q.particles));
     if (this.light !== !!q.light) { this.light = !!q.light; this.stale = true; }

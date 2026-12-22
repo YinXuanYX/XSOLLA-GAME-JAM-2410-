@@ -130,22 +130,30 @@ void main() {
   gl_FragColor = vec4(h, clamp(rope * 0.6 + blister + slab.id * 0.5 - tooth * 0.5, 0.0, 1.0), 0.0, 1.0);
 }`;
 
-// Broken rock: flat breaks meeting at hard edges, three sizes of them, with beds along v and pits. Height in R, fresh glassy breaks in G.
+// Broken rock. Faces are flat because each is one side of a wide V, and the lowest of several wins, so
+// no two are the same size. Beds run along v. Height in R, fresh glassy breaks in G.
 const ROCK = /* glsl */ `${NOISE}
-float breaks(Cell c, float turn) { float a = c.id * turn; return c.id * 0.55 + dot(c.to, vec2(cos(a), sin(a) * 1.3)) * 0.85; }
+float fold(vec2 uv, vec2 k, float o) { return abs(fract(dot(k, uv) + o) * 2.0 - 1.0) / length(k); }
 void main() {
-  vec2 uv = vUv, w1 = swirl(uv, 5.0, 1.0), w2 = swirl(uv, 27.0, 4.0);
-  Cell a = cells((uv + w1 * 0.022 + w2 * 0.004) * vec2(7.0, 5.0), vec2(7.0, 5.0), 2.0);
-  Cell b = cells((uv + w1 * 0.010 + w2 * 0.005) * vec2(18.0, 13.0), vec2(18.0, 13.0), 7.0), c = cells((uv + w2 * 0.004) * vec2(45.0, 38.0), vec2(45.0, 38.0), 5.0);
-  float ragged = smoothstep(0.38, 0.60, fbm(uv, 6.0, 3.0)), smoothed = smoothstep(0.62, 0.42, fbm(uv, 3.0, 33.0));
-  float h = breaks(a, 41.0) * 0.95 + breaks(b, 37.0) * mix(0.16, 0.62, ragged) + breaks(c, 29.0) * mix(0.03, 0.17, ragged);
-  float bed = uv.y * 11.0 + (fbm(uv, 4.0, 13.0) - 0.5) * 1.4, rise = fract(bed);
-  h += (smoothstep(0.0, 0.85, rise) - smoothstep(0.90, 1.0, rise)) * 0.28 * smoothstep(0.42, 0.60, fbm(uv, 5.0, 17.0));
-  h -= (1.0 - smoothstep(0.0, 0.020, a.edge)) * 0.30 * step(0.35, a.id) + (1.0 - smoothstep(0.0, 0.028, b.edge)) * 0.10 * ragged;
+  vec2 uv = vUv, w1 = swirl(uv, 4.0, 1.0), w2 = swirl(uv, 19.0, 4.0);
+  vec2 p = uv + w1 * 0.050 + w2 * 0.006, q = uv + w1 * 0.020 + w2 * 0.010;
+  float big = fold(p, vec2(4, 1), 0.13);
+  big = min(big, fold(p, vec2(-2, 3), 0.61) + 0.030); big = min(big, fold(p, vec2(1, 5), 0.37) + 0.012);
+  big = min(big, fold(p, vec2(5, -4), 0.80) + 0.045); big = min(big, fold(p, vec2(3, 2), 0.22) + 0.055);
+  float mid = fold(q, vec2(11, 4), 0.3);
+  mid = min(mid, fold(q, vec2(-7, 9), 0.7) + 0.010); mid = min(mid, fold(q, vec2(2, 13), 0.1) + 0.004);
+  mid = min(mid, fold(q, vec2(13, -10), 0.5) + 0.016); mid = min(mid, fold(q, vec2(6, 8), 0.9) + 0.020);
+  float tiny = min(min(fold(q, vec2(31, 12), 0.2), fold(q, vec2(-19, 27), 0.6) + 0.004), min(fold(q, vec2(8, 37), 0.4) + 0.002, fold(q, vec2(29, -23), 0.8) + 0.005));
+  float ragged = smoothstep(0.36, 0.60, fbm(uv, 6.0, 3.0));
+  float h = big * 6.5 + mid * mix(4.0, 9.5, ragged) + tiny * mix(3.0, 12.0, ragged);
+  float bed = uv.y * 9.0 + (fbm(uv, 4.0, 13.0) - 0.5) * 1.6, rise = fract(bed);
+  h += (smoothstep(0.0, 0.9, rise) - smoothstep(0.93, 1.0, rise)) * 0.34 * smoothstep(0.40, 0.60, fbm(uv, 5.0, 17.0));
+  Cell crack = cells((uv + w1 * 0.10 + w2 * 0.015) * vec2(5.0, 3.0), vec2(5.0, 3.0), 2.0);
+  h -= (1.0 - smoothstep(0.0, 0.016, crack.edge)) * 0.32 * smoothstep(0.50, 0.62, fbm(uv, 7.0, 29.0));
   float pit = cells(uv * 96.0, 96.0, 11.0).mid, pits = smoothstep(0.47, 0.62, fbm(uv, 8.0, 19.0));
   h -= smoothstep(0.32, 0.10, pit) * 0.05 * pits;
-  h += (fbm(uv, 64.0, 23.0) - 0.5) * mix(0.05, 0.14, pits) + (fbm(uv, 12.0, 27.0) - 0.5) * 0.22 * smoothed;
-  float fresh = step(0.58, fract(b.id * 7.3)) * smoothstep(0.01, 0.06, b.edge) * (1.0 - pits);
+  h += (fbm(uv, 64.0, 23.0) - 0.5) * mix(0.06, 0.16, pits) + (fbm(uv, 12.0, 27.0) - 0.5) * 0.30;
+  float fresh = smoothstep(0.55, 0.62, fbm(uv, 9.0, 41.0)) * (1.0 - pits) * smoothstep(0.004, 0.012, mid);
   gl_FragColor = vec4(h, fresh, 0.0, 1.0);
 }`;
 

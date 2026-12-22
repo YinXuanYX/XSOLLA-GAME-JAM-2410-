@@ -167,3 +167,33 @@ export class Sparks {
     this.mesh.renderOrder = 6;
   }
 }
+
+// Hot air made visible: streaks of ember and ash running up the inside of a current.
+export class Draft {
+  constructor(level, currents) {
+    const each = 240, points = currents.flatMap(({ from, to }) => Array.from({ length: 24 }, (_, i) => level.flown(from + ((to - from) * i) / 23).clone()));
+    this.uniforms = { ...ATMOS, uLine: { value: points } };
+    this.count = each * currents.length;
+    this.mesh = new THREE.Mesh(quads(this.count, [['aLane', 1, (i) => i % currents.length]], 55), new THREE.ShaderMaterial({
+      uniforms: this.uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      vertexShader: /* glsl */ `
+        attribute vec4 aSeed; attribute float aLane; uniform vec3 uClock, uLine[${24 * currents.length}]; varying vec2 vQ; varying float vA, vT;
+        vec3 along(float f) { f = clamp(f, 0.0, 0.9999) * 23.0; int i = int(f) + int(aLane + 0.5) * 24; return mix(uLine[i], uLine[i + 1], fract(f)); }
+        void main() {
+          vQ = position.xy; float t = uClock.x, f = fract(aSeed.x + t * mix(0.16, 0.30, aSeed.y));
+          vec3 a = along(f), b = along(f + 0.01), way = normalize(b - a + 0.0001), side = normalize(cross(way, vec3(0.0, 1.0, 0.001))), up = cross(side, way);
+          float turn = aSeed.z * 6.283 + f * 9.0 + t * 0.5, r = mix(9.0, 38.0, sqrt(aSeed.w));
+          vec3 c = a + (side * cos(turn) + up * sin(turn)) * r;
+          vec3 axis = normalize(way + (-side * sin(turn) + up * cos(turn)) * 0.25), eye = normalize(cameraPosition - c), wide = normalize(cross(axis, eye));
+          float d = distance(c, cameraPosition);
+          vT = mix(0.45, 0.88, aSeed.y); vA = smoothstep(4.0, 18.0, d) * smoothstep(360.0, 200.0, d) * smoothstep(0.0, 0.1, f) * smoothstep(1.0, 0.85, f);
+          vec3 w = c + wide * position.x * mix(0.035, 0.11, aSeed.w) + axis * position.y * mix(1.6, 5.5, aSeed.y);
+          gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+        }`,
+      fragmentShader: `varying vec2 vQ; varying float vA, vT; ${EMBER_GLSL}
+        void main() { float a = (1.0 - vQ.x * vQ.x) * smoothstep(-1.0, 0.7, vQ.y) * smoothstep(1.0, 0.8, vQ.y); gl_FragColor = vec4(ember(vT) * a * vA * 0.8, 1.0); }`,
+    }));
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 6;
+  }
+}

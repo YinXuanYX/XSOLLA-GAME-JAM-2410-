@@ -25,7 +25,7 @@ float puff(vec3 q, float lod) {
   return -skin + (big - 0.58) * lump * 1.5 + (mid - 0.58) * lump * 0.62 + (tiny - 0.58) * lump * 0.15 - smoothstep(1500.0, 2600.0, h) * 460.0;
 }
 float boltAt(float h, float seed) {
-  return (texture2D(tDetail, vec2(h * 0.0011 + seed, seed * 3.1)).r - 0.5) * 230.0 + (texture2D(tDetail, vec2(h * 0.0062, seed * 1.7)).r - 0.5) * 54.0;
+  return (texture2D(tDetail, vec2(h * 0.0011 + seed, seed * 3.1)).r - 0.5) * 260.0 + (texture2D(tDetail, vec2(h * 0.0036, seed * 1.7)).r - 0.5) * 70.0 + (texture2D(tDetail, vec2(h * 0.012, seed * 2.9)).b - 0.5) * 9.0;
 }
 
 void main() {

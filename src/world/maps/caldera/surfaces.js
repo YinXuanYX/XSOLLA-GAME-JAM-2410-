@@ -143,6 +143,14 @@ export default {
     metal = mix(0.72, 0.08, max(rust, ash)); rough = mix(mix(0.38, 0.86, rust), 0.96, ash);
     col = rock; glow = molten(vW, shade, rock * 1.1, 1.35 - rough);
     glow += ember(0.60 * exp(-max(h - 1.5, 0.0) / 4.0) * (0.55 + 0.9 * (1.0 - cavity)));` },
+  // vS.x is metres along the blade from where the smith was working.
+  hotIron: { ...own, light: 'mix(vec3(0.10,0.07,0.06), vec3(1.3,0.62,0.12), exp(-uv.x * uv.x / 900.0))', bright: true, textured: true, body: /* glsl */ `
+    vec3 push = vec3(0.0);
+    vec4 a = tri(vW, n, 0.05), r1 = relief(tIron, vW, n, 0.13, push, 0.9), r2 = relief(tIron, vW, n, 0.47, push, 0.5);
+    float heat = exp(-pow(abs(vS.x + (a.r - 0.5) * 12.0) / 36.0, 1.8)), flake = smoothstep(0.50, 0.62, r1.a * 0.5 + a.r * 0.35 + r2.a * 0.2);
+    vec3 rock = mix(vec3(0.045, 0.046, 0.052), vec3(0.11, 0.055, 0.03), flake * 0.7) * mix(0.5, 1.3, r1.b);
+    shade = normalize(n + push); metal = 0.7 * (1.0 - heat); rough = mix(0.42, 0.8, flake);
+    col = rock * (1.0 - heat * 0.8); glow = molten(vW, shade, rock, 0.8) + ember(heat * mix(0.92, 0.50, flake) * mix(0.82, 1.06, r1.b));` },
   lavaRun: { uniforms: () => LAVA, pars: LIT_GLSL, light: 'vec3(1.25,0.52,0.08)', bright: true, textured: true, flat: 0, body: /* glsl */ `
     float t = uClock.x;
     vec2 q = vec2(vS.x * 0.030, vS.y * 0.011 - t * 0.055);

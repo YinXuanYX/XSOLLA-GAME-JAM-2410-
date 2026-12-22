@@ -112,7 +112,7 @@ void main() {
     float dS = M.g * M.g * 3.8 + jag * 0.12, dN = N.g * N.g * 1.07;
     heat = clamp(heat + shore.g * 0.9 + smoothstep(16.0, 0.0, edge) * 0.24, 0.0, 1.25);
     float churn = texture2D(tLava, p / 90.0 + warp * 0.7 + vec2(t * 0.004, -t * 0.006)).b;
-    float open = smoothstep(0.74, 1.06, heat + (churn - 0.5) * 0.55 + (M.b - 0.5) * 0.3);
+    float open = smoothstep(0.86, 1.16, heat + (churn - 0.5) * 0.7 + (M.b - 0.5) * 0.45 - smoothstep(0.0, 6.0, dM) * 0.10);
     float wide = mix(0.22, 2.5, heat * heat) * mix(0.55, 1.3, B.a);
     float mid = mix(0.02, 0.62, heat * heat), slim = smoothstep(0.42, 1.0, heat);
     float ripple = sin(edge * 1.35 - t * 2.1 + warp.x * 9.0) * exp(-edge / 8.0);
@@ -123,8 +123,10 @@ void main() {
     T = max(T, seam(dN, 0.045 * slim, foot * 0.5) * slim * open * 0.8);
     float glowB = exp(-max(dB, 0.0) / mix(1.0, 6.5, heat)), glowM = exp(-dM / mix(0.35, 2.4, heat)) * heat;
     T = max(T, (0.40 * glowB + 0.32 * glowM) * (0.45 + 0.8 * N.b));
-    float skin = smoothstep(0.36, 0.70, texture2D(tLava, p / 23.0 + warp * 1.6 + vec2(-t * 0.011, t * 0.016)).b * 0.6 + churn * 0.45);
-    T = mix(T, max(T, mix(0.98, 0.46, skin)), open);
+    // Open melt still carries rafts of skin, dark in the middle and torn at the rim.
+    vec4 K = texture2D(tLava, p / 74.0 + warp * 1.1 + vec2(-t * 0.0045, t * 0.0062));
+    float skin = smoothstep(0.10, 0.34, K.g + (N.b - 0.5) * 0.35) * smoothstep(0.22, 0.62, K.a * 0.7 + churn * 0.4);
+    T = mix(T, max(T * 0.9, mix(0.90 + (churn - 0.5) * 0.25, 0.30 + 0.16 * N.b, skin)), open);
     T = max(T, smoothstep(2.6, 0.2, edge + jag) * 0.92);
     T += ripple * 0.10 * smoothstep(0.1, 0.4, T);
 
@@ -143,7 +145,7 @@ void main() {
     col += crust * vec3(1.0, 0.33, 0.06) * (glowB * 5.0 + glowM * 3.0) * (0.35 + max(1.0 - n.y, 0.0) * 7.0);
     // Cracks thinner than a pixel still add up to light.
     float far = smoothstep(140.0, 900.0, dist);
-    T = mix(T, max(T, 0.20 + 0.40 * heat), far * 0.55);
+    T = mix(T, max(T * 0.92, 0.16 + 0.40 * heat), far * 0.55);
     col += ember(T) * mix(0.86, 1.08, N.b);
     gl_FragColor = vec4(applyAir(col, cameraPosition, ray), 1.0);
   #endif
