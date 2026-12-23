@@ -22,6 +22,7 @@ const ERRORS = {
   full: 'That room is full.',
   version: 'There is a new version. Reload the page.',
   busy: 'The race server is full. Try again in a minute.',
+  often: 'Too many joins in a row. Wait a few seconds.',
 };
 const steady = () => Math.round(performance.timeOrigin + performance.now()); // never jumps when the system clock is set
 const JOINABLE = ['lobby', 'results'];
@@ -187,7 +188,7 @@ export class Hub {
     const entry = this.entries.get(address) ?? bucket(this.limits.enter, this.now());
     this.entries.set(address, entry);
     if (take(entry, this.now())) return true;
-    this.#refuse(client, 'busy');
+    this.#refuse(client, 'often');
     return false;
   }
 

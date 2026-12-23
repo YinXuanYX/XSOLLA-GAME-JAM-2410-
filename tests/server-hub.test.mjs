@@ -211,7 +211,7 @@ test('one address cannot walk in and out all day', () => {
   const joined = () => a.got.filter((m, i, all) => m.type === 'room' && m.players.some((p) => p.name === 'B') && !all.slice(0, i).findLast((o) => o.type === 'room').players.some((p) => p.name === 'B')).length;
   for (let i = 0; i < 20; i++) { b.say('join', { code: codeOf(a) }); b.say('leave'); }
   assert.equal(joined(), 4);
-  assert.equal(b.last('error').code, 'busy');
+  assert.equal(b.last('error').code, 'often');
   s.pass(3000);
   b.say('join', { code: codeOf(a) });
   assert.equal(joined(), 5, 'a moment later the door is open again');

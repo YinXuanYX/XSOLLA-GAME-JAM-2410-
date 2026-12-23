@@ -1,6 +1,6 @@
 # Race server
 
-One Node process that runs the multiplayer rooms: clock, votes, bots, relics, hits and results. `docs/MULTIPLAYER.md` has the rules and every message.
+One Node process that runs the multiplayer rooms: clock, votes, bots, relics, hits, results and chat. `docs/MULTIPLAYER.md` has the rules and every message.
 
 ## Run it
 
@@ -68,7 +68,8 @@ Six rooms of four people with bots, all racing: about 7% of one core and 170 MB 
 
 They are in `LIMITS` at the top of `Hub.js`.
 
-- 239 people and 40 rooms at once. One address may hold 24 connections and 6 rooms.
+- 239 people and 40 rooms at once. One address may hold 24 connections and 6 rooms, and enter 30 rooms at once and then one every 2 seconds.
 - A message is at most 1 KB. More than 12 a second, or 40 motion packets, are dropped, and a client that keeps at it is cut off.
+- Five chat lines in 8 seconds for each person, 120 characters each. A room keeps the last 40 in memory and nothing goes to disk or the log. `CHAT` in `src/net/protocol.js` has these.
 - A connection that falls behind skips motion packets. One that has not answered for 16 seconds is closed.
 - Someone who has done nothing for 15 minutes is taken out of the room.

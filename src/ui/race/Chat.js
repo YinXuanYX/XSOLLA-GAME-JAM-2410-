@@ -81,7 +81,7 @@ export class Chat {
     this.#sent.length = 0;
     this.#muted.clear();
     this.$log.textContent = this.$input.value = this.$note.textContent = '';
-    this.$latest.textContent = 'Chat';
+    this.#label();
     this.#open = false;
     this.#paint();
   }
@@ -133,7 +133,8 @@ export class Chat {
 
   // The room did not take this line, because it came too soon after the others.
   hush(text) {
-    if (!this.$input.value) this.$input.value = text;
+    if (this.$input.value) this.tell(`Not sent: ${text}`);
+    else this.$input.value = text;
     this.$note.textContent = SLOW;
   }
 
@@ -152,12 +153,14 @@ export class Chat {
   mute(id, name) {
     this.#muted.add(id);
     for (const node of this.$log.querySelectorAll(`[data-from="${id}"]`)) node.hidden = true;
+    this.#label();
     this.tell(`You muted ${name}.`, { action: { act: 'chat-unmute', id, label: 'Undo' } });
   }
 
   unmute(id) {
     this.#muted.delete(id);
     for (const node of this.$log.querySelectorAll(`[data-from="${id}"]`)) node.hidden = false;
+    this.#label();
     this.$log.querySelector(`[data-act="chat-unmute"][data-id="${id}"]`)?.closest('li').remove();
   }
 
@@ -187,13 +190,14 @@ export class Chat {
     const node = document.createElement('li'), who = document.createElement('b');
     node.dataset.from = id;
     node.hidden = this.#muted.has(id);
-    if (!node.hidden) this.$latest.textContent = `${name}: ${text}`;
+    node.dataset.line = `${name}: ${text}`;
     node.classList.toggle('is-me', id === me);
     who.textContent = name;
     who.style.setProperty('--c', colourOf(color));
     node.append(who, ' ', text);
     if (id !== me) node.append(button('chat-mute', id, 'Mute', name));
     this.#put(node, old);
+    this.#label();
     if (id === me) this.#toEnd();
   }
 
@@ -208,6 +212,9 @@ export class Chat {
     if (!old && !calm.matches) node.animate([{ opacity: 0, transform: 'translateX(1rem)' }, {}], { duration: 220, easing: 'cubic-bezier(.12,.8,.2,1)' });
     if (atEnd) this.#toEnd();
   }
+
+  // The button on a small screen carries the last line that may be seen.
+  #label() { this.$latest.textContent = [...this.$log.querySelectorAll('[data-line]:not([hidden])')].at(-1)?.dataset.line ?? 'Chat'; }
 
   #toEnd() { this.$log.scrollTop = this.$log.scrollHeight; }
 
