@@ -174,7 +174,7 @@ const inSlot = (x, y, z) => {
 const inGorge = (x, y, z) => {
   if (x < -170 || z > -950) return false;
   const { a, r } = beside(gorge, x, z, DAM_AT - 100, DAM_AT + 520), side = Math.sign(r) || 1, s = gorgeSection(a, side);
-  return Math.abs(r) < s.wall + (y > s.low ? 13 + s.bench + (y > MESA - 8 ? 66 : 0) : 5);
+  return Math.abs(r) < s.wall + (y > s.low ? 13 + s.bench + (y > MESA - 22 ? 62 : 0) : 5);
 };
 
 // ---- Sheets ----
@@ -186,8 +186,8 @@ const SHEETS = {
     columns: () => columns(0, gorge.length - 2, (a) => (a < DAM_AT - 50 ? 14 : a < FINISH_AT + 60 ? 2.35 : 7)),
   },
   wash: {
-    axis: wash, rows: WASH_ROWS, at: (a, side, name, t, frame, j) => washRow(a, side, j, name, t, frame), hole: inGorge,
-    columns: () => columns(0, wash.length - 2, (a) => (a < DIVE_AT - 80 ? 4.6 : 2.2)),
+    axis: wash, rows: WASH_ROWS, at: (a, side, name, t, frame, j) => washRow(a, side, j, name, t, frame), hole: inGorge, neat: true,
+    columns: () => columns(0, MOUTH_AT + 34, (a) => (a < DIVE_AT - 80 ? 4.6 : 2.2)),
   },
 };
 
@@ -201,7 +201,8 @@ function alongOf(name) {
   return list;
 }
 
-function sheet({ axis, rows, at, hole }, along) {
+// `neat` sheets give up their part of the mesa wherever the other canyon touches it.
+function sheet({ axis, rows, at, hole, neat = false }, along) {
   const J = rows.length - 1, wide = J * 2 + 1, count = along.length;
   const pos = new Float32Array(count * wide * 3), flow = new Uint8Array(count * wide), frame = { x: 0, z: 0, rx: 0, rz: 0, bend: 0 };
   for (let i = 0; i < count; i++) {
@@ -214,7 +215,7 @@ function sheet({ axis, rows, at, hole }, along) {
   }
   const void1 = new Uint8Array(count * wide);
   for (let k = 0; k < void1.length; k++) void1[k] = hole(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]) ? 1 : 0;
-  return { pos, flow, void1, along, count, wide, J, normal: normals(pos, count, wide) };
+  return { pos, flow, void1, along, count, wide, J, neat, normal: normals(pos, count, wide) };
 }
 
 function normals(pos, count, wide) {
@@ -241,7 +242,8 @@ function cut(s, from, stride) {
   }
   for (let c = 0; c < cols - 1 + hem * 2; c++) for (let j = 0; j < rows - 1; j++) {
     const a = c * rows + j, b = a + rows;
-    if (void1[source[a]] && void1[source[b]] && void1[source[a + 1]] && void1[source[b + 1]]) continue;
+    const gone = void1[source[a]] + void1[source[b]] + void1[source[a + 1]] + void1[source[b + 1]];
+    if (gone === 4 || (gone && s.neat && Math.abs(j * stride - s.J) > s.J * 0.72)) continue;
     // Split along the shorter diagonal, so ledges stay straight.
     const d1 = (p[a * 3] - p[b * 3 + 3]) ** 2 + (p[a * 3 + 1] - p[b * 3 + 4]) ** 2 + (p[a * 3 + 2] - p[b * 3 + 5]) ** 2, d2 = (p[b * 3] - p[a * 3 + 3]) ** 2 + (p[b * 3 + 1] - p[a * 3 + 4]) ** 2 + (p[b * 3 + 2] - p[a * 3 + 5]) ** 2;
     if (d1 < d2) index.push(a, b + 1, b, a, a + 1, b + 1); else index.push(a, a + 1, b, b, a + 1, b + 1);

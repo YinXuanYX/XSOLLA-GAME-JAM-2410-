@@ -42,7 +42,7 @@ export default {
   pads: [
     devil(140, 24, { beat: { every: 7, on: 4.2, phase: 2.6 } }), devil(262, -26, { beat: { every: 7, on: 4.2, phase: 0.8 } }), devil(388, 20, { beat: { every: 7, on: 4.2, phase: 6 } }),
     // The outlets at the foot of the dam open in turn. Their spray lifts whoever has come round too low.
-    valve(1478, -20, { beat: { every: 5, on: 2.8, phase: 0 } }), valve(1572, -20, { beat: { every: 5, on: 2.8, phase: 3.8 } }), valve(1666, -20, { beat: { every: 5, on: 2.8, phase: 2.5 } }),
+    valve(1478, -12, { beat: { every: 5, on: 2.8, phase: 0 } }), valve(1572, -12, { beat: { every: 5, on: 2.8, phase: 3.8 } }), valve(1666, -12, { beat: { every: 5, on: 2.8, phase: 2.5 } }),
   ],
   rides: [
     { kind: 'plane', from: 24, to: 432, r: -20, u: 20, speed: 72, every: 11, phase: 9.4 },
@@ -62,8 +62,7 @@ export default {
     fixed('sisters', 760, [-560, MESA - 4, -780], { yaw: 1.4, scale: 1.15 }), fixed('mitten', 1080, [-440, MESA - 4, -1190], { yaw: 2.2, scale: 1.1 }), fixed('mitten', 40, [-150, MESA - 5, 70], { yaw: -0.9 }),
     fixed('mitten', 1500, [330, MESA - 4, -1300], { yaw: 0.9, scale: 1.1 }), fixed('sisters', 2380, [610, MESA - 4, -760], { yaw: -0.4, scale: 1.2 }), fixed('table', 2100, [390, MESA - 5, -1010], { yaw: 0.9 }), fixed('mitten', 2600, [330, MESA - 4, -400], { yaw: 0.2 }), fixed('table', 3200, [300, MESA - 6, -70], { yaw: 2.0 }),
     // Down on the river.
-    across('bridge1', 1962), across('sunArch', FINISH_AT - 2),
+    fixed('dam', 1570), across('bridge1', 1962), across('sunArch', FINISH_AT - 2),
   ],
-  vistas: [['mitten', 400, -900, -34, 2.2], ['table', 900, -1300, 20, 2.6], ['sisters', 60, 1250, -40, 2.4], ['mitten', 1500, 1400, 40, 2.6], ['table', 2300, 1250, 70, 2.4], ['mitten', 1300, -1200, 40, 2.8], ['sisters', 1540, 60, 40, 2.6]],
   medals: { author: 43, gold: 49, silver: 61, bronze: 86 },
 };

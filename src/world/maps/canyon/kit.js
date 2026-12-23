@@ -1,5 +1,6 @@
 import { registerPrefab } from '../../prefabs.js';
 import { chunk, chunksOf } from './land.js';
+import { damPrefab } from './dam.js';
 import { STONES } from './stone.js';
 
 // The land itself, a piece for every stretch of canyon.
@@ -10,3 +11,4 @@ for (const { name, sheet, i } of LAND) registerPrefab(name, () => {
 });
 
 for (const [name, build] of Object.entries(STONES)) registerPrefab(name, build);
+registerPrefab('dam', damPrefab);
