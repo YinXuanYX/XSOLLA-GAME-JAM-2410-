@@ -101,11 +101,11 @@ export const TEETH = {
   tooth7: { seed: 7, cell: 2.35, list: [{ x: -36, z: 0, r: 18, h: 66, lean: [-3, 2], tip: 0.55 }, { x: 0, z: 5, r: 23, h: 100, lean: [4, -5], tip: 0.64 }, { x: 35, z: -4, r: 17, h: 78, lean: [6, 0], tip: 0.6 }, { x: 58, z: 3, r: 13, h: 38 }] },
 };
 
-// A tall tooth with a hole through it, 34 m wide, that you fly through.
+// A tall tooth with an eye right through it, 48 m wide and open down to the sea, that you fly through.
 export const needle = () => tooth({
   seed: 11, cell: 2.1, hang: 80, long: 5,
-  list: [{ x: 0, z: 0, r: 31, h: 108, lean: [4, 0], sx: 0.92, waist: 0.05 }, { x: 25, z: 5, r: 15, h: 60 }, { x: -27, z: -3, r: 13, h: 46 }],
-  cut: (x, y, z, d) => smax(d, 21.5 - Math.hypot(x, (y - 30) * 0.92) + Math.abs(z) * -0.12, 4),
+  list: [{ x: 0, z: 0, r: 34, h: 112, lean: [4, 0], sx: 0.88, waist: 0.02 }, { x: 37, z: 5, r: 14, h: 60 }, { x: -38, z: -3, r: 13, h: 46 }],
+  cut: (x, y, z, d) => smax(d, 24 + Math.abs(z) * 0.10 - Math.hypot(x, Math.max(0, y - 27) * 0.90) - Math.max(0, 6 - y) * 0.5, 4),
 });
 
 // The rock the great temple stands on.
@@ -150,7 +150,7 @@ export const arch = () => {
     min: [-104, -9, -42], max: [112, 98, 42], cell: 2.4, rough, reach: REACH,
     fine: (x, y, z, d) => d - relief(x, y, z, o, 0.95) + notch(y), shade: shadeWith(plain),
   });
-  return stalactites(g, { seed: 8, count: 100, long: 13, floor: 20 });
+  return stalactites(g, { seed: 8, count: 100, long: 8, floor: 20 });
 };
 
 // The drowned mountain: a sea cave that opens into a sinkhole, in world coordinates.
