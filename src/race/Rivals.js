@@ -15,6 +15,7 @@ const DETAIL = [[120, 0.055], [30, 0.021]];
 // On Low a pose lasts a little longer the smaller it is on the screen: [distance, seconds].
 const HOLD = [[45, 0.05], [15, 0.025]], UNSEEN = 0.1;
 const SIDES = ['left', 'right'];
+const HIDDEN = new THREE.MeshBasicMaterial({ visible: false });
 const _v = new THREE.Vector3(), _m = new THREE.Vector3();
 
 export const colorOf = (player) => new THREE.Color(COLORS[player?.color]?.hex ?? COLORS[0].hex);
@@ -27,6 +28,8 @@ export class Rivals {
     this.bodies = [];
     this.list = [];
     this.byId = new Map();
+    this.shapes = new THREE.Group();
+    scene.add(this.shapes);
     this.lines = new RopeSet(Array.from({ length: (SEATS - 1) * 2 }, (_, i) => SIDES[i % 2]), { shy: true });
     fx.add(this.lines.mesh);
     scene.add(this.lines.claws);
@@ -64,6 +67,7 @@ export class Rivals {
       this.wakes.reset(track);
     }
     this.lines.reset();
+    this.shapes.clear();
     this.crowd?.dispose();
     this.crowd = null;
     this.close = false;
@@ -82,12 +86,18 @@ export class Rivals {
   #place() {
     this.crowd?.dispose();
     this.crowd = null;
-    if (!this.list.length) return;
-    const avatars = this.list.map((r) => r.body.avatar), together = this.quality?.light && !this.close;
+    this.shapes.clear();
+    if (!this.list.length || !this.quality) return;
+    const avatars = this.list.map((r) => r.body.avatar), together = this.quality.light && !this.close;
     for (const avatar of avatars) together ? this.#leave(avatar) : this.scene.add(avatar.object3D, avatar.scarf.mesh);
     if (!together) {
-      // Every shape they can take on the way is built now, not when somebody first flies off.
-      for (const { look } of avatars) for (const [, cell] of DETAIL) courierGeometry(look.crest, cell);
+      // Nobody is in sight while a race loads. So every shape they can take on the way is built now, and goes to the graphics
+      // card with the frame that is drawn behind the title card.
+      if (!this.close) for (const crest of new Set(avatars.map((a) => a.look.crest))) for (const cell of [0, ...DETAIL.map((d) => d[1])]) {
+        const shape = new THREE.Mesh(courierGeometry(crest, cell), HIDDEN);
+        shape.frustumCulled = shape.matrixAutoUpdate = false;
+        this.shapes.add(shape);
+      }
       return;
     }
     this.crowd = new Crowd(avatars, this.quality.flat);
