@@ -61,6 +61,9 @@ export default {
     fixed('mitten', 200, [-590, MESA - 4, -330], { yaw: 0.35 }), fixed('sisters', 300, [-150, MESA - 4, -330], { yaw: -0.5 }), fixed('table', 60, [-600, MESA - 6, 60], { yaw: 1.1 }), fixed('table', 640, [-90, MESA - 5, -700], { yaw: 0.3 }),
     fixed('sisters', 760, [-560, MESA - 4, -780], { yaw: 1.4, scale: 1.15 }), fixed('mitten', 1080, [-440, MESA - 4, -1190], { yaw: 2.2, scale: 1.1 }), fixed('mitten', 40, [-150, MESA - 5, 70], { yaw: -0.9 }),
     fixed('mitten', 1500, [330, MESA - 4, -1300], { yaw: 0.9, scale: 1.1 }), fixed('sisters', 2380, [610, MESA - 4, -760], { yaw: -0.4, scale: 1.2 }), fixed('table', 2100, [390, MESA - 5, -1010], { yaw: 0.9 }), fixed('mitten', 2600, [330, MESA - 4, -400], { yaw: 0.2 }), fixed('table', 3200, [300, MESA - 6, -70], { yaw: 2.0 }),
+    // Balloons went up this morning. Anything solid can be hooked, so they are part of the line for whoever dares.
+    ...[[0, 84, -52, 158], [1, 150, 78, 172], [2, 214, -88, 186], [1, 300, 62, 164], [0, 404, -70, 170]].map(([k, s, r, y]) => { const p = track.place(s, r, 0); return fixed(`balloon${k}`, s, [p.x, y, p.z], { yaw: s }); }),
+    ...[[2, 1010, -640, 214], [0, 480, -930, 236], [1, -10, -330, 188], [2, 170, -180, 176], [0, -60, 60, 168], [1, -210, 210, 150]].map(([k, x, z, y], i) => fixed(`balloon${k}`, 2400 + i * 180, [x, y, z], { yaw: i })),
     // Down on the river.
     fixed('dam', 1570), across('bridge1', 1962), across('sunArch', FINISH_AT - 2),
   ],

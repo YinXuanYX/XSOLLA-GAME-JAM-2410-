@@ -27,7 +27,7 @@ vec3 leafTone(float seed, float hue, float bright) {
   return c * (0.35 + 1.05 * bright);
 }`;
 
-function material(sheet) {
+function material(sheet, tone) {
   const m = new THREE.MeshLambertMaterial({ map: sheet, alphaTest: 0.4, side: THREE.DoubleSide, alphaToCoverage: true });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, ATMOS, { tDetail: { value: detailTexture() } });
@@ -40,7 +40,7 @@ function material(sheet) {
         gl_Position = projectionMatrix * mvPosition;`)
       .replace('#include <worldpos_vertex>', 'vec4 worldPosition = world;')}`;
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec4 vLeaf; varying float vSeed, vFar;\n${TONE}`)
+      .replace('#include <common>', `#include <common>\nvarying vec4 vLeaf; varying float vSeed, vFar;\n${tone}`)
       .replace('#include <map_fragment>', /* glsl */ `
         vec4 leafTexel = texture2D(map, vMapUv);
         // Shrunken leaves average away to nothing, so far mips get their cover back.
@@ -61,7 +61,7 @@ function material(sheet) {
           reflectedLight.directDiffuse += uSunCol * shine * shade * 0.030;
         }`);
   };
-  m.customProgramCacheKey = () => 'lagoon-jungle';
+  m.customProgramCacheKey = () => `jungle-${tone.length}`;
   return m;
 }
 
@@ -143,8 +143,11 @@ const CHUNK = 56;
 const _view = new THREE.Matrix4(), _frustum = new THREE.Frustum();
 
 // All plants of the map, kept in square chunks. Whatever is in view is packed into one draw per kind and detail.
+// `tone` is GLSL for `vec3 leafTone(float seed, float hue, float bright)`, `dress(name, geometry)` may change a plant, and
+// `rooms` says whether the rock of Azure Teeth hides some of them.
 export class Jungle {
-  constructor(plants) {
+  constructor(plants, { tone = TONE, dress = (name, g) => g, rooms = true } = {}) {
+    this.rooms = rooms;
     this.root = new THREE.Group();
     const sheet = leafSheet(), chunks = new Map(), totals = Object.fromEntries(PLANT_NAMES.map((n) => [n, 0]));
     for (const [name, e] of plants) {
@@ -161,10 +164,10 @@ export class Jungle {
       sphere.radius += 9;
       return { sphere, mode: -1, kinds: [...c.kinds].map(([name, list]) => ({ at: PLANT_NAMES.indexOf(name), count: list.length, data: Float32Array.from(list.flat()) })) };
     });
-    this.full = material(sheet);
+    this.full = material(sheet, tone);
     this.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: sheet, alphaTest: 0.4, side: THREE.DoubleSide });
     this.meshes = PLANT_NAMES.map((name) => [false, true].map((far) => {
-      const mesh = new THREE.InstancedMesh(plantGeometry(name, far), this.full, Math.max(1, totals[name]));
+      const mesh = new THREE.InstancedMesh(dress(name, plantGeometry(name, far)), this.full, Math.max(1, totals[name]));
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = mesh.matrixAutoUpdate = false;
       mesh.receiveShadow = !far;
@@ -199,7 +202,7 @@ export class Jungle {
   update(camera, shadow) {
     _frustum.setFromProjectionMatrix(_view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     let changed = false;
-    const eye = camera.position, room = roomAt(eye);
+    const eye = camera.position, room = this.rooms ? roomAt(eye) : null;
     for (const c of this.chunks) {
       const d = c.sphere.distanceToPoint(eye), seen = d < this.reach && !(room && hidden(room, c.sphere)) && _frustum.intersectsSphere(c.sphere), cast = Boolean(shadow) && room !== 'cave' && d < 90 && shadow.intersectsSphere(c.sphere);
       // Far chunks thin out in steps, and every plant left stands for its lost neighbours.

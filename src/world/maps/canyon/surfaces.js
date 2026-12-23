@@ -36,9 +36,9 @@ const STONE = /* glsl */ `
   // Old dunes: fine lines that lean one way in one bed and the other way in the next.
   float bed = h / 7.5 + (a.r - 0.5) * 1.2, id = floor(bed), lean = (hash1(id) - 0.5) * 0.95, lineAt = h + lean * side * (1.0 - flow * 0.7);
   float lines = mix(0.5, texture2D(tDetail, vec2(across * 0.012 + id * 0.37, lineAt * 0.21)).a, edge), seam = smoothstep(0.0, 0.09, min(fract(bed), 1.0 - fract(bed)) + (d.r - 0.5) * 0.07);
-  rock *= mix(1.0, 0.70 + 0.62 * lines, middle * (0.62 + 0.38 * flow)) * mix(1.0, mix(0.70, 1.0, seam), wide * 0.8 * (1.0 - flow * 0.6));
+  rock *= mix(1.0, 0.70 + 0.62 * lines, middle * (0.62 + 0.38 * flow)) * mix(1.0, mix(0.70, 1.0, seam), wide * 0.8 * (1.0 - flow * 0.6) * steep);
   rock *= mix(0.86, 1.10, thin) * mix(0.88, 1.10, d.b);
-  float crack = mix(1.0, smoothstep(0.0, 0.13, b.g), smoothstep(0.47, 0.64, a.a * 0.5 + b.r * 0.5) * 0.85 * (1.0 - flow * 0.8));
+  float crack = mix(1.0, smoothstep(0.0, 0.13, b.g), smoothstep(0.47, 0.64, a.a * 0.5 + b.r * 0.5) * 0.85 * (1.0 - flow * 0.8) * mix(0.35, 1.0, steep));
   rock *= mix(0.62, 1.0, crack);
   // Desert varnish: black and wine-red curtains hung from the rim and from every ledge.
   float turn = smoothstep(0.3, 0.7, n.x * n.x / (n.x * n.x + n.z * n.z + 1e-4));
@@ -113,7 +113,23 @@ export const CONCRETE = /* glsl */ `
   col *= mix(0.45, 1.0, vColor.r);
 `;
 
+// Doped cloth and painted metal, a little dusty. The colour is the vertex's own, its last channel the gloss.
+const ENAMEL = /* glsl */ `
+  vec4 b = tri(vW, n, 0.31), d = tri(vW, n, 1.7); float gloss = vColor.a;
+  col = vColor.rgb * vColor.rgb * mix(0.86, 1.06, d.r); col = mix(col, vec3(0.36, 0.20, 0.11), smoothstep(0.62, 0.86, b.r) * 0.30);
+  rough = mix(0.92, 0.24, gloss) + (b.r - 0.5) * 0.12; metal = 0.0; bump = d.b * 0.002;
+`;
+// Balloon silk: light comes through it, and every seam pulls it into a fold.
+const SILK = /* glsl */ `
+  vec4 b = tri(vW, n, 0.11), d = tri(vW, n, 0.9);
+  col = vColor.rgb * vColor.rgb * mix(0.90, 1.05, b.r) * mix(0.94, 1.03, d.b); rough = 0.62;
+  float behind = max(0.0, -dot(n, uSunDir));
+  glow = col * uSunCol * (0.030 + 0.105 * behind) * vColor.a + col * vec3(1.0, 0.62, 0.30) * 0.10 * vColor.a;
+`;
+
 export const surfaces = {
+  enamel: { flat: 0, body: ENAMEL, colors: true, light: 'vec3(0.6,0.3,0.2)' },
+  silk: { flat: 0, body: SILK, colors: true, light: 'vec3(0.7,0.4,0.2)' },
   concrete: {
     flat: 0, body: CONCRETE, pars: `#define HUB_X 50.0\n${pars}`, colors: true, sunlight: 'sunHere(vColor.g)', ambient: 'mix(0.3, 1.0, vColor.r)',
     light: 'vec3(0.42,0.38,0.32)',
