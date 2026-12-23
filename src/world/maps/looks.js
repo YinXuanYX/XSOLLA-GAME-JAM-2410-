@@ -5,9 +5,10 @@ import { Drift } from '../scenery.js';
 import skyline from './skyline/look.js';
 import caldera from './caldera/look.js';
 import lagoon from './lagoon/look.js';
+import canyon from './canyon/look.js';
 
 // How each race map looks, by biome. Importing this files its sky, colours, weather and surfaces with the renderer.
-export const LOOKS = { neon: skyline, ember: caldera, tide: lagoon };
+export const LOOKS = { neon: skyline, ember: caldera, tide: lagoon, gorge: canyon };
 
 for (const [biome, look] of Object.entries(LOOKS)) {
   MOODS[biome] = look.mood;

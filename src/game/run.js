@@ -90,7 +90,7 @@ export class Run {
       this.emit('crash', { strength: flight.impact });
       this.#breakFlow(0.35);
     }
-    if (flight.position.y < level.deathY) return this.#die('fall');
+    if (flight.position.y < this.floor) return this.#die('fall');
     if (level.solids.touched?.lethal) return this.#die('thorn');
 
     if (this.state === 'running') {
@@ -102,6 +102,9 @@ export class Run {
       this.bestFlow = Math.max(this.bestFlow, this.flow);
     }
   }
+
+  // Below this you have fallen.
+  get floor() { return this.level.deathY; }
 
   #hooked() { return this.flight.hooks.left.active || this.flight.hooks.right.active; }
 

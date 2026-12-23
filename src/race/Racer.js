@@ -89,6 +89,13 @@ export class Racer extends Run {
     }
   }
 
+  // A wave with a `depth` leaves the water that much higher behind it.
+  get floor() {
+    let y = this.level.deathY;
+    for (const { plan } of this.waves ?? []) if (plan.depth && this.s > plan.from && this.s < Math.min(plan.to, plan.from + (this.time - plan.at) * plan.speed)) y = Math.max(y, (plan.y ?? 0) + plan.depth + 1.7);
+    return y;
+  }
+
   // The start signal. A hook pressed right on it is a perfect start.
   begin() {
     if (this.state !== 'grid') return;

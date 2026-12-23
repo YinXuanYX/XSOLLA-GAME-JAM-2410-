@@ -18,10 +18,12 @@ const browser = await puppeteer.launch({
 try {
   const page = await browser.newPage();
   page.on('console', (m) => m.type() === 'error' && console.log('[error]', m.text().slice(0, 400)));
-  page.on('pageerror', (e) => console.log('[pageerror]', e.message));
+  // A page that breaks while it starts never gets ready, so there is nothing to wait for.
+  const broken = new Promise((_, reject) => page.on('pageerror', (e) => { console.log('[pageerror]', e.stack ?? e.message); reject(new Error('The page broke while starting.')); }));
+  broken.catch(() => {});
   await page.evaluateOnNewDocument((q) => localStorage.setItem('aerohook.v5', JSON.stringify({ settings: { quality: q } })), quality);
   await page.goto(`http://localhost:${opt('port', 3123)}/?course=${id}&fixed`, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.game?.state.run && !document.getElementById('boot'), { timeout: 90000 });
+  await Promise.race([broken, page.waitForFunction(() => window.game?.state.run && !document.getElementById('boot'), { timeout: 60000 })]);
   const length = await page.evaluate((id) => {
     document.querySelector('.ah-ui').style.display = 'none';
     game.view(id, 100);

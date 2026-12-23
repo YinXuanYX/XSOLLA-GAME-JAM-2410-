@@ -14,7 +14,30 @@ vec4 cloudsAt(vec3 d, float lod) {
   return c * smoothstep(-0.002, 0.004, d.y);
 }`;
 
-const MARCH = /* glsl */ `
+const TEETH = /* glsl */ `
+float h11(float x) { return fract(sin(x * 127.1 + 11.3) * 43758.5453); }
+// Rows of teeth too far away to be worth building, each paler than the one before.
+vec4 teeth(float a, float y) {
+  vec4 sum = vec4(0.0);
+  for (int k = 0; k < 4; k++) {
+    float n = float(k), cells = 26.0 + n * 17.0, u = a * 0.15915494 * cells + n * 7.3, top = 0.0, side = 0.0;
+    for (int i = -1; i <= 1; i++) {
+      float id = floor(u) + float(i), wrap = mod(id, cells), r1 = h11(wrap + n * 40.0), r2 = h11(wrap * 1.7 + n * 13.0), x = (u - id - 0.5 - (r1 - 0.5) * 0.6) / (0.24 + 0.34 * r2);
+      float notchy = 0.10 * sin(u * 23.0 + r1 * 30.0) + 0.06 * sin(u * 61.0), h = step(0.22, r2) * (0.35 + 0.65 * h11(wrap * 3.1 + n)) * (1.0 - pow(min(1.0, abs(x)), 3.4)) * (1.0 + notchy);
+      if (h > top) { top = h; side = x; }
+    }
+    top *= 0.082 - n * 0.015;
+    // The foot of each row is lost in sea haze.
+    float cover = smoothstep(0.0014, -0.0014, y - top) * smoothstep(-0.001, 0.017 - n * 0.002, y) * (1.0 - sum.a);
+    float sunward = smoothstep(-0.8, 0.8, side * sign(sin(a - atan(uSunDir.x, -uSunDir.z)) * -1.0));
+    vec3 c = mix(mix(vec3(0.075, 0.115, 0.085), vec3(0.27, 0.27, 0.235), sunward * 0.7 + 0.2 * sin(u * 37.0)), uHorizon * 0.96 + uMid * 0.06, 0.50 + n * 0.125 + 0.22 * smoothstep(0.028, 0.0, y));
+    sum += vec4(c * cover, cover);
+  }
+  return sum;
+}`;
+
+// `horizon` is GLSL for `vec4 teeth(float a, float y)`: what stands on the skyline at angle `a`, height `y`, premultiplied.
+const march = (horizon) => /* glsl */ `
 precision highp sampler3D;
 varying vec2 vUv; uniform sampler3D tVolume; uniform vec2 uStrip; uniform float uSteps; uniform vec3 uLit, uShade;
 ${SKY_GLSL}
@@ -36,26 +59,7 @@ float density(vec3 p, float lod) {
   float d = hull + (bulk - 0.56) * 1.30 + (knots - 0.55) * 0.85 - (1.0 - curls) * 0.34;
   return clamp(d * 1.9, 0.0, 1.0);
 }
-float h11(float x) { return fract(sin(x * 127.1 + 11.3) * 43758.5453); }
-// Rows of teeth too far away to be worth building, each paler than the one before.
-vec4 teeth(float a, float y) {
-  vec4 sum = vec4(0.0);
-  for (int k = 0; k < 4; k++) {
-    float n = float(k), cells = 26.0 + n * 17.0, u = a * 0.15915494 * cells + n * 7.3, top = 0.0, side = 0.0;
-    for (int i = -1; i <= 1; i++) {
-      float id = floor(u) + float(i), wrap = mod(id, cells), r1 = h11(wrap + n * 40.0), r2 = h11(wrap * 1.7 + n * 13.0), x = (u - id - 0.5 - (r1 - 0.5) * 0.6) / (0.24 + 0.34 * r2);
-      float notchy = 0.10 * sin(u * 23.0 + r1 * 30.0) + 0.06 * sin(u * 61.0), h = step(0.22, r2) * (0.35 + 0.65 * h11(wrap * 3.1 + n)) * (1.0 - pow(min(1.0, abs(x)), 3.4)) * (1.0 + notchy);
-      if (h > top) { top = h; side = x; }
-    }
-    top *= 0.082 - n * 0.015;
-    // The foot of each row is lost in sea haze.
-    float cover = smoothstep(0.0014, -0.0014, y - top) * smoothstep(-0.001, 0.017 - n * 0.002, y) * (1.0 - sum.a);
-    float sunward = smoothstep(-0.8, 0.8, side * sign(sin(a - atan(uSunDir.x, -uSunDir.z)) * -1.0));
-    vec3 c = mix(mix(vec3(0.075, 0.115, 0.085), vec3(0.27, 0.27, 0.235), sunward * 0.7 + 0.2 * sin(u * 37.0)), uHorizon * 0.96 + uMid * 0.06, 0.50 + n * 0.125 + 0.22 * smoothstep(0.028, 0.0, y));
-    sum += vec4(c * cover, cover);
-  }
-  return sum;
-}
+${horizon}
 void main() {
   vec2 q = vec2(vUv.x, mix(uStrip.x, uStrip.y, vUv.y));
   float a = (q.x - 0.5) * 6.2831853, y = q.y * q.y * 0.86, flatten = sqrt(max(0.0, 1.0 - y * y));
@@ -110,7 +114,8 @@ void main() {
 }`;
 
 export class CloudDome {
-  constructor() {
+  constructor(horizon = TEETH) {
+    this.horizon = horizon;
     this.root = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       uniforms: { ...ATMOS, tSky: { value: null }, uUnproject: { value: new THREE.Matrix4() } },
       vertexShader: `uniform mat4 uUnproject; varying vec3 vDir;
@@ -147,7 +152,7 @@ export class CloudDome {
     const w = this.wide, h = w / 4, strips = Math.max(4, h / 64), options = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, wrapS: THREE.RepeatWrapping, magFilter: THREE.LinearFilter };
     const raw = new THREE.WebGLRenderTarget(w, h, { ...options, minFilter: THREE.LinearFilter });
     this.target = new THREE.WebGLRenderTarget(w, h, { ...options, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true });
-    const pass = new Pass(MARCH, { ...ATMOS, tVolume: cloudVolume(), uStrip: new THREE.Vector2(), uSteps: this.steps, uLit: new THREE.Vector3(...mood.cloudLit), uShade: new THREE.Vector3(...mood.cloudShade) });
+    const pass = new Pass(march(this.horizon), { ...ATMOS, tVolume: cloudVolume(), uStrip: new THREE.Vector2(), uSteps: this.steps, uLit: new THREE.Vector3(...mood.cloudLit), uShade: new THREE.Vector3(...mood.cloudShade) });
     const was = renderer.getRenderTarget();
     // In strips, so a slow GPU never sits on one long draw.
     for (let i = 0; i < strips; i++) {

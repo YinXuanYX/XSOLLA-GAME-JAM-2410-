@@ -92,6 +92,8 @@ const VERT_BODY = /* glsl */ `
 // Each recipe sets `col`, `rough`, `metal`, `bump` (height, metres-ish) and `glow`. `slope` is relief whose steepness is
 // known, from triSlope, and stays smooth up close where `bump` does not. With `shade: true`
 // it sets `shade` instead of `bump`: the finished normal in world space.
+// `colors: true` hands the mesh's vertex colours to the body as `vColor`. `sunlight` and `ambient` are how much of the
+// sun and of the light from all around gets here, for places that know it beforehand.
 const ROCK = /* glsl */ `
   vec4 a = tri(vW, n, 0.013);
   vec3 warped = vW + (a.rrb - 0.5) * vec3(9.0, 4.0, 9.0);
@@ -226,7 +228,7 @@ export function surface(kind, instanced = false) {
   if (!recipe) throw new Error(`Unknown surface "${kind}"`);
   U.tDetail.value = detailTexture();
   U.tSlope.value = slopeTexture();
-  const m = new THREE.MeshStandardMaterial({ vertexColors: kind === 'statue' });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: kind === 'statue' || Boolean(recipe.colors) });
   m.userData.kind = kind;
   const own = m.userData.own = recipe.uniforms?.(), pars = own ? 'varying vec2 vS;\n' : '';
   m.onBeforeCompile = (shader) => {
@@ -257,6 +259,8 @@ export function surface(kind, instanced = false) {
           ${recipe.shade ? 'normal = normalize(mat3(viewMatrix) * shade);' : ''}
         }`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = glow;')
+      .replace('#include <lights_fragment_begin>', recipe.sunlight ? THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `$& directLight.color *= ${recipe.sunlight};`) : '#include <lights_fragment_begin>')
+      .replace('#include <aomap_fragment>', recipe.ambient ? `reflectedLight.indirectDiffuse *= ${recipe.ambient}; reflectedLight.indirectSpecular *= ${recipe.ambient};` : '#include <aomap_fragment>')
       .replace('#include <opaque_fragment>', /* glsl */ `
         if (uDetail > 0.5 && length(vViewPosition) < 165.0) {
           vec3 worldNormal = inverseTransformDirection(normal, viewMatrix);
