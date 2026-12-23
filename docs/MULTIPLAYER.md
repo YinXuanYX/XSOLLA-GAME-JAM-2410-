@@ -4,14 +4,28 @@ Goal: up to eight people race the same map at the same time, in a browser, withi
 
 ## What a player does
 
-1. **Race online** on the title screen. Type a name, pick a colour.
-2. **Quick race** joins an open room. **Create room** makes a private one with a four-letter code and a link. **Join** takes a code. Opening a link goes straight into the room.
-3. In the lobby everyone votes for a map and gets ready. The most votes win. A tie is drawn by lot, and everyone watches the draw.
+1. **Custom lobby** on the title screen, or key 3. Type a name, pick a colour.
+2. **Create** makes a private lobby with a four-letter code and a link. **Join** takes a code. **Quick join** goes to whoever is online. Opening a link goes straight into the lobby.
+3. In the lobby everyone votes for a map. The most votes win. A tie is drawn by lot, and everyone watches the draw. One line says what the lobby waits for, and one button (R) helps it along: **Start race** for the host of a private lobby, **Ready up** for everybody else.
 4. The map loads behind a title card, then 3, 2, 1, go.
 5. Race. After the first racer is home the others have 30 seconds.
 6. Results give points. A cup is four races. Then the vote opens again.
 
-Bots fill empty seats, so one person can always race.
+Bots fill empty seats, so one person can always race. Everyone can chat in the lobby, during the race and on the results.
+
+## The title screen
+
+A bot flies a course behind the menu, and a line names that course. The number keys 1 to 5 press the entries.
+
+| Key | Entry | |
+| --- | --- | --- |
+| 1 | Play | The courses, flown alone |
+| 2 | Ranked | Not built yet |
+| 3 | Custom lobby | Everything in this document |
+| 4 | Profile | Not built yet |
+| 5 | Shop | Not built yet |
+
+An entry that is not built yet is marked **Soon**. Pressing it stays on the title, and the line under the menu says why.
 
 ## What makes it a race
 
@@ -28,7 +42,8 @@ Bots fill empty seats, so one person can always race.
 | Catch-up | The further back you are, the more Flow you earn and the better the relics |
 | Live standings | Place, gaps in seconds, everyone on a course bar |
 | Watching | Finished and late players follow the others |
-| Emotes | Six of them. There is no free text, so nobody has to moderate it |
+| Emotes | Six of them, on keys 1 to 6 |
+| Chat | Free text for everyone in the room, before, during and after the race. See [Chat](#chat) |
 
 Flight constants stay frozen. Everything above works through Flow, wind, boosts and hook points that already existed.
 
@@ -46,7 +61,7 @@ Flight constants stay frozen. Everything above works through Flow, wind, boosts 
 
 | Phase | Ends when |
 | --- | --- |
-| lobby | Open room: 20 s after the first person is in, 3 s once every person is ready, and never under 8 s after someone joins, ready or not. Private room: at once when the host starts it, or 3 s after everyone is ready, with a timer of 20 s only between the races of a cup |
+| lobby | Open room: 20 s after the first person is in, 3 s once every person is ready, and never under 8 s after someone joins, ready or not. Private room: at once when the host starts it, with a timer of 20 s only between the races of a cup. The server would also start it 3 s after every person is ready, but the host has no ready button |
 | draw | Time |
 | load | Every person has sent `loaded`, or time. Right after the server starts it also waits for the server's own copy of the map |
 | grid | `startAt` |
@@ -54,12 +69,13 @@ Flight constants stay frozen. Everything above works through Flow, wind, boosts 
 | results | Time, or as soon as every person is ready |
 
 - Someone who arrives after `lobby` watches until the next one.
-- A dropped player keeps the seat for 20 s and comes back with their token. A racer who leaves mid-race is out.
+- A dropped player keeps the seat for 20 s and comes back with their token. In the lobby of a private room it is 180 s, because sending the invite from a phone cuts the line. A racer who leaves mid-race is out.
 - The host is the person who has been there longest. A room with no people closes.
+- Whoever becomes host in the lobby of a private room is no longer ready, because their button now starts the race.
 - Grid: random for the first race, then the points leader starts last. It is drawn when `load` begins, because the game builds the map around its own slot.
 - A cup ends after `CUP_RACES`. Its last results phase has `cup.over: true` and then points and wins go back to zero.
 - A host whose connection dropped is passed over until they are back. `bots` changed during a race counts from the next lobby.
-- Quick race picks the fullest open room in `lobby` or `results`, or opens one. In an open room it does nothing.
+- `quick` picks the fullest open room in `lobby` or `results`, or opens one. In an open room it does nothing.
 - A name or colour that cannot be had is not an error. The room shows what you got: no two people share a colour, and an empty name keeps the old one.
 - Someone who does nothing for 15 minutes is taken out with `gone: closed`.
 
@@ -68,9 +84,19 @@ Flight constants stay frozen. Everything above works through Flow, wind, boosts 
 - Ids fit in one byte. People get 1 to 239 across the whole server, and each room numbers its bots from 240.
 - People take eight seats at most. Bots fill a room to six racers, with at least three of them while there are seats, and step aside for people in the lobby. They never come or go during a race, so with late watchers `players` can be longer than eight.
 - `players` is who is in the room now. A person who leaves is gone from it at once, while `grid` and `results` can still name them. Remember the names you have seen.
-- Closing the socket with code 1000 is leaving. Any other way of losing it keeps the seat for 20 s.
+- Closing the socket with code 1000 is leaving. Any other way of losing it keeps the seat for a while.
 - When a second tab takes the seat over, the first one gets `gone: replaced` and then a new `welcome`. It stays connected as somebody new.
 - After `error: version`, and after `error: busy` in answer to `hello`, the server hangs up.
+
+### Chat
+
+- Everyone in the room reads every line, latecomers and people who watch too. Bots say nothing.
+- A line is plain text of up to 120 characters. `cleanChat` in `protocol.js` drops control characters, invisible ones and piled up accents, on both sides. Emoji stay. The game only ever shows a line as text.
+- A line carries the name and colour of its writer, because they may have left by the time someone reads it.
+- At most five lines in 8 s for each person. The game holds the sixth back, says why and leaves it in the field. The server counts too, with 1.5 s of slack for lines that arrive bunched up, and answers `hush` with the text it refused. Its count belongs to the person, so leaving and rejoining does not reset it.
+- The room keeps its last 40 lines and sends them to whoever joins or comes back. `n` goes up by one with every line, so the game skips what it already has.
+- Mute works on your own screen only. It hides what that person has said and will say, until you press Undo or leave the room.
+- The limits are in `CHAT`. Nobody moderates what people write, and nothing is stored after the room closes.
 
 ### Votes, fairness and results
 
@@ -103,6 +129,7 @@ Flight constants stay frozen. Everything above works through Flow, wind, boosts 
 | `use` | `kind` |
 | `blocked` | `from`, `kind`: my ward ate it |
 | `emote` | `index` |
+| `chat` | `text`. In every phase |
 | binary | `packMotion(MOTION.up, [snapshot])` |
 
 ### Server to game
@@ -113,7 +140,7 @@ Flight constants stay frozen. Everything above works through Flow, wind, boosts 
 | `pong` | `t`, `now` |
 | `room` | The whole room, on every change. See below |
 | `gone` | `reason`: `left`, `closed`, `replaced` |
-| `error` | `code`: `no-room`, `full`, `version`, `busy`, and `text` to show |
+| `error` | `code`: `no-room`, `full`, `version`, `busy`, `often` (too many rooms entered in a row), and `text` to show |
 | `item` | `kind` |
 | `strike` | `from`, `to`, `kind`. Sent to everyone. The target applies it with `Racer.strike` |
 | `used` | `id`, `kind`. For the effect on other screens |
@@ -121,6 +148,8 @@ Flight constants stay frozen. Everything above works through Flow, wind, boosts 
 | `gate` | `id`, `index`, `t` |
 | `finish` | `id`, `t`, `place` |
 | `emote` | `id`, `index` |
+| `chat` | `lines: [{ n, id, name, color, text }]`. One new line to everyone, or up to 40 old ones to whoever joins or comes back |
+| `hush` | `text`: your line, refused because it came too soon after the others |
 | binary | `packMotion(MOTION.down, snapshots)`, everyone in the race, 20 times a second in `grid` and `race` |
 
 ```js
@@ -161,21 +190,22 @@ The UI only draws what it is given and reports what was pressed. `UI` handlers g
 
 ```js
 onRace(action, data)
-// 'open'                the title's Race online was pressed. The game answers with ui.race.home(...)
+// 'open'                the title's Custom lobby was pressed. The game answers with ui.race.home(...)
 // 'close'               back to the title from home
 // 'quick' 'create' 'join' { code }   'leave'
 // 'profile' { name, color }   'vote' { map }   'ready' { on }   'option' { bots }   'start'
 // 'emote' { index }   'watch' { step }   step is -1 or 1, who to follow while watching
+// 'chat' { text }       a cleaned line that is within the limit
 ```
 
-Every one of these is a press. 'vote' has `map: null` when the player takes a vote back. 'leave' comes after a second press, and the game answers at once with `home(...)` or `close()`. On 'close' the UI is already back on the title.
+Every one of these is a press. The lobby's one button reports 'start' for the host of a private lobby and 'ready' for everybody else. 'vote' has `map: null` when the player takes a vote back. 'leave' comes after a second press, and the game answers at once with `home(...)` or `close()`. On 'close' the UI is already back on the title.
 
 ```js
 ui.race.home({ profile: { name, color }, link, error, code })
 // link: 'connecting' | 'online' | 'offline'. error: text or null. code: prefilled from an invite link, or null
 ui.race.room(room, { me, now, courses, invite })
 // Called for every `room` message and in every phase. The UI picks its screen from room.phase:
-//   lobby    players, map cards with live votes, ready, invite, bots, timer
+//   lobby    players, map cards with live votes, chat, invite, bots, timer, and one button to start or get ready
 //   draw     the vote result. A tie spins between room.tied and lands on room.map
 //   load     title card of the map, who is ready
 //   grid     HUD with the grid order
@@ -193,8 +223,11 @@ ui.race.frame(dt, live)                          // every drawn frame in grid an
 // }
 ui.race.callout({ title, line, tone })   // big centre text for 1.4 s. tone: 'good' | 'bad' | 'info'
 ui.race.emote(id, index)                 // over that racer's plate in a race, beside their name in the lobby
+ui.race.say(lines)                       // chat lines as the server sent them, repeats included. Returns true when somebody else said something new
+ui.race.hush(text)                       // the server refused this line. It goes back into an empty field, with the reason
 ui.race.link(state)                      // optional, in a room: 'online' | 'connecting' | 'offline'. Anything but online shows a notice outside the race
 ui.race.close()                          // leaves every race screen
+ui.flying(course)                        // names the course that the bot behind the title flies
 ui.showPause({ race: true })             // Resume, Settings, Edit controls, Leave race. The race goes on behind it
 ```
 
@@ -204,11 +237,17 @@ ui.showPause({ race: true })             // Resume, Settings, Edit controls, Lea
 - A row in `standings` may also have `left: true` (gone for good, `out` alone reads as down for a moment) and `state`: 'ward', 'gale' or 'jam', shown as an icon beside a rival.
 - The draw moves 16 cards along `16 * (1 - (1 - t) ** 2.2)`, the curve `drawTick` follows.
 - The results stay at the sides and leave the middle of the picture to the podium. Only the name of a cup champion sits at the top.
-- `ui.race` handles its own keys on the capture phase and calls `preventDefault`: R for ready, 1 to 6 for emotes in a room and in a race, left and right (or A and D) while `watching` is set. All other keys in a race stay with the game.
+- `ui.race` handles its own keys on the capture phase and calls `preventDefault`: R for the lobby's button and for Continue on the results, T for the chat, 1 to 6 for emotes in a room and in a race, Enter for the chat in a race, left and right (or A and D) while `watching` is set. All other keys in a race stay with the game.
+- The entry page opens with the focus on Create, or on Join when a code is filled in. Going back to the title puts the focus on Custom lobby.
+- `lobbyNext` and `seating` in `race/logic.js` decide the button, the line beside it and the order of the list: people, bots, open seats. For 1.5 s after the button has changed between Start race and Ready up it ignores presses, so nobody starts a race by accident.
+- `race/Chat.js` is one chat for the whole visit to a room, above all screens. `data-view` on `.chat` is `panel` for the whole chat or `feed` for the newest lines. The panel is always there on a wide screen. On a small one a button opens it, with the last line and the number of unread ones on it. In a race new lines stay for 9 s.
+- While the field has the focus every key belongs to the text and none reaches the game. Only up and down lead out of it, outside a race. Enter sends. In a race sending, or Enter on an empty line, closes the chat, elsewhere it stays open. Esc leaves the field and keeps the draft, and only another Esc is about leaving the lobby.
+- Someone who is writing keeps the field through every change of phase, also into the race. A field without a key for 2 s closes when the race starts, and so does the keyboard of a phone. The draft stays in both cases.
+- The chat also says who joined, who left and who the new host of a private lobby is. News about the same person replaces the line right before it.
 - `ui.showGame(course)` still shows the normal HUD. The race HUD sits on top of it. `data-race` on `.ah-ui` is set from `start` to `close`.
 - Map pictures are `maps/<id>.webp`, 640 by 360, in `public/maps`. A card without one still looks finished.
-- Touch gets one more control, `item`, shown only in a race. `onPress('item')`. The key is C. Emotes are keys 1 to 6. On touch the Restart button becomes the emote button in a race and opens a tray, so `onPress('restart')` never fires there. While watching, only Pause and emotes are left.
-- `node dev/race.check.mjs` plays every screen in a browser. `dev/race.html` shows each one on its own.
+- Touch gets one more control, `item`, shown only in a race. `onPress('item')`. The key is C. Emotes are keys 1 to 6. On touch the Restart button becomes the emote button in a race and opens a tray, which also has the chat, so `onPress('restart')` never fires there. While watching, only Pause and emotes are left.
+- `node dev/race.check.mjs` plays every screen in a browser. Name groups to run only those: `keys`, `chat`, `touch`, `hud`, `tidy`, or one size such as `tidy:portrait`, so that several can run at once. `dev/race.html` shows each screen on its own, with a fake chat: `&chat=0..8` lines, `&talk` to open it.
 
 ### `src/audio/AudioEngine.js` additions
 

@@ -1,6 +1,7 @@
 // Drives the game with real multi-touch and checks the touch controls, layout editor and phone screens.
 // npx vite --port 3105 --strictPort
-// node tools/touch.mjs [screens controls editor fly] [--out directory] [--url http://localhost:3105/]
+// node tools/touch.mjs [screens controls editor fly] [--out directory] [--url http://localhost:3105/] [--jobs 3]
+// --jobs is how many browsers are open at once.
 // --android runs in Chrome on a connected Android device. Set ANDROID_SERIAL when several are attached.
 import puppeteer from 'puppeteer-core';
 import { execFileSync } from 'node:child_process';
@@ -9,7 +10,7 @@ import { join } from 'node:path';
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => (args.includes(name) ? args.splice(args.indexOf(name), 2)[1] : fallback);
-const out = flag('--out', null), url = flag('--url', 'http://localhost:3105/');
+const out = flag('--out', null), url = flag('--url', 'http://localhost:3105/'), jobs = Number(flag('--jobs', 3));
 const android = args.includes('--android');
 const groups = args.filter((a) => !a.startsWith('--'));
 const wants = (name) => !groups.length || groups.includes(name);
@@ -107,7 +108,7 @@ async function drag(finger, from, dx, dy, steps) {
 
 async function start(page, course = 1) {
   if (await page.evaluate(() => document.querySelector('.menu').dataset.view === 'title')) {
-    await tap(page, '.start');
+    await tap(page, '.main[data-act="courses"]');
     await until(page, () => document.querySelector('.course')?.checkVisibility({ visibilityProperty: true }));
     await wait(400);
   }
@@ -167,7 +168,10 @@ async function screens(name) {
     await shot(page, screen);
   };
   await look('title');
-  await tap(page, '.start');
+  for (const [i, act] of ['courses', 'soon', 'race-open', 'soon', 'soon'].entries()) check(page.where, `entry ${i + 1} of the menu can be reached`, await centre(page, `.main[data-main="${i}"][data-act="${act}"]`).then((r) => r && r.left >= 0 && r.right <= (PHONES[name]?.width ?? 1e4) && r.bottom <= (PHONES[name]?.height ?? 1e4) + 1));
+  await tap(page, '.main[data-main="1"]');
+  check(page.where, 'an entry that is not ready says so and stays', await page.evaluate(() => document.querySelector('.menu').dataset.view === 'title' && /still being built/.test(document.querySelector('.main-line').textContent)));
+  await tap(page, '.main[data-act="courses"]');
   await look('courses');
   for (const id of [1, 2, 3, 4]) check(page.where, `course ${id} can be reached`, await centre(page, `.course[data-id="${id}"]`).then((r) => r && r.left >= 0 && r.right <= (PHONES[name]?.width ?? 1e4) && r.bottom <= (PHONES[name]?.height ?? 1e4) + 1));
   await tap(page, '.to-settings');
@@ -492,11 +496,8 @@ const run = async (job, name) => {
 try {
   if (android) for (const job of [screens, controls, editor, fly]) { if (wants(job.name)) await run(job, 'android'); }
   else {
-    await Promise.all([
-      wants('controls') && run(controls, 'phone'), wants('controls') && run(controls, 'tall'),
-      wants('editor') && run(editor, 'phone'), wants('editor') && run(editor, 'tall'),
-    ]);
-    if (wants('screens')) for (const pair of [['phone', 'tall', 'short'], ['small', 'tablet', 'tabletTall']]) await Promise.all(pair.map((name) => run(screens, name)));
+    const todo = [[controls, ['phone', 'tall']], [editor, ['phone', 'tall']], [screens, Object.keys(PHONES)]].flatMap(([job, names]) => (wants(job.name) ? names.map((name) => [job, name]) : []));
+    await Promise.all(Array.from({ length: jobs }, async () => { while (todo.length) await run(...todo.shift()); }));
     if (wants('fly')) await run(fly, 'phone');
   }
 } finally {

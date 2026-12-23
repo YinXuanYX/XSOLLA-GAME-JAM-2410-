@@ -2,7 +2,8 @@
 // npx vite --port 3105 --strictPort
 // node tools/race.mjs [--people 3] [--races 1] [--map 5] [--url http://localhost:3105/] [--shots dir] [--every 8] [--quality low]
 // --trouble also cuts a connection mid race, sends in a latecomer, and makes someone quit.
-// Every page is flown by a bot (?auto). The run fails on any page error, a stuck phase, or browsers that disagree about the result.
+// Every page is flown by a bot (?auto) and everyone writes in the chat before, during and after each race. The run fails on any
+// page error, a stuck phase, browsers that disagree about the result, or a chat line that someone misses or sees twice.
 import puppeteer from 'puppeteer-core';
 import { existsSync, mkdirSync } from 'node:fs';
 
@@ -46,6 +47,33 @@ const until = async (what, test, ms) => {
   throw new Error(`timed out: ${what}`);
 };
 
+// Everybody writes one line with the keyboard, then every page has to show each line exactly once.
+const said = [];
+async function chat(pages, when) {
+  const fresh = await Promise.all(pages.map(async (page) => {
+    const text = `${when} from ${await page.evaluate(() => game.race.me.name)}`;
+    await page.keyboard.press('KeyT');
+    if (!await page.evaluate(() => document.activeElement === document.querySelector('.chat input'))) problems.push(`T does not open the chat ${when}`);
+    await page.keyboard.type(text);
+    await page.keyboard.press('Enter');
+    // In a race Enter gives the keys back, elsewhere the field keeps them until Esc.
+    if (await page.evaluate(() => document.activeElement === document.querySelector('.chat input'))) await page.keyboard.press('Escape');
+    if (await page.evaluate(() => document.activeElement === document.querySelector('.chat input'))) problems.push(`the chat keeps the keys ${when}`);
+    return text;
+  }));
+  said.push(...fresh);
+  await read(pages, when);
+}
+async function read(pages, when, wanted = said) {
+  const counts = () => Promise.all(pages.map((page) => page.evaluate((list) => {
+    const lines = [...document.querySelectorAll('.chat-log li[data-from]')].map((n) => [...n.childNodes].filter((c) => c.nodeType === 3).map((c) => c.data).join('').trim());
+    return list.map((text) => lines.filter((line) => line === text).length);
+  }, wanted)));
+  let seen;
+  for (const end = Date.now() + 4000; Date.now() < end; await sleep(100)) { seen = await counts(); if (seen.flat().every((n) => n)) break; }
+  seen.forEach((row, i) => row.forEach((n, k) => { if (n !== 1) problems.push(`${when}: browser ${i + 1} shows "${wanted[k]}" ${n} times`); }));
+}
+
 // Everything that goes wrong in real rooms, in one race.
 async function trouble(pages) {
   const [host, second, third] = pages, racing = async (page) => (await look(page))?.stage === 'race';
@@ -55,6 +83,7 @@ async function trouble(pages) {
   await second.evaluate(() => game.race.link.socket.close());
   await until('the dropped racer to be back', async () => { const now = await look(second); return now?.stage === 'race' && now.trip !== undefined && (await second.evaluate(() => game.race.link.state)) === 'online'; }, 8000);
   await sleep(1500);
+  await read([second], 'after the lost connection');
   const after = await look(second);
   if (after.s <= before.s) problems.push('the dropped racer lost their place on the course');
   const seat = await look(host);
@@ -62,6 +91,7 @@ async function trouble(pages) {
   const late = await person(7);
   await late.evaluate((c) => game.race.enter(c), before.code);
   const guest = await until('the latecomer to watch', async () => { const now = await look(late); return now?.stage === 'watch' && (await late.evaluate(() => game.race.live.watching)) !== null && now; }, 25000).catch(() => null);
+  if (guest) await read([late], 'for the latecomer');
   console.log(`  dropped at ${before.s} m, back at ${after.s} m. latecomer ${guest ? `watches from ${guest.s} m` : 'saw nothing'}`);
   await third.evaluate(() => game.race.act('leave'));
   await until('the quitter to be out', async () => (await look(third)) === null, 5000);
@@ -76,21 +106,30 @@ try {
   await host.evaluate(() => { game.race.enter(); game.race.act('create'); });
   const { code } = await until('a room', () => look(host), 10000);
   for (const page of guests) await page.evaluate((c) => game.race.enter(c), code);
-  await until('everyone in the room', async () => (await look(host)).players >= people, 10000);
+  await until('everyone in the room', async () => (await Promise.all(pages.map((page) => page.evaluate(() => game.race.me && game.race.room.players.filter((p) => !p.bot).length)))).every((n) => n === people), 10000);
   let shot = 0;
   for (let n = 0; n < races; n++) {
     await until('the lobby', async () => (await look(host)).phase === 'lobby', 40000);
     if (shots) { await sleep(700); await host.screenshot({ path: `${shots}/${String(shot++).padStart(2, '0')}_lobby.png` }); }
     const { round } = await look(host);
-    for (const page of pages) await page.evaluate((m) => { if (m) game.race.act('vote', { map: m }); game.race.act('ready', { on: true }); }, map);
+    await chat(pages, `before race ${n + 1}`);
+    if (map) for (const page of pages) await page.evaluate((m) => game.race.act('vote', { map: m }), map);
+    // The same key for everyone: the guests get ready, then the host starts.
+    for (const page of guests) if (pages.includes(page)) await page.keyboard.press('KeyR');
+    await until('the guests to be ready', async () => (await host.evaluate(() => game.race.room.players.every((p) => p.bot || p.id === game.race.id || p.ready))), 5000);
+    await host.keyboard.press('KeyR');
     let phase = 'lobby', last = Date.now(), seen = [];
-    if (n === 0 && process.argv.includes('--trouble')) await trouble(pages);
-    await until('the results', async () => {
+    const follow = (what, test) => until(what, async () => {
       const now = await look(host);
       if (now.phase !== phase) { phase = now.phase; seen.push(phase); last = 0; }
       if (shots && Date.now() - last > every && ['draw', 'load', 'grid', 'race'].includes(phase)) { last = Date.now(); await host.screenshot({ path: `${shots}/${String(shot++).padStart(2, '0')}_${phase}.png` }); }
-      return now.phase === 'results' && now.round >= round;
+      return test(now);
     }, 200000);
+    await follow('everyone to fly', async () => (await Promise.all(pages.map(look))).every((v) => v.stage === 'race'));
+    await chat(pages, `in race ${n + 1}`);
+    if (n === 0 && process.argv.includes('--trouble')) await trouble(pages);
+    await follow('the results', (now) => now.phase === 'results' && now.round >= round);
+    await chat(pages, `after race ${n + 1}`);
     await sleep(2500);
     if (shots) await host.screenshot({ path: `${shots}/${String(shot++).padStart(2, '0')}_results.png` });
     const views = await Promise.all(pages.map(look)), tables = new Set(views.map((v) => JSON.stringify(v.results)));
