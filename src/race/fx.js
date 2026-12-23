@@ -8,33 +8,32 @@ import { ITEMS, PULSE_REACH, SEATS } from '../net/protocol.js';
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _w = new THREE.Vector3();
 const dynamic = (count, size) => new THREE.BufferAttribute(new Float32Array(count * size), size).setUsage(THREE.DynamicDrawUsage);
 
-const SAMPLES = 44, GAP = 1 / 40;
+const SAMPLES = 44, GAP = 1 / 40, STRIDE = SAMPLES + 2;
 
-// The wake each racer leaves in their own colour. One mesh holds all of them.
+// The wake each racer leaves in their own colour. One mesh holds all of them: a copy of one short strip for
+// every pair of points. Each track repeats its first and last point, so every strip can see its neighbours.
 export class Wakes {
   constructor() {
-    const count = SEATS * SAMPLES * 2, g = new THREE.BufferGeometry(), uv = new Float32Array(count * 2), index = [];
-    this.tracks = Array.from({ length: SEATS }, () => ({ points: new Float32Array(SAMPLES * 3), filled: 0, carry: 0, power: 0, color: new THREE.Color() }));
-    for (let t = 0; t < SEATS; t++) for (let i = 0; i < SAMPLES; i++) {
-      const v = (t * SAMPLES + i) * 2;
-      uv.set([i / (SAMPLES - 1), -1, i / (SAMPLES - 1), 1], v * 2);
-      if (i < SAMPLES - 1) index.push(v, v + 1, v + 2, v + 2, v + 1, v + 3);
-    }
-    g.setAttribute('position', this.position = dynamic(count, 3));
-    g.setAttribute('aAlong', this.along = dynamic(count, 3));
-    g.setAttribute('aTint', this.tint = dynamic(count, 4));
-    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    g.setIndex(index);
+    const g = new THREE.InstancedBufferGeometry(), all = new Float32Array((SEATS * STRIDE + 3) * 3);
+    this.tracks = Array.from({ length: SEATS }, (_, i) => ({ points: all.subarray(i * STRIDE * 3, (i + 1) * STRIDE * 3), filled: 0, carry: 0, power: 0, color: new THREE.Color(), look: new THREE.Vector4() }));
+    this.points = new THREE.InstancedInterleavedBuffer(all, 3).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 0, 1, 0, 1, -1, 0, 1, 1, 0], 3));
+    g.setIndex([0, 1, 2, 2, 1, 3]);
+    ['aBefore', 'aFrom', 'aTo', 'aAfter'].forEach((name, i) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(this.points, 3, i * 3)));
+    g.instanceCount = SEATS * STRIDE;
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { ...ATMOS, tDetail: { value: detailTexture() } },
+      uniforms: { ...ATMOS, tDetail: { value: detailTexture() }, uTint: { value: this.tracks.map((t) => t.look) } },
       vertexShader: /* glsl */ `
-        attribute vec3 aAlong; attribute vec4 aTint; varying vec2 vUv; varying vec4 vTint; varying float vD;
+        attribute vec3 aBefore, aFrom, aTo, aAfter; uniform vec4 uTint[${SEATS}]; varying vec2 vUv; varying vec4 vTint; varying float vD;
         void main() {
-          vUv = uv; vTint = aTint;
-          vec4 mv = viewMatrix * vec4(position, 1.0);
-          vec3 side = cross(mat3(viewMatrix) * aAlong, mv.xyz);
+          int step = gl_InstanceID % ${STRIDE}; vTint = uTint[gl_InstanceID / ${STRIDE}];
+          vUv = vec2((float(step) + position.x) / ${SAMPLES - 1}.0, position.y);
+          if (step > ${SAMPLES - 2} || vTint.a <= 0.0) { gl_Position = vec4(0.0, 0.0, 9.0, 1.0); return; }
+          bool end = position.x > 0.5;
+          vec4 mv = viewMatrix * vec4(end ? aTo : aFrom, 1.0);
+          vec3 side = cross(mat3(viewMatrix) * (end ? aAfter - aFrom : aTo - aBefore), mv.xyz);
           float l = length(side);
-          mv.xyz += l > 1e-4 ? side / l * uv.y * (mix(0.16, 1.35, pow(uv.x, 0.7)) + -mv.z * 0.0034) : vec3(0.0);
+          mv.xyz += l > 1e-4 ? side / l * vUv.y * (mix(0.16, 1.35, pow(vUv.x, 0.7)) + -mv.z * 0.0034) : vec3(0.0);
           vD = -mv.z;
           gl_Position = projectionMatrix * mv;
         }`,
@@ -60,38 +59,34 @@ export class Wakes {
 
   // Call once a frame per track, `at` null when the racer is out of sight.
   feed(i, dt, at, speed) {
-    const t = this.tracks[i];
+    const t = this.tracks[i], { points } = t;
     const want = at ? THREE.MathUtils.smoothstep(speed, 22, 60) : 0;
     t.power += (want - t.power) * damp(want > t.power ? 3 : 5, dt);
     if (!at) { if (t.power < 0.02) t.filled = 0; return; }
-    if (t.filled && _v.fromArray(t.points).distanceToSquared(at) > 3600) t.filled = 0;
+    if (t.filled && _v.fromArray(points, 3).distanceToSquared(at) > 3600) t.filled = 0;
+    // A new wake starts with every point in one place and grows out of it.
+    if (!t.filled) for (let k = 0; k < STRIDE; k++) at.toArray(points, k * 3);
     t.carry += dt;
     while (t.carry > GAP || !t.filled) {
       t.carry = Math.max(0, t.carry - GAP);
-      t.points.copyWithin(3, 0, (SAMPLES - 1) * 3);
-      at.toArray(t.points);
+      points.copyWithin(6, 3, SAMPLES * 3);
+      at.toArray(points, 3);
       t.filled = Math.min(SAMPLES, t.filled + 1);
     }
-    at.toArray(t.points);
+    at.toArray(points, 3);
+    at.toArray(points);
+    points.copyWithin((SAMPLES + 1) * 3, SAMPLES * 3, (SAMPLES + 1) * 3);
   }
 
   update() {
-    const p = this.position.array, a = this.along.array, c = this.tint.array;
     let any = false;
-    this.tracks.forEach((t, k) => {
-      const base = k * SAMPLES * 2, on = t.power > 0.01 && t.filled > 2;
+    for (const { filled, power, color, look } of this.tracks) {
+      const on = power > 0.01 && filled > 2;
       any ||= on;
-      for (let i = 0; i < SAMPLES; i++) {
-        const j = Math.min(i, Math.max(0, t.filled - 1)) * 3, b = Math.min(j + 3, Math.max(0, t.filled - 1) * 3), f = Math.max(0, j - 3);
-        for (let e = 0; e < 2; e++) {
-          const v = base + i * 2 + e;
-          for (let n = 0; n < 3; n++) { p[v * 3 + n] = t.points[j + n]; a[v * 3 + n] = t.points[b + n] - t.points[f + n]; }
-          c[v * 4] = t.color.r; c[v * 4 + 1] = t.color.g; c[v * 4 + 2] = t.color.b; c[v * 4 + 3] = on ? t.power : 0;
-        }
-      }
-    });
+      look.set(color.r, color.g, color.b, on ? power : 0);
+    }
     this.mesh.visible = any;
-    if (any) this.position.needsUpdate = this.along.needsUpdate = this.tint.needsUpdate = true;
+    if (any) this.points.needsUpdate = true;
   }
 }
 
@@ -145,7 +140,8 @@ export class Relics {
       aSize.setXY(count++, 3.9 * (0.5 + show * 0.5), 0.010);
     });
     this.gems.count = this.halos.geometry.instanceCount = count;
-    this.gems.instanceMatrix.needsUpdate = aPos.needsUpdate = aTint.needsUpdate = aSize.needsUpdate = true;
+    this.gems.visible = this.halos.visible = count > 0;
+    if (count) this.gems.instanceMatrix.needsUpdate = aPos.needsUpdate = aTint.needsUpdate = aSize.needsUpdate = true;
   }
 
   dispose() {
@@ -229,7 +225,8 @@ export class ItemFx {
       state.setX(n++, k * THREE.MathUtils.smoothstep(r.position.distanceTo(eye), 1.5, 5.5));
     }
     this.wards.count = n;
-    this.wards.instanceMatrix.needsUpdate = state.needsUpdate = true;
+    this.wards.visible = n > 0;
+    if (n) this.wards.instanceMatrix.needsUpdate = state.needsUpdate = true;
 
     const waves = this.pulses.geometry.attributes.aState;
     n = 0;
@@ -241,7 +238,8 @@ export class ItemFx {
       waves.setX(n++, (1 - t) ** 1.6);
     }
     this.pulses.count = n;
-    this.pulses.instanceMatrix.needsUpdate = waves.needsUpdate = true;
+    this.pulses.visible = n > 0;
+    if (n) this.pulses.instanceMatrix.needsUpdate = waves.needsUpdate = true;
     this.#arc(dt, eye);
   }
 
@@ -250,7 +248,10 @@ export class ItemFx {
     this.bolts.forEach((b, k) => {
       b.age += dt;
       const power = b.age < 0.45 ? (1 - b.age / 0.45) * (0.6 + 0.4 * Math.sin(b.age * 90)) : 0;
-      if (power > 0) this.arcs.visible = true;
+      const lit = b.lit;
+      b.lit = power > 0;
+      if (b.lit) this.arcs.visible = true;
+      else if (!lit) return;
       for (let i = 0; i < BOLT_POINTS; i++) {
         const v = (k * BOLT_POINTS + i) * 2, t = i / (BOLT_POINTS - 1);
         this.power.setX(v, power);
@@ -264,7 +265,7 @@ export class ItemFx {
         this.points.setXYZ(v + 1, _v.x - _w.x, _v.y - _w.y, _v.z - _w.z);
       }
     });
-    this.points.needsUpdate = this.power.needsUpdate = true;
+    if (this.arcs.visible) this.points.needsUpdate = this.power.needsUpdate = true;
   }
 }
 

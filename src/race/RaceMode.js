@@ -15,6 +15,7 @@ const CATCH_UP = 0.7;      // extra Flow in last place
 const LESSONS = 5;         // lanterns hooked, over all races, until we stop explaining how to fly
 const NEWS_MS = 1600;      // between two messages about who passed whom
 const PLATES = 3;          // name plates at once, the nearest ones
+const RANK_EVERY = 1 / 15; // seconds between two looks at the order of the field, on Low
 const ORDINAL = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 const FIRST = ['Swift', 'Salty', 'Lucky', 'Quiet', 'Rowdy', 'Tiny', 'Brave', 'Sleepy', 'Stormy', 'Golden'];
 const LAST = ['Heron', 'Otter', 'Comet', 'Pilot', 'Gecko', 'Falcon', 'Kite', 'Mango', 'Fox', 'Lynx'];
@@ -302,6 +303,7 @@ export class RaceMode {
     const { game } = this;
     this.stage = this.racing ? 'grid' : 'watch';
     this.tick = null;
+    this.rankAge = 1;
     this.gridAt = performance.now();
     game.run(this.racer);
     game.stage();
@@ -670,11 +672,11 @@ export class RaceMode {
     game.state.mode = 'results';
     game.effects.reset();
     game.release();
+    this.rivals.stage();
     this.stand = room.results.map(({ id, place }) => {
       const mine = id === this.id, rival = this.rivals.byId.get(id), body = mine ? game.avatar : rival?.body.avatar;
       if (!body) return null;
       const at = this.podium.spot(place, new THREE.Vector3());
-      if (rival) for (const rope of Object.values(rival.body.ropes)) { rope.state = 'idle'; rope.mesh.visible = rope.claw.visible = false; }
       body.reset(at, this.podium.yaw + Math.PI);
       body.setVisible(true);
       if (body.trails) body.trails.mesh.visible = false;
@@ -737,7 +739,7 @@ export class RaceMode {
     if (!this.active || !this.rivals) return;
     const { camera, state, drawn, ui } = this.game, { racer, live } = this;
     if (this.stage === 'podium') { this.#celebrate(dt); this.wakes.update(); this.itemFx.update(dt, camera.position, []); return; }
-    this.rivals.draw(dt, camera.position);
+    this.rivals.draw(dt, camera);
     this.wakes.update();
     const s = this.stage === 'watch' ? this.ghost.s : racer.s;
     this.relics.update(dt, state.time, s, this.stage === 'watch' ? NONE : racer.relics, Boolean(racer.item));
@@ -747,13 +749,14 @@ export class RaceMode {
     ]);
     if (this.stage === 'intro') return;
     this.#send();
-    this.#rank();
+    this.rankAge += dt;
+    if (!this.quality?.light || this.rankAge > RANK_EVERY) { this.rankAge = 0; this.#rank(); }
     const now = performance.now(), ends = this.room.phase === 'race' && this.room.endsAt ? (this.room.endsAt - this.link.now()) / 1000 : null;
     if (this.incoming && now > this.incoming.until) this.incoming = null;
     Object.assign(live, {
       item: racer.item, ward: clamp(racer.ward / 12, 0, 1), gale: clamp(racer.gale / 2, 0, 1), jam: clamp(racer.jam / 0.9, 0, 1), draft: racer.draft,
       incoming: this.incoming, lastCall: ends !== null && ends < 31 ? Math.max(0, ends) : null,
-      watching: this.stage === 'watch' ? live.watching : null, finished: Boolean(this.finished),
+      watching: this.stage === 'watch' ? live.watching : null, finished: Boolean(this.finished), light: this.quality?.light,
       tags: this.rivals.tags(camera, innerWidth, innerHeight, { skip: this.stage === 'watch' ? live.watching : null, most: PLATES }),
     });
     ui.race.frame(dt, live);

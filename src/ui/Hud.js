@@ -159,29 +159,34 @@ export class Hud {
     this.time = hud.time;
     this.distance = hud.distance;
 
+    // The bar is live. The number settles to 12 readings a second so it can be read. On Low the clock keeps
+    // the same beat, because new text makes the browser lay out and paint the page again.
+    this.speedClock += dt;
+    const beat = this.speedClock > 0.08, clock = beat || !hud.light;
+    if (beat) {
+      this.speedClock = 0;
+      set.speedText(Math.round(hud.speed));
+    }
+
     if (this.course.endless) {
-      set.main(Math.floor(hud.distance).toLocaleString('en-US'));
+      if (clock) set.main(Math.floor(hud.distance).toLocaleString('en-US'));
       set.frac(' m');
       const threat = hud.threat || 0;
       set.threat(Math.round(threat * 1000));
       set.threatNear(threat > 0.7);
       set.dark(Math.round(Math.max(0, threat - 0.35) / 0.65 * 100));
     } else {
-      const [main, frac] = timeParts(hud.time);
-      set.main(main);
-      set.frac(frac);
+      if (clock) {
+        const [main, frac] = timeParts(hud.time);
+        set.main(main);
+        set.frac(frac);
+      }
       set.gates(hud.totalGates || 0);
       set.gate(hud.gate || 0);
       set.dark(0);
     }
     set.best(hud.best ? `Best ${formatScore(this.course, hud.best)}` : '');
 
-    // The bar is live. The number settles to 12 readings a second so it can be read.
-    this.speedClock += dt;
-    if (this.speedClock > 0.08) {
-      this.speedClock = 0;
-      set.speedText(Math.round(hud.speed));
-    }
     set.speed(Math.round(Math.min(1, hud.speed / SPEED_MAX) * 1000));
     set.over(hud.speed > SOFT_CAP);
 
@@ -197,10 +202,10 @@ export class Hud {
 
     set.left(isActive(hud.left));
     set.right(isActive(hud.right));
-    this.#track(dt, hud.target);
+    this.#track(dt, hud.target, clock);
   }
 
-  #track(dt, target) {
+  #track(dt, target, clock) {
     const { lock, set } = this;
     const on = Boolean(target?.locked);
     if (on) {
@@ -223,7 +228,7 @@ export class Hud {
       const x = (target.x + lock.dx).toFixed(1);
       const y = (target.y + lock.dy).toFixed(1);
       set.lockAt(`translate3d(${x}px,${y}px,0) scale(${(1 + lock.snap * 0.9).toFixed(3)})`);
-      set.range(target.rival ? `Hook ${target.rival}` : `${Math.round(target.distance)} m`);
+      if (clock || other) set.range(target.rival ? `Hook ${target.rival}` : `${Math.round(target.distance)} m`);
       set.lockSide(target.rival ? 'rival' : target.side || 'none');
       if (target.rival) set.lockColour(target.colour);
       set.lockSync(Boolean(target.sync));

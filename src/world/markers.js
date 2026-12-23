@@ -23,10 +23,11 @@ export function billboards(count, fragment, extra = {}) {
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
   g.setIndex([0, 1, 2, 0, 2, 3]);
-  const attr = (n) => new THREE.InstancedBufferAttribute(new Float32Array(count * n), n).setUsage(THREE.DynamicDrawUsage);
-  g.setAttribute('aPos', attr(3));
-  g.setAttribute('aTint', attr(4));
-  g.setAttribute('aSize', attr(2));
+  // One buffer for all three, so moving them is one upload.
+  const data = new THREE.InstancedInterleavedBuffer(new Float32Array(count * 9), 9).setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute('aPos', new THREE.InterleavedBufferAttribute(data, 3, 0));
+  g.setAttribute('aTint', new THREE.InterleavedBufferAttribute(data, 4, 3));
+  g.setAttribute('aSize', new THREE.InterleavedBufferAttribute(data, 2, 7));
   g.instanceCount = count;
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms: { ...ATMOS }, vertexShader: BILLBOARD, fragmentShader: `uniform vec3 uClock; varying vec2 vQ; varying vec4 vTint; ${fragment}`,
@@ -268,10 +269,12 @@ export class Motes {
 
   update(dt, time, run) {
     const { aPos, aTint, aSize } = this.mesh.geometry.attributes, p = run.flight.position, far = Math.min(420, this.level.sight);
+    let any = false;
     this.level.motes.forEach((m, i) => {
       const ahead = m.s - run.s;
       if (ahead < -40 || ahead > far) return this.shown[i] && (this.shown[i] = 0, aSize.setXY(i, 0, 0));
       this.shown[i] = 1;
+      any = true;
       if (run.taken[i]) this.fade[i] = Math.max(0, this.fade[i] - dt * 5);
       const f = this.fade[i], pull = run.taken[i] ? 1 - f : 0;
       _v.copy(m.position).lerp(p, pull);
@@ -281,7 +284,8 @@ export class Motes {
       aTint.setXYZW(i, 1.0, 0.70, 0.30, fade * (run.taken[i] ? f * 2 : 0.85 + 0.15 * Math.sin(time * 5 + i)));
       aSize.setXY(i, run.taken[i] ? 1.6 * f : 0.95, 0.0045);
     });
-    aPos.needsUpdate = aTint.needsUpdate = aSize.needsUpdate = true;
+    this.mesh.visible = any;
+    if (any) aPos.needsUpdate = aTint.needsUpdate = aSize.needsUpdate = true;
   }
 }
 

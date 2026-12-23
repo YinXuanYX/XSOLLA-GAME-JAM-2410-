@@ -53,8 +53,9 @@ class Spring {
 }
 
 export class Avatar {
-  constructor({ ghost = false } = {}) {
+  constructor({ ghost = false, rival = false } = {}) {
     this.ghost = ghost;
+    this.rival = rival;
     this.object3D = new THREE.Group();
     this.object3D.name = ghost ? 'courier-ghost' : 'courier';
     const { bones, skeleton } = createSkeleton();
@@ -62,9 +63,12 @@ export class Avatar {
     this.bodyMaterial = ghost ? createGhostMaterial() : createBodyMaterial();
     this.clothMaterial = ghost ? this.bodyMaterial : createClothMaterial();
     this.body = new THREE.SkinnedMesh(courierGeometry(), this.bodyMaterial);
-    this.body.add(bones.hips);
-    // Bones still update their transforms, but there's nothing to draw in this subtree.
-    bones.hips.visible = false;
+    // The bones stand outside the scene, so a frame works them out once and the renderer never walks them.
+    this.rig = new THREE.Group();
+    this.stand = new THREE.Group();
+    this.stand.position.y = -PELVIS_Y;
+    this.rig.add(this.stand.add(bones.hips));
+    this.bone = skeleton.bones;
     this.body.bind(skeleton, new THREE.Matrix4());
     this.body.frustumCulled = false;
     this.body.castShadow = !ghost;
@@ -83,8 +87,8 @@ export class Avatar {
 
     this.scarf = new Scarf(this.clothMaterial, ghost ? { segments: 14, cheap: true } : {});
     if (ghost) this.scarf.mesh.renderOrder = 2;
-    this.trails = ghost ? null : new AirTrails();
-    this.worldObjects = ghost ? [this.scarf.mesh] : [this.scarf.mesh, this.trails.mesh];
+    this.trails = ghost || rival ? null : new AirTrails();
+    this.worldObjects = this.trails ? [this.scarf.mesh, this.trails.mesh] : [this.scarf.mesh];
 
     this.time = 0;
     this.pose = new Float32Array(CHANNELS);
@@ -140,8 +144,13 @@ export class Avatar {
   setQuality(q) {
     const segments = !q.light ? 0 : q.flat ? 6 : 10;
     this.light = q.light;
+    // Coat tails hang still on Low.
+    for (const { bone } of this.tails) {
+      bone.matrixAutoUpdate = !q.light;
+      if (q.light) { bone.rotation.set(0, 0, 0); bone.updateMatrix(); }
+    }
     this.scarves ??= new Map([[0, this.scarf]]);
-    if (!this.scarves.has(segments)) this.scarves.set(segments, new Scarf(this.clothMaterial, { segments, cheap: true }));
+    if (!this.scarves.has(segments)) this.scarves.set(segments, new Scarf(this.clothMaterial, { segments, cheap: true, coarse: this.rival }));
     const scarf = this.scarves.get(segments);
     if (scarf === this.scarf) return;
     const old = this.scarf.mesh;
@@ -222,9 +231,18 @@ export class Avatar {
     this.right.set(Math.cos(this.heading.x), 0, -Math.sin(this.heading.x));
     this.scarf.update(dt, velocity, this.anchors, this.right, this.ghost ? null : this.bumpers, grounded ? -FOOT_DROP + 0.03 : -Infinity);
     if (this.ghost) return;
-    this.trails.update(dt, this.m.speed, this.wrists[0], this.wrists[1]);
+    this.trails?.update(dt, this.m.speed, this.wrists[0], this.wrists[1]);
     this.bodyMaterial.userData.uniforms.uGlow.value = 0.58 + 0.58 * flow + 0.08 * Math.sin(this.time * 3.1);
     this.clothMaterial.userData.uniforms.uGlow.value = flow * flow;
+  }
+
+  /** Carries the last pose along to `position`, for frames that do not need a new one. */
+  slide(position) {
+    _v.subVectors(position, this.object3D.position);
+    for (const { matrixWorld: { elements: e } } of this.bone) { e[12] += _v.x; e[13] += _v.y; e[14] += _v.z; }
+    this.object3D.position.copy(position);
+    this.rig.position.copy(position);
+    this.scarf.mesh.position.copy(position);
   }
 
   getMuzzle(side, out) {
@@ -448,6 +466,8 @@ export class Avatar {
       .multiply(_q.setFromAxisAngle(AXIS_Z, this.bank.x))
       .multiply(_q.setFromAxisAngle(AXIS_X, -this.lean.x))
       .multiply(_q.setFromAxisAngle(AXIS_Y, this.spin.x));
+    this.rig.position.copy(this.object3D.position);
+    this.rig.quaternion.copy(this.object3D.quaternion);
 
     bones.hips.position.set(p[CH.hipsPos], PELVIS_Y + p[CH.hipsPos + 1], -p[CH.hipsPos + 2]);
     turn(bones.hips, p, CH.hips, 1);
@@ -459,7 +479,7 @@ export class Avatar {
     for (let i = 0; i < 2; i++) this.applyLeg(i);
     bones.chest.updateWorldMatrix(true, false);
     for (let i = 0; i < 2; i++) this.applyArm(i, hooks);
-    this.object3D.updateMatrixWorld(true);
+    this.rig.updateMatrixWorld(true);
   }
 
   applyLeg(i) {

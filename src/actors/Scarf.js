@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import { CLOTH } from './courier.js';
 
-const STEP = 1 / 120;
+const STEP = 1 / 120, COARSE = 1 / 60;
 
 /**
  * Two cloth tails. Each is a chain of points solved in a frame that travels with the courier,
  * so the pull of flight arrives as wind. That keeps it stable at any speed and across teleports.
  */
 export class Scarf {
-  constructor(material, { segments = 18, length = [2.8, 2.5], cheap = false } = {}) {
+  // `coarse` halves the solver's rate, for scarves seen from a distance.
+  constructor(material, { segments = 18, length = [2.8, 2.5], cheap = false, coarse = false } = {}) {
+    this.h = coarse ? COARSE : STEP;
     this.n = segments + 1;
     this.rest = length.map((l) => l / segments);
     this.length = length;
@@ -118,24 +120,24 @@ export class Scarf {
       this.side.copy(right);
 
       this.carry += dt;
-      const steps = Math.min(14, Math.floor(this.carry / STEP));
+      const { h } = this, steps = Math.min(14, Math.floor(this.carry / h));
       for (let s = 1; s <= steps; s++) this.solve(anchors, s / steps, spheres, floor);
       if (steps > 0) {
         this.anchorPrev[0].copy(anchors[0]);
         this.anchorPrev[1].copy(anchors[1]);
       }
-      this.carry -= Math.floor(this.carry / STEP) * STEP;
+      this.carry -= Math.floor(this.carry / h) * h;
     }
-    const mix = this.carry / STEP;
+    const mix = this.carry / this.h;
     for (let i = 0; i < this.p.length; i++) this.draw[i] = this.p[i] + (this.p[i] - this.o[i]) * mix;
     this.skin(anchors);
   }
 
   solve(anchors, f, spheres, floor) {
-    const { p, o, n, wind, inertia, side } = this;
+    const { p, o, n, wind, inertia, side, h } = this;
     const windSpeed = wind.length();
     const drag = 7;
-    const keep = 1 / (1 + drag * STEP);
+    const keep = 1 / (1 + drag * h);
     const t0 = this.time * 2.1;
     for (let t = 0; t < 2; t++) {
       const sign = t ? 1 : -1;
@@ -164,9 +166,9 @@ export class Scarf {
         for (let c = 0; c < 3; c++) {
           const w = c === 0 ? wx : c === 1 ? wy : wz;
           const g = c === 0 ? inertia.x : c === 1 ? inertia.y - 7 : inertia.z;
-          const v = ((p[j + c] - o[j + c]) / STEP + (drag * w + g) * STEP) * keep;
+          const v = ((p[j + c] - o[j + c]) / h + (drag * w + g) * h) * keep;
           o[j + c] = p[j + c];
-          p[j + c] += v * STEP;
+          p[j + c] += v * h;
         }
       }
       const passes = this.cheap ? 1 : 5;
@@ -177,7 +179,7 @@ export class Scarf {
       }
       // One last pass from the root makes the tail inextensible whatever happened above.
       for (let i = 1; i < n; i++) this.link(root + (i - 1) * 3, root + i * 3, L, 0);
-      const top = (this.cheap ? 40 : 60) * STEP;
+      const top = (this.cheap ? 40 : 60) * h;
       for (let i = 1; i < n; i++) {
         const j = root + i * 3;
         const dx = p[j] - o[j];
