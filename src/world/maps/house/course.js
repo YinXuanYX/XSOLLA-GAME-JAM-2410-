@@ -20,11 +20,11 @@ const string = (near, side, from, to, o) => { const at = lineOf({ from, to, ...o
 export const strings = [
   // Fairy lights from the bridge of the castle to the star that hangs over the stairs, tea towels across the kitchen, and
   // lights again from the lid of the piano out to the roof of the bird table.
-  string(340, 'right', [10, UP + 137, -276], [STAR.x, STAR.y, STAR.z], { sag: 9, along: 44, drop: 5, kind: 'lights' }),
+  string(409, 'right', [10, UP + 137, -276], [STAR.x, STAR.y, STAR.z], { sag: 9, along: 72, drop: 5, kind: 'lights' }),
   string(S.kitchen + 30, 'left', [-596, 176, -1046], [-598, 158, -1452], { sag: 12, along: 26, drop: 46, kind: 'towels' }),
-  string(S.tail + 40, 'right', [-857, 163, -1796], [PERCH.x, GROUND + 144, PERCH.z], { sag: 10, along: 158, drop: 10, kind: 'lights' }),
+  string(S.tail + 40, 'right', [-857, 163, -1796], [PERCH.x, GROUND + 172, PERCH.z], { sag: 8, along: 158, drop: 10, kind: 'lights' }),
 ];
-const hung = strings.map((s) => s.lantern), clear = (l) => hung.every((h) => Math.abs(h.s - l.s) > 34);
+const hung = strings.map((s) => s.lantern);
 
 // One note for each place on the strings of the piano, bass to treble the way you fly.
 const strike = (i) => spot(PIANO.x + 2, PIANO.strings, PIANO.front - 66 - i * 30, S.piano + 60 + i * 30, { kind: 'strings', note: i, radius: 21, column: 13, kick: 21, lift: 15 });
@@ -39,11 +39,14 @@ export default {
     ...beat(S.turn + 46, S.arch + 10, 64, { start: 'left', r: 6, u: 14 }),
     ...beat(S.arch + 70, S.piano - 10, 60, { start: 'right', r: 5, u: 14 }),
     ...beat(S.piano + 50, L - 20, 66, { start: 'left', r: 6, u: 12 }),
-  ].filter(clear).concat(hung).sort((a, b) => a.s - b.s),
+    ...hung,
+  ].sort((a, b) => a.s - b.s),
   strings,
+  // Where a string runs beside the line there is a second ring on it.
   gates: [
-    { s: 225 }, { s: 432 }, { s: S.stairs - 14, radius: 20 }, { s: S.foot - 16, radius: 19 }, { s: S.hall + 20 }, { s: S.hall + 215 }, { s: S.kitchen + 6, radius: 18 }, { s: S.kitchen + 210 }, { s: S.arch - 4, radius: 18 },
-    { s: S.arch + 190 }, { s: S.piano - 40, radius: 16 }, { s: S.tail + 14, radius: 16 }, { s: S.door + 4, radius: 18, also: [{ r: 32, u: 32, radius: 15 }] }, { s: -14, finish: true, radius: 21 },
+    { s: 225 }, { s: 432, r: -8, u: -3, radius: 18 }, { s: S.stairs - 14, u: -5, radius: 20 }, { s: S.foot - 16, u: 5, radius: 19 }, { s: S.hall + 20, r: 10, radius: 15 }, { s: S.hall + 215 }, { s: S.kitchen + 6, radius: 18 },
+    { s: S.kitchen + 210, also: [{ r: -35, u: -2, radius: 14 }] }, { s: S.arch - 4, radius: 18 }, { s: S.arch + 190, r: 10, u: -3, radius: 15 }, { s: S.piano - 40, radius: 16 }, { s: S.tail + 14, r: 3, u: 2, radius: 16 },
+    { s: S.door + 4, radius: 18, also: [{ r: 24, u: 9, radius: 15 }] }, { s: -14, finish: true, radius: 21 },
   ],
   currents: [{ from: S.stairs + 8, to: S.foot - 6, radius: 74, show: 0, speed: 88 }],
   relics: [330, 560, 1190, 1440, 1840, 2190, 2700, 2960],

@@ -23,8 +23,22 @@ const lines = new WeakMap();
 export const lineOf = (string) => { if (!lines.has(string)) lines.set(string, hang(string.from, string.to, string.sag)); return lines.get(string); };
 const stringOf = (racer, lantern) => racer.level.course.strings.find((s) => Math.abs(s.s - lantern.s) < 1);
 
+const skillOf = (pilot) => 1 - pilot.error / 0.055;
+const luck = (run, lantern) => { const x = Math.sin((Math.round(lantern.s) + 1) * 12.9898 + ((run.slot ?? 0) + 1) * 78.233) * 43758.5453; return x - Math.floor(x); };
+
 export const rules = {
   restart(racer) { racer.zip = null; },
+
+  // Bots: the better ones take every string and hold on to its end. The others leave one out now and then, or lose their grip.
+  // While the line of the course is being recorded nobody rides, so rings and motes lie on the way everyone knows.
+  // Each string hangs beside a plain lantern, so it is one or the other.
+  skips(lantern, pilot) {
+    const { run } = pilot, string = run.level.course.strings.find((s) => Math.abs(s.s - lantern.s) < 16);
+    if (!string) return false;
+    const wants = run.level.line && !run.zip && luck(run, string) < 0.35 + skillOf(pilot), hung = stringOf(run, lantern);
+    return hung ? !wants : Boolean(wants);
+  },
+  grips(lantern, pilot) { const { zip } = pilot.run; return zip?.lantern === lantern && zip.time < 1 + (luck(pilot.run, lantern) + skillOf(pilot)) * 4; },
 
   move(ride, time, level) { if (ride.plan.kind !== 'marble') return false; roll(ride, time, level.track); return true; },
 

@@ -14,20 +14,20 @@ const drum = (k, x, y, z, r, h, tint) => { paint(k, tint, 0.6); k.at(x, y, z, 0,
 // A flag on a pin.
 function flag(k, x, y, z, high, tint) { wood(k); k.at(x, y, z, 0, () => { k.turned([[0.28, 0], [0.28, high], [0.01, high + 0.3]], 8); k.use(M.CLOTH, { tint, density: 2 }); k.patch([0, 1].map((j) => Array.from({ length: 6 }, (_, i) => [0.2 + i * 1.7, high - 6 + j * 5.6 * (1 - i * 0.1) + (1 - j) * i * 0.34, Math.sin(i * 1.3) * 0.7])), { twoSided: true }); }); }
 
-// Two towers and a bridge, square over the way at z. The gate is 76 wide and 118 high, so there is room for a crowd.
+// Two towers and a bridge, square over the way at z. The gate is 130 wide and 120 high, so there is room for a crowd.
 export function castle(k) {
   const z = -262, y = UP, S = 15, r = rng(5), tints = [BEECH, BEECH, RED, BEECH, YELLOW, BLUE, BEECH, GREEN];
   k.firm(() => {
     for (const s of [-1, 1]) {
-      const x = s * 64 + 2;
+      const x = s * 80 + 2;
       for (let j = 0; j < 7; j++) for (const [a, b] of j % 2 ? [[-0.5, 0], [0.5, 0]] : [[0, -0.5], [0, 0.5]]) k.at(x, y + j * S, z, r.range(-0.03, 0.03), () => block(k, a * S, 0, b * S, j % 2 ? S : S * 2, S, j % 2 ? S * 2 : S, r.pick(tints), r()));
       // Side walls with an arch in them.
       for (const [q, h] of [[-1, 2], [1, 3]]) { const zz = z + q * 34; for (let j = 0; j < h; j++) block(k, x + s * 4, y + j * S, zz, S, S, S * 1.6, r.pick(tints), r()); roof(k, x + s * 4, y + h * S, zz, 11, 14, r.pick([RED, BLUE, ORANGE])); }
       drum(k, x, y + 7 * S, z, 9, 17, s < 0 ? ORANGE : TEAL); roof(k, x, y + 7 * S + 23, z, 14, 23, s < 0 ? BLUE : RED); flag(k, x, y + 7 * S + 45, z, 13, s < 0 ? YELLOW : GREEN);
     }
     // The bridge between them, with battlements.
-    block(k, 2, y + 122, z, 158, 6, S * 1.7, BEECH, 0.2);
-    for (let i = 0; i < 7; i++) if (i !== 0 && i !== 6) block(k, 2 + (i - 3) * 18, y + 128, z, 9, 9, 9, PAINTS[i % 6], i * 0.13);
+    block(k, 2, y + 122, z, 192, 6, S * 1.7, BEECH, 0.2);
+    for (let i = 0; i < 9; i++) if (i !== 0 && i !== 8) block(k, 2 + (i - 4) * 17, y + 128, z, 9, 9, 9, PAINTS[i % 6], i * 0.13);
   });
   // What did not make it into the castle.
   k.firm(() => { for (const [x, zz, a, t, h] of [[-118, -190, 0.5, RED, 15], [-104, -214, 1.2, BEECH, 15], [112, -214, 0.3, YELLOW, 15], [126, -240, 0.9, GREEN, 15], [96, -196, 0.1, BLUE, 15], [120, -226, 0.4, BEECH, 30], [-92, -330, 0.7, YELLOW, 15], [-110, -318, 0.2, TEAL, 15]]) k.at(x, y, zz, a, () => block(k, 0, 0, 0, S, S, h, t, a)); });
