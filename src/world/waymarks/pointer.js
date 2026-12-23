@@ -25,11 +25,11 @@ export class Pointer {
     this.reset();
   }
 
-  reset() { this.power = this.out = this.still = this.roll = 0; this.best = -Infinity; this.root.visible = false; }
+  reset() { this.power = this.out = this.still = this.roll = this.side = 0; this.best = -Infinity; this.root.visible = false; }
 
   // `on`: somebody is flying, so there is somebody to help.
   update(dt, run, camera, quality, on) {
-    const { level, root } = this, flying = on && (run.state === 'running' || run.state === 'ready' || run.state === 'grid');
+    const { level, root } = this, flying = on && (run.state === 'running' || run.state === 'ready');
     if (!flying) { this.power = this.out = this.still = 0; this.best = run.s; root.visible = false; return; }
     // Where the course goes from here: the next ring if it is close, else the line itself.
     const gate = level.gates[run.nextGate], near = gate && gate.s > run.s && gate.s - run.s < 110;
@@ -44,9 +44,11 @@ export class Pointer {
     this.power += (Number(show) - this.power) * damp(show ? 9 : 6, dt);
     root.visible = this.power > 0.02;
     if (!root.visible) return;
-    // Straight behind has no side, so it keeps turning the way it already points.
-    const y = _to.y - ahead * tall * HIGH * 0.5, flat = Math.hypot(_to.x, y);
-    if (flat > 2) { const want = Math.atan2(y, _to.x), turn = Math.atan2(Math.sin(want - this.roll), Math.cos(want - this.roll)); this.roll += turn * (this.power < 0.1 ? 1 : damp(12, dt)); }
+    // In front it points at the place itself. Behind, it says which way to turn: the shorter one, and once chosen it
+    // stays with that side, because straight behind has none.
+    if (Math.abs(_to.x) > _to.length() * 0.15 || !this.side) this.side = _to.x < 0 ? -1 : 1;
+    const want = ahead > 0 ? Math.atan2(_to.y - ahead * tall * HIGH * 0.72, _to.x) : Math.atan2(_to.y, this.side * Math.max(Math.abs(_to.x), -ahead * 0.8));
+    this.roll += Math.atan2(Math.sin(want - this.roll), Math.cos(want - this.roll)) * (this.power < 0.1 ? 1 : damp(12, dt));
     const which = level.endless ? Math.floor(Math.max(0, run.s) / SPAN) % 3 : 0;
     this.sets.forEach(({ full, plain }, i) => { full.visible = i === which && !quality.light; plain.visible = i === which && quality.light; });
     const k = SIZE * (tall / 0.6745) * Math.min(1, camera.aspect * 0.9) * (0.4 + 0.6 * this.power) * (1 + 0.05 * Math.sin(run.clock * 6));

@@ -275,6 +275,7 @@ export class UI {
     this.#menuView = 'courses';
     this.$('.menu').dataset.view = 'courses';
     this.#focus(this.$(`.course[data-id="${this.#courseId}"]`), true);
+    this.#current?.scrollIntoView({ block: 'nearest' });
   }
 
   #showRace() {

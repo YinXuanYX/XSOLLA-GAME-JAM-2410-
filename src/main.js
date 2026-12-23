@@ -249,10 +249,11 @@ function queuePreview(id) {
   clearTimeout(previewTimer);
   if (id === 4 || state.level?.course.id === id) return;
   previewTimer = setTimeout(async () => {
-    if (state.mode !== 'menu') return;
+    if (state.mode !== 'menu' || state.loading) return;
     await ui.veil(true);
-    if (state.mode === 'menu') { load(id); attract(); }
-    ui.veil(false);
+    if (state.mode === 'menu' && !state.loading) { load(id); attract(); }
+    // A course being started has put the veil on too, and takes it off itself.
+    if (!state.veiled) ui.veil(false);
   }, 450);
 }
 
