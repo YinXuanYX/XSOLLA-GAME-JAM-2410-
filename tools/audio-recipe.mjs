@@ -60,6 +60,14 @@ export const SOURCES = {
   ...freesound(180328, 'Soft Wind Blowing', 'Aeonemi'),
   ...freesound(332438, 'Rotor done', 'cabled_mess'),
   ...freesound(253628, 'Compressors #2', 'KingBowser'),
+  ...freesound(326954, 'Various Slaps', 'BuddyGuyTrask'),
+  ...freesound(180764, 'living room clap 14', 'toiletrolltube'),
+  ...freesound(398774, 'chips - crunch - with plate rattle', 'Anthousai'),
+  ...freesound(398764, 'chips - crunch - short', 'Anthousai'),
+  ...freesound(159645, 'CHAIR,_WOODEN_SQUEAKS2', 'rightpurdy'),
+  ...freesound(273466, 'Big door creak', 'jemburyturner'),
+  ...freesound(398495, 'wind chimes - rough', 'Anthousai'),
+  ...freesound(411761, 'Water Bubbles and Gurgles', 'Jamsponge'),
 
   ...instrument('VCSL', 'Idiophones/Struck Idiophones/Hand Chimes', 'sus_C4_r01_main', 'sus_E4_r01_main', 'sus_G#4_r01_main', 'sus_C5_r01_main', 'sus_E5_r01_main', 'sus_G#5_r01_main', 'sus_C6_r01_main'),
   ...instrument('VCSL', 'Idiophones/Struck Idiophones/Glockenspiel', 'glock_medium_G5_01', 'glock_medium_C6_01', 'glock_medium_G6_01'),
@@ -82,6 +90,7 @@ export const SOURCES = {
   ...buckley('Ride The Wind', 'ride-the-wind', 'library/wp-content/uploads/2025/01/RideTheWind.mp3'),
   ...buckley('Starfire', 'starfire', 'library/wp-content/uploads/2026/01/Starfire.mp3'),
   ...buckley('Race The Sun', 'race-the-sun', 'library/wp-content/uploads/2022/04/sb_racethesun.mp3'),
+  ...buckley('Tomorrow', 'tomorrow', 'wp-content/audio/sb_tomorrow.mp3'),
   ...buckley('Victor Lux', 'victor-lux', 'library/wp-content/uploads/2023/05/VictorLux.mp3'),
   ...buckley('Jubilee', 'jubilee', 'wp-content/audio/sb_jubilee.mp3'),
   ...buckley('Born Of The Sky', 'born-of-the-sky', 'library/wp-content/uploads/2025/08/BornOfTheSky.mp3'),
@@ -144,6 +153,23 @@ export const SOUNDS = {
   ] },
   rumble: { loud: -12, takes: [[[237519, 3.8, 6.5, { lp: 900, fadeIn: 0.1, fadeOut: 3 }]], [[427551, 0.35, 7, { lp: 900, fadeIn: 0.1, fadeOut: 3 }]]] },
 
+  // King Crumble's arm. Old wood groans as he draws it back, slowed until it is the size of a ship, over a rising roll.
+  windup: { takes: [
+    [[273466, 2.95, 0.78, { gain: 13, rate: 0.62, hp: 60, fadeIn: 0.8, fadeOut: 0.1 }], [159645, 5.5, 0.56, { gain: 9, rate: 0.47, hp: 50, fadeIn: 0.7, fadeOut: 0.12 }], [237519, 3.8, 1.25, { gain: 6, lp: 500, fadeIn: 1, fadeOut: 0.12 }], ['susCymb1_cresc_1.5s', 0.45, 1.2, { gain: -5, lp: 7000, fadeIn: 0.7, fadeOut: 0.12 }]],
+    [[273466, 3.25, 0.7, { gain: 13, rate: 0.55, hp: 60, fadeIn: 0.8, fadeOut: 0.1 }], [159645, 4.5, 0.52, { gain: 5, rate: 0.44, hp: 50, fadeIn: 0.6, fadeOut: 0.12 }], [237519, 5.2, 1.25, { gain: 6, lp: 500, fadeIn: 1, fadeOut: 0.12 }], ['susCymb1_cresc_1.5s', 0.45, 1.2, { gain: -5, lp: 7000, rate: 0.94, fadeIn: 0.7, fadeOut: 0.12 }]],
+  ] },
+  // And lets go. The torch and the cane at less than half speed: a hand as big as a house. It passes half a second in.
+  swing: { takes: [
+    [[249809, 1.72, 0.8, { declick: true, rate: 0.55, hp: 35, treble: 9, fadeIn: 0.4, fadeOut: 0.7 }], [124372, 0.7, 1, { gain: 6, rate: 0.62, hp: 35, treble: 7, fadeIn: 0.4, fadeOut: 0.8 }], [60002, 0, 0.42, { gain: -2, rate: 0.4, hp: 40, treble: 8, at: 0.2, fadeOut: 0.4 }], [60023, 0, 0.38, { gain: -3, rate: 0.52, hp: 300, treble: 8, at: 0.18, fadeOut: 0.3 }]],
+    [[249809, 3.5, 0.75, { declick: true, rate: 0.5, hp: 35, treble: 9, fadeIn: 0.4, fadeOut: 0.7 }], [124372, 0.7, 1, { gain: 6, rate: 0.55, hp: 35, treble: 7, fadeIn: 0.4, fadeOut: 0.8 }], [60030, 0, 0.44, { gain: -2, rate: 0.42, hp: 40, treble: 8, at: 0.17, fadeOut: 0.4 }], [59992, 0, 0.42, { gain: -3, rate: 0.52, hp: 300, treble: 8, at: 0.16, fadeOut: 0.3 }]],
+  ] },
+  // And lands. A real slap at its own pitch for the sting and far below it for the size, a body and a drum for the
+  // weight, and biscuit raining down after it.
+  slap: { loud: -9, takes: [
+    [[326954, 0.84, 0.36, { rate: 0.58, fadeOut: 0.3 }], [326954, 0.84, 0.25, { gain: -4, rate: 0.94, hp: 600, fadeOut: 0.12 }], [180764, 0.2, 0.8, { gain: -4, rate: 0.52, fadeOut: 0.8 }], [346692, 0.46, 0.5, { gain: 3, rate: 0.68, fadeOut: 0.35 }], ['bassdrum_hit_ff', 0, 1.2, { gain: -3, hp: 38, fadeOut: 0.8 }], [398774, 0.55, 1.6, { gain: 17, at: 0.1, hp: 250, fadeOut: 0.9 }]],
+    [[326954, 9.48, 0.36, { gain: 5, rate: 0.62, fadeOut: 0.3 }], [326954, 0.84, 0.25, { gain: -5, rate: 0.86, hp: 600, fadeOut: 0.12 }], [180764, 0.2, 0.8, { gain: -4, rate: 0.57, fadeOut: 0.8 }], [346692, 0.46, 0.5, { gain: 3, rate: 0.62, fadeOut: 0.35 }], ['bassdrum_hit_ff', 0, 1.2, { gain: -3, rate: 0.92, hp: 38, fadeOut: 0.8 }], [398764, 0.16, 1.3, { gain: 18, at: 0.09, hp: 250, fadeOut: 0.8 }]],
+  ] },
+
   // An arc welder striking.
   spark: { takes: [[[396240, 0.12, 0.8, { fadeOut: 0.3 }]], [[396240, 1.56, 0.45, { fadeOut: 0.2 }], [396240, 0.94, 0.25, { at: 0.12, fadeOut: 0.1 }]]] },
   pulse: { takes: [[['bassdrum_hit_ff', 0, 1.6, { hp: 45, fadeOut: 0.9 }], ['gong_2_f', 0.02, 2.2, { gain: -3, rate: 0.8, lp: 1200, fadeOut: 1.4 }], [249809, 1.72, 0.8, { declick: true, gain: -4, hp: 70, treble: 4, fadeOut: 0.3 }]]] },
@@ -172,6 +198,8 @@ export const SOUNDS = {
   placeTide: { loop: 8, cross: 1.4, loud: -20, takes: [[[372020, 18, 9.5, { hp: 80 }]]] },
   // A rotor close to the microphone and the upper hum of a cooling plant: the engines of a very big ship.
   placeCosmos: { loop: 9, cross: 1.2, loud: -20, takes: [[[332438, 0.8, 10.3], [253628, 6, 10.3, { gain: 12, hp: 230 }]]] },
+  // Soft wind, chimes on it from a long way off, and soda that never stops rising.
+  placeCandy: { loop: 12, cross: 1.2, loud: -20, takes: [[[180328, 0.1, 8.7, { hp: 60, fadeOut: 2.2 }], [180328, 1.9, 6.9, { hp: 60, at: 6.4, fadeIn: 1.6 }], [398495, 8.5, 13.3, { gain: -1, hp: 900, lp: 4200 }], [411761, 5.6, 13.3, { gain: -10, hp: 260 }]]] },
 };
 
 // By mood. A track with `then` hands over to that one when it ends, the others start again.
@@ -186,6 +214,8 @@ export const MUSIC = {
   // Two bars before the theme comes in, to the end of its last return. It opens at full strength, so it sits lower.
   cosmos: { source: 'Starfire', from: 90.9, to: 288.9, fadeIn: 0.3, loud: -18.5 },
   gorge: { source: 'Race The Sun', from: 40.1, to: 272, fadeIn: 0.3 },
+  // From the run up into its first big chord to the end of its last one.
+  candy: { source: 'Tomorrow', from: 12.72, to: 150.4, fadeIn: 0.1 },
   // The closing bars of three pieces and the quiet end of a fourth, for how well it went.
   triumph: { source: 'Victor Lux', from: 189.36, to: 202, then: 'menu' },
   success: { source: 'Jubilee', from: 116.9, to: 133.5, then: 'menu' },

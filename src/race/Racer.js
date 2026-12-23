@@ -23,6 +23,8 @@ const WAVE = { flow: 0.2, high: 30, warn: 150, crest: 13, lift: 62 };
 // A ride down the flood: `reach` metres above the water it catches you, and `hover` above it you are held.
 // `rise` and `fade` follow the crest the river's shader draws behind each front.
 const RAPID = { reach: 5, least: 42, hover: 2.5, climb: 6, most: 20, ahead: 40, turn: 7, lean: 0.75, rise: 10, fade: 44, pop: 18, vault: 30, kick: 12 };
+// Slapped: the share of your own speed you keep, seconds without hooks, and how close a miss counts as dodged.
+const SLAP = { keep: 0.15, daze: 0.7, flow: 0.5, dodge: 14, reward: 0.12 };
 
 // Fire makes you faster. Every new fire you reach while the last one still burns makes it hotter, up to `over.length`.
 const BLAZE = { seconds: 3.2, over: [10, 14, 18, 23] };
@@ -83,6 +85,7 @@ export class Racer extends Run {
     // Each racer keeps their own copy, because the server's rooms share one level.
     this.rides = this.level.rides.map((plan, i) => ({ id: `ride${i}`, plan, position: new Vector3(), velocity: new Vector3(), s: 0, out: true }));
     this.waves = this.level.waves.map((plan) => ({ plan, s: 0, out: true, on: 0, ahead: Infinity }));
+    this.slaps = this.level.slaps.map((plan) => ({ plan, met: false, stage: null, hit: null, hitAt: -9, closest: Infinity }));
   }
 
   // `first` and `last` bound the race time at which one may set out, for things that come by once.
@@ -168,6 +171,7 @@ export class Racer extends Run {
     this.#surf(dt);
     this.#rapids(dt, input);
     this.#toss();
+    this.#swat();
     const { turn } = this.level.course;
     // The big moment of a map comes at a time for everybody, or for each as they pass a spot.
     if (turn && (turn.s === undefined ? this.time >= turn.at && this.time - dt < turn.at : this.s >= turn.s && was < turn.s)) this.emit('turn', turn);
@@ -441,6 +445,41 @@ export class Racer extends Run {
     this.emit('toss');
   }
 
+  // Something huge that swings across the way on the race clock. The map's own pure functions say when it winds up and
+  // whom it meets, and its picture is drawn from the same ones. One swing meets each racer once.
+  #swat() {
+    const { flight } = this;
+    for (const slap of this.slaps) {
+      const { plan } = slap, { index, back, stage } = plan.at(this.time), near = clamp(1 - (plan.from - this.s) / plan.warn, 0, 1);
+      const within = near > 0 && this.s < plan.to;
+      if (within && !slap.met) { slap.met = true; this.emit('giant', { title: plan.title, line: plan.line }); }
+      if (stage !== slap.stage) {
+        // It is past, and all you felt was the wind of it.
+        if (slap.stage === 'swing' && slap.closest < SLAP.dodge) { this.gain(SLAP.reward); this.emit('dodge', { strength: 1 - slap.closest / SLAP.dodge }); }
+        slap.stage = stage;
+        slap.closest = Infinity;
+        if (within && stage !== 'rest') this.emit(stage === 'wind' ? 'windup' : 'swing', { back, near });
+      }
+      if (stage !== 'swing' || this.s < plan.from || this.s > plan.to || slap.hit === index) continue;
+      _blow.far = Infinity;
+      const blow = plan.blow(this.time, flight.position, _blow);
+      if (!blow) { slap.closest = Math.min(slap.closest, _blow.far); continue; }
+      slap.hit = index;
+      slap.closest = Infinity;
+      if (this.ward > 0) { this.ward = 0; this.emit('braced'); continue; }
+      const { velocity: v } = flight;
+      v.multiplyScalar(SLAP.keep);
+      v.y = Math.max(v.y, 0);
+      v.add(blow.velocity);
+      slap.hitAt = this.time;
+      this.jam = Math.max(this.jam, SLAP.daze);
+      this.gale = 0;
+      this.flow *= SLAP.flow;
+      this.chain = 0;
+      this.emit('slap', { back, way: blow.velocity.clone(), position: flight.position.clone() });
+    }
+  }
+
   // The server decides what a relic held.
   give(kind) {
     if (this.item !== 'rolling' || !ITEMS[kind]) return;
@@ -491,6 +530,6 @@ export class Racer extends Run {
   }
 }
 
-const _dir = new Vector3(), _to = new Vector3();
+const _dir = new Vector3(), _to = new Vector3(), _blow = { far: Infinity, velocity: new Vector3() };
 const _still = { yaw: 0, moveX: 0, moveZ: 0 };
 const _jammed = {};

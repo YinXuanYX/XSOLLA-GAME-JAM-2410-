@@ -157,7 +157,7 @@ room = {
   type: 'room', code: 'KITE', open: true, host: 2, phase: 'lobby', round: 3, // round goes up when `draw` begins, 0 before the first
   endsAt: 1766400000000 | null,          // server time the phase ends, null when untimed
   cup: { race: 2, of: 4, over: false }, bots: 'mixed',
-  maps: [5, 6, 7, 1, 2, 3],              // playable map ids that can be voted for (clients also show RANDOM_MAP)
+  maps: [5, 6, 7, 8, 9, 10, 11, 1, 2, 3],              // playable map ids that can be voted for (clients also show RANDOM_MAP)
   players: [{ id, name, color, bot, ready, vote, points, wins, online, racing }], // vote: null, a map id, or RANDOM_MAP. racing: has a place in this race, set from `draw` on.
                                          // ready: in `load` it means the map is built. Bots are always ready
   map: 5 | null, tied: [5, 6] | null,    // from `draw` on. Always real map ids. tied lists what the lot was drawn from
@@ -182,7 +182,7 @@ export function attachRace(httpServer, { path = PATH, log } = {})  // -> { hub, 
 
 ### `src/race/Racer.js`
 
-A `Run` for races. `begin()` is the signal, `rivals` is a list its owner keeps up to date, `give(kind)`, `strike(kind, from)`, `input.item`. Extra events: `launch`, `tow`, `slingshot`, `draft`, `relic { index }`, `item { kind }`, `use { kind }`, `struck { kind, from }`, `blocked { kind, from }`.
+A `Run` for races. `begin()` is the signal, `rivals` is a list its owner keeps up to date, `give(kind)`, `strike(kind, from)`, `input.item`. Extra events: `launch`, `tow`, `slingshot`, `draft`, `relic { index }`, `item { kind }`, `use { kind }`, `struck { kind, from }`, `blocked { kind, from }`, and on a map with a giant `giant`, `windup`, `swing`, `slap`, `dodge`, `braced`.
 
 ### `src/ui/RaceUI.js`, reached as `ui.race`
 
@@ -256,7 +256,8 @@ count(n)            // 3, 2, 1 and 0 for go
 launch()  tow()  slingshot()  relic()  item(kind)  useItem(kind, near)   // near 0..1: how close the user is
 struck(kind)  blocked()  place(better)   // better: true gained a place, false lost one
 lastCall()  drawTick(progress)  podium(place)
-// moods 'neon', 'ember', 'tide', 'cosmos' and 'gorge', one for each new map
+windup(near)  swing(near, back)  slap()  dodge(strength)   // a giant's arm. near 0..1: how close you are, back: his backhand
+// moods 'neon', 'ember', 'tide', 'cosmos', 'gorge' and 'candy', one for each new map
 ```
 
 ### Race maps, `src/world/maps/<slug>/`
@@ -268,6 +269,8 @@ lastCall()  drawTick(progress)  podium(place)
 | Azure Teeth | `lagoon` | 7 | `tide` | Limestone karsts in a clear tropical bay, late morning |
 | Nebula Reach | `cosmos` | 8 | `cosmos` | An asteroid belt off a ringed giant, and through a dreadnought a kilometre long |
 | Vermilion Rush | `canyon` | 9 | `gorge` | Red mesas, a slot canyon and a dammed gorge in late sun. `docs/VERMILION.md` has the design |
+| Atlantis | `atlantis` | 10 | `tide` | A submerged palace, fighting pits and glowing caves |
+| Frosting Falls | `candy` | 11 | `candy` | Lollipops, a gingerbread village and a cake to climb, then the court of King Crumble and his castle, late morning |
 
 - `course.js` is the default export of a course, the same shape as in `src/world/courses.js`, plus `race: true`, `relics: [s, ...]`, `deathY`, `birds: 0..3`, `whale: false`, `mist: false`. It registers its own prefabs with `registerPrefab`. The server imports it in Node, so no DOM and no WebGL.
 - Prefab extras: `coarse` (metres, builds a simple version for far away), `clearance` (metres the flown line keeps from it), `green`, `lethal`, `hookable`, `light` (one plain mesh, `{ kind, geometry }`, that stands in for all of a prefab's meshes on Low). Prop option `frame: true` centres something you fly through on the flown line.
@@ -284,6 +287,10 @@ lastCall()  drawTick(progress)  podium(place)
   - A beat may change once: `beat: { every, on, phase, then: { from: 32, every, on, phase } }`, for an eruption late in the race.
   - `turn: { at, title, line }` tells everyone at race time `at` that the race has changed, to go with a beat's `then`. With `s` in place of `at` it tells each racer as they pass that spot. The racer emits `turn`.
   - `waves: [{ from, to, speed, at, every, y, high, length, push, over }]` a front that rolls down the course from race time `at`. Whoever is on its face, up to `length` metres in front of it and lower than `high`, is carried along. The face holds up whoever sinks into it. `lead` puts the crest that people see so many metres ahead of the part that carries them, so its riders have it in view. With a `depth` the water stays that much higher behind the crest, and it throws back out whoever falls in, slower and out of rhythm (`run.water`, and the event `toss`). `run.waves[i]` has `s`, `out` and `on`. The racer emits `swell` when one is 150 m behind and `surf` when it has you.
+  - `slaps: [{ from, to, warn, title, line, at(time), blow(time, position, out), sweep() }]` a giant who swings an arm across the way, on the race clock. `at` says which swing it is and how far along: `{ index, back, stage: 'wind' | 'swing' | 'rest', k }`. `blow` says whether the arm meets somebody at `position`: null, or `out` with the `velocity` it throws them with. `out.far` is by how many metres it missed. `from` and `to` bound the stretch he can reach, `warn` is how many metres before it people hear of him. `sweep` lists points of the arm over a whole cycle, so that no sign is put in its way.
+    - One hit for each swing. It takes your speed and gives you the hand's, cuts the hooks for a moment, halves your Flow and ends the chain. A ward takes it instead and is spent.
+    - The racer emits `giant { title, line }` the first time he is near, `windup` and `swing { near, back }`, and then `slap { back, way, position }`, `braced` when a ward took it, or `dodge { strength }` when it missed you by a little, which earns Flow. `run.slaps[i].hitAt` is the race time of the last hit.
+    - `at` and `blow` are pure functions of race time, written by the map, and its decor poses the arm with the same ones. So what you see is what hits you, on every screen and for the bots on the server, and nothing about it is ever sent.
   - A gate may have `r`, `u` and `radius`, and `also: [{ r, u, radius }]` for more rings at the same distance where the route parts. Any of them counts.
   - `gravity: 0.45` makes everything on the map fall at that share of the usual pull, for people, bots and the hop after a respawn alike. `Run` adds the difference to the wind it hands to `Flight`, so the flight model itself stays as it is. Left out, it is 1. Bots have no special case for it, so fly a light map with `npm run pilot` at every skill.
   - `skim: { y, high }` flying fast below `high` metres over `y` fills Flow and lifts top speed by 6 m/s. `run.skim` is 0..1 for spray and glow.

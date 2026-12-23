@@ -25,6 +25,8 @@ function survey(id, baked) {
   const points = [], lights = level.lanterns, rings = level.gates;
   for (let s = 0; s <= long; s += 5) points.push({ s, p: line(s) }, { s, p: track.at(s, new Vector3()) });
   const rides = level.rides.flatMap(({ from, to, r = 0, u = 0 }) => Array.from({ length: Math.ceil((to - from) / 8) }, (_, i) => track.place(from + i * 8, r, u, new Vector3())));
+  // Where a giant's hand and arm go in one cycle. His open hand reaches 24 m from its middle.
+  const sweeps = level.slaps.flatMap((plan) => plan.sweep?.() ?? []), HAND = 24;
   const green = level.placements.filter((p) => p.prefab.green), down = new Vector3(0, -1, 0), hit = { point: new Vector3(), normal: new Vector3() };
   // Trees stand up to 13 m high on anything green and are not solid, so rays do not meet them.
   const leafy = (from, to) => {
@@ -93,6 +95,9 @@ function survey(id, baked) {
       if (set.air && solids.nearest(foot, set.air * scale) !== Infinity) return null;
 
       const yaw = Math.atan2(back.x, back.z), side = new Vector3(Math.cos(yaw), 0, -Math.sin(yaw)), rolls = [];
+      // Balloons and the like that stand out from behind the arrow keep clear by themselves.
+      const balls = (set.balls ?? []).map(([x, y, z, r]) => ({ p: at.clone().addScaledVector(side, x * scale).addScaledVector(back, z * scale).setY(at.y + y * scale), r: r * scale }));
+      for (const { p, r } of balls) if (solids.nearest(p, r + 3) !== Infinity || points.some((o) => o.p.distanceTo(p) < r + 10) || sweeps.some((o) => o.distanceTo(p) < r + HAND) || rides.some((o) => o.distanceTo(p) < r + 9) || lights.some((l) => l.home.distanceTo(p) < r + 7) || rings.some((g) => [g, ...g.also].some((o) => o.position.distanceTo(p) < r + o.radius + 3))) return null;
       let score = 0, seen = 0;
       for (const { v, eye, way } of eyes) {
         const look = new Vector3().subVectors(at, eye), far = look.length(); look.divideScalar(far);
@@ -109,6 +114,7 @@ function survey(id, baked) {
         for (const o of [...lights.filter((l) => l.s > want.s - v + 12 && l.s < want.s - v + 300).map((l) => ({ p: l.home, near: l.s < want.s - v + 170 })), ...rings.filter((g) => g.s > want.s - v + 12 && g.s < want.s - v + 260).map((g) => ({ p: g.position, near: true }))]) {
           const to = new Vector3().subVectors(o.p, eye), d = to.length();
           if (d > far - 5 && to.divideScalar(d).angleTo(look) < wide * 0.9) score -= o.near ? 0.55 : 0.18;
+          for (const { p, r } of balls) { const reaches = p.distanceTo(eye); if (d > reaches && o.p.clone().sub(eye).angleTo(p.clone().sub(eye)) < Math.atan(r / reaches)) score -= o.near ? 0.3 : 0.1; }
         }
         const goal = want.to(want.s).sub(eye), off = goal.clone().addScaledVector(look, -goal.dot(look));
         if (goal.dot(look) > 0 && off.length() / goal.dot(look) < 0.14) return null;   // no telling which way it means
@@ -125,7 +131,7 @@ function survey(id, baked) {
       const along = side.clone().multiplyScalar(Math.cos(roll)).add(new Vector3(0, Math.sin(roll), 0)), half = 11.5 * scale, slab = 7 * scale + 9;
       const off2 = (p) => { const d = new Vector3().subVectors(p, at), t = Math.max(-half, Math.min(half, d.dot(along))); return d.addScaledVector(along, -t).length(); };
       for (const { p } of points) if (Math.abs(p.x - at.x) < 90 && Math.abs(p.z - at.z) < 90 && off2(p) < slab) return null;
-      if (lights.some((l) => off2(l.home) < slab - 1) || rings.some((g) => [g, ...g.also].some((o) => off2(o.position) < 7 * scale + o.radius + 2)) || rides.some((p) => off2(p) < slab)) return null;
+      if (lights.some((l) => off2(l.home) < slab - 1) || rings.some((g) => [g, ...g.also].some((o) => off2(o.position) < 7 * scale + o.radius + 2)) || rides.some((p) => off2(p) < slab) || sweeps.some((p) => off2(p) < 7 * scale + HAND)) return null;
       for (const k of [-0.95, -0.5, 0.5, 0.95]) if (solids.nearest(at.clone().addScaledVector(along, k * half), 7 * scale) !== Infinity) return null;
       return { score, scale, x: at.x, y: at.y, z: at.z, yaw, roll };
     }
