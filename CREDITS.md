@@ -16,6 +16,7 @@ All music is by [Scott Buckley](https://www.scottbuckley.com.au), released under
 - [Simulacra](https://www.scottbuckley.com.au/library/simulacra/)
 - [Starfire](https://www.scottbuckley.com.au/library/starfire/)
 - [The Miracle of Flight](https://www.scottbuckley.com.au/library/the-miracle-of-flight/)
+- [Tomorrow](https://www.scottbuckley.com.au/library/tomorrow/)
 - [Victor Lux](https://www.scottbuckley.com.au/library/victor-lux/)
 - [Where Stars Fall](https://www.scottbuckley.com.au/library/where-stars-fall/)
 
@@ -28,10 +29,14 @@ From [Freesound](https://freesound.org) by way of the [FSD50K](https://zenodo.or
 - [Anvil - Lokomo 125 kg - Hammer on 3mm steel](https://freesound.org/s/386113/) by ldezem
 - [Anvil - Lokomo A 100 kg - Forging hot steel](https://freesound.org/s/386117/) by ldezem
 - [Anvil - Lokomo A 100 kg - Forging very hot steel](https://freesound.org/s/386120/) by ldezem
+- [Big door creak](https://freesound.org/s/273466/) by jemburyturner
 - [bike-loop](https://freesound.org/s/336733/) by newagesoup and yurkobb
 - [Body fall_04](https://freesound.org/s/346692/) by Adam_N
 - [Chain pulley 750kg - Pulled down](https://freesound.org/s/386173/) by ldezem
 - [Chain pulley 750kg - Pulled up](https://freesound.org/s/386172/) by ldezem
+- [CHAIR,_WOODEN_SQUEAKS2](https://freesound.org/s/159645/) by rightpurdy
+- [chips - crunch - short](https://freesound.org/s/398764/) by Anthousai
+- [chips - crunch - with plate rattle](https://freesound.org/s/398774/) by Anthousai
 - [CompoundBow_CloseTarget](https://freesound.org/s/249160/) by MHockett
 - [Compressors #2](https://freesound.org/s/253628/) by KingBowser
 - [Concrete and Glass breaking in dumpster](https://freesound.org/s/321143/) by rodincoil
@@ -42,6 +47,7 @@ From [Freesound](https://freesound.org) by way of the [FSD50K](https://zenodo.or
 - [Forest Birds singing](https://freesound.org/s/427085/) by Maxyspb
 - [Hand_Crane](https://freesound.org/s/340708/) by mickyman5000
 - [kitchen window 15](https://freesound.org/s/182904/) by toiletrolltube
+- [living room clap 14](https://freesound.org/s/180764/) by toiletrolltube
 - [living room window 4](https://freesound.org/s/182910/) by toiletrolltube
 - [living room window 7](https://freesound.org/s/182912/) by toiletrolltube
 - [Medium thunder recorded from the 11th floor](https://freesound.org/s/427551/) by crazyadamos
@@ -64,9 +70,12 @@ From [Freesound](https://freesound.org) by way of the [FSD50K](https://zenodo.or
 - [Thunder (Olympus LS-20M)](https://freesound.org/s/259316/) by PolecatMan
 - [Thunder 1](https://freesound.org/s/253953/) by Yoyodaman234
 - [Thunder Powerful](https://freesound.org/s/242013/) by Samulis
+- [Various Slaps](https://freesound.org/s/326954/) by BuddyGuyTrask
+- [Water Bubbles and Gurgles](https://freesound.org/s/411761/) by Jamsponge
 - [Waving Torch](https://freesound.org/s/249809/) by spookymodem
 - [Welding_Electric Sparks](https://freesound.org/s/396240/) by weaveofkev
 - [Whip Crack Swish](https://freesound.org/s/394099/) by Pinball_Wiz
+- [wind chimes - rough](https://freesound.org/s/398495/) by Anthousai
 - [Wood - Chopping 1 snappy](https://freesound.org/s/386224/) by ldezem
 
 ## Instruments

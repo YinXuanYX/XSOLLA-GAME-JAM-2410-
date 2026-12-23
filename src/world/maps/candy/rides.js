@@ -330,7 +330,7 @@ class Lights {
 
 // Columns of soda that shoot out of their bottles: a shaft, a billowing head on it and drops all round. The shape is made
 // on the graphics card from four numbers each: how high, how wide the head, how much is there, and how far it has fizzed.
-const HEAD = 6.6, DOME = 3.1;
+const HEAD = 6.8, DOME = 3.9;
 class Fizz {
   constructor(pads) {
     this.uniforms = { ...ATMOS, tDetail: { get value() { return lightTexture(); } }, uBlow: { value: pads.map(() => new THREE.Vector4()) } };
@@ -342,7 +342,7 @@ class Fizz {
           int i = int(aBase.w + 0.5); vec4 b = uBlow[i]; float t = uClock.x, neck = max(0.0, b.x - 1.41 * b.y), own = aBase.w * 1.7; vec3 p; vec4 mv; vA = b.z; vDrop = 0.0; vHead = 0.0; vS = vec2(0.0); vN = vec3(0.0, 1.0, 0.0);
           if (position.z < 1.5) {
             float a = position.x * 6.2831853, s = sin(a), c = cos(a), r, y;
-            if (position.z < 0.5) { y = position.y * neck; r = mix(min(2.1, b.y * 0.72), b.y * 0.643, pow(position.y, 1.4)); vN = vec3(s, 0.0, c); r *= 1.0 + smoothstep(0.0, 6.0, y) * (0.10 * sin(a * 3.0 + y * 0.42 - t * 21.0 + own) + 0.07 * sin(a * 5.0 - y * 0.63 - t * 27.0)); }
+            if (position.z < 0.5) { y = position.y * neck; r = mix(min(2.9, b.y * 0.72), b.y * 0.643, pow(position.y, 1.4)); vN = vec3(s, 0.0, c); r *= 1.0 + smoothstep(0.0, 6.0, y) * (0.10 * sin(a * 3.0 + y * 0.42 - t * 21.0 + own) + 0.07 * sin(a * 5.0 - y * 0.63 - t * 27.0)); }
             else { float f = mix(-0.873, 1.5708, position.y); vHead = 1.0; r = b.y * cos(f); y = neck + b.y * 0.8 * (sin(f) + 0.766); vN = vec3(s * cos(f), sin(f), c * cos(f)); float puff = 1.0 + 0.11 * sin(a * 4.0 + f * 3.0 - t * 8.0 + own) + 0.08 * sin(a * 7.0 - f * 5.0 - t * 11.0); puff = mix(1.0 + 0.10 * sin(a * 3.0 + neck * 0.42 - t * 21.0 + own), puff, smoothstep(0.0, 0.25, position.y)); r *= puff; y += (puff - 1.0) * b.y * 0.6 * smoothstep(0.2, 1.0, position.y); }
             p = aBase.xyz + vec3(s * r, y, c * r); vS = vec2(position.x, y); mv = viewMatrix * vec4(p, 1.0);
           } else {
@@ -513,7 +513,8 @@ export class Rides {
     const look = smoothstep(Math.sin(t * 0.9), -0.2, 0.7) * side;
     SPINE.forEach((z, i) => { const near = Math.max(0, 1 - i / 4); this.#place(lot.bone + 1 + i, way, s - z * size, sway(z) * size, (HEIGHT + rise(z)) * size, size, -Math.atan(rise(z + 0.5) - rise(z - 0.5)), Math.atan(sway(z + 0.5) - sway(z - 0.5)) + look * near * 0.35); });
     const flap = Math.sin(t * 5.4), lag = Math.sin(t * 5.4 - 1.0);
-    this.#hang(lot, 15, 1, 0.30 + 0.06 * Math.sin(t * 2.7), look * 1.25, look * 0.22);
+    // The head keeps level whatever the neck does, and bows a little to look at you.
+    this.#place(lot.bone + 15, way, s + 14 * size, sway(-14) * size, (HEIGHT + rise(-14)) * size, size, 0.06 + 0.05 * Math.sin(t * 2.7) - 0.55 * Math.abs(look), look * 1.95, look * 0.12);
     for (const [e, first] of [[-1, 16], [1, 18]]) { this.#hang(lot, first, 5, 0, 0, e * (0.22 + 0.46 * flap)); this.#hang(lot, first + 1, first, 0, 0, e * (0.02 + 0.52 * lag)); }
   }
 
@@ -556,7 +557,7 @@ export class Rides {
         if (on) {
           if (pad.kind === 'donut') { const k = (pad.radius / 6.5) * (1 + 0.012 * Math.sin(t * 3 + lot.i) + 0.16 * hit); m.copy(frame).multiply(_m.makeRotationZ(t * 0.35 + lot.i)).scale(_s.setScalar(k)); }
           else { const k = hit * 0.5 + 0.022 * Math.sin(t * 2.4 + lot.i); m.copy(frame).multiply(_m.makeTranslation(0, -3.6, 0)).scale(_s.set(1 + k * 0.55, 1 - k, 1 + k * 0.55)); }
-          if (far < (light ? 380 : 560)) this.#call(pad, go, t + lot.i * 0.37, Math.max(0, hit), 1 - smoothstep(far, light ? 280 : 440, light ? 380 : 560));
+          if (far < (light ? 380 : 560)) this.#call(pad, go, t + lot.i * 0.37, Math.max(0, hit), 1 - smoothstep(far, light ? 280 : 440, light ? 380 : 560), far);
         }
       }
       if (on) { lot.shown = true; first = Math.min(first, lot.start); last = Math.max(last, lot.start + lot.count); } else this.#hide(lot);
@@ -580,14 +581,14 @@ export class Rides {
   }
 
   // Arrowheads run through a ring, or rise from a cushion, the way it throws you.
-  #call(pad, go, t, hit, power) {
+  #call(pad, go, t, hit, power, far) {
     const { lights } = this, ring = pad.kind === 'donut', n = ring ? 4 : 3;
     lights.put(GLOW, pad.position, pad.radius * (ring ? 2.1 : 1.7), ring ? [0.42, 0.62, 0.52] : [0.62, 0.42, 0.46], power * (0.55 + hit));
     for (let a = 0; a < n; a++) {
       const k = fract(t * 0.95 + a / n);
       _p.copy(pad.position);
       if (ring) lights.put(ACROSS, _p.addScaledVector(go, -7 + 17 * k), pad.radius * (0.66 - 0.14 * k), FRESH, power * Math.sin(Math.PI * k) ** 0.7 * (1 + hit), go);
-      else { _p.y += 4.2; lights.put(RISE, _p.addScaledVector(go, 10.5 * k), 3.7 - 0.7 * k, FRESH, power * Math.sin(Math.PI * k) ** 0.7 * (1 + hit), go); }
+      else { _p.y += 4.2; lights.put(RISE, _p.addScaledVector(go, 10.5 * k), Math.max(3.7, far * 0.027) - 0.7 * k, FRESH, power * Math.sin(Math.PI * k) ** 0.7 * (1 + hit), go); }
     }
   }
 

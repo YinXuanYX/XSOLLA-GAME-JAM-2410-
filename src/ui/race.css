@@ -71,6 +71,7 @@
 .soar-ui .pic[data-biome="tide"] { background: linear-gradient(#2aa7d6, #8fdcea 55%, #e6fbf0 80%); }
 .soar-ui .pic[data-biome="gorge"] { background: linear-gradient(#6fa9cf, #f3d3a0 38%, #d9713a 62%, #7a2a1c); }
 .soar-ui .pic[data-biome="cosmos"] { background: linear-gradient(205deg, #0b0d2e, #1b4a72 34%, #4a2a7c 60%, #a03f86 82%, #1a1440); }
+.soar-ui .pic[data-biome="candy"] { background: linear-gradient(#4f9fdb, #a9d6ef 38%, #ffd9dc 66%, #ff9dbd); }
 .soar-ui .pic[data-biome="random"] { background: linear-gradient(135deg, #101536, #24194a 48%, #162a48); }
 
 /* ---- the clock of a phase, and leaving ---- */

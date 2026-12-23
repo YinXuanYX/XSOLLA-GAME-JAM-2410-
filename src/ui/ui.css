@@ -54,6 +54,7 @@ html {
 .soar-ui[data-biome="tide"] { --ink: 5 44 66; }
 .soar-ui[data-biome="cosmos"] { --ink: 12 12 42; }
 .soar-ui[data-biome="gorge"] { --ink: 48 18 14; }
+.soar-ui[data-biome="candy"] { --ink: 66 16 54; }
 
 .soar-ui *, .soar-ui *::before, .soar-ui *::after { box-sizing: border-box; }
 .soar-ui :is(h1, h2, h3, p, ul, ol, dl, dd) { margin: 0; padding: 0; font-weight: inherit; }
@@ -221,6 +222,11 @@ html {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1.8rem 2.6rem;
+}
+/* More than eight take two rows of five, so that they stay below the name of the game. */
+@media (orientation: landscape) and (min-height: 501px) {
+  .soar-ui .courses:has(.course:nth-child(9)) { grid-template-columns: repeat(5, minmax(0, 1fr)); column-gap: 2rem; }
+  .soar-ui .courses:has(.course:nth-child(9)) .course-name { font-size: min(2.3rem, 2.9vw); }
 }
 .soar-ui .menu .foot, .soar-ui .course { transition: opacity .3s, transform .5s var(--out); }
 .soar-ui .menu:not([data-view="courses"]) :is(.courses, .menu > .foot) { visibility: hidden; }
@@ -594,6 +600,7 @@ html {
 .soar-ui[data-biome="tide"] .veil { color: #dff5ee; }
 .soar-ui[data-biome="cosmos"] .veil { color: #453a86; }
 .soar-ui[data-biome="gorge"] .veil { color: #c8703f; }
+.soar-ui[data-biome="candy"] .veil { color: #ffc2d5; }
 .soar-ui .veil svg { display: block; width: 100%; height: 100%; filter: blur(1.6rem); }
 
 /* ---- entrances ---- */

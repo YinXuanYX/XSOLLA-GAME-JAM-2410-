@@ -173,11 +173,12 @@
 .soar-ui .lobby.on .lobby-head { animation: soar-slide .45s var(--out) both; }
 .soar-ui .lobby.on .lobby-who { animation: soar-slide .5s .05s var(--out) both; }
 .soar-ui .lobby.on .map { animation: race-card .5s calc(.08s + var(--i, 0) * .04s) var(--out) both; }
-.soar-ui .map:nth-child(2) { --i: 1; } .soar-ui .map:nth-child(3) { --i: 1; } .soar-ui .map:nth-child(4) { --i: 2; } .soar-ui .map:nth-child(5) { --i: 2; } .soar-ui .map:nth-child(6) { --i: 3; } .soar-ui .map:nth-child(7) { --i: 3; } .soar-ui .map:nth-child(8) { --i: 4; } .soar-ui .map:nth-child(9) { --i: 4; }
+.soar-ui .map:nth-child(2) { --i: 1; } .soar-ui .map:nth-child(3) { --i: 1; } .soar-ui .map:nth-child(4) { --i: 2; } .soar-ui .map:nth-child(5) { --i: 2; } .soar-ui .map:nth-child(6) { --i: 3; } .soar-ui .map:nth-child(7) { --i: 3; } .soar-ui .map:nth-child(8) { --i: 4; } .soar-ui .map:nth-child(9) { --i: 4; } .soar-ui .map:nth-child(10) { --i: 5; }
 @keyframes race-card { from { opacity: 0; transform: translateX(-3rem); } }
 
 @media (orientation: landscape) and (max-aspect-ratio: 2/1), (orientation: portrait) and (min-height: 701px) {
   .soar-ui .maps:has(.map:nth-child(9)) { grid-template-rows: repeat(4, 1fr) .72fr; }
+  .soar-ui .maps:has(.map:nth-child(10)) { grid-template-rows: repeat(5, 1fr); }
   .soar-ui .maps:has(.map:nth-child(7)) .map-in { padding: .3rem .8rem .35rem; }
   .soar-ui .maps:has(.map:nth-child(7)) .map-top { position: static; align-self: flex-end; min-height: 1.4rem; }
   .soar-ui .maps:has(.map:nth-child(7)) .map-count { font-size: 1rem; gap: .35rem; }
@@ -185,11 +186,11 @@
   .soar-ui .maps:has(.map:nth-child(7)) .map-votes { gap: .16rem; min-height: 1.15rem; margin: auto 0 .2rem; }
   .soar-ui .maps:has(.map:nth-child(7)) .map-votes .chip { font-size: .78rem; }
   .soar-ui .maps:has(.map:nth-child(7)) .map-name { font-size: 1.58rem; }
-  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random .map-in { flex-direction: row; align-items: center; gap: .9rem; padding: .4rem 1.1rem; }
-  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random.is-mine .map-in { padding-left: 2.8rem; }
-  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random .map-name { order: 1; }
-  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random .map-votes { order: 2; margin: 0; min-height: 0; }
-  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random .map-top { order: 3; align-self: center; margin-left: auto; min-height: 0; }
+  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random:nth-child(odd) .map-in { flex-direction: row; align-items: center; gap: .9rem; padding: .4rem 1.1rem; }
+  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random:nth-child(odd).is-mine .map-in { padding-left: 2.8rem; }
+  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random:nth-child(odd) .map-name { order: 1; }
+  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random:nth-child(odd) .map-votes { order: 2; margin: 0; min-height: 0; }
+  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random:nth-child(odd) .map-top { order: 3; align-self: center; margin-left: auto; min-height: 0; }
 }
 @media (min-aspect-ratio: 2/1) {
   .soar-ui .maps { grid-template-columns: repeat(3, 1fr); }
@@ -203,6 +204,17 @@
   .soar-ui .maps:has(.map:nth-child(9)) { grid-template-columns: repeat(3, 1fr); }
   .soar-ui .maps:has(.map:nth-child(9)) .map:nth-child(n) { grid-column: auto; }
   .soar-ui .maps:has(.map:nth-child(7)) .map-name { white-space: normal; text-wrap: balance; }
+}
+@media (min-aspect-ratio: 2/1) {
+  .soar-ui .maps:has(.map:nth-child(10)) { grid-template-columns: repeat(5, 1fr); }
+}
+@media (orientation: portrait) and (max-height: 700px) {
+  .soar-ui .maps:has(.map:nth-child(10)) { grid-template-rows: repeat(3, 1fr) 1.7rem; }
+  .soar-ui .maps:has(.map:nth-child(10)) .map:nth-child(10) { grid-column: 1 / -1; }
+  .soar-ui .map:nth-child(10) .map-in { flex-direction: row; align-items: center; gap: .7rem; }
+  .soar-ui .map:nth-child(10) .map-name { order: -1; }
+  .soar-ui .maps .map:nth-child(10):nth-child(n) .map-votes { min-height: 0; margin: 0; padding: 0; }
+  .soar-ui .is-mine.map:nth-child(10) .map-in { padding-left: 2.1rem; }
 }
 
 /* ---- portrait ---- */
@@ -363,10 +375,10 @@
   .soar-ui .maps:has(.map:nth-child(7)) .map-votes .chip { font-size: .72rem; }
   .soar-ui .maps:has(.map:nth-child(7)) .is-mine .map-votes { padding-left: 1.95rem; }
   .soar-ui .maps:has(.map:nth-child(7)) .map-name { font-size: 1.38rem; }
-  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random .map-in { gap: .6rem; padding: .3rem .65rem; }
-  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random.is-mine .map-in { padding-left: 2.4rem; }
-  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random .map-votes { margin: 0; padding-left: 0; }
-  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random .map-top { position: static; margin-left: auto; }
+  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random:nth-child(odd) .map-in { gap: .6rem; padding: .3rem .65rem; }
+  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random:nth-child(odd).is-mine .map-in { padding-left: 2.4rem; }
+  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random:nth-child(odd) .map-votes { margin: 0; padding-left: 0; }
+  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random:nth-child(odd) .map-top { position: static; margin-left: auto; }
 }
 @media (orientation: portrait) and (max-height: 700px) {
   .soar-ui .is-mine .map-votes { padding-left: 2.2rem; }

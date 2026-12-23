@@ -1,8 +1,8 @@
 import { glide } from './mixer.js';
 
 // What you hear standing still. The menu hangs over the first island.
-const PLACES = { menu: 'placeDawn', dawn: 'placeDawn', storm: 'placeStorm', night: 'placeNight', neon: 'placeNeon', ember: 'placeEmber', tide: 'placeTide', cosmos: 'placeCosmos', gorge: 'placeNight' };
-const PLACE_LEVEL = { placeDawn: 0.1, placeStorm: 0.17, placeNight: 0.2, placeNeon: 0.15, placeEmber: 0.2, placeTide: 0.18, placeCosmos: 0.2 };
+const PLACES = { menu: 'placeDawn', dawn: 'placeDawn', storm: 'placeStorm', night: 'placeNight', neon: 'placeNeon', ember: 'placeEmber', tide: 'placeTide', cosmos: 'placeCosmos', gorge: 'placeNight', candy: 'placeCandy' };
+const PLACE_LEVEL = { placeDawn: 0.1, placeStorm: 0.17, placeNight: 0.2, placeNeon: 0.15, placeEmber: 0.2, placeTide: 0.18, placeCosmos: 0.2, placeCandy: 0.18 };
 // How much of the wind there is. In open space it is only what your own speed suggests.
 const AIR = { cosmos: 0.45 };
 

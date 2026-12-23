@@ -5,7 +5,7 @@ import puppeteer from 'puppeteer-core';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 
 // Where the bot stops, and how far the view turns from there. Or a moment, and where a free camera stands then.
-const SHOTS = { 1: [640, [0.1, 0.02]], 2: [470, [0.12, 0.16]], 3: [1090, [-0.1, 0.05]], 8: { time: 0.35, view: [948, 142, 88, -0.055, -0.075, 62] } };
+const SHOTS = { 1: [640, [0.1, 0.02]], 2: [470, [0.12, 0.16]], 3: [1090, [-0.1, 0.05]], 8: { time: 0.35, view: [948, 142, 88, -0.055, -0.075, 62] }, 10: { time: 27, view: [1896, 2, 9, 0.03, 0.1, 62] } };
 const ids = process.argv.slice(2).map(Number).filter((id) => SHOTS[id]);
 const out = new URL('../public/maps/', import.meta.url);
 mkdirSync(out, { recursive: true });

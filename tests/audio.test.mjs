@@ -7,7 +7,7 @@ import { SOUNDS, TRACKS } from '../src/audio/library.js';
 import { Music } from '../src/audio/music.js';
 import { gateNote, keyAt, moteNote } from '../src/audio/scale.js';
 
-const PLACES = ['menu', 'dawn', 'storm', 'night', 'neon', 'ember', 'tide', 'cosmos', 'gorge'];
+const PLACES = ['menu', 'dawn', 'storm', 'night', 'neon', 'ember', 'tide', 'cosmos', 'gorge', 'candy'];
 const KEYS = Array.from({ length: 12 }, (_, key) => key);
 // The five notes of a major pentatonic, written out by hand: C D E G A.
 const inKey = (key, midi) => [0, 2, 4, 7, 9].includes((midi - key + 120) % 12);
@@ -20,6 +20,7 @@ const CALLS = [
   ['gate', 0, 10], ['mote', 3], ['burst'], ['nearMiss', 0.5], ['crash'], ['fall'], ['respawn'], ['finish', 'gold'],
   ['thunder', 0.5, 400], ['uiMove'], ['uiSelect'], ['count', 3], ['count', 0], ['launch'], ['tow'], ['slingshot'], ['relic'], ['drawTick', 0.5],
   ['item', 'gale'], ['useItem', 'bolt', 0.4], ['struck', 'bolt'], ['blocked'], ['hit'], ['place', true], ['place', false], ['lastCall'], ['podium', 1], ['podium'],
+  ['windup', 0.6], ['windup'], ['swing', 1, true], ['swing', NaN], ['slap'], ['dodge', 0.7], ['dodge'],
 ];
 
 const ITEMS = ['gale', 'bolt', 'pulse', 'ward'];
@@ -29,6 +30,7 @@ const EFFECTS = [
   ['thunder', 0, 100], ['thunder', 2, 1500], ['thunder', NaN, NaN], ['uiMove'], ['uiSelect'], ['cheer', 0.5],
   ...[3, 2, 1, 0, NaN].map((n) => ['count', n]), ['launch'], ['tow'], ['slingshot'], ['relic'], ['blocked'], ['hit'], ['place', true], ['place', false], ['lastCall'],
   ...[0, 0.5, 1, 7, NaN].map((progress) => ['drawTick', progress]),
+  ...[0, 0.5, 1, -3, NaN, undefined].flatMap((near) => [['windup', near], ['swing', near], ['swing', near, true], ['swing', near, false], ['dodge', near]]), ['slap'],
   ...[...ITEMS, 'unknown', undefined].flatMap((kind) => [['item', kind], ['struck', kind], ...[0, 0.5, 1, -3, undefined].map((near) => ['useItem', kind, near])]),
 ];
 
@@ -131,6 +133,26 @@ test('every item has its own sound, and use gets louder and brighter up close', 
     assert.ok(far.gain < middle.gain && middle.gain < close.gain);
     assert.ok(far.filter < middle.filter && close.filter === undefined);
   }
+});
+
+test('the King is dull far off and huge up close, and nothing is as loud as his hand', () => {
+  for (const method of ['windup', 'swing']) {
+    const [far, middle, close] = [0, 0.5, 1].map((near) => heard(method, near)[0]);
+    assert.ok(far.gain < middle.gain && middle.gain < close.gain, method);
+    assert.ok(far.filter < middle.filter && close.filter === undefined, method);
+    assert.equal(close.name, method);
+  }
+  // You fly toward him, so a forehand crosses from your right and a backhand from your left.
+  const [fore, back] = [false, true].map((b) => heard('swing', 1, b)[0]);
+  assert.ok(fore.pan > 0.5 && fore.panTo < -0.5 && back.pan < -0.5 && back.panTo > 0.5);
+  const loudest = (method, ...args) => Math.max(...heard(method, ...args).map(({ gain }) => gain));
+  for (const [method, ...args] of EFFECTS) if (!['slap', 'burst'].includes(method)) assert.ok(loudest('slap') > loudest(method, ...args), `${method} ${args} is louder`);
+  assert.notDeepEqual(heard('dodge', 1).map(({ name }) => name), heard('nearMiss', 1).map(({ name }) => name));
+});
+
+test('the candy kingdom has a song and an air of its own', () => {
+  assert.ok(SOUNDS.placeCandy.loop > 8, 'a loop too short to go unnoticed');
+  assert.equal(new Set(PLACES.map((mood) => TRACKS[mood].title)).size, PLACES.length, 'two places share a song');
 });
 
 test('being hit pushes the music down harder than anything else, and briefly', () => {
