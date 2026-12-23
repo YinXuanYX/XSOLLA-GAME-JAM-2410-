@@ -1,4 +1,4 @@
-import { BOT_LEVELS, COLORS, CUP_RACES, MOTION, PHASES, SEATS, packMotion, unpackMotion } from '../src/net/protocol.js';
+import { BOT_LEVELS, CHAT, COLORS, CUP_RACES, MOTION, PHASES, SEATS, mayChat, packMotion, unpackMotion } from '../src/net/protocol.js';
 import { BOT_NAMES, castBots } from './bots.js';
 import { Race } from './Race.js';
 
@@ -9,6 +9,7 @@ const LOBBY_CAP = 40000;  // but newcomers cannot hold a lobby open for longer t
 const BUILD_MS = 60000;   // a map we still do not have by then is broken
 const GRACE_MS = 400;     // a finish on the last tick may still be on its way
 const EMOTE_MS = 400;
+const CHAT_SLACK_MS = 1500;
 const FIELD = 6, FEWEST_BOTS = 3, FIRST_BOT = 240;
 
 // Every phase: what happens on entering it, when it ends, what comes next. `ends` gives server time or null and is
@@ -124,6 +125,15 @@ const HEARD = {
       room.toAll({ type: 'emote', id: p.id, index });
     },
   },
+  // A line carries its writer's name and colour, because they may be gone by the time someone reads it.
+  chat: {
+    run(room, p, { text }, now) {
+      if (!mayChat(p.chatted, now, CHAT_SLACK_MS)) return;
+      const line = { n: ++room.lastLine, id: p.id, name: p.name, color: p.color, text };
+      room.lines = [...room.lines, line].slice(-CHAT.keep);
+      room.toAll({ type: 'chat', lines: [line] });
+    },
+  },
 };
 
 // One room. `send(ids, message)` delivers an object as JSON, or an ArrayBuffer as motion.
@@ -137,6 +147,8 @@ export class Room {
     this.round = 0;
     this.bots = 'mixed';
     this.last = null;
+    this.lines = [];
+    this.lastLine = 0;
     this.cup = { race: 0, over: false };
     this.joinedAt = now();
     this.go('lobby', now());
@@ -150,7 +162,7 @@ export class Room {
   get host() { const { people } = this; return people.find((p) => p.online) ?? people[0]; }
 
   #add(id, { name, color, bot = false }) {
-    const p = { id, name, color: null, bot, ready: bot, vote: null, points: 0, wins: 0, online: true, racing: false, loaded: 0, emotedAt: 0, votesAt: null };
+    const p = { id, name, color: null, bot, ready: bot, vote: null, points: 0, wins: 0, online: true, racing: false, loaded: 0, emotedAt: 0, chatted: [], votesAt: null };
     this.players.set(id, p);
     this.tint(p, color);
     return p;
@@ -162,6 +174,7 @@ export class Room {
     this.joinedAt = this.now();
     this.crew();
     this.#sync();
+    this.#recall(id);
   }
 
   // The connection is lost, the seat is not.
@@ -178,8 +191,12 @@ export class Room {
     if (!p) return;
     p.online = true;
     if (!this.#sync()) this.send([id], this.state());
+    this.#recall(id);
     this.race?.back(id, this.now());
   }
+
+  // What was said so far. The game skips the lines it already has, by their number.
+  #recall(id) { if (this.lines.length) this.send([id], { type: 'chat', lines: this.lines }); }
 
   leave(id) {
     if (!this.players.delete(id)) return;

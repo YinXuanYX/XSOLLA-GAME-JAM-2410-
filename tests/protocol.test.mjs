@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FLAG, ITEMS, MOTION, cleanCode, cleanName, packMotion, rollItem, unpackMotion } from '../src/net/protocol.js';
+import { CHAT, FLAG, ITEMS, MOTION, cleanChat, cleanCode, cleanName, mayChat, packMotion, rollItem, unpackMotion } from '../src/net/protocol.js';
 
 const snap = (over = {}) => ({
   id: 4, t: 12345, flags: FLAG.right | FLAG.ward, position: { x: -1234.5, y: 87.25, z: -2890.75 }, velocity: { x: 71.33, y: -20.5, z: 3 },
@@ -40,4 +40,24 @@ test('names and codes are cleaned', () => {
   assert.equal(cleanName('  <b>Zoë</b>\n\u202Ethe   fast one!! '), 'bZoëb the fast');
   assert.equal(cleanName('<>'), '');
   assert.equal(cleanCode(' ki-te9x'), 'KITE');
+});
+
+test('a chat line keeps what people write and loses what breaks the page', () => {
+  assert.equal(cleanChat('  gg  wp!\n\t<b>nice</b> '), 'gg wp! <b>nice</b>');
+  assert.equal(cleanChat('ok 👨‍👩‍👧 ❤️ né 你好'), 'ok 👨‍👩‍👧 ❤️ né 你好');
+  assert.equal(cleanChat('\u202Eabc\u200B\u0000'), 'abc');
+  assert.equal(cleanChat('z\u0335\u0321\u0322\u0327\u0328\u0329'), 'z\u0335\u0321\u0322');
+  assert.equal(cleanChat(' \n\u200B '), '');
+  assert.equal(cleanChat(null), '');
+  assert.equal([...cleanChat('😂'.repeat(500))].length, CHAT.length);
+  assert.ok(cleanChat('a\uD800b').isWellFormed());
+});
+
+test('a few quick chat lines are fine, a flood has to wait', () => {
+  const sent = [];
+  for (let i = 0; i < CHAT.burst; i++) assert.equal(mayChat(sent, i), true);
+  assert.equal(mayChat(sent, 100), false);
+  assert.equal(mayChat(sent, CHAT.windowMs - 1), false);
+  assert.equal(mayChat(sent, CHAT.windowMs - 1, 1500), true, 'the server lets a bunched up line through');
+  assert.equal(mayChat(sent, CHAT.windowMs * 3), true);
 });

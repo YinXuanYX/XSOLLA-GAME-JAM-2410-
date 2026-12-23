@@ -1,4 +1,4 @@
-import { BOT_LEVELS, COLORS, EMOTES, ITEMS, cleanCode, cleanName } from '../src/net/protocol.js';
+import { BOT_LEVELS, COLORS, EMOTES, ITEMS, cleanChat, cleanCode, cleanName } from '../src/net/protocol.js';
 
 // Each field turns raw JSON into a value the server trusts, or undefined to refuse the message.
 const whole = (lo, hi) => (v) => (Number.isInteger(v) && v >= lo && v <= hi ? v : undefined);
@@ -26,6 +26,7 @@ const FIELDS = new Map(Object.entries({
   use: { kind },
   blocked: { from: whole(1, 255), kind },
   emote: { index: whole(0, EMOTES.length - 1) },
+  chat: { text: (v) => cleanChat(text(v)) || undefined },
 }));
 
 // Returns a message with exactly the fields in the contract, or null when the bytes are anything else.

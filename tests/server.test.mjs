@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CUP_RACES, FLAG, ITEMS, MOTION, POINTS, unpackMotion } from '../src/net/protocol.js';
+import { CHAT, CUP_RACES, FLAG, ITEMS, MOTION, POINTS, unpackMotion } from '../src/net/protocol.js';
 import { levels, table } from './server-kit.mjs';
 
 const items = (t, id) => t.heard(id, 'item').map((m) => m.kind);
@@ -530,6 +530,40 @@ test('emotes reach the whole room, not in a flood', () => {
   t.pass(1000);
   t.say(1, 'emote', { index: 3 });
   assert.equal(t.heard(2, 'emote').length, 2);
+});
+
+test('chat works in every phase, and nobody can flood it', () => {
+  const t = table({ people: [1, 2], bots: 'off' }), said = () => t.heard(2, 'chat').flatMap((m) => m.lines);
+  t.say(1, 'chat', { text: 'before' });
+  assert.deepEqual(said(), [{ n: 1, id: 1, name: 'P1', color: 1, text: 'before' }]);
+  assert.deepEqual(t.heard(1, 'chat'), t.heard(2, 'chat'), 'the writer sees it the same way');
+  t.race();
+  t.say(1, 'chat', { text: 'during' });
+  t.pass(9000);
+  t.home(1); t.home(2);
+  t.until('results');
+  t.say(2, 'chat', { text: 'after' });
+  assert.deepEqual(said().map((l) => l.text), ['before', 'during', 'after']);
+  for (let i = 0; i < 30; i++) t.say(1, 'chat', { text: `spam ${i}` });
+  assert.equal(said().length, 3 + CHAT.burst);
+  t.say(2, 'chat', { text: 'still here' });
+  assert.equal(said().at(-1).text, 'still here', 'one flood does not silence the others');
+});
+
+test('whoever joins or comes back reads what was said, also by people who left', () => {
+  const t = table({ people: [1, 2], bots: 'off' });
+  t.join(3);
+  assert.equal(t.heard(3, 'chat').length, 0, 'an empty chat says nothing');
+  for (let i = 0; i < CHAT.keep + 5; i++) { t.say(1, 'chat', { text: `line ${i}` }); t.pass(2000); }
+  t.room.leave(1);
+  t.join(4);
+  const [{ lines }] = t.heard(4, 'chat');
+  assert.equal(lines.length, CHAT.keep);
+  assert.deepEqual([lines.at(-1).name, lines.at(-1).text], ['P1', `line ${CHAT.keep + 4}`]);
+  t.room.drop(2);
+  t.say(3, 'chat', { text: 'you missed this' });
+  t.room.back(2);
+  assert.equal(t.heard(2, 'chat').at(-1).lines.at(-1).text, 'you missed this');
 });
 
 test('awards go to the sharpest shot and the biggest climb, and count in the cup', () => {

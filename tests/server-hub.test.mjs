@@ -214,9 +214,9 @@ test('no input can crash the server or disturb a room', () => {
   const good = s.player('Good'), bad = s.player('Bad'), random = rng(11);
   good.say('create');
   bad.say('join', { code: codeOf(good) });
-  const types = ['hello', 'ping', 'quick', 'join', 'profile', 'vote', 'ready', 'option', 'start', 'loaded', 'gate', 'finish', 'grab', 'use', 'blocked', 'emote', '__proto__', 'constructor', 'toString', '', 7, null];
+  const types = ['hello', 'ping', 'quick', 'join', 'profile', 'vote', 'ready', 'option', 'start', 'loaded', 'gate', 'finish', 'grab', 'use', 'blocked', 'emote', 'chat', '__proto__', 'constructor', 'toString', '', 7, null];
   const values = [null, undefined, -1, 0, 1, 2.5, 1e308, NaN, 'x', '__proto__', '\u0000\uD800', [], [[]], {}, { toString: 1 }, true, 'a'.repeat(900)];
-  const fields = ['v', 't', 'token', 'name', 'color', 'code', 'map', 'on', 'bots', 'round', 'index', 'kind', 'from'];
+  const fields = ['v', 't', 'token', 'name', 'color', 'code', 'map', 'on', 'bots', 'round', 'index', 'kind', 'from', 'text'];
   const any = (list) => list[Math.floor(random() * list.length)];
   const storm = () => {
     for (const raw of ['', '{', 'null', '[]', '7', '"x"', '{"type":{}}', '[[[[[[']) bad.raw(raw);
@@ -248,6 +248,8 @@ test('a message with a wrong field is ignored whole', () => {
   a.say('emote', { index: 99 });
   a.say('emote', { index: '1' });
   a.say('option', { bots: 'godlike' });
+  a.say('chat', { text: ' \u200B ' });
+  a.say('chat', { text: { toString: 'x' } });
   a.say('profile', { name: {}, color: 0 });
   assert.equal(a.got.length, before);
   a.say('ready', { on: true });
