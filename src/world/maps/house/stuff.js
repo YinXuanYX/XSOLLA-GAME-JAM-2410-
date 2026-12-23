@@ -3,12 +3,14 @@ import * as THREE from 'three';
 // What things in the house are made of: a stack of tiling pictures, drawn once on the graphics card when the map opens.
 // Colour as a share of the face's own tint, stored as square roots, and how high the surface stands in the last channel.
 export const LAYER = { boards: 0, wood: 1, plaster: 2, weave: 3, wool: 4, paper: 5, smooth: 6, metal: 7, encaustic: 8, stone: 9, leaf: 10, brick: 11, wallpaper: 12, rug: 13, runner: 14, gingham: 15 };
-export const LAYERS = 16;
+// What draws each of them, in the same order.
+const PAINTERS = ['boards', 'wood', 'plaster', 'weave', 'wool', 'paper', 'smoothed', 'metalled', 'encaustic', 'stone', 'leaf', 'brick', 'wallpaper', 'rug', 'runner', 'gingham'];
+export const LAYERS = PAINTERS.length;
 // The brightest share a texel can hold.
 export const MOST = 1.6;
 
 const DRAW = /* glsl */ `
-precision highp float; varying vec2 vUv; uniform int uLayer; uniform float uSize;
+precision highp float; varying vec2 vUv; uniform float uSize;
 const float PI = 3.14159265;
 float h1(float p) { p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
 float h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -90,19 +92,20 @@ vec4 runner(vec2 uv) { vec2 knots = vec2(120.0, 240.0), i = floor(uv * knots), f
   float pile = 1.0 - dot(f, f) * 1.6, worn = smoothstep(0.75, 0.0, x) * (0.5 + 0.5 * fbm(uv * vec2(3.0, 8.0), vec2(3.0, 8.0), 3)); c = mix(c, vec3(dot(c, vec3(0.33))) * vec3(1.25, 1.05, 0.85), worn * 0.22); c *= (0.70 + 0.42 * pile) * (0.86 + 0.26 * h2(i)); return pack(c, pile * 0.8 + 0.15 * h2(i)); }
 vec4 gingham(vec2 uv) { vec4 w = weave(uv); vec2 s = step(0.5, fract(uv * 4.0)); vec3 red = vec3(0.62, 0.075, 0.060), white = vec3(0.80, 0.77, 0.70), c = mix(white, red, 0.5 * (s.x + s.y)); vec3 k = w.rgb * w.rgb * ${MOST.toFixed(1)}; return pack(c * (0.45 + 0.62 * k), w.a); }
 void main() {
-  vec2 uv = vUv; vec4 c;
-  if (uLayer == 0) c = boards(uv); else if (uLayer == 1) c = wood(uv); else if (uLayer == 2) c = plaster(uv); else if (uLayer == 3) c = weave(uv); else if (uLayer == 4) c = wool(uv); else if (uLayer == 5) c = paper(uv); else if (uLayer == 6) c = smoothed(uv); else if (uLayer == 7) c = metalled(uv);
-  else if (uLayer == 8) c = encaustic(uv); else if (uLayer == 9) c = stone(uv); else if (uLayer == 10) c = leaf(uv); else if (uLayer == 11) c = brick(uv); else if (uLayer == 12) c = wallpaper(uv); else if (uLayer == 13) c = rug(uv); else if (uLayer == 14) c = runner(uv); else c = gingham(uv);
-  gl_FragColor = c;
+  gl_FragColor = PAINT(vUv);
 }`;
 
 // Made the first time somebody plays here, and kept while the page is open.
+// Every picture has a shader of its own. One for all of them takes ten times as long to build, and they can be built side by side.
 let stage = null;
-const camera = new THREE.Camera();
+const camera = new THREE.Camera(), size = { value: 1 };
 function set() {
   if (stage) return stage;
-  const material = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: DRAW, uniforms: { uLayer: { value: 0 }, uSize: { value: 1 } }, depthTest: false, depthWrite: false }), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
-  quad.frustumCulled = false; stage = new THREE.Scene(); stage.add(quad); stage.material = material;
+  const plane = new THREE.PlaneGeometry(2, 2); stage = new THREE.Scene();
+  for (const PAINT of PAINTERS) {
+    const quad = new THREE.Mesh(plane, new THREE.ShaderMaterial({ defines: { PAINT }, vertexShader: 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: DRAW, uniforms: { uSize: size }, depthTest: false, depthWrite: false }));
+    quad.frustumCulled = false; stage.add(quad);
+  }
   return stage;
 }
 
@@ -111,12 +114,13 @@ const aside = new THREE.WebGLRenderTarget(1, 1);
 export function readied(renderer, scene, eye = camera) { const was = renderer.getRenderTarget(); renderer.setRenderTarget(aside); const done = renderer.compileAsync(scene, eye); renderer.setRenderTarget(was); return done; }
 export const readyStuff = (renderer) => readied(renderer, set());
 
-// Draws the stack. `size` is how many texels a picture has along each side.
-export function drawStuff(renderer, size) {
-  const stack = new THREE.WebGLArrayRenderTarget(size, size, LAYERS, { depthBuffer: false }), { texture } = stack, was = renderer.getRenderTarget(), gl = renderer.getContext(), { uLayer, uSize } = set().material.uniforms;
+// Draws the stack. `side` is how many texels a picture has along each side.
+export function drawStuff(renderer, side) {
+  const stack = new THREE.WebGLArrayRenderTarget(side, side, LAYERS, { depthBuffer: false }), { texture } = stack, was = renderer.getRenderTarget(), gl = renderer.getContext(), quads = set().children;
   Object.assign(texture, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: false, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) });
-  uSize.value = size;
-  for (let i = 0; i < LAYERS; i++) { uLayer.value = i; renderer.setRenderTarget(stack, i); renderer.render(stage, camera); }
+  size.value = side;
+  for (let i = 0; i < LAYERS; i++) { quads.forEach((quad, k) => { quad.visible = k === i; }); renderer.setRenderTarget(stack, i); renderer.render(stage, camera); }
+  for (const quad of quads) quad.visible = true;
   renderer.setRenderTarget(was);
   // Three makes smaller copies of flat pictures only.
   renderer.state.activeTexture(gl.TEXTURE0); renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, renderer.properties.get(texture).__webglTexture); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); renderer.state.unbindTexture();
