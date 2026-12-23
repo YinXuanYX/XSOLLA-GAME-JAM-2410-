@@ -183,6 +183,19 @@ export class AudioEngine {
     this.effects?.nearMiss(strength);
   }
 
+  // A giant's arm: drawn back, thrown, and landed on you. `near` is 0 far off and 1 within its reach.
+  windup(near) {
+    this.effects?.windup(near);
+  }
+
+  swing(near) {
+    this.effects?.swing(near);
+  }
+
+  slap() {
+    this.effects?.slap();
+  }
+
   crash() {
     this.effects?.crash();
   }

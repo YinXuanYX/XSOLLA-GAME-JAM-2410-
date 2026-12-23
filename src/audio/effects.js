@@ -86,6 +86,23 @@ export class Effects {
     this.mixer.play('swish', { gain: 0.5 + 0.6 * s, rate: (1.1 - 0.25 * s) * this.vary(0.05), pan: -0.9 * this.swishSide, panTo: 0.9 * this.swishSide, verb: 0.1 });
   }
 
+  windup(near) {
+    const n = unit(near, 1);
+    this.mixer.play('rumble', { gain: 0.25 + 0.55 * n, rate: 1.2 * this.vary(0.04), length: 0.9, release: 0.6, verb: 0.15 });
+  }
+
+  swing(near) {
+    const n = unit(near, 1);
+    this.swishSide *= -1;
+    this.mixer.play('gust', { gain: 0.3 + 1.3 * n, rate: 0.62 * this.vary(0.04), pan: -0.8 * this.swishSide, panTo: 0.8 * this.swishSide, verb: 0.2 });
+  }
+
+  slap() {
+    this.mixer.play('crash', { gain: 1.5, rate: this.vary(0.04), verb: 0.18 });
+    this.mixer.play('boom', { gain: 1.3, rate: 0.8, verb: 0.2 });
+    this.mixer.duck(0.62, 0.3, 0.5);
+  }
+
   crash() {
     this.mixer.play('crash', { gain: 1.6, rate: this.vary(0.05), verb: 0.2 });
     this.mixer.duck(0.6, 0.25, 0.5);
