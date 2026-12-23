@@ -77,4 +77,12 @@ The first Low passed every count above and still lagged, because the counts only
 | 6x slower CPU, 1366x768, several runs | 18 fps | 47 to 64 fps | 53 to 91 fps |
 | No graphics card at all (SwiftShader) | not measured | not measured | about 10 to 15 fps |
 
+How it stays close to High for the price of one texture read:
+
+- The read is stretched along the stone: flat beds on rock, upright columns on basalt. Grass and rock meet along the texture, not along the triangles.
+- Haze is worked out per vertex in the colour of the sky behind it, and goes on last. Far things lose their texture along with their colour.
+- Light from all around follows the mood (`uFillSky`, `uFillGround`), so storm rock is dark and dawn rock is warm.
+- The cloud sea finds its big shapes and their sunny side per vertex, and spends its one read on fine puffs.
+- Trees have their own share (`groves`), apart from grass. A lone tree stays on its pillar down to Low.
+
 Without a graphics card the browser's own page drawing takes most of the frame, so the game shows a message about hardware acceleration instead.

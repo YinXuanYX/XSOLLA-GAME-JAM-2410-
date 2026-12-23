@@ -205,7 +205,12 @@ export class LevelView {
       flock.object3D.visible = !q.light && flock.object3D.position.distanceTo(eye) < q.vistas;
       if (flock.object3D.visible) flock.update(dt, time + i * 17);
     });
-    if (this.whale) this.whale.object3D.children[0].castShadow = q.shadow > 1024;
+    if (this.whale) {
+      const [body] = this.whale.object3D.children;
+      body.userData.original ??= body.geometry;
+      body.geometry = q.light ? simplify(body.userData.original, 1.3) : body.userData.original;
+      body.castShadow = q.shadow > 1024;
+    }
     this.mist.mesh.geometry.instanceCount = Math.round(90 * q.particles);
     this.mist.mesh.visible = !q.light && this.level.course.mist !== false;
     this.mist.uniforms.tDepth.value = pipeline.linear?.texture;
@@ -249,6 +254,8 @@ export class LevelView {
     this.decor?.dispose();
     const { frames, full, simple } = this.lanterns;
     (frames.geometry === full ? simple : full).dispose();
+    for (const { frame, rotor } of this.gates.shapes) { frame.dispose(); rotor.dispose(); }
+    this.whale?.object3D.children[0].userData.original?.dispose();
     // Only these subtrees own geometry. Prefab and foliage buffers live across courses.
     for (const node of [this.fx, this.gates.group, this.lanterns.group, ...(this.whale ? [this.whale.object3D] : []), ...this.flocks.map((f) => f.object3D)]) {
       node.traverse((o) => {

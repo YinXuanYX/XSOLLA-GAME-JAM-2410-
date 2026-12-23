@@ -58,6 +58,8 @@ export const ATMOS = {
   uRange: { value: v3(6000, 6500, 0) },
   uFogParams: { value: v3(0.001, 0.008, SEA_Y) },
   uClock: { value: v3(0, 0, 0) }, // time, lightning flash, flash heading
+  uOvercast: { value: 0 },
+  uFillSky: { value: v3(0, 0, 0) }, uFillGround: { value: v3(0, 0, 0) }, // light from all around, for Low
 };
 
 export const SKY_GLSL = /* glsl */ `
@@ -85,6 +87,18 @@ vec3 applyAir(vec3 color, vec3 origin, vec3 ray) {
   vec3 d = normalize(ray);
   d.y = abs(d.y) * 0.45;
   return mix(color, skyBase(normalize(d)), f);
+}
+`;
+
+// What Low fades into: its own sky (SIMPLE_SKY) in the direction of `d`, without the clouds.
+export const LIGHT_AIR_GLSL = /* glsl */ `
+uniform vec3 uSunDir, uZenith, uMid, uHorizon, uAirGlow, uClock;
+uniform float uOvercast;
+vec3 lightAir(vec3 d) {
+  float h = max(d.y, 0.0), mu = max(dot(d, uSunDir), 0.0);
+  vec3 c = mix(mix(uHorizon, uMid, smoothstep(0.0, 0.24, h)), uZenith, smoothstep(0.14, 0.8, h));
+  c = mix(c, vec3(0.11, 0.105, 0.205), uOvercast * smoothstep(0.0, 0.32, h));
+  return c + uAirGlow * 0.44 * pow(mu, 7.0) + uClock.y * vec3(0.4, 0.4, 0.7);
 }
 `;
 
@@ -143,7 +157,6 @@ export class Atmosphere {
       uEye: { value: new THREE.Vector3() },
       uFeatures: { value: new THREE.Vector4() }, // stars, aurora, cirrus, moon
       uCloudLit: { value: new THREE.Vector3() },
-      uOvercast: { value: 0 },
     };
     this.sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       uniforms: this.skyUniforms,
@@ -216,6 +229,8 @@ export class Atmosphere {
     this.hemi.color.setRGB(...mood.hemiSky);
     this.hemi.groundColor.setRGB(...mood.hemiGround);
     this.hemi.intensity = mood.hemiPower;
+    ATMOS.uFillSky.value.set(mood.hemiSky.map((c) => c * mood.hemiPower * 0.76));
+    ATMOS.uFillGround.value.set(mood.hemiGround.map((c) => c * mood.hemiPower * 0.36));
     this.skyUniforms.uFeatures.value.set(mood.stars, mood.aurora, mood.cirrus, mood.moon);
     this.skyUniforms.uCloudLit.value.fromArray(mood.cloudLit);
     this.skyUniforms.uOvercast.value = mood.overcast;
