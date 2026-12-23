@@ -2,8 +2,9 @@ import { BufferAttribute, BufferGeometry, Float32BufferAttribute, Matrix4, Vecto
 
 // What a face is made of. The number travels with every vertex and picks the branch in facade.js.
 export const K = { CONCRETE: 0, WINDOW: 1, GLASS: 2, ROOF: 3, METAL: 4, NEON: 5, SIGN: 6, SCREEN: 7, LIT: 8, PORT: 9, DECK: 10, RAMP: 11 };
-// Neon colours by slot. Slot 0 keeps the colour given.
-export const MAGENTA = 1, CYAN = 2, AMBER = 3, WARM = 4;
+// Neon colours by slot. Slot 0 keeps the colour given. Pink and white belong to rings and gates, so no sign wears them.
+export const TUBES = [[1, 1, 1], [0.03, 0.60, 0.20], [0.02, 0.56, 0.78], [1.0, 0.44, 0.07], [1.0, 0.66, 0.34]];
+export const JADE = 1, CYAN = 2, AMBER = 3, WARM = 4;
 
 const V = (x, y, z) => new Vector3(x, y, z);
 const _a = new Vector3(), _quad = new Float64Array(12), ORDER = [0, 3, 6, 0, 6, 9];
@@ -13,7 +14,7 @@ const STORE = [['pos', Float32Array, 3], ['nor', Int8Array, 3], ['uv', Float32Ar
 // all the race server needs. Outlines run counter-clockwise seen from above, starting front left.
 export class Kit {
   constructor(full = true, detail = true) {
-    Object.assign(this, { full, detail: full && detail, count: 0, room: 0, solid: [], lamps: [], matrix: new Matrix4() });
+    Object.assign(this, { full, detail: full && detail, count: 0, room: 0, solid: [], lamps: [], nets: [], matrix: new Matrix4() });
     this.use(K.CONCRETE);
   }
 
@@ -153,6 +154,17 @@ export class Kit {
   // Soft glow around a light. blink is seconds per flash, 0 for steady.
   lamp(x, y, z, size, slot = WARM, power = 1, blink = 0) {
     if (this.full) this.lamps.push([..._a.set(x, y, z).applyMatrix4(this.matrix).toArray(), size, slot, power, blink]);
+    return this;
+  }
+
+  // A sheet of building netting tied along its top edge: x from a to b on the plane z, hanging from y1 to y0.
+  net(a, b, y0, y1, z, seed = 0) {
+    if (!this.full) return this;
+    const COLS = 7, ROWS = 6, at = (i, j) => {
+      const u = i / COLS, v = j / ROWS, slack = Math.sin(u * Math.PI * 2 + seed * 9) * 0.5 + 0.5, hem = v === 0 ? 1.6 * (Math.sin(u * 7 + seed * 40) + Math.sin(u * 17 + seed * 11)) : 0;
+      return [a + (b - a) * u, y0 + (y1 - y0) * v + hem - Math.sin(u * Math.PI * 3) ** 2 * 0.8 * (1 - v) - (v === 1 ? 0.35 * Math.sin(u * Math.PI * 4) ** 2 : 0), z + (0.5 + slack) * Math.sin(v * Math.PI) * 1.3 + (1 - v) * slack * 0.9];
+    };
+    for (let i = 0; i < COLS; i++) for (let j = 0; j < ROWS; j++) for (const [p, q] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) this.nets.push(..._a.set(...at(i + p, j + q)).applyMatrix4(this.matrix).toArray(), ((i + p) / COLS) * (b - a), ((j + q) / ROWS) * (y1 - y0), seed, (j + q) / ROWS);
     return this;
   }
 

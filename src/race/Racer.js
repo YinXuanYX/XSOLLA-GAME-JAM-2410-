@@ -68,13 +68,14 @@ export class Racer extends Run {
     this.waves = this.level.waves.map((plan) => ({ plan, s: 0, out: true, on: 0 }));
   }
 
+  // `first` and `last` bound the race time at which one may set out, for things that come by once.
   // Rides are a pure function of race time, so every screen and every bot sees the same one in the same place.
   carry() {
     const { track } = this.level;
     for (const ride of this.rides) {
-      const { from, to, r = 0, u = 0, speed, every, phase = 0 } = ride.plan;
-      ride.s = from + ((((this.time + phase) % every) + every) % every) * speed;
-      ride.out = ride.s > to;
+      const { from, to, r = 0, u = 0, speed, every, phase = 0, first = -Infinity, last = Infinity } = ride.plan, since = (((this.time + phase) % every) + every) % every, entered = this.time - since;
+      ride.s = from + since * speed;
+      ride.out = ride.s > to || entered < first - 0.01 || entered > last + 0.01;
       track.place(Math.min(ride.s, to), r, u, ride.position);
       track.tangent(Math.min(ride.s, to), ride.velocity).multiplyScalar(speed);
     }
@@ -109,7 +110,7 @@ export class Racer extends Run {
       if (!tow) continue;
       if (h.active) h.anchor.copy(tow.rival.position);
       const low = tow.rival.plan?.floor !== undefined && this.flight.position.y < tow.rival.plan.floor && this.flight.velocity.y < 0;
-      if (!h.active || low || tow.rival.out || h.time > (tow.rival.plan ? RIDE.seconds : TOW_SECONDS) || h.anchor.distanceTo(this.flight.position) < FLIGHT.LANTERN_PASS) this.#letGo(side, h.active);
+      if (!h.active || low || tow.rival.out || h.time > (tow.rival.plan ? tow.rival.plan.seconds ?? RIDE.seconds : TOW_SECONDS) || h.anchor.distanceTo(this.flight.position) < FLIGHT.LANTERN_PASS) this.#letGo(side, h.active);
     }
     const jammed = this.jam > 0, { chain } = this;
     super.step(dt, jammed ? Object.assign(_jammed, input, { left: false, right: false, burst: false }) : input);

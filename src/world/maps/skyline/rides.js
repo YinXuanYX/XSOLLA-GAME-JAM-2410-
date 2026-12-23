@@ -3,7 +3,8 @@ import { ATMOS } from '../../../render/atmosphere.js';
 import { onBeat } from '../../../race/Racer.js';
 import { AMBER, CYAN, K, Kit, WARM, ngon, rect, scale, shift } from './kit.js';
 import { DARK, PALE, RUST, lit, metal, neon } from './parts.js';
-import { RAIL_SIDE, RAIL_UP, railCurve } from './pieces.js';
+import { EXPRESS_SIDE, EXPRESS_UP, RAIL_SIDE, RAIL_UP, expressCurve, railCurve } from './pieces.js';
+import { EXPRESS } from './course.js';
 import { liteGeometry, liteMaterial } from './lite.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _t = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _e = new THREE.Euler();
@@ -16,7 +17,7 @@ function wagon(nose) {
   const cuts = nose ? [[10.5, 1, 0], [-3, 1, 0], [-7, 0.86, -0.1], [-9.6, 0.56, -0.2], [-11, 0.22, -0.2]] : [[10.3, 1, 0], [-10.3, 1, 0]];
   for (let i = 0; i < cuts.length - 1; i++) for (let j = 0; j < 8; j++) {
     const e = (j + 1) % 8, [z0, s0, d0] = cuts[i], [z1, s1, d1] = cuts[i + 1], at = (p, z, s, d) => [p[0] * s, 0.4 + (p[1] - 0.4) * s + d, z], len = z0 - z1, side = j === 2 || j === 6;
-    if (side && i === 0) lit(k, { tint: [1.0, 0.86, 0.66], w: 1.35, h: 3 }); else metal(k, j === 0 ? DARK : j === 1 || j === 7 ? [0.50, 0.52, 0.55] : [0.42, 0.44, 0.47]);
+    if (side && i === 0) lit(k, { tint: [1.0, 0.86, 0.66], w: 1.9, h: 3 }); else metal(k, j === 0 ? DARK : j === 1 || j === 7 ? [0.50, 0.52, 0.55] : [0.42, 0.44, 0.47]);
     k.quad([at(a[j], z0, s0, d0), at(a[j], z1, s1, d1), at(a[e], z1, s1, d1), at(a[e], z0, s0, d0)], [[0, 0.2], [len, 0.2], [len, 2.2], [0, 2.2]]);
   }
   for (const s of [-1, 1]) { neon(k, CYAN, 1.7).bar([s * 2.02, 1.5, nose ? 10.3 : 10.2], [s * 2.02, 1.5, nose ? -3 : -10.2], 0.07); metal(k, DARK).box(s * 1.95, 1.6, nose ? 6 : 0, 0.12, 2.0, 1.3); }
@@ -32,14 +33,17 @@ function cage(k) {
   k.use(K.NEON, { tint: [1.0, 0.72, 0.22], w: 3 }).box(0, -0.8, 0, 1.3, 1.6, 1.3, { bottom: true });
 }
 
-const RIGS = {
-  // An outrigger from the lead wagon with the hook on its cable.
-  maglev(k, plan) {
-    const x = RAIL_SIDE - plan.r, y = RAIL_UP - plan.u + 3;
+// An outrigger from a wagon with the hook on its cable. The rail runs `side` and `up` of the course.
+const outrigger = (side, up) => (k, plan) => {
+    const x = side - plan.r, y = up - plan.u + 3;
     metal(k, PALE).bar([0, y + 1.5, 0], [x - 1.5, y, 3], 0.28).bar([0, y + 1.5, 0], [x - 1.5, y, -3], 0.28).bar([0, y + 1.5, 0], [x - 1.2, y + 3, 0], 0.16).bar([0, 1.9, 0], [0, y + 1.5, 0], 0.08);
     for (let i = 1; i < 5; i++) { const t = i / 5; k.bar([x * t, y + 1.5 * (1 - t), 3 * t], [x * t, y + 1.5 * (1 - t), -3 * t], 0.12); }
     neon(k, AMBER, 2).bar([0.5, y + 1.1, 0], [x - 2, y - 0.4, 0], 0.09); metal(k, RUST).box(0, y + 0.9, 0, 1.6, 1.2, 1.6, { bottom: true });
-  },
+};
+
+const RIGS = {
+  maglev: outrigger(RAIL_SIDE, RAIL_UP),
+  express: outrigger(EXPRESS_SIDE, EXPRESS_UP),
   // Three courier drones in a wedge, the leader with a parcel and the hook under it.
   convoy(k) {
     for (const [x, y, z] of [[0, 7, 0], [-9, 9.5, 9], [9, 9.5, 9]]) k.at(x, y, z, 0, () => {
@@ -64,16 +68,18 @@ const RIGS = {
   },
 };
 
-const HORN = 9;
+const HORN = 9, WAGON = 21.4;
+// A rail, and where along it you are for a distance along the course.
+const line = (track, curve, side, up, near) => ({ curve, side, up, length: curve.getLength(), table: Array.from({ length: 121 }, (_, i) => track.project(curve.getPointAt(i / 120, _p), near, 460, 460)) });
 
 // Rides, their hooks, the light that runs ahead of them, and the overclock rings.
 export class Rides {
   constructor(level) {
     const { track } = level;
     this.level = level;
-    this.curve = railCurve(track);
-    this.length = this.curve.getLength();
-    this.table = Array.from({ length: 121 }, (_, i) => track.project(this.curve.getPointAt(i / 120, _p), 1270, 460, 460));
+    this.lines = { maglev: line(track, railCurve(track), RAIL_SIDE, RAIL_UP, 1270), express: line(track, expressCurve(track), EXPRESS_SIDE, EXPRESS_UP, 3080) };
+    // The express is as long as the wait for its last hook.
+    this.length = Math.ceil(((EXPRESS.hooks - 1) * EXPRESS.gap) / WAGON) + 3;
     this.cars = 8;
     const inst = (n) => new THREE.InstancedBufferAttribute(Float32Array.from({ length: n * 4 }, (_, i) => [0.31, 1.3, 0.1, 0][i % 4]), 4);
     const mesh = (kit, n) => {
@@ -84,8 +90,9 @@ export class Rides {
       return m;
     };
     this.wagons = [mesh(() => wagon(true), 4), mesh(() => wagon(false), 2 * (this.cars - 2))];
+    this.night = [mesh(() => wagon(true), 2), mesh(() => wagon(false), this.length)];
     this.rigs = level.rides.map((plan) => mesh(() => { const k = new Kit(); RIGS[plan.kind]?.(k, plan); cage(k); return k; }, 2));
-    this.solid = [...this.wagons, ...this.rigs];
+    this.solid = [...this.wagons, ...this.night, ...this.rigs];
     this.uniforms = { ...ATMOS, uRide: { value: Array.from({ length: Math.max(1, level.rides.length * 2) }, () => new THREE.Vector4()) }, uDir: { value: Array.from({ length: Math.max(1, level.rides.length * 2) }, () => new THREE.Vector3(0, 0, -1)) } };
     this.pads = { ...ATMOS, uHeat: { value: new Float32Array(Math.max(1, level.pads.length)) } };
     this.clear = [this.#lights(level.rides.length * 2)];
@@ -152,30 +159,45 @@ export class Rides {
   setQuality(q) {
     if (this.light === q.light) return;
     this.light = q.light;
-    for (const m of [...this.wagons, ...this.rigs]) {
+    for (const m of [...this.wagons, ...this.night, ...this.rigs]) {
       m.geometry.dispose();
       m.geometry = q.light ? m.build.lite() : m.build.full();
       m.material = q.light ? liteMaterial(true) : this.material;
     }
   }
 
-  // Where the rail is at a distance along the course, as a share of its own length.
-  #along(s) {
-    const t = this.table;
+  // Where a rail is at a distance along the course, as a share of its own length.
+  #along({ table: t, length }, s) {
     let lo = 0, hi = t.length - 1;
-    if (s <= t[0]) return (s - t[0]) / this.length;
-    if (s >= t[hi]) return 1 + (s - t[hi]) / this.length;
+    if (s <= t[0]) return (s - t[0]) / length;
+    if (s >= t[hi]) return 1 + (s - t[hi]) / length;
     while (hi - lo > 1) { const m = (lo + hi) >> 1; if (t[m] <= s) lo = m; else hi = m; }
     return (lo + (s - t[lo]) / Math.max(0.01, t[hi] - t[lo])) / (t.length - 1);
   }
 
+  // Puts a wagon on its rail, or away when it is off either end. `back` turns the tail nose round.
+  #wagon(mesh, i, { curve }, u, back) {
+    const inside = u > 0 && u < 1;
+    if (inside) { curve.getPointAt(u, _p); curve.getTangentAt(u, _t); _p.y += 0.6; _q.setFromEuler(_e.set(Math.asin(_t.y) * (back ? -1 : 1), Math.atan2(-_t.x, -_t.z) + (back ? Math.PI : 0), 0, 'YXZ')); }
+    mesh.setMatrixAt(i, _m.compose(_p, _q, _s.setScalar(inside ? 1 : 0)));
+  }
+
   #train(head, base, on) {
     for (let c = 0; c < this.cars; c++) {
-      const u = head - (c * 21.4) / this.length, nose = c === 0 || c === this.cars - 1, mesh = this.wagons[nose ? 0 : 1], i = nose ? base * 2 + (c ? 1 : 0) : base * (this.cars - 2) + c - 1, back = c && nose;
-      const inside = on && u > 0 && u < 1;
-      if (inside) { this.curve.getPointAt(u, _p); this.curve.getTangentAt(u, _t); _p.y += 0.6; _q.setFromEuler(_e.set(Math.asin(_t.y) * (back ? -1 : 1), Math.atan2(-_t.x, -_t.z) + (back ? Math.PI : 0), 0, 'YXZ')); }
-      mesh.setMatrixAt(i, _m.compose(_p, _q, _s.setScalar(inside ? 1 : 0)));
+      const nose = c === 0 || c === this.cars - 1;
+      this.#wagon(this.wagons[nose ? 0 : 1], nose ? base * 2 + (c ? 1 : 0) : base * (this.cars - 2) + c - 1, this.lines.maglev, on ? head - (c * WAGON) / this.lines.maglev.length : -1, c && nose);
     }
+  }
+
+  // The whole night express, nose to tail, by the race clock.
+  #express(eye) {
+    const { express } = this.lines, { from, speed, first, hooks, gap } = EXPRESS, [noses, cars] = this.night, s = from + (this.clock - first) * speed + 10, n = this.length;
+    const on = s > express.table[0] - 40 && this.clock < first + ((hooks + 9) * gap) / speed && this.level.track.at(from, _t).distanceTo(eye) < (this.light ? 700 : 1300);
+    noses.visible = cars.visible = on;
+    if (!on) return;
+    const head = this.#along(express, s);
+    for (let c = 0; c <= n; c++) this.#wagon(c === 0 || c === n ? noses : cars, c === 0 ? 0 : c === n ? 1 : c - 1, express, head - (c * WAGON) / express.length, c === n);
+    noses.instanceMatrix.needsUpdate = cars.instanceMatrix.needsUpdate = true;
   }
 
   update(dt, time, run, eye) {
@@ -183,21 +205,21 @@ export class Rides {
     // Race time, so what you see is where the rules say it is. After the finish the city goes on.
     this.clock = !run.rides ? time : run.state === 'finished' ? this.clock + dt : run.time;
     rides.forEach((plan, i) => {
-      const { from, to, r, u, speed, every, phase = 0, kind } = plan, mesh = this.rigs[i], mid = track.at((from + to) / 2, _t).distanceTo(eye) < (this.light ? 560 : 900);
+      const { from, to, r, u, speed, every, phase = 0, kind, first = -Infinity, last = Infinity } = plan, rail = this.lines[kind], mesh = this.rigs[i], mid = track.at((from + to) / 2, _t).distanceTo(eye) < (this.light ? 560 : 900);
       mesh.visible = mid;
       if (kind === 'maglev') this.wagons[0].visible = this.wagons[1].visible = mid;
       const now = ((((this.clock + phase) % every) + every) % every) * speed;
       for (let j = 0; j < 2; j++) {
         // The one on its way in shares the slot of the one that left.
-        const lead = 190, tail = 180, s = from + (j ? (now + every * speed > to - from + tail ? now - every * speed : now + every * speed) : now);
-        const on = mid && s > from - lead && s < to + tail, slot = i * 2 + j, live = s >= from && s <= to;
+        const lead = 190, tail = 180, s = from + (j ? (now + every * speed > to - from + tail ? now - every * speed : now + every * speed) : now), entered = this.clock - (s - from) / speed;
+        const on = mid && s > from - lead && s < to + tail && entered > first - 0.01 && entered < last + 0.01, slot = i * 2 + j, live = s >= from && s <= to;
         const drift = Math.max(0, from - s) / lead + Math.max(0, s - to) / tail, at = this.uniforms.uRide.value[slot];
-        if (kind === 'maglev') this.#train(this.#along(s + 9), j, on);
+        if (kind === 'maglev') this.#train(this.#along(rail, s + 9), j, on);
         const c = THREE.MathUtils.clamp(s, 0, track.length);
         track.place(c, r, u, _p); track.tangent(c, _t);
         if (s > track.length) _p.addScaledVector(_t, s - track.length);
-        if (kind !== 'maglev') _p.y += drift * drift * 90;
-        else if (!live) { const a = this.#along(s); if (a > 0 && a < 1) { this.curve.getPointAt(a, _p); _p.y += u - RAIL_UP; _p.addScaledVector(track.right(c, _s), r - RAIL_SIDE); } }
+        if (!rail) _p.y += drift * drift * 90;
+        else if (!live) { const a = this.#along(rail, s); if (a > 0 && a < 1) { rail.curve.getPointAt(a, _p); _p.y += u - rail.up; _p.addScaledVector(track.right(c, _s), r - rail.side); } }
         this.uniforms.uDir.value[slot].copy(_t);
         at.set(_p.x, _p.y, _p.z, on ? smooth(1 - drift, 0, 0.5) : 0);
         _q.setFromEuler(_e.set(0, Math.atan2(-_t.x, -_t.z), 0));
@@ -206,6 +228,7 @@ export class Rides {
       mesh.instanceMatrix.needsUpdate = mid;
       if (kind === 'maglev' && mid) for (const m of this.wagons) m.instanceMatrix.needsUpdate = true;
     });
+    this.#express(eye);
     const heat = this.pads.uHeat.value;
     for (let i = 0; i < pads.length; i++) {
       const since = run.padAt ? run.time - run.padAt[i] : 9;
