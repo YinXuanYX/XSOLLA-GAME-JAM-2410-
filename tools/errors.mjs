@@ -1,5 +1,5 @@
 // Visits every map at every quality and prints any console error or warning. Needs the dev server, which reports shader errors.
-// npx vite --port 3105 --strictPort, then: node tools/errors.mjs 3105 high,low 1,2,3,4,5,6,7
+// npx vite --port 3105 --strictPort, then: node tools/errors.mjs 3105 high,low 1,2,3,4,5,6,7,8
 import puppeteer from 'puppeteer-core';
 import { existsSync } from 'node:fs';
 const [port, qualities, ids] = process.argv.slice(2);

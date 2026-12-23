@@ -1,13 +1,13 @@
 // Flies courses alone the way a player gets there: hover the card, start it, finish, retry, back to the menu.
 // npx vite --port 3105 --strictPort
-// node tools/solo.mjs [ids, default 5 6 7] [--port 3105] [--shots folder]
+// node tools/solo.mjs [ids, default 5 6 7 8] [--port 3105] [--shots folder]
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';
 import { existsSync, mkdirSync } from 'node:fs';
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(`--${name}`); return i < 0 ? fallback : args.splice(i, 2)[1]; };
-const port = opt('port', 3105), shots = opt('shots', null), ids = args.length ? args.map(Number) : [5, 6, 7];
+const port = opt('port', 3105), shots = opt('shots', null), ids = args.length ? args.map(Number) : [5, 6, 7, 8];
 if (shots) mkdirSync(shots, { recursive: true });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
