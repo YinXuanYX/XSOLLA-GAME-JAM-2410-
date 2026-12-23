@@ -108,6 +108,23 @@ export const needle = () => tooth({
   cut: (x, y, z, d) => smax(d, 21.5 - Math.hypot(x, (y - 30) * 0.92) + Math.abs(z) * -0.12, 4),
 });
 
+// The rock the great temple stands on.
+export const throne = () => tooth({
+  seed: 23, cell: 2.4, hang: 24, strength: 0.8, low: -5,
+  list: [{ x: 0, z: 0, r: 30, h: 36, tip: 0.16, flare: 0.1 }, { x: -31, z: -6, r: 17, h: 27, tip: 0.4 }, { x: 32, z: -4, r: 16, h: 21, tip: 0.4 }, { x: 14, z: -27, r: 15, h: 44, tip: 0.6 }, { x: -18, z: -28, r: 16, h: 56, tip: 0.62 }],
+});
+
+// A low span over the reef run. The way through is wide and flat, so everyone comes down to the water for it.
+export const span = () => {
+  const o = 57, legs = columns([{ x: -47, z: 2, r: 15, h: 40, lean: [7, 0], tip: 0.35 }, { x: 48, z: -3, r: 17, h: 52, lean: [-6, 0], tip: 0.5 }, { x: -66, z: 5, r: 12, h: 26 }, { x: 68, z: 2, r: 12, h: 31 }]);
+  const plain = (x, y, z) => {
+    const under = 24 - (x * x) / 300, deck = smax(smax(under - y, y - 37 - 3 * Math.sin(x * 0.12), 5), Math.max(Math.abs(z + 2 * Math.sin(x * 0.08)) - 8 - Math.abs(x) * 0.05, Math.abs(x) - 46), 5);
+    return smin(legs(x, y, z), deck, 9);
+  }, rough = (x, y, z) => plain(x, y, z) - bulge(x, y, z, o) * 0.55;
+  const g = carve({ min: [-88, -9, -30], max: [90, 66, 32], cell: 2.1, rough, reach: REACH, fine: (x, y, z, d) => d - relief(x, y, z, o, 0.7) + notch(y), shade: shadeWith(plain) });
+  return stalactites(g, { seed: 57, count: 70, long: 4, floor: 17 });
+};
+
 // The low road: a ridge with the sea running straight through its foot. 46 m wide and 19 m high at the crown.
 export const ridge = () => {
   const o = 131, body = columns([{ x: -58, z: 2, r: 27, h: 72, tip: 0.6, lean: [-4, 0] }, { x: 0, z: -4, r: 34, h: 58, tip: 0.35, sx: 0.8 }, { x: 47, z: 4, r: 21, h: 88, tip: 0.62, lean: [5, 3] }, { x: -30, z: 14, r: 18, h: 90, tip: 0.66 }, { x: -88, z: -4, r: 14, h: 36 }]);

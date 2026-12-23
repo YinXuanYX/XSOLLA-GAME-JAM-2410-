@@ -5,6 +5,7 @@ import { Horizon } from './distance.js';
 import { Jets, Spray } from './engine.js';
 import { Falls } from './falls.js';
 import { Jungle, sow } from './jungle.js';
+import { Life } from './life.js';
 import { Lite } from './lite.js';
 import { Rides } from './rides.js';
 import { seafloor } from './seafloor.js';
@@ -16,9 +17,9 @@ import { Water } from './water.js';
 // Low and the rest share almost nothing here, so each side is only built when it is first asked for.
 export function createDecor(level) {
   const root = new Group(), fx = new Group(), chart = drawChart(level), lit = lightChart(chart, look.mood.sunDir);
-  const sky = new CloudDome(), spray = new Spray(), jets = new Jets(level), rides = new Rides(level), falls = new Falls(level), shared = [sky, spray, jets, rides, falls];
-  root.add(sky.root, rides.root);
-  fx.add(spray.root, jets.root, rides.fx, falls.root);
+  const sky = new CloudDome(), spray = new Spray(), jets = new Jets(level), rides = new Rides(level), falls = new Falls(level), life = new Life(), shared = [sky, spray, jets, rides, falls, life];
+  root.add(sky.root, rides.root, life.root);
+  fx.add(spray.root, jets.root, rides.fx, falls.root, life.fx);
   let full = null, lite = null, plants = null, shadow = null, light = false;
   const planted = () => (plants ??= sow(level.placements, [...beachPlants(), ...figCrown()]));
 
@@ -50,6 +51,7 @@ export function createDecor(level) {
       jets.update(run, eye);
       rides.update(run, eye);
       falls.update(eye, pipeline);
+      life.update(eye);
       if (light) return lite.update(eye);
       full.water.update(camera, pipeline, sky.texture, spray);
       if (pipeline.quality.shadow) { shadow ??= pipeline.sun.shadow.clone(); shadow.camera.copy(pipeline.sun.shadow.camera); shadow.updateMatrices(pipeline.sun); }

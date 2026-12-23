@@ -176,7 +176,13 @@ function hull(c, { long, beam, deep, sheer, rows, segs, stuff = 'wood', trim = '
 
 // Small open boat for one family.
 export function sampan(kind) {
-  const c = new Carpenter(rng(130 + kind)), { r } = c, long = 6.8 + kind;
+  const c = new Carpenter(rng(130 + kind));
+  boat(c, kind);
+  return c.build();
+}
+
+function boat(c, kind) {
+  const { r } = c, long = 6.8 + kind;
   c.within(c.at(0, -0.32, 0, 0, 0, 0.03), () => {
     const at = hull(c, { long, beam: 1.7, deep: 0.62, sheer: 0.55, rows: 5, segs: 10, board: 1 + kind * 2, stern: 0.55 });
     for (const t of [0.24, 0.42, 0.62, 0.8]) c.beam(at(-1, t, 0.78), at(1, t, 0.78), 0.3, 0.05, 'wood');
@@ -188,6 +194,30 @@ export function sampan(kind) {
     c.pole([V(-0.5, 0.75, -long * 0.32), V(0.75, 0.86, long * 0.42)], 0.035, 'bamboo', { sides: 4 }); c.pole([V(0.55, 0.72, -long * 0.3), V(0.4, 0.8, long * 0.3)], 0.03, 'bamboo', { sides: 4 });
     if (r() > 0.2) jar(c, 0.2, 0.3, long * 0.31, 0.7);
   });
+}
+
+// A corner of the floating market: boats tied to a raft, big umbrellas, heaps of fruit and strings of flags.
+export function market(kind) {
+  const c = new Carpenter(rng(610 + kind * 7)), { r } = c, ring = 6 + (kind % 2);
+  deck(c, -4.6, -5.4, 4.6, 5.4, 0.62, { along: 'z', width: 0.5 });
+  c.quad(V(-4.6, 0.66, 5.4), V(4.6, 0.66, 5.4), V(4.6, 0.66, -5.4), V(-4.6, 0.66, -5.4), c.tag('wood'), true, 9);
+  for (const x of [-4.2, 0, 4.2]) c.pole([V(x, 0.2, -5.8), V(x, 0.2, 5.8)], 0.34, 'bamboo', { sides: 6 });
+  const umbrella = (x, y, z, wide, tall, dye, other) => {
+    const tip = V(x + (r() - 0.5) * 0.5, y + tall, z + (r() - 0.5) * 0.5), at = (k, drop, w) => V(tip.x + Math.cos((k / 10) * 6.283) * w, tip.y - drop, tip.z + Math.sin((k / 10) * 6.283) * w);
+    c.pole([V(x, y, z), tip], 0.055, 'bamboo', { sides: 4 });
+    for (let k = 0; k < 10; k++) for (const [d0, w0, d1, w1] of [[0, 0.02, 0.26, wide * 0.55], [0.26, wide * 0.55, 0.78, wide]]) c.quad(at(k, d0, w0), at(k + 1, d0, w0), at(k + 1, d1, w1), at(k, d1, w1), c.tag('paint', k % 2 ? dye : other), false, 1);
+  };
+  const heap = (x, y, z, n, dye) => { for (let i = 0; i < n; i++) { const a = i * 2.4, d = 0.42 * Math.sqrt(i / n); c.within(c.at(x + Math.cos(a) * d, y + 0.34 * (1 - (d / 0.42) ** 2), z + Math.sin(a) * d, a), () => c.beam(V(0, 0, 0), V(0, 0.2, 0), 0.2, 0.2, 'paint', { board: dye, taper: 0.7 })); } };
+  const colours = [[2, 1], [4, 1], [3, 2], [5, 1], [0, 7]];
+  for (let i = 0; i < 3; i++) { const x = -2.7 + i * 2.7, z = (i % 2 ? 2.6 : -2.4) + r(); umbrella(x, 0.64, z, 2.0 + 0.4 * r(), 2.9 + 0.5 * r(), ...colours[(i + kind) % 5]); basket(c, x + 0.7, 0.66, z + 0.4, 0.8); heap(x + 0.7, 1.05, z + 0.4, 12, [3, 2, 4][i]); crate(c, x - 0.6, 0.66, z - 0.6, 0.9); heap(x - 0.6, 1.4, z - 0.6, 10, [2, 3, 5][i]); }
+  for (let i = 0; i < ring; i++) {
+    const a = (i / ring) * 6.283 + 0.3 * r(), d = 8.4 + 2.2 * r();
+    c.within(c.at(Math.sin(a) * d * 0.85, 0, Math.cos(a) * d, a + 1.35 + 0.5 * (r() - 0.5)), () => { boat(c, i % 2); if (i % 2 === 0) umbrella(0, -0.1, 0.6, 1.7 + 0.3 * r(), 2.6, ...colours[(i + kind * 2) % 5]); heap(0, 0.35, -1.1, 9, 2 + (i % 4)); });
+  }
+  // Flags on a line between two tall poles.
+  const A = V(-4.2, 6.4, -4.8), B = V(4.2, 6.9, 4.8);
+  c.pole([V(-4.2, 0.3, -4.8), A], 0.09, 'bamboo', { sides: 5 }); c.pole([V(4.2, 0.3, 4.8), B], 0.09, 'bamboo', { sides: 5 }); c.rope(A, B, 1.1, 0.03);
+  for (let i = 1; i < 14; i++) { const t = i / 14, p = V().lerpVectors(A, B, t); p.y -= 1.1 * 4 * t * (1 - t); const q = V().lerpVectors(A, B, t + 0.045); q.y -= 1.1 * 4 * t * (1 - t); const tag = c.tag('paint', [2, 3, 4, 5, 1][i % 5]), low = V((p.x + q.x) / 2, p.y - 0.85, (p.z + q.z) / 2); c.quad(p, q, low, low, tag, false, 0.6); c.quad(q, p, low, low, tag, false, 0.6); }
   return c.build();
 }
 
@@ -265,3 +295,13 @@ export function liftnet() {
 }
 
 function thatchCap(c, x, y, z) { c.within(c.at(x, y, z), () => thatch(c, 2.6, 2.1, 0, 1.0, 0.55, 3)); }
+
+// A tall race flag on a bamboo pole that stands in the shallows.
+export function banner() {
+  const c = new Carpenter(rng(720)), top = V(0.5, 23, 0);
+  c.pole([V(0, -4, 0), V(0.05, 10, 0), top], (t) => 0.22 - 0.12 * t, 'bamboo', { sides: 6, solid: true });
+  c.beam(V(0.4, 21.6, 0), V(3.4, 21.9, 0), 0.12, 0.12, 'bamboo');
+  const edge = (t, k) => V(0.45 + k * (2.7 - 0.5 * t) + 0.35 * Math.sin(t * 7) * t, 21.5 - 15 * t - 1.6 * k * (t > 0.99 ? 1 : 0), 0.55 * Math.sin(t * 6 + k * 1.4) * (0.2 + t));
+  for (let i = 0; i < 9; i++) for (let k = 0; k < 3; k++) { const t0 = i / 9, t1 = (i + 1) / 9, q = [edge(t0, k / 3), edge(t0, (k + 1) / 3), edge(t1, (k + 1) / 3), edge(t1, k / 3)], tag = c.tag('paint', i === 0 || i === 8 ? 3 : 2); c.quad(...q, tag, false, 1); c.quad(q[1], q[0], q[3], q[2], tag, false, 1); }
+  return c.build();
+}

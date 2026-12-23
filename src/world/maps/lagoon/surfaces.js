@@ -170,13 +170,14 @@ const TIMBER = /* glsl */ `
 const TEMPLE = /* glsl */ `
   float spot = max(length(dFdx(vW)), length(dFdy(vW))), near = 1.0 - smoothstep(0.015, 0.06, spot), middle = 1.0 - smoothstep(0.06, 0.25, spot);
   vec4 a = tri(vW, n, 0.027), b = tri(vW, n, 0.13), d = tri(vW, n, 0.55);
-  col = mix(vec3(0.36, 0.285, 0.205), vec3(0.53, 0.46, 0.355), vS.y) * mix(0.66, 1.14, b.r) * mix(0.78, 1.16, d.r);
-  col = mix(col, vec3(0.42, 0.185, 0.095), smoothstep(0.50, 0.70, a.a * 0.6 + vS.y * 0.4) * 0.45);
+  float kept = step(1.5, vS.y);
+  col = mix(mix(vec3(0.36, 0.285, 0.205), vec3(0.53, 0.46, 0.355), min(vS.y, 1.0)), mix(vec3(0.62, 0.47, 0.27), vec3(0.80, 0.70, 0.50), vS.y - 2.0), kept) * mix(0.66, 1.14, b.r) * mix(0.78, 1.16, d.r);
+  col = mix(col, vec3(0.42, 0.185, 0.095), smoothstep(0.50, 0.70, a.a * 0.6 + fract(vS.y) * 0.4) * 0.45 * (1.0 - kept));
   col = mix(col, vec3(0.50, 0.50, 0.44), smoothstep(0.60, 0.72, b.g * 0.35 + d.r * 0.55) * 0.35);
   float rain = smoothstep(0.42, 0.68, mix(texture2D(tDetail, vec2(vW.x * 0.21, vW.y * 0.02)).r, texture2D(tDetail, vec2(vW.z * 0.21, vW.y * 0.02)).r, step(abs(n.z), abs(n.x)))) * (1.0 - abs(n.y));
-  col = mix(col, vec3(0.055, 0.055, 0.050), rain * 0.60);
+  col = mix(col, vec3(0.055, 0.055, 0.050), rain * mix(0.60, 0.38, kept));
   float moss = smoothstep(0.42, 0.66, a.r * 0.6 + b.r * 0.45 + n.y * 0.16);
-  col = mix(col, mix(vec3(0.050, 0.085, 0.018), vec3(0.145, 0.175, 0.045), d.r), moss * 0.72);
+  col = mix(col, mix(vec3(0.050, 0.085, 0.018), vec3(0.145, 0.175, 0.045), d.r), moss * mix(0.72, 0.16, kept));
   col *= mix(0.30, 1.0, vS.x);
   bump = b.r * 0.10 * middle + d.r * 0.035 * middle + tri(vW, n, 2.1).r * 0.008 * near; rough = 0.92;
 `;
@@ -206,6 +207,6 @@ export const surfaces = {
   },
   temple: {
     flat: 0, body: TEMPLE, pars, uniforms: own,
-    ...plain('mix(mix(vec3(0.46,0.37,0.27), vec3(0.64,0.56,0.43), uv.y), vec3(0.16,0.22,0.07), smoothstep(0.55,0.95,n.y) * (0.25 + 0.5 * t)) * mix(0.4, 1.0, uv.x)'),
+    ...plain('mix(mix(mix(vec3(0.46,0.37,0.27), vec3(0.64,0.56,0.43), min(uv.y,1.0)), vec3(0.80,0.67,0.44), step(1.5,uv.y)), vec3(0.16,0.22,0.07), smoothstep(0.55,0.95,n.y) * (0.25 + 0.5 * t) * step(uv.y,1.5)) * mix(0.4, 1.0, uv.x)'),
   },
 };
