@@ -1,4 +1,4 @@
-import { AMBER, CYAN, K, MAGENTA, WARM, ngon, rect, shift } from './kit.js';
+import { AMBER, CYAN, K, JADE, WARM, ngon, rect, shift } from './kit.js';
 
 export const PALE = [0.27, 0.27, 0.28], CONC = [0.17, 0.175, 0.19], DARK = [0.065, 0.07, 0.085], RUST = [0.22, 0.135, 0.095], TEAL = [0.095, 0.14, 0.15], SAND = [0.25, 0.21, 0.17];
 export const FLOOR = 3.2;
@@ -168,7 +168,7 @@ export function wideSign(k, x, y, z, yaw, w, h, slot, seed) {
   });
 }
 
-export function screen(k, x, y, z, yaw, w, h, seed, slot = MAGENTA) {
+export function screen(k, x, y, z, yaw, w, h, seed, slot = JADE) {
   k.at(x, 0, z, yaw, () => {
     metal(k).box(0, y - 0.8, 0.35, w + 1.6, h + 1.6, 1.1, { bottom: true });
     k.use(K.SCREEN, { w, h, seed }).panel(0, y, 0.95, w, h, w, h, false);
@@ -201,7 +201,7 @@ export function dressWall(k, r, w, y0, y1, z, { cell = 2.3, balconies = 2, coole
     metal(k); for (let y = y0; y < y1; y += FLOOR * 3) k.box(y < bend ? x : x + off, y, z + q + 0.1, q * 2.6, 0.14, q * 2 + 0.2, { bottom: true });
   }
   for (let i = 0; i < 4; i++) { const x = col(), y = level(y0, y1 - 8); metal(k, CONC).box(x, y, z + 0.5, step * 1.6, 2.4, 1.0, { bottom: true }); metal(k, DARK); for (let j = 0; j < 5; j++) k.box(x, y + 0.25 + j * 0.42, z + 1.02, step * 1.4, 0.2, 0.08, { bottom: true }); }
-  for (let i = 0; i < signs; i++) blade(k, col() + step / 2, level(y0, y1 - 14), z, 0, r.range(7, 13), r.range(1.6, 2.6), [AMBER, MAGENTA, CYAN, WARM][r.int(0, 3)], r(), 0.7);
+  for (let i = 0; i < signs; i++) blade(k, col() + step / 2, level(y0, y1 - 14), z, 0, r.range(7, 13), r.range(1.6, 2.6), [AMBER, JADE, CYAN, WARM][r.int(0, 3)], r(), 0.7);
   for (let i = 0; i < lights; i++) { const x = col() + step / 2, y = level(y0, y1) + 2.6; metal(k).box(x, y, z + 0.25, 0.4, 0.2, 0.5); lit(k, { slot: WARM, w: 2.2 }).box(x, y - 0.12, z + 0.4, 0.34, 0.1, 0.24, { bottom: true }); k.lamp(x, y - 0.8, z + 0.9, 6, WARM, 0.5); }
   for (let i = 0; i < stairs; i++) {
     const x = (r() < 0.5 ? -1 : 1) * (w / 2 - 3.4), top = y1 - 1;

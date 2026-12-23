@@ -1,19 +1,26 @@
 import * as THREE from 'three';
+import { ATMOS } from '../../../render/atmosphere.js';
 import { rng } from '../../../core/noise.js';
 import { cityMaterial, setLightVolume } from './facade.js';
 import { CITY } from './course.js';
 import { PIECES, buildPiece } from './pieces.js';
 import { buildTower } from './towers.js';
 import { Glows, LightVolume, worldLamps } from './glows.js';
-import { Air, Ceiling, SmogSheet } from './air.js';
+import { Air, Ceiling, NightDome, SmogSheet } from './air.js';
+import { Street } from './street.js';
 import { Life } from './life.js';
-import { LiteCity } from './lite.js';
+import { LiteCity, skyline } from './lite.js';
 import { Rides } from './rides.js';
 
 // How far off the line a building may stand and still be seen on Low.
 const SIGHT = 480;
+// What far things fade to on Low, darker than the haze the other settings march through.
+const DUSK = [0.030, 0.036, 0.072];
 const kitCentre = (kit) => { const c = new THREE.Vector3(); for (let i = 0; i < kit.count * 3; i += 3) { c.x += kit.pos[i]; c.y += kit.pos[i + 1]; c.z += kit.pos[i + 2]; } return c.divideScalar(kit.count); };
 const vp = new THREE.Matrix4(), frustum = new THREE.Frustum(), _v = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
+
+// A lamp on a building that sleeps burns lower: [x, y, z, size, slot, power, blink].
+const dim = (l, inst, k = 1) => (l[6] ? l : [l[0], l[1], l[2], l[3] * k, l[4], l[5] * Math.min(1, inst[1]), 0]);
 
 // Every copy of one building. Two meshes, close and distant, repacked only when what you see changes.
 class Stock {
@@ -83,7 +90,7 @@ class FullCity {
     for (const [name, items] of stock) {
       const kits = PIECES[name] ? [buildPiece(name, level.track, true)] : [buildTower(name, true, true), buildTower(name, true, false)];
       this.stocks.push(new Stock(kits, items, this.root, /launch|hollow|plaza|crown/.test(name)));
-      for (const { matrix, near, inst } of items) for (const l of kits[near ? 0 : 1].lamps) lamps.push([matrix, l, inst[2]]);
+      for (const { matrix, near, inst } of items) for (const l of kits[near ? 0 : 1].lamps) lamps.push([matrix, dim(l, inst), inst[2]]);
     }
     const world = worldLamps(lamps), volume = new LightVolume(world, level.track.at(level.track.length / 2)).uniforms();
     setLightVolume(volume);
@@ -113,8 +120,7 @@ class FullCity {
     for (const s of this.stocks) for (const m of s.meshes) { m.geometry.dispose(); m.dispose(); }
     this.air.dispose();
     this.ceiling.dispose();
-    this.glows.mesh.geometry.dispose();
-    this.glows.mesh.material.dispose();
+    this.glows.dispose();
   }
 }
 
@@ -122,7 +128,7 @@ class FullCity {
 class PhoneCity {
   constructor(level, stock) {
     this.fx = new THREE.Group();
-    const parts = [], lamps = [], { track } = level;
+    const parts = [], lamps = [], halos = [], { track } = level;
     for (const [name, items] of stock) {
       const kit = PIECES[name] ? buildPiece(name, track, true, false) : buildTower(name, true, false);
       for (const { matrix, inst, s, off } of items) {
@@ -130,31 +136,59 @@ class PhoneCity {
         let facing = null;
         if (off > 45) { facing = track.at(s, new THREE.Vector3()).sub(_v.setFromMatrixPosition(matrix)).setY(0).normalize(); facing.y = off > 160 ? 9 : 2.5; }
         parts.push({ kit, matrix, inst, facing, s: s ?? track.project(kitCentre(kit), 0, 0, track.length) });
-        for (const l of kit.lamps) lamps.push([matrix, l, inst[2]]);
+        for (const l of kit.lamps) lamps.push([matrix, dim(l, inst), inst[2]]);
+        if (!off) for (const l of kit.lamps) if (l[3] > 11 && !l[6]) halos.push([matrix, dim(l, inst, 0.75), inst[2]]);
       }
     }
     const volume = new LightVolume(worldLamps(lamps), track.at(track.length / 2), 12);
+    this.glows = new Glows(worldLamps(halos));
+    this.fx.add(this.glows.mesh);
     this.city = new LiteCity(parts, volume.at);
-    this.floor = new SmogSheet(track);
+    this.parts = [new Street(track, true), new SmogSheet(), new NightDome()];
     this.root = this.city.root;
-    this.root.add(this.floor.mesh);
+    this.far = skyline([...CITY.near, ...CITY.far], (t) => temper(t));
+    this.root.add(this.far, ...this.parts.map((p) => p.mesh));
   }
 
-  setQuality(q) { this.reach = q.distance; }
+  setQuality(q) {
+    this.reach = q.distance;
+    this.glows.setQuality(q);
+    this.glows.mesh.visible = !q.flat;
+  }
 
-  update(camera) { this.city.update(camera.position, this.reach); }
+  update(camera) {
+    ATMOS.uHorizon.value.set(DUSK);
+    this.city.update(camera.position, this.reach);
+  }
 
-  dispose() { this.city.dispose(); this.floor.dispose(); }
+  dispose() { this.city.dispose(); this.far.geometry.dispose(); this.glows.dispose(); for (const p of this.parts) p.dispose(); }
+}
+
+// How awake a building is: [seed, window light, accent, share of windows that are dark]. Every stretch of the
+// course has one bright landmark, and the towers beside it are quiet.
+const STRETCH = 230, heroes = new Set();
+for (let k = 0; k * STRETCH < 3400; k++) {
+  const row = CITY.near.filter((t) => !t.off && Math.floor(t.s / STRETCH) === k), first = ['screen', 'pagoda', 'octo', 'glass', 'drum'].map((n) => row.find((t) => t.name.startsWith(n))).find(Boolean);
+  if (first) heroes.add(first);
+}
+const tempers = new Map();
+function temper(t) {
+  if (!tempers.has(t)) {
+    const r = rng(Math.round(Math.abs(t.x * 7 + t.z * 13))), seed = r(), accent = r(), quiet = r() < (t.off ? 0.7 : 0.52);
+    tempers.set(t, heroes.has(t) ? [seed, 1.7, accent, 0] : quiet ? [seed, r.range(0.16, 0.34), accent, r.range(0.4, 0.6)] : [seed, r.range(0.75, 1.15), accent, r.range(0.1, 0.35)]);
+  }
+  return tempers.get(t);
 }
 
 export function createDecor(level) {
   const root = new THREE.Group(), fx = new THREE.Group(), r = rng(31), stock = new Map(), built = {};
-  const add = (name, matrix, near, s, off = 0) => {
+  const add = (name, matrix, near, s, off = 0, inst = [r(), 1.1, 0.1, 0]) => {
     if (!stock.has(name)) stock.set(name, []);
-    stock.get(name).push({ matrix, near, s, off, flat: new THREE.Vector3().setFromMatrixPosition(matrix).setY(20), inst: PIECES[name] ? [r(), 1.1, 0.1, 0] : [r(), r.range(0.75, 1.3), r(), 0] });
+    stock.get(name).push({ matrix, near, s, off, flat: new THREE.Vector3().setFromMatrixPosition(matrix).setY(20), inst });
   };
-  level.placements.forEach((p, i) => { const name = p.name.slice(3); add(name, p.matrix, true, PIECES[name] ? null : level.course.props[i][1]); });
-  for (const t of CITY.far) add(t.name, new THREE.Matrix4().compose(new THREE.Vector3(t.x, t.y, t.z), new THREE.Quaternion().setFromAxisAngle(_y, t.yaw), new THREE.Vector3().setScalar(t.scale)), false, t.s, t.off);
+  const own = level.placements.length - CITY.near.length;
+  level.placements.forEach((p, i) => { const name = p.name.slice(3), t = CITY.near[i - own]; add(name, p.matrix, true, PIECES[name] ? null : level.course.props[i][1], 0, t ? temper(t) : undefined); });
+  for (const t of CITY.far) add(t.name, new THREE.Matrix4().compose(new THREE.Vector3(t.x, t.y, t.z), new THREE.Quaternion().setFromAxisAngle(_y, t.yaw), new THREE.Vector3().setScalar(t.scale)), false, t.s, t.off, temper(t));
   const life = new Life(level.track), rides = new Rides(level);
   root.add(...life.solid, ...rides.solid);
   fx.add(...life.clear, ...rides.clear);

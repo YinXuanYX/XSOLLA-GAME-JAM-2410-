@@ -64,7 +64,10 @@ class Traffic {
     for (const [from, to] of [[20, 815], [975, 1600], [2470, 2700]]) for (const [side, up, dir] of [[-15, -30, 1], [-9, -30, 1], [9, -34, -1], [15, -34, -1]]) stream(0, from / L, to / L, side, up, dir, 21, 38);
     for (const [from, to] of [[20, 800], [980, 1540], [2790, 3300]]) for (const [side, up, dir] of [[-13, 76, 1], [13, 82, -1]]) stream(0, from / L, to / L, side, up, dir, 26, 46);
     for (let row = 1; row < ROADS; row++) for (const [side, up, dir] of [[-7, 0, 1], [-3, 4, 1], [4, 0, -1], [8, 4, -1]]) stream(row, 0, 1, side, up, dir, 15, 44);
-    this.count = cars.length;
+    // Those round the race come first, every second one of them before the rest, so fewer cars still fill every road.
+    const low = cars.filter((c) => !c[0]), high = cars.filter((c) => c[0]), half = (a, k) => a.filter((_, i) => i % 2 === k);
+    this.count = cars.length; this.close = half(low, 0).length;
+    cars.splice(0, cars.length, ...half(low, 0), ...half(high, 0), ...half(low, 1), ...half(high, 1));
     const lane = new THREE.InstancedBufferAttribute(Float32Array.from(cars.flatMap((c) => c.slice(0, 4))), 4), car = new THREE.InstancedBufferAttribute(Float32Array.from(cars.flatMap((c) => c.slice(4))), 4);
     const wear = (g) => { const i = new THREE.InstancedBufferGeometry(); i.index = g.index; Object.assign(i.attributes, g.attributes); i.setAttribute('aLane', lane); i.setAttribute('aCar', car); i.instanceCount = cars.length; return i; };
     this.bodies = new THREE.Mesh(wear(carShape()), new THREE.ShaderMaterial({
@@ -102,9 +105,8 @@ class Traffic {
   }
 
   setQuality(q) {
-    const n = Math.round(this.count * (q.flat ? 0.22 : q.light ? 0.34 : q.lod < Infinity ? 0.6 : q.detail ? 1 : 0.8));
-    this.lights.geometry.instanceCount = n;
-    this.bodies.geometry.instanceCount = q.flat ? 0 : n;
+    this.lights.geometry.instanceCount = q.lod < Infinity ? this.count >> 1 : this.count;
+    this.bodies.geometry.instanceCount = q.light ? this.close : this.count;
     this.bodies.visible = !q.flat;
   }
 

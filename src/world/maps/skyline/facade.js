@@ -1,25 +1,27 @@
 import * as THREE from 'three';
 import { surface } from '../../../render/surfaces.js';
 import { VOLUME_GLSL } from './glows.js';
+import { TUBES } from './kit.js';
 import { glyphTexture, windowTexture } from './textures.js';
 
-// Glow of the streets by place: sodium amber first, with magenta and teal quarters. Smog and walls share it.
+// Glow of the streets by place: sodium amber first, with deep orange and teal quarters. Smog and walls share it.
 export const STREET = /* glsl */ `
 vec3 cityTint(vec2 p) {
   float a = texture2D(tDetail, p * 0.00037 + 0.13).r, b = texture2D(tDetail, p * 0.00053 + 0.61).r;
-  vec3 c = mix(vec3(1.0, 0.47, 0.17), vec3(0.90, 0.20, 0.36), smoothstep(0.52, 0.64, a));
+  vec3 c = mix(vec3(1.0, 0.47, 0.17), vec3(1.0, 0.32, 0.11), smoothstep(0.52, 0.64, a));
   return mix(c, vec3(0.16, 0.42, 0.56), smoothstep(0.56, 0.68, b) * 0.85);
 }`;
 
+const tube = (i) => `vec3(${TUBES[i].map((v) => v.toFixed(3))})`;
 const SHARED = /* glsl */ `
 varying vec4 vMat, vCol, vInst;
 uniform sampler2D tWin, tGlyph;
 float hash1(float p) { p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
 float hash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec3 neon(float slot) {
-  if (slot > 3.5) return vec3(1.0, 0.66, 0.36);
+  if (slot > 3.5) return ${tube(4)};
   float k = mod(slot - 1.0 + floor(vInst.z * 2.99), 3.0);
-  return k < 0.5 ? vec3(1.0, 0.075, 0.50) : k < 1.5 ? vec3(0.035, 0.78, 0.80) : vec3(1.0, 0.46, 0.08);
+  return k < 0.5 ? ${tube(1)} : k < 1.5 ? ${tube(2)} : ${tube(3)};
 }
 // Share of a pixel w wide that a stripe from lo to hi covers, repeating every unit.
 float stripe(float x, float w, float lo, float hi) {

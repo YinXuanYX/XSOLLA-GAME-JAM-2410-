@@ -1,5 +1,5 @@
 import { rng } from '../../../core/noise.js';
-import { AMBER, CYAN, K, Kit, MAGENTA, WARM, chamfer, ngon, rect, scale, shift } from './kit.js';
+import { AMBER, CYAN, K, Kit, JADE, WARM, chamfer, ngon, rect, scale, shift } from './kit.js';
 import { CONC, DARK, FLOOR, PALE, RUST, SAND, TEAL, blade, crane, dish, dress, dressWall, fan, fins, hash, homes, ledge, lit, mast, metal, neon, offices, plain, railing, roof, rooftop, screen, slabs, solidOnly, tank, tubeRing, wideSign } from './parts.js';
 
 const pick = (v, ...list) => list[v % list.length];
@@ -25,7 +25,7 @@ const DESIGNS = {
     slabs(k, rect(W, D), low, H, FLOOR * pick(v, 1, 2, 3), 0.42, 0.3, pick(v, PALE, SAND, CONC));
     dress(k, r, W, D, low, H - 4, { only: [0, 2], cell: pick(v, 2.3, 2.0, 2.6), balconies: pick(v, 5, 4, 7), coolers: 90, pipes: 4, signs: 3, stairs: pick(v, 0, 1, 1) });
     rooftop(k, r, W, D, H, { masts: 2, water: 1 });
-    blade(k, W / 2 + 1, H - 64, D / 2, 0, 40, 5, MAGENTA, 0.31); if (v !== 1) blade(k, -W / 2 - 1, H - 48, D / 2, 0, 26, 4, AMBER, 0.72); blade(k, W / 2 + 1, H - 90, -D / 2, Math.PI, 34, 4.4, CYAN, 0.55);
+    blade(k, W / 2 + 1, H - 64, D / 2, 0, 40, 5, JADE, 0.31); if (v !== 1) blade(k, -W / 2 - 1, H - 48, D / 2, 0, 26, 4, AMBER, 0.72); blade(k, W / 2 + 1, H - 90, -D / 2, Math.PI, 34, 4.4, CYAN, 0.55);
     if (v === 1) wideSign(k, 0, H + 1.6, D / 2 - 1.5, 0, 22, 5, WARM, 0.6);
   } },
   // Office tower in steps, ribbed glass, plant floors and a crown.
@@ -58,7 +58,7 @@ const DESIGNS = {
     ledge(k, p, y1 - 3, 4, 1.4, PALE); ledge(k, p, Math.round(H * 0.1375) * 4, 6, 0.6, DARK); railing(k, scale(p, 1.05), y1 + 1, 1.1, 2.6); tubeRing(k, p, y1 - 3.2, WARM, 1.0, 0.1, 1.2);
     if (k.detail) p.forEach(([x, z], i) => { if (i % 2 === 0) fan(k, x * 0.9, y1, z * 0.9, 1.1); });
     lit(k, { slot: WARM, w: 0.65, h: 3 }).prism(t, y2, y2 + 9.6); fins(k, t, y2, y2 + 9.6, 2.2, 0.5, DARK);
-    if (v < 2) { metal(k, TEAL).prism(scale(t, 1.15), y2 + 9.6, H + 4, { to: scale(t, 0.35), smooth: true }).cap(scale(t, 0.35), H + 4); mast(k, 0, H + 4, 0, 34, 0.7); } else { roof(k).cap(t, y2 + 9.6); tubeRing(k, ngon(R * 0.8, 24), H + 6, MAGENTA, 1.6, 0.3, 0); metal(k, PALE); ngon(R * 0.8, 6).forEach(([x, z]) => k.bar([x * 0.7, y2 + 9, z * 0.7], [x, H + 6, z], 0.3)); mast(k, 0, y2 + 9, 0, 40, 0.6); }
+    if (v < 2) { metal(k, TEAL).prism(scale(t, 1.15), y2 + 9.6, H + 4, { to: scale(t, 0.35), smooth: true }).cap(scale(t, 0.35), H + 4); mast(k, 0, H + 4, 0, 34, 0.7); } else { roof(k).cap(t, y2 + 9.6); tubeRing(k, ngon(R * 0.8, 24), H + 6, JADE, 1.6, 0.3, 0); metal(k, PALE); ngon(R * 0.8, 6).forEach(([x, z]) => k.bar([x * 0.7, y2 + 9, z * 0.7], [x, H + 6, z], 0.3)); mast(k, 0, y2 + 9, 0, 40, 0.6); }
     k.lamp(0, y2 + 5, 0, 26, WARM, 0.35);
     if (k.detail && v !== 1) k.use(K.SIGN, { slot: AMBER, w: 1.0, seed: 0.41 }).prism(ngon(R + 0.7, n), y1 - 48, y1 - 44, { solid: false });
   } },
@@ -71,7 +71,7 @@ const DESIGNS = {
       rooftop(k, r, w, d, y, { x, z, masts: i === 0 ? 2 : 0, water: 0.8, tall: 0.7 });
       if (k.detail) { slabs(k, shift(rect(w, d), 0, 0), y - FLOOR * 16, y - 1, FLOOR * 4, 0.35, 0.4, pick(i, PALE, SAND)); dress(k, r, w, d, y - 74, y - 4, { x, z, only: Math.abs(z) > 4 ? (z > 0 ? [0, 1, 3] : [1, 2, 3]) : null, cell, balconies: 2, coolers: 24, pipes: 1, signs: i < 3 ? 1 : 0, stairs: i === 1 ? 1 : 0 }); }
     });
-    blade(k, 29, H * 0.55, 6, Math.PI / 2, 30, 4.4, CYAN, 0.83); wideSign(k, parts[0][0], H * parts[0][4] - 14, parts[0][1] + parts[0][3] / 2, 0, 24, 6, MAGENTA, 0.12);
+    blade(k, 29, H * 0.55, 6, Math.PI / 2, 30, 4.4, CYAN, 0.83); wideSign(k, parts[0][0], H * parts[0][4] - 14, parts[0][1] + parts[0][3] / 2, 0, 24, 6, JADE, 0.12);
   } },
   // Dark glass held by outside bracing, with a machine hall on top.
   brace: { size: (v) => [pick(v, 40, 34, 44), pick(v, 40, 34, 36), 330], draw(k, r, H, v, W, D) {
@@ -110,7 +110,7 @@ const DESIGNS = {
     }
     solidOnly(k, () => k.prism(rect(26, 26), 0, H - 3).cap(rect(26, 26), H - 3));
     metal(k, RUST); for (const [x, z] of rect(15, 15)) k.tube([[x, H * 0.3, z], [x, H + 14, z]], 0.7);
-    mast(k, 0, H + 4, 0, 26, 0.5); if (k.detail) { tank(k, 4, H + 4, -4, 1.8); railing(k, core, H + 4); } blade(k, 8, H - 40, 14, 0, 32, 4.2, AMBER, 0.24); if (v) blade(k, -8, H - 70, -14, Math.PI, 28, 4, MAGENTA, 0.5);
+    mast(k, 0, H + 4, 0, 26, 0.5); if (k.detail) { tank(k, 4, H + 4, -4, 1.8); railing(k, core, H + 4); } blade(k, 8, H - 40, 14, 0, 32, 4.2, AMBER, 0.24); if (v) blade(k, -8, H - 70, -14, Math.PI, 28, 4, JADE, 0.5);
   } },
   // Round tower with deep sunshades and a landing pad hanging off one side.
   drum: { size: (v) => [pick(v, 40, 34, 46), pick(v, 40, 34, 46), 310], draw(k, r, H, v, W) {
@@ -176,7 +176,7 @@ const DESIGNS = {
       if (k.detail) dress(k, r, s - 6, s, y + 4, y + tier - 3, { cell: 2.0, balconies: 0, coolers: 7, pipes: 0, signs: 0, lights: 1 });
     }
     const t = chamfer(S - n * 2.1 + 1, S - n * 2.1 + 1, 3);
-    metal(k, slate).prism(scale(t, 1.6), H - 8, H + 5, { to: scale(t, 0.2) }).cap(scale(t, 0.2), H + 5); mast(k, 0, H + 5, 0, 24, 0.6); blade(k, S / 2 - 3, base - 46, S / 2, 0, 36, 4.6, MAGENTA, 0.4);
+    metal(k, slate).prism(scale(t, 1.6), H - 8, H + 5, { to: scale(t, 0.2) }).cap(scale(t, 0.2), H + 5); mast(k, 0, H + 5, 0, 24, 0.6); blade(k, S / 2 - 3, base - 46, S / 2, 0, 36, 4.6, JADE, 0.4);
   } },
 };
 
@@ -187,10 +187,10 @@ export const TOWERS = {
     plain(k, PALE).prism(ngon(6.4, 14), 0, y, { to: ngon(3.9, 14), smooth: true }).prism(ngon(3.2, 14), y + 12, H, { to: ngon(1.1, 14), smooth: true });
     metal(k, DARK).prism(ngon(4.2, 24), y - 7, y, { to: ngon(12.5, 24), smooth: true }); metal(k, PALE); ngon(1, 12).forEach(([x, z]) => k.bar([x * 4.4, y - 7.6, z * 4.4], [x * 12.7, y - 0.2, z * 12.7], 0.22));
     offices(k, DARK, 3, 1.9).prism(ngon(12.5, 24), y, y + 4, { smooth: true }); fins(k, ngon(12.5, 24), y, y + 4, 3.3, 0.4, PALE); metal(k, PALE).prism(ngon(12.9, 24), y + 4, y + 12, { to: ngon(3.2, 24), smooth: true }); railing(k, ngon(13.4, 24), y - 0.2, 1.1, 3.4);
-    tubeRing(k, ngon(12.5, 24), y - 0.4, MAGENTA, 1.7, 0.2, 0.7); tubeRing(k, ngon(12.9, 24), y + 4.1, WARM, 1.1, 0.12, 0.2);
+    tubeRing(k, ngon(12.5, 24), y - 0.4, AMBER, 1.7, 0.2, 0.7); tubeRing(k, ngon(12.9, 24), y + 4.1, WARM, 1.1, 0.12, 0.2);
     for (let i = 1; i < 8; i++) { ledge(k, ngon(4 + i * 0.22, 14), y - 7 - i * 12, 0.7, 0.8, DARK); tubeRing(k, ngon(4 + i * 0.22, 14), y - 7.2 - i * 12, i % 2 ? CYAN : WARM, 1.1, 0.09, 0.7); k.lamp(0, y - 7 - i * 12, 6, 9, i % 2 ? CYAN : WARM, 0.3); }
     if (k.detail) { metal(k, RUST).tube([[5.6, 40, 3], [4.2, y - 6, 2]], 0.3).tube([[-5.6, 40, 3], [-4.2, y - 6, 2]], 0.2); for (let a = 0; a < 6; a++) dish(k, Math.cos(a) * 3, y + 12.5, Math.sin(a) * 3, 1, a); }
-    mast(k, 0, H, 0, 24, 0.5); k.lamp(0, y + 3, 0, 34, MAGENTA, 0.4);
+    mast(k, 0, H, 0, 24, 0.5); k.lamp(0, y + 3, 0, 34, AMBER, 0.4);
   } },
 };
 for (const [name, { size, draw }] of Object.entries(DESIGNS)) for (let v = 0; v < (name === 'arco' ? 1 : 3); v++) {

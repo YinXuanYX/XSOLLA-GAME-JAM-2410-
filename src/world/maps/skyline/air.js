@@ -156,22 +156,43 @@ export class Air {
   dispose() { this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.volume.dispose(); this.half?.dispose(); this.thick.material.dispose(); }
 }
 
-// Low has no depth to march through, so there the smog is a rolling sheet, coloured once per corner.
+// Low has no depth to march through, so there the smog is a rolling sheet, coloured once per corner. It lies
+// under the avenue and shows between the towers beyond it.
 export class SmogSheet {
   constructor() {
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1300, 1300, 40, 40).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800, 40, 40).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
       uniforms: { ...ATMOS, tDetail: { value: lightTexture() } },
-      vertexShader: /* glsl */ `varying vec2 vUv; varying vec3 vGlow, vTop; varying float vKeep; uniform sampler2D tDetail; uniform vec3 uHorizon, uMid, uClock; ${STREET}
+      vertexShader: /* glsl */ `varying vec2 vUv; varying vec3 vGlow, vTop; uniform sampler2D tDetail; uniform vec3 uHorizon, uClock; ${STREET}
         void main() {
-          vec3 p = position + vec3(floor(cameraPosition.x / 32.5) * 32.5, -62.0, floor(cameraPosition.z / 32.5) * 32.5); float swell = texture2D(tDetail, p.xz * 0.0015).r;
-          p.y += (swell - 0.5) * 40.0; vUv = p.xz * 0.0052 + uClock.x * 0.0008; vKeep = 1.0 - smoothstep(140.0, 480.0, distance(cameraPosition, p));
-          vGlow = cityTint(p.xz) * smoothstep(0.72, 0.30, swell) * 0.95 * vKeep; vTop = mix(uHorizon, mix(uMid, uHorizon, 0.5) * 0.7 + cityTint(p.xz) * 0.03, vKeep);
+          vec3 p = position + vec3(floor(cameraPosition.x / 45.0) * 45.0, -126.0, floor(cameraPosition.z / 45.0) * 45.0); float swell = texture2D(tDetail, p.xz * 0.0015).r, keep = exp(-distance(cameraPosition, p) * 0.0032);
+          vUv = p.xz * 0.0052 + uClock.x * 0.0008; vGlow = cityTint(p.xz) * smoothstep(0.72, 0.30, swell) * 0.20 * keep; vTop = mix(uHorizon + vec3(0.085, 0.040, 0.014), vec3(0.050, 0.034, 0.030), keep);
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
-      fragmentShader: 'varying vec2 vUv; varying vec3 vGlow, vTop; uniform sampler2D tDetail; void main() { float n = texture2D(tDetail, vUv).r; float open = smoothstep(0.66, 0.30, n); gl_FragColor = vec4(vTop * (0.75 + 0.5 * n) + vGlow * open * open, 1.0); }',
+      fragmentShader: 'varying vec2 vUv; varying vec3 vGlow, vTop; uniform sampler2D tDetail; void main() { float n = texture2D(tDetail, vUv).r, open = smoothstep(0.66, 0.30, n); gl_FragColor = vec4(vTop * (0.75 + 0.5 * n) + vGlow * open * open, 1.0); }',
     }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 800;
+  }
+
+  dispose() { this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+}
+
+// The night over the phone's city: low cloud lit from below. It is nearer than the plain sky, which it hides.
+export class NightDome {
+  constructor() {
+    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.ShaderMaterial({
+      uniforms: { ...ATMOS, tDetail: { value: lightTexture() } }, side: THREE.BackSide,
+      vertexShader: /* glsl */ `varying vec3 vD, vDeck, vTint; uniform sampler2D tDetail; uniform vec3 uHorizon, uMid, uZenith, uClock; ${STREET}
+        void main() {
+          vec3 d = position; float h = max(d.y, 0.0), low = exp(-h * 7.0); vD = d;
+          vDeck = mix(uZenith, uMid, exp(-h * 3.0)) * 0.75 + uHorizon * exp(-h * 9.0) * 0.8 + vec3(0.085, 0.040, 0.014) * exp(-h * 16.0) + uClock.y * vec3(0.4, 0.4, 0.7);
+          vTint = mix(cityTint((d.xz * (700.0 / (h + 0.2)) + cameraPosition.xz) * 0.45), vec3(0.5, 0.55, 0.85), 0.35) * (0.030 + 0.13 * low) * smoothstep(0.0, 0.10, d.y);
+          vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * d * 100.0, 1.0); gl_Position = vec4(p.xy, p.w * 0.99999, p.w);
+        }`,
+      fragmentShader: `varying vec3 vD, vDeck, vTint; uniform sampler2D tDetail; uniform vec3 uClock; void main() { float n = texture2D(tDetail, vD.xz * (0.20 / (abs(vD.y) + 0.12)) + uClock.x * 0.0011).r, under = smoothstep(0.66, 0.30, n); gl_FragColor = vec4(vDeck * (0.55 + 0.75 * n) + vTint * under * under, 1.0); }`,
+    }));
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 890;
   }
 
   dispose() { this.mesh.geometry.dispose(); this.mesh.material.dispose(); }

@@ -68,7 +68,7 @@ export function layout(track, air, taken) {
     if (d > 1150 || (d > 420 && r() < 0.35) || (d > 760 && r() < 0.4)) continue;
     const kind = d < 170 ? r.pick(REST.slice(0, 9)) : r.pick(REST), name = kind === 'arco' ? kind : kind + r.pick(['', '2', '3']), k = d > 420 ? r.range(1.1, 1.6) : r.range(0.9, 1.25);
     const crowd = Math.sin(px * 0.006 + 1.3) * Math.sin(pz * 0.0047) * 60;
-    add(name, px, pz, r.pick([0, 1, 2, 3]) * Math.PI / 2 + Math.sin(pz * 0.002) * 0.3, k, 30 + crowd + r.range(0, 150) + 130 * r() ** 4 + (d > 420 ? 40 : 0), d < 150 ? near : far, s, d);
+    add(name, px, pz, r.pick([0, 1, 2, 3]) * Math.PI / 2 + Math.sin(pz * 0.002) * 0.3, k, 30 + crowd + r.range(0, 150) + 130 * r() ** 4 + (d > 420 ? 40 + 230 * (Math.abs(Math.sin(px * 12.9 + pz * 7.3)) ** 3) : 0), d < 150 ? near : far, s, d);
   }
   return { near, far };
 }

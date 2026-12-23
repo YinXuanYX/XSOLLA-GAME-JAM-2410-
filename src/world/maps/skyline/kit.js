@@ -2,8 +2,9 @@ import { BufferAttribute, BufferGeometry, Float32BufferAttribute, Matrix4, Vecto
 
 // What a face is made of. The number travels with every vertex and picks the branch in facade.js.
 export const K = { CONCRETE: 0, WINDOW: 1, GLASS: 2, ROOF: 3, METAL: 4, NEON: 5, SIGN: 6, SCREEN: 7, LIT: 8, PORT: 9, DECK: 10, RAMP: 11 };
-// Neon colours by slot. Slot 0 keeps the colour given.
-export const MAGENTA = 1, CYAN = 2, AMBER = 3, WARM = 4;
+// Neon colours by slot. Slot 0 keeps the colour given. Pink and white belong to rings and gates, so no sign wears them.
+export const TUBES = [[1, 1, 1], [0.03, 0.60, 0.20], [0.02, 0.56, 0.78], [1.0, 0.44, 0.07], [1.0, 0.66, 0.34]];
+export const JADE = 1, CYAN = 2, AMBER = 3, WARM = 4;
 
 const V = (x, y, z) => new Vector3(x, y, z);
 const _a = new Vector3(), _quad = new Float64Array(12), ORDER = [0, 3, 6, 0, 6, 9];
