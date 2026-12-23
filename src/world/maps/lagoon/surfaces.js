@@ -107,14 +107,15 @@ const SEABED = /* glsl */ `
   col *= mix(1.0, 0.46 + 0.92 * web1, focus * 0.9 * vS.x);
 `;
 
-// uv.x runs along the grain in metres. uv.y holds what the piece is made of, which board it is and the way across it.
-const TIMBER_PARS = `${pars}
-float rand(float x) { return fract(sin(x * 127.1 + 3.7) * 43758.5453); }
-vec3 dye(float k) {
+const DYE = /* glsl */ `vec3 dye(float k) {
   if (k < 0.5) return vec3(0.075, 0.115, 0.215); if (k < 1.5) return vec3(0.62, 0.60, 0.54); if (k < 2.5) return vec3(0.30, 0.095, 0.045); if (k < 3.5) return vec3(0.52, 0.33, 0.085);
   if (k < 4.5) return vec3(0.045, 0.24, 0.235); if (k < 5.5) return vec3(0.52, 0.30, 0.26); if (k < 6.5) return vec3(0.21, 0.27, 0.31); if (k < 7.5) return vec3(0.58, 0.50, 0.36);
   if (k < 8.5) return vec3(0.34, 0.145, 0.070); if (k < 9.5) return vec3(0.46, 0.27, 0.085); return vec3(0.33, 0.125, 0.050);
 }`;
+// uv.x runs along the grain in metres. uv.y holds what the piece is made of, which board it is and the way across it.
+const TIMBER_PARS = `${pars}
+float rand(float x) { return fract(sin(x * 127.1 + 3.7) * 43758.5453); }
+${DYE}`;
 const TIMBER = /* glsl */ `
   float code = floor(vS.y / 64.0), board = floor(mod(vS.y, 64.0)), across = fract(vS.y), run = vS.x, id = rand(board + code * 7.0);
   float spot = max(length(dFdx(vW)), length(dFdy(vW))), near = 1.0 - smoothstep(0.012, 0.05, spot), middle = 1.0 - smoothstep(0.05, 0.22, spot);
@@ -166,6 +167,20 @@ const TIMBER = /* glsl */ `
   col = mix(col, slime, wet * 0.86 * step(code, 9.5)); rough = mix(rough, 0.36, wet * 0.8);
 `;
 
+const TIMBER_LOW = /* glsl */ `${DYE}
+vec3 timber(vec2 at, float high) {
+  float code = floor(at.y / 64.0), board = floor(mod(at.y, 64.0)), id = fract(at.y * 0.618);
+  if (code > 9.5) return vec3(2.2, 1.1, 0.4);
+  vec3 c = vec3(0.42, 0.35, 0.27) * (0.62 + 0.75 * id);
+  if (code > 7.5) c = code > 8.5 ? vec3(0.03, 0.045, 0.05) : vec3(0.50, 0.43, 0.25) * (0.7 + 0.5 * id);
+  else if (code > 5.5) c = code > 6.5 ? vec3(0.75, 0.46, 0.15) : vec3(0.15, 0.08, 0.05);
+  else if (code > 4.5) c = dye(board) * 1.25;
+  else if (code > 2.5) c = code > 3.5 ? vec3(0.36, 0.29, 0.18) : board > 8.5 && board < 10.5 ? dye(board) * 1.15 : vec3(0.70, 0.63, 0.50);
+  else if (code > 1.5) c = vec3(0.50, 0.40, 0.24) * (0.55 + 0.7 * fract(at.y * 0.37)) * (board > 58.5 ? 0.4 : 1.0);
+  else if (code > 0.5) c = vec3(0.15, 0.10, 0.065);
+  return c * mix(vec3(1.0), vec3(0.24, 0.28, 0.17), smoothstep(1.6, 0.6, high));
+}`;
+
 // Old laterite and sandstone. uv.x is how open the block sits, uv.y its own shade.
 const TEMPLE = /* glsl */ `
   float spot = max(length(dFdx(vW)), length(dFdy(vW))), near = 1.0 - smoothstep(0.015, 0.06, spot), middle = 1.0 - smoothstep(0.06, 0.25, spot);
@@ -195,7 +210,7 @@ export const surfaces = {
   },
   timber: {
     flat: 0, body: TIMBER, pars: TIMBER_PARS, uniforms: own,
-    ...plain('mix(mix(mix(mix(vec3(0.42,0.35,0.27) * (0.62 + 0.75 * fract(uv.y * 0.618)), vec3(0.15,0.10,0.065), step(63.9,uv.y)), vec3(0.50,0.40,0.24) * (0.55 + 0.7 * fract(uv.y * 0.37)), step(127.9,uv.y)), mix(vec3(0.74,0.67,0.54), vec3(0.58,0.30,0.11), step(200.9,uv.y) * step(uv.y,202.9)), step(191.9,uv.y)), mix(vec3(0.44,0.35,0.22), mix(vec3(0.44,0.30,0.21), vec3(0.24,0.33,0.36), fract(uv.y * 0.37)), step(319.9,uv.y) * step(uv.y,384.0)), step(255.9,uv.y)) * mix(vec3(1.0), vec3(0.24,0.28,0.17), smoothstep(1.6,0.6,p.y)) + step(639.0,uv.y) * vec3(2.2,1.1,0.4)'),
+    ...plain('timber(uv, p.y)', { pars: TIMBER_LOW }),
   },
   root: {
     flat: 0, body: /* glsl */ `

@@ -8,7 +8,7 @@ import { AREA, sampleChart } from './chart.js';
 import { spots } from './distance.js';
 import { grow } from './jungle.js';
 import { FAR } from './karst.js';
-import { AIR, leafMaterial, rockMaterial } from './paint.js';
+import { leafMaterial, rockMaterial } from './paint.js';
 import { clamp, coarsen, smooth } from './sdf.js';
 import { smallTile } from './tiles.js';
 
@@ -18,15 +18,15 @@ const BAND = 150;
 const bandOf = (z) => Math.floor(-z / BAND);
 
 const SEA_VERT = /* glsl */ `
-varying vec4 vP; ${AIR}
-void main() { vP = vec4(position, air(position)); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`;
+varying vec3 vP;
+void main() { vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`;
 // uBay: R depth (root), G metres to the shore / 16, B light (under 0.3 in the cave), A reef and weed.
 // tTile: slopes in RG, foam lace in B, caustic light in A.
 const SEA_FRAG = /* glsl */ `
-varying vec4 vP; uniform vec4 uArea;
-uniform sampler2D tTile, tBay; uniform vec3 uClock, uSunDir, uSunCol, uHorizon, uMid;
+varying vec3 vP; uniform vec4 uArea;
+uniform sampler2D tTile, tBay; uniform vec3 uClock, uSunDir, uSunCol, uHorizon, uMid, uFogParams;
 void main() {
-  float t = uClock.x; vec2 p = vP.xz; vec3 dir = normalize(vP.xyz - cameraPosition);
+  float t = uClock.x; vec2 p = vP.xz; vec3 dir = vP - cameraPosition; float dist = length(dir); dir /= dist;
   vec4 bay = texture2D(tBay, (p - uArea.xy) * uArea.zw);
   float depth = bay.r * bay.r * 40.0, shore = bay.g * 16.0, sky = min(1.0, bay.b * 3.33), sun = mix(0.42, 1.0, max(0.0, bay.b - 0.3) * 1.43);
   vec4 a = texture2D(tTile, (p + sin(p.yx * 0.021 + t * 0.10) * 5.0) * 0.031 + vec2(t * 0.013, t * 0.009));
@@ -43,7 +43,7 @@ void main() {
   float edge = shore + sin(t * 0.6 + p.x * 0.05 + p.y * 0.04) * 0.55;
   float foam = smoothstep(1.9, 0.1, edge) * (0.30 + a.b) + smoothstep(1.1, 0.0, abs(edge - 3.6)) * a.b * 0.8;
   c = mix(c, vec3(0.93, 0.97, 0.98) * sun * mix(0.3, 1.0, sky), min(0.9, foam));
-  gl_FragColor = vec4(mix(c, uHorizon, vP.w), 1.0);
+  gl_FragColor = vec4(mix(uHorizon, c, exp(-uFogParams.x * dist * 1.12)), 1.0);
 }`;
 
 function bayTexture(chart, lit) {

@@ -46,11 +46,11 @@ export class Life {
         vec2 out1 = vec2(cos(a), sin(a)), go = vec2(-out1.y, out1.x) * way; vec3 q = position * 1.15; float wing = abs(q.x);
         q.y += sin(beat - wing * 0.45) * 0.055 * wing * wing;
         vec3 p = vec3(aSwim.x, ${deep}, aSwim.y) + vec3(out1.x, 0.0, out1.y) * abs(aSwim.z) + vec3(-go.y, 0.0, go.x) * q.x + vec3(0.0, q.y, 0.0) - vec3(go.x, 0.0, go.y) * q.z;
-        vBelly = smoothstep(2.6, 4.2, wing); vP = vec4(p, 0.0); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+        vBelly = smoothstep(2.6, 4.2, wing); vP = vec4(0.0); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`;
     this.rays = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...ATMOS }, side: THREE.DoubleSide, vertexShader: glide('-1.5 + 0.5 * sin(uClock.x * 0.4 + aSwim.w * 3.0)'), fragmentShader: 'varying float vBelly; void main() { gl_FragColor = vec4(mix(vec3(0.010, 0.016, 0.024), vec3(0.16, 0.18, 0.18), vBelly * 0.5), 1.0); }' }));
     // The sea is solid on Low, so there they are shades lying on it.
-    this.shades = layer(g, { uniforms: { ...ATMOS }, vertexShader: glide('0.10').replace('q.y += sin', 'q.y = 0.0 * sin').replace('vP = vec4(p, 0.0)', 'vP = vec4(p, air(p))').replace('void main', `${AIR}\nvoid main`), fragmentShader: 'varying float vBelly; varying vec4 vP; void main() { gl_FragColor = vec4(0.004, 0.050, 0.085, (0.62 - 0.2 * vBelly) * (1.0 - vP.w)); }' }, -19);
+    this.shades = layer(g, { uniforms: { ...ATMOS }, vertexShader: glide('0.10').replace('q.y += sin', 'q.y = 0.0 * sin').replace('vP = vec4(0.0)', 'vP = air(p)').replace('uniform vec3 uClock;', AIR), fragmentShader: 'varying float vBelly; varying vec4 vP; void main() { gl_FragColor = vec4(0.004, 0.050, 0.085, (0.62 - 0.2 * vBelly) * vP.a); }' }, -19);
     this.rays.frustumCulled = false;
     this.root.add(this.rays);
     this.fx.add(this.shades);

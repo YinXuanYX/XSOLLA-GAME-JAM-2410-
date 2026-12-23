@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ATMOS } from '../../../render/atmosphere.js';
+import { ATMOS, LIGHT_AIR_GLSL } from '../../../render/atmosphere.js';
 import { rng } from '../../setpieces/util.js';
 import { FAR } from './karst.js';
 import { clamp, mix, smooth } from './sdf.js';
@@ -64,13 +64,17 @@ export function rockTile() {
   return tile;
 }
 
-// How much air lies in front of a point, without the wall of fog the other courses need on Low.
+// The air in front of a point, without the wall of fog the other courses need on Low: its colour, and how much of the
+// point still shows through it.
 export const AIR = /* glsl */ `
-uniform vec3 uFogParams, uMid, uHorizon;
-float air(vec3 w) { float d = distance(cameraPosition, w); return 1.0 - exp(-uFogParams.x * d * 1.12 * exp(-max(w.y, 0.0) * 0.0022)); }`;
+uniform vec3 uFogParams; ${LIGHT_AIR_GLSL}
+vec4 air(vec3 w) {
+  vec3 way = w - cameraPosition; float d = length(way), clear = exp(-uFogParams.x * d * 1.12 * exp(-max(w.y, 0.0) * 0.0022));
+  return vec4(lightAir(normalize(vec3(way.x, max(way.y, 0.0) * 0.4, way.z))) * (1.0 - clear), clear);
+}`;
 
 const LIGHT = /* glsl */ `
-uniform vec3 uSunDir, uSunCol;
+uniform vec3 uSunCol;
 vec3 daylight(vec3 n) {
   float sun = max(dot(n, uSunDir), 0.0);
   return mix(vec3(0.20, 0.26, 0.28), vec3(0.34, 0.45, 0.62), n.y * 0.5 + 0.5) + sun * uSunCol * 0.38;
@@ -81,8 +85,8 @@ vec3 leafTone(float seed, float hue) {
 }`;
 
 const FRAG = /* glsl */ `
-uniform sampler2D tRock; uniform vec3 uHorizon;
-varying vec3 vP, vLit, vLeaf; varying vec2 vN; varying vec4 vMix;
+uniform sampler2D tRock;
+varying vec3 vP, vLit, vLeaf; varying vec2 vN, vMix; varying vec4 vAir;
 void main() {
   // Walls take the picture from whichever side they face most, so one read is enough and streaks always run down.
   vec4 t = texture2D(tRock, (abs(vN.x) > abs(vN.y) ? vP.zy + vec2(17.0, 9.0) : vP.xy) * vec2(0.025, 0.0125));
@@ -91,7 +95,7 @@ void main() {
   rock += vec3(0.0, 0.30, 0.33) * vMix.y * (0.25 + t.g);
   float green = smoothstep(0.30, 0.62, vMix.x + (t.a - 0.35) * 0.5);
   vec3 c = mix(rock, vLeaf * (0.30 + 2.0 * t.a), green);
-  gl_FragColor = vec4(mix(c, uHorizon, vMix.z), 1.0);
+  gl_FragColor = vec4(c * vAir.a + vAir.rgb, 1.0);
 }`;
 
 // Limestone. `aHold` is only there on the far copies: a centre and a radius. They fold away once the real rock is drawn.
@@ -99,7 +103,7 @@ export function rockMaterial(far = false) {
   return new THREE.ShaderMaterial({
     uniforms: { ...ATMOS, tRock: { value: rockTile() } }, defines: far ? { FAR: FAR.toFixed(1) } : {},
     vertexShader: /* glsl */ `
-      varying vec3 vP, vLit, vLeaf; varying vec2 vN; varying vec4 vMix;
+      varying vec3 vP, vLit, vLeaf; varying vec2 vN, vMix; varying vec4 vAir;
       ${AIR} ${LIGHT}
       #ifdef FAR
         attribute vec4 aHold; attribute float aGreen;
@@ -120,7 +124,7 @@ export function rockMaterial(far = false) {
         vP = p.xyz; vN = n.xz;
         vLit = daylight(n) * mix(0.30, 1.0, smoothstep(0.02, 0.80, open)) * (1.0 + 0.16 * slow) * mix(vec3(1.0), vec3(0.20, 0.30, 0.33), cave);
         vLeaf = leafTone(0.5 + 0.45 * slow, 0.5 + 0.5 * n.x) * daylight(normalize(n + vec3(0.0, 0.45, 0.0))) * mix(0.55, 1.0, open);
-        vMix = vec4(green, cave * exp(-max(p.y, 0.0) * 0.06) * (0.6 + 0.4 * sin(p.x * 0.3 + p.y * 0.5) * sin(p.z * 0.27)), air(p.xyz), 0.0);
+        vMix = vec2(green, cave * exp(-max(p.y, 0.0) * 0.06) * (0.6 + 0.4 * sin(p.x * 0.3 + p.y * 0.5) * sin(p.z * 0.27))); vAir = air(p.xyz);
         #ifdef FAR
           if (aHold.w > 0.0 && distance(cameraPosition, aHold.xyz) - aHold.w <= FAR) p.xyz = aHold.xyz;
         #endif
@@ -136,29 +140,29 @@ export function leafMaterial(reach) {
   return new THREE.ShaderMaterial({
     uniforms: { ...ATMOS, tRock: { value: rockTile() } }, side: THREE.DoubleSide,
     vertexShader: /* glsl */ `
-      attribute vec4 aOff, aPaint; varying vec3 vP, vTint; varying vec2 vN; varying vec2 vMix;
+      attribute vec4 aOff, aPaint; varying vec3 vP, vTint; varying vec2 vN; varying float vWood; varying vec4 vAir;
       ${AIR} ${LIGHT}
       void main() {
         vec3 off = aOff.xyz * 16.0, p = position + off * smoothstep(${reach.toFixed(1)}, ${(reach - 45).toFixed(1)}, distance(cameraPosition, position)), n = normalize(normal);
         vP = position + off; vN = n.xz;
         vTint = mix(leafTone(aPaint.z, aPaint.y), vec3(0.24, 0.20, 0.155), aPaint.w) * daylight(n) * mix(0.35, 1.12, aPaint.x);
-        vMix = vec2(aPaint.w, air(p));
+        vWood = aPaint.w; vAir = air(p);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
-    fragmentShader: /* glsl */ `uniform sampler2D tRock; uniform vec3 uHorizon; varying vec3 vP, vTint; varying vec2 vN, vMix;
+    fragmentShader: /* glsl */ `uniform sampler2D tRock; varying vec3 vP, vTint; varying vec2 vN; varying float vWood; varying vec4 vAir;
       void main() {
         float leaf = texture2D(tRock, (abs(vN.x) > abs(vN.y) ? vP.zy + vec2(17.0, 9.0) : vP.xy) * vec2(0.025, 0.0125)).a;
-        gl_FragColor = vec4(mix(vTint * mix(0.26 + 2.05 * leaf, 0.9, vMix.x), uHorizon, vMix.y), 1.0);
+        gl_FragColor = vec4(vTint * mix(0.26 + 2.05 * leaf, 0.9, vWood) * vAir.a + vAir.rgb, 1.0);
       }`,
   });
 }
 
 // Everything else solid: a colour per corner, and for sand a grain and a wet edge.
-export function plainMaterial(colour, { sand = false } = {}) {
+export function plainMaterial(colour, { sand = false, pars = '' } = {}) {
   return new THREE.ShaderMaterial({
     uniforms: { ...ATMOS, ...(sand ? { tRock: { value: rockTile() } } : {}) },
     vertexShader: /* glsl */ `
-      varying vec3 vLit; varying vec4 vP; ${AIR} ${LIGHT}
+      varying vec3 vLit, vP; varying vec4 vAir; ${AIR} ${LIGHT} ${pars}
       void main() {
         vec4 p = vec4(position, 1.0); vec3 n = normal;
         #ifdef USE_INSTANCING
@@ -167,15 +171,15 @@ export function plainMaterial(colour, { sand = false } = {}) {
         p = modelMatrix * p; n = normalize(mat3(modelMatrix) * n);
         float t = 0.48 + 0.29 * sin(dot(p.xyz, vec3(0.21, 0.38, 0.07))) + 0.18 * n.x;
         vec3 c = ${colour};
-        vLit = ${sand ? 'c * (vec3(0.40, 0.46, 0.55) + max(dot(n, uSunDir), 0.0) * uSunCol * 0.36 * uv.x)' : 'c * daylight(n)'}; vP = vec4(p.xyz, air(p.xyz));
+        vLit = ${sand ? 'c * (vec3(0.40, 0.46, 0.55) + max(dot(n, uSunDir), 0.0) * uSunCol * 0.36 * uv.x)' : 'c * daylight(n)'}; vP = p.xyz; vAir = air(p.xyz);
         gl_Position = projectionMatrix * viewMatrix * p;
       }`,
-    fragmentShader: /* glsl */ `varying vec3 vLit; varying vec4 vP; uniform vec3 uHorizon; ${sand ? 'uniform sampler2D tRock;' : ''}
+    fragmentShader: /* glsl */ `varying vec3 vLit, vP; varying vec4 vAir; ${sand ? 'uniform sampler2D tRock;' : ''}
       void main() {
         vec3 c = vLit;
         ${sand ? /* glsl */ `vec4 t = texture2D(tRock, vP.xz * vec2(0.055, 0.0275)); c *= 0.62 + 0.52 * t.g;
         c *= mix(vec3(0.50, 0.49, 0.47), vec3(1.0), smoothstep(0.10, 0.62, vP.y + t.a * 0.35));` : ''}
-        gl_FragColor = vec4(mix(c, uHorizon, vP.w), 1.0);
+        gl_FragColor = vec4(c * vAir.a + vAir.rgb, 1.0);
       }`,
   });
 }
