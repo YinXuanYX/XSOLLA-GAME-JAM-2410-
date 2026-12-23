@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { judge, levelOf } from '../server/referee.js';
 import { Ghost, Recorder } from '../src/game/save.js';
 import { COURSE_LIST } from '../src/world/courses.js';
-import { flights, fly } from './accounts-kit.mjs';
+import { flights, fly } from './flights.mjs';
 
 const RATE = 12;
 const flown = new Map(COURSE_LIST.map(({ id }) => [id, flights(id)]));

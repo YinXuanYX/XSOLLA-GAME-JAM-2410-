@@ -144,9 +144,9 @@ export class Accounts {
   #tending;
   #grumbled = null;
 
-  constructor({ store, google = null, origin = null, cleanSettings = saves.cleanSettings ?? plainSettings, limits = {}, now = Date.now, log = console.log }) {
+  constructor({ store, google = null, origin = null, cleanSettings = saves.cleanSettings ?? plainSettings, limits = {}, log = console.log }) {
     const all = { ...LIMITS, ...limits };
-    Object.assign(this, { store, google, clean: cleanSettings, limits: all, now, log });
+    Object.assign(this, { store, google, clean: cleanSettings, limits: all, log });
     this.originOf = typeof origin === 'function' ? origin : () => origin;
     this.#rates = Object.fromEntries(['calls', 'doors', 'player', 'runs'].map((name) => [name, new Rates(all[name])]));
     this.#tend();
@@ -203,8 +203,9 @@ export class Accounts {
     call.still();
   }
 
+  // On a clock that only goes forward, or setting the time of the machine would lock everybody out.
   #pace(name, key) {
-    const wait = this.#rates[name].wait(key, this.now());
+    const wait = this.#rates[name].wait(key, performance.now());
     if (wait) throw new No('often', { headers: { 'retry-after': String(wait) } });
   }
 
