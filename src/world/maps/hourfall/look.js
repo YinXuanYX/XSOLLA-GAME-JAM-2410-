@@ -1,5 +1,6 @@
 import { Color } from 'three';
 import { Decor } from './decor.js';
+import { preload } from './planets.js';
 import { surfaces } from './masonry.js';
 import { S } from './route.js';
 
@@ -31,7 +32,7 @@ const palette = {
 };
 
 export default {
-  mood: dawn, palette, surfaces, createDecor: (level) => new Decor(level),
+  mood: dawn, palette, surfaces, preload, createDecor: (level) => new Decor(level),
   // Gilt that the great works grind off themselves.
   drift: { count: 560, box: [84, 44, 84], size: [0.026, 0.026], fall: [0.6, -0.4, 0.5], tint: [2.2, 1.6, 0.8], streak: 0.2, spin: 1, alpha: 0.42 },
   hours: [{ s: 0, mood: dawn }, { s: 420, mood: dawn }, { s: S.door - 160, mood: noon }, { s: S.roof - 220, mood: noon }, { s: S.over + 90, mood: dusk }, { s: S.over + 520, mood: dusk }, { s: S.under, mood: midnight }, { s: S.face - 2, mood: midnight }, { s: S.face, mood: dawn }, { s: S.finish, mood: noon }],

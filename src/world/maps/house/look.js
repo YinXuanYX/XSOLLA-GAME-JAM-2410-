@@ -1,6 +1,6 @@
 import { Color } from 'three';
 import { SKY, SUNLIGHT } from './daylight.js';
-import { Decor } from './decor.js';
+import { Decor, preload } from './decor.js';
 import { SUN } from './plan.js';
 
 const c = (hex) => new Color(hex), v3 = (v) => Float32Array.from(v);
@@ -24,5 +24,5 @@ export default {
   },
   // Dust in the sunbeams. Next to it you can tell how small you are.
   drift: { count: 520, box: [70, 40, 70], size: [0.05, 0.05], fall: [0.5, -0.10, 0.25], tint: [2.2, 1.7, 1.15], streak: 0.12, spin: 0.6, alpha: 0.36 },
-  createDecor: (level) => new Decor(level),
+  preload, createDecor: (level) => new Decor(level),
 };

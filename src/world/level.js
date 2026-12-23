@@ -175,13 +175,14 @@ export class Level {
     const p = prefab(name), scale = o.scale ?? 1, reach = p.geometry.boundingSphere.radius * scale + 12;
     const want = p.clearance ?? (p.lethal ? 11 : /basalt|airship/.test(name) ? 19 : CLEARANCE), push = this.track.right(s, new Vector3()).multiplyScalar(Math.sign(r) * 3);
     const center = new Vector3();
-    const near = this.line.filter((q) => Math.hypot(q.x - position.x, q.z - position.z) < reach + 60);
+    const range2 = (reach + 60) ** 2;
+    const near = this.line.filter((q) => (q.x - position.x) ** 2 + (q.z - position.z) ** 2 < range2);
     if (!p.bvh) p.bvh = new MeshBVH(p.geometry, { maxLeafTris: 6 });
     for (let tries = 0; tries < 24; tries++) {
       const inverse = matrixOf(position, yaw, o.tilt ?? 0, scale).invert();
       center.copy(p.geometry.boundingSphere.center).applyMatrix4(matrixOf(position, yaw, o.tilt ?? 0, scale));
       const tight = near.some((q) => {
-        if (q.distanceTo(center) > reach) return false;
+          if (q.distanceToSquared(center) > reach * reach) return false;
         const hit = p.bvh.closestPointToPoint(_a.copy(q).applyMatrix4(inverse), _hit, 0, want / scale);
         return Boolean(hit);
       });

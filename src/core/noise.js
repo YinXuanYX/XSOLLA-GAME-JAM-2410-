@@ -79,11 +79,39 @@ export function ridged3(x, y, z, octaves = 4) {
 
 const cellHash = (x, y, z, k) => PERM[(PERM[(PERM[(x + k * 31) & 255] + y) & 255] + z) & 255] / 255;
 
+// Texture samples revisit the same few cells. Include one extra cell on each
+// face so the inner loop can read all 27 neighbours without wrapping.
+const tiles = [];
+function featurePoints(period) {
+  const n = period + 2, points = new Float64Array(n ** 3 * 3);
+  let at = 0;
+  for (let x = -1; x <= period; x++) for (let y = -1; y <= period; y++) for (let z = -1; z <= period; z++) {
+    const a = (x + period) % period, b = (y + period) % period, c = (z + period) % period;
+    points[at++] = x + cellHash(a, b, c, 0);
+    points[at++] = y + cellHash(a, b, c, 1);
+    points[at++] = z + cellHash(a, b, c, 2);
+  }
+  return points;
+}
+
 // Distance to the nearest and second nearest feature point, tiling over `period` cells.
 export function worley3(x, y, z, period = 256) {
   const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z);
-  const m = (v) => ((v % period) + period) % period;
   let d1 = 9, d2 = 9;
+  if (period <= 16 && X >= 0 && Y >= 0 && Z >= 0 && X < period && Y < period && Z < period) {
+    const points = tiles[period] ??= featurePoints(period), n = period + 2;
+    for (let i = X; i <= X + 2; i++) for (let j = Y; j <= Y + 2; j++) {
+      const start = ((i * n + j) * n + Z) * 3;
+      for (let k = start; k < start + 9; k += 3) {
+        const dx = points[k] - x, dy = points[k + 1] - y, dz = points[k + 2] - z;
+        const d = dx * dx + dy * dy + dz * dz;
+        if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+      }
+    }
+    return [Math.sqrt(d1), Math.sqrt(d2)];
+  }
+  // cellHash already wraps at 256 for the scenery.
+  const m = (v) => period === 256 ? v : ((v % period) + period) % period;
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
     const cx = X + i, cy = Y + j, cz = Z + k;
     const a = m(cx), b = m(cy), c = m(cz);

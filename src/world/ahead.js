@@ -1,7 +1,9 @@
 import { names, packed, receive } from '../core/made.js';
+import maker from 'virtual:map-worker';
+import baked from './bakes.js';
 
 // What every map is painted with. The page has it from the start, so the worker need not work it out again.
-const SHARED = ['detail'];
+const SHARED = ['detail', 'slopes', 'clouds', 'plants'];
 const here = new Set();
 // Low draws other shapes than the rest.
 const keyOf = (id, quality) => `${id} ${quality.light}`;
@@ -11,9 +13,13 @@ let worker = null, job = null;
 // phone puts them on its slow cores, where three together took longer than one.
 export function hire() {
   if (worker) return;
-  worker = new Worker(new URL('./maker.js', import.meta.url), { type: 'module' });
+  const fresh = worker = new Worker(maker, { type: 'module' });
   // If it breaks before it has a map to make, the next map starts a new one and hears about it.
-  worker.onerror = () => { worker = null; };
+  worker.onerror = worker.onmessageerror = (event) => {
+    if (fresh !== worker) return;
+    if (job) job.fallback(event);
+    else { fresh.terminate(); worker = null; }
+  };
   worker.postMessage({ start: packed({ only: SHARED }).things, clouds: !names().includes('clouds') });
 }
 
@@ -29,13 +35,23 @@ export function ahead(id, quality) {
   if (job) { worker.terminate(); worker = null; job.end(); }
   const mine = job = { key };
   mine.done = new Promise((resolve) => {
-    mine.end = () => { if (job === mine) job = null; resolve(); };
+    mine.end = () => { clearTimeout(mine.timer); if (job === mine) job = null; resolve(); };
+    const fallback = mine.fallback = (e) => {
+      if (job !== mine) return;
+      console.warn(`map ${id} is made on the page:`, e.message);
+      worker?.terminate();
+      worker = null;
+      mine.end();
+    };
     try {
       hire();
-      worker.onmessage = ({ data }) => { receive(data); here.add(key); mine.end(); };
-      worker.onerror = (e) => { console.warn(`map ${id} is made on the page:`, e.message); worker.terminate(); worker = null; mine.end(); };
-      worker.postMessage({ id, quality, have: names() });
-    } catch { mine.end(); }
+      worker.onmessage = ({ data }) => {
+        if (job !== mine) return;
+        try { receive(data); here.add(key); mine.end(); } catch (e) { fallback(e); }
+      };
+      mine.timer = setTimeout(() => fallback(new Error('map worker timed out')), 30000);
+      worker.postMessage({ id, quality, line: baked[id], have: names() });
+    } catch (e) { fallback(e); }
   });
   return mine.done;
 }

@@ -18,6 +18,7 @@ const BOXES = {
   kitchen: { ...KITCHEN, eye: [-560, 104, -1230] }, parlour: { ...PARLOUR, eye: [-790, 92, -1650] }, garden: { min: [-3000, GROUND, -4000], max: [1500, 1600, -2060], eye: [-880, 90, -2200] },
 };
 const light = new URL('./light.webp', import.meta.url).href, sun = new URL('./sun.webp', import.meta.url).href;
+export function preload(q, request) { request(light, 'fetch'); request(sun, 'fetch'); }
 let built = null, stack = null, fine = false;
 
 // Two pictures in one: light from all around in the colours, and how much sun gets there in the last channel.
@@ -51,7 +52,8 @@ export class Decor {
     // The worker that builds the map ahead of time has no pictures to show.
     if (typeof document === 'undefined') return;
     shared.tArt.value ??= artSheet();
-    this.ready = Promise.all([load(light), load(sun)]).then((pair) => { this.pair = pair; });
+    this.ready = Promise.all([load(light), load(sun)]).then((pair) => { this.pair = pair; })
+      .catch((error) => console.warn('Small Wonder lighting unavailable', error));
   }
 
   // What the page would have to wait for in its first picture. The game asks for it while the map is still covered.

@@ -1,6 +1,15 @@
 import * as THREE from 'three';
 import { ATMOS } from '../../../render/atmosphere.js';
 import { NOISE } from './planet-noise.js';
+import { SKIN } from './body.js';
+
+const skinUrl = (name, kind) => new URL(`./skins/${name}-${kind}.webp`, import.meta.url).href;
+export function preload({ light }, request) {
+  for (const name of Object.values(SKIN)) {
+    request(skinUrl(name, light ? 'low' : 'color'), 'image');
+    if (!light && name !== 'saturn') request(skinUrl(name, 'normal'), 'image');
+  }
+}
 
 // Keep the material's shader the same while its picture loads. A missing file leaves a tinted globe.
 const COLORS = { mars: '#c58a6b', jove: '#c6a787', saturn: '#cbb590', earth: '#4172ad', moon: '#858480' };
@@ -12,7 +21,7 @@ function skin(name, kind) {
   ctx.fillRect(0, 0, 1, 1);
   const texture = new THREE.Texture(pixel);
   Object.assign(texture, { wrapS: THREE.RepeatWrapping, anisotropy: 8, flipY: false, needsUpdate: true });
-  const url = new URL(`./skins/${name}-${kind}.webp`, import.meta.url).href;
+  const url = skinUrl(name, kind);
   const ready = new THREE.ImageLoader().loadAsync(url).then((image) => {
     // The placeholder may already have immutable 1x1 storage on the GPU.
     texture.dispose();

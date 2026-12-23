@@ -11,6 +11,7 @@ import { COURSES, COURSE_LIST, RACE_LIST } from './world/courses.js';
 import { Level } from './world/level.js';
 import { ahead, hire, opened } from './world/ahead.js';
 import { LevelView, shipSilhouette } from './world/view.js';
+import { LOOKS } from './world/maps/looks.js';
 import { PLAYER_UNIFORM, dress } from './world/foliage.js';
 import { prefab } from './world/prefabs.js';
 import { signShapes } from './world/signs.js';
@@ -177,8 +178,25 @@ function setBiome(name) {
 const alone = (level) => (level.course.race ? new Racer(level, { solo: true }) : new Run(level));
 
 const levels = new Map();
+// Fetch pictures while the worker builds the scenery. Only ask for the selected preset.
+const requested = new Set();
+function preload(id, quality) {
+  LOOKS[COURSES[id].biome]?.preload?.(quality, (href, as) => {
+    if (requested.has(href)) return;
+    requested.add(href);
+    const link = document.createElement('link');
+    Object.assign(link, { rel: 'preload', as, crossOrigin: 'anonymous', href });
+    link.onerror = () => { requested.delete(href); link.remove(); };
+    document.head.append(link);
+  });
+}
+
 // Resolves once map `id` can be loaded without holding up the page, in the quality it will open with.
-const ready = (id) => ahead(id, resolveQuality(save.settings));
+function ready(id) {
+  const quality = resolveQuality(save.settings);
+  preload(id, quality);
+  return ahead(id, quality);
+}
 
 function load(id) {
   if (state.level?.course.id === id) return;
@@ -202,21 +220,18 @@ function load(id) {
   lightning.update(0);
   state.driftKey = null;
   pipeline.tick = 0;
-  // Async polling can outlive a course and inspect materials already disposed.
-  if (state.auto && !pipeline.quality.light) compile(false);
 }
 
 // Programs depend on where they draw, so compile against the game's own target.
-function compile(wait) {
+function compile() {
   renderer.setRenderTarget(pipeline.a);
   pipeline.fx.environment = scene.environment;
-  const method = wait ? 'compileAsync' : 'compile';
   // Scenery joins the scene when it comes into view, which is too late to build its shaders.
   const loose = new THREE.Group();
   if (state.view) loose.children.push(...[...state.view.batches.batches.values()].map((b) => b.mesh), ...state.view.batches.grass);
-  return Promise.all([renderer[method](scene, camera), renderer[method](loose, camera, scene), pipeline.fx.parent ? null : renderer[method](pipeline.fx, camera),
+  return Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(loose, camera, scene), pipeline.fx.parent ? null : renderer.compileAsync(pipeline.fx, camera),
     // What a map paints its own textures with, before it can show anything.
-    state.view?.decor?.paint ? renderer[method](state.view.decor.paint, camera) : null]);
+    state.view?.decor?.paint ? renderer.compileAsync(state.view.decor.paint, camera) : null]);
 }
 
 // Phones build shaders one after the other and cannot say when one is done, so asking for it stops the page. This waits
@@ -233,14 +248,25 @@ function caughtUp() {
 // Readies everything the map will show while it is still covered: first the shaders, with the world standing
 // still because drawing with one that is not ready blocks the page, then one frame that sends every mesh and
 // picture to the graphics card.
-async function settle() {
+function settle() {
   const { view } = state;
+  if (view.preparing?.quality === pipeline.quality) return view.preparing.done;
+  const pending = view.preparing = { quality: pipeline.quality };
+  pending.done = prepareView(view, pending).finally(() => {
+    if (view.preparing === pending) {
+      view.preparing = null;
+      if (state.view === view) state.frozen = false;
+    }
+  });
+  return pending.done;
+}
+
+async function prepareView(view, pending) {
   state.frozen = true;
   // A map may have pictures of its own to fetch or draw first.
-  await Promise.race([Promise.all([compile(true), view.decor?.prepare?.(renderer)]).then(caughtUp), new Promise((r) => setTimeout(r, 6000))]);
-  state.frozen = false;
-  if (state.view !== view) return;
-  view.ready = pipeline.quality;
+  await Promise.race([Promise.all([compile(), view.decor?.prepare?.(renderer)]).then(caughtUp), new Promise((r) => setTimeout(r, 6000))]);
+  if (state.view !== view || view.preparing !== pending) return;
+  view.ready = pending.quality;
   // Some scenery only makes its own render targets in its first update.
   view.update(0, state.time, state.run, camera, pipeline);
   const hide = view.reveal(pipeline.quality), undo = [];
@@ -276,7 +302,7 @@ async function warmUp() {
   pipeline.fx.add(extras);
   kit.position.y = -400;
   scene.add(kit);
-  await Promise.race([compile(true), new Promise((r) => setTimeout(r, 9000))]);
+  await Promise.race([compile(), new Promise((r) => setTimeout(r, 9000))]);
   kit.removeFromParent();
   extras.removeFromParent();
   for (const m of extras.children) { m.geometry.dispose(); m.material.dispose(); }
@@ -1114,6 +1140,8 @@ const remembered = save.settings.autoGPU === gpu ? save.settings.autoPreset : nu
 save.settings.autoPreset = startingPreset(gpu, 15, remembered, handheld);
 applySettings();
 account.start();
+const startCourse = COURSES[Number(params.get('course'))]?.id ?? 1;
+preload(startCourse, pipeline.quality);
 // Learn the display rate, but never wait on a tab that is in the background.
 const hz = await new Promise((done) => {
   const stamps = [];
@@ -1121,7 +1149,9 @@ const hz = await new Promise((done) => {
   requestAnimationFrame(tick);
   setTimeout(() => done(60), 900);
 });
-load(Number(params.get('course')) || 1);
+load(startCourse);
+// Start the worker while the GPU compiles the first scene.
+try { hire(); } catch { /* the page makes its maps itself */ }
 await warmUp();
 const bootMs = !remembered && state.adaptive ? measureBoot() : 15;
 const initial = startingPreset(gpu, bootMs, remembered, handheld);
@@ -1131,7 +1161,7 @@ const found = { autoGPU: gpu, autoPreset: initial, autoScale: state.auto.scale }
 Object.assign(save.settings, found);
 if (state.adaptive) save.change(found);
 applySettings();
-if (params.has('course')) await play(Number(params.get('course')));
+if (params.has('course')) await play(startCourse);
 else menu();
 if (params.has('room')) race.enter(params.get('room'));
 if (params.has('open')) {
@@ -1143,7 +1173,5 @@ if (params.has('open')) {
 }
 document.getElementById('boot').classList.add('done');
 setTimeout(() => document.getElementById('boot')?.remove(), 900);
-// The worker that makes the maps gets going while the player looks at the menu.
-setTimeout(() => { try { hire(); } catch { /* the page makes its maps itself */ } }, 600);
 last = performance.now();
 requestAnimationFrame(loop);
