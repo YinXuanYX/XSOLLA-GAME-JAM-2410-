@@ -93,6 +93,7 @@ export const SOURCES = {
   ...buckley('Starfire', 'starfire', 'library/wp-content/uploads/2026/01/Starfire.mp3'),
   ...buckley('Race The Sun', 'race-the-sun', 'library/wp-content/uploads/2022/04/sb_racethesun.mp3'),
   ...buckley('Tomorrow', 'tomorrow', 'wp-content/audio/sb_tomorrow.mp3'),
+  ...buckley('Terminus', 'terminus', 'library/wp-content/uploads/2021/05/sb_terminus.mp3'),
   ...buckley('Victor Lux', 'victor-lux', 'library/wp-content/uploads/2023/05/VictorLux.mp3'),
   ...buckley('Jubilee', 'jubilee', 'wp-content/audio/sb_jubilee.mp3'),
   ...buckley('Born Of The Sky', 'born-of-the-sky', 'library/wp-content/uploads/2025/08/BornOfTheSky.mp3'),
@@ -191,8 +192,8 @@ export const SOUNDS = {
   marimba: { notes: Object.fromEntries([[65, 'F3'], [72, 'C4'], [79, 'G4'], [89, 'F5'], [96, 'C6']].map(([midi, name]) => [midi, [[`Marimba_hit_Outrigger_${name}_med_01`, 0, 1.4, { hp: 90, fadeOut: 0.9 }]]])) },
   bell: { notes: { 66: [['chimes_F#3_p_rr1', 0, 4, { fadeOut: 2.6 }]] } },
 
-  // One stroke from a bell tower in Tuscany, slowed until the bell weighs forty tons.
-  toll: { loud: -11, takes: [[[57070, 1.06, 5.2, { rate: 0.46, hp: 40, fadeOut: 6 }], ['gong_2_f', 0.02, 3.4, { gain: -8, rate: 0.5, lp: 420, fadeOut: 4 }]]] },
+  // One stroke from a bell tower in Tuscany, slowed until the bell weighs forty tons. Its strike note is a B, like the song's.
+  toll: { loud: -11, takes: [[[57070, 1.06, 5.1, { rate: 0.45, hp: 40, fadeOut: 6 }], ['gong_2_f', 0.02, 3.4, { gain: -8, rate: 0.5, lp: 420, fadeOut: 4 }]]] },
 
   // What each place sounds like when you stand still in it.
   placeDawn: { loop: 9, cross: 1.2, loud: -20, takes: [[[427085, 3.9, 10.3, { hp: 200 }]]] },
@@ -223,6 +224,8 @@ export const MUSIC = {
   gorge: { source: 'Race The Sun', from: 40.1, to: 272, fadeIn: 0.3 },
   // From the run up into its first big chord to the end of its last one.
   candy: { source: 'Tomorrow', from: 12.72, to: 150.4, fadeIn: 0.1 },
+  // Two bars before the drums come in.
+  clock: { source: 'Terminus', from: 20.83, to: 258.8, fadeIn: 0.4 },
   // The closing bars of three pieces and the quiet end of a fourth, for how well it went.
   triumph: { source: 'Victor Lux', from: 189.36, to: 202, then: 'menu' },
   success: { source: 'Jubilee', from: 116.9, to: 133.5, then: 'menu' },

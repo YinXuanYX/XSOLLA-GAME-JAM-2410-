@@ -34,6 +34,7 @@ export const SOUNDS = {
   glock: { notes: [91,96,103] },
   marimba: { notes: [65,72,79,89,96] },
   bell: { notes: [66] },
+  toll: { takes: 1 },
   placeDawn: { takes: 1, loop: 9 },
   placeStorm: { takes: 1, loop: 9 },
   placeNight: { takes: 1, loop: 7.4 },
@@ -41,6 +42,7 @@ export const SOUNDS = {
   placeEmber: { takes: 1, loop: 8 },
   placeTide: { takes: 1, loop: 8 },
   placeCosmos: { takes: 1, loop: 9 },
+  placeClock: { takes: 1, loop: 5.137 },
   placeCandy: { takes: 1, loop: 12 },
 };
 
@@ -56,6 +58,7 @@ export const TRACKS = {
   cosmos: { title: "Starfire", keys: [[0,11],[6,2],[85,9],[168,7],[177,2]] },
   gorge: { title: "Race The Sun", keys: [[0,9],[43,7],[188,9],[210,7]] },
   candy: { title: "Tomorrow", keys: [[0,0],[13,3],[31,11],[42,2],[55,7],[66,0],[89,8],[98,0]] },
+  clock: { title: "Terminus", keys: [[0,11],[60,6],[100,11]] },
   triumph: { title: "Victor Lux", then: 'menu', keys: [[0,0]] },
   success: { title: "Jubilee", then: 'menu', keys: [[0,5]] },
   arrival: { title: "Born Of The Sky", then: 'menu', keys: [[0,4]] },
