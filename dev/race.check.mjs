@@ -363,7 +363,7 @@ async function chat() {
   await press('Enter');
   check('and can be finished there', (await reports('chat'))[0]?.text === 'good luck' && (await lines()).at(-1) === 'Swift Heron: good luck');
 
-  for (const [name, pause, stays] of [['a line being written goes on into the race', 0, true], ['a field left open closes when the race starts', 2200, false]]) {
+  for (const [name, pause] of [['a line being written closes when the race starts', 0], ['a field left open closes when the race starts', 2200]]) {
     await open('screen=load&chat=0');
     await listen();
     await press('KeyT');
@@ -371,11 +371,29 @@ async function chat() {
     await wait(pause);
     await page.evaluate(() => preview.go('grid'));
     await wait(80);
-    check(name, await screen() === 'game' && await typing() === stays && await seen('.chat input') === stays, { typing: await typing(), screen: await screen() });
+    check(name, await screen() === 'game' && !(await typing()) && !(await seen('.chat input')), { typing: await typing(), screen: await screen() });
     await reached('');
     await page.keyboard.type('w');
     const flown = await reached('keydown');
-    check(`${name}, and the keys go to the right place`, flown.join() === (stays ? '' : 'KeyW') && await typed() === (stays ? 'wait fw' : 'wait f'), { flown, typed: await typed() });
+    check(`${name}, and keys go to the game while keeping the draft`, flown.join() === 'KeyW' && await typed() === 'wait f', { flown, typed: await typed() });
+  }
+
+  for (const [name, trigger] of [
+    ['chat opened during the countdown closes on GO', () => preview.ui.race.count(0)],
+    ['chat opened during the countdown closes when race phase starts', () => preview.go('race')],
+  ]) {
+    await open('screen=grid&hold&chat=0');
+    await listen();
+    await press('KeyT');
+    await page.keyboard.type('glhf');
+    check(`${name}: open in grid`, await typing() && await seen('.chat input') && await typed() === 'glhf');
+    await page.evaluate(trigger);
+    await wait(80);
+    check(name, await screen() === 'game' && !(await typing()) && !(await seen('.chat input')) && await typed() === 'glhf', { typing: await typing(), typed: await typed() });
+    await reached('');
+    await page.keyboard.type('w');
+    const flown = await reached('keydown');
+    check(`${name}, and flight keys reach the game`, flown.join() === 'KeyW' && await typed() === 'glhf', { flown, typed: await typed() });
   }
 
   await open('screen=race&at=30&chat=0');
@@ -499,6 +517,15 @@ async function chat() {
   check('Send sends', (await reports('chat'))[0]?.text === 'here' && await typed() === '');
   await tap('.chat-close');
   check('Close gives the lobby back', !(await seen('.chat input')) && await seen('.lobby .slab') && await screen() === 'lobby' && !(await text('.chat-unread')));
+
+  await open('screen=lobby&private&solo&chat=0', PHONES.portrait, true);
+  await tap('.chat-open');
+  await tap('.chat input');
+  await page.keyboard.type('pick canyon');
+  check('a covering chat sheet is open in lobby on a phone', await seen('.chat input') && await typing() && await typed() === 'pick canyon');
+  await page.evaluate(() => preview.go('draw'));
+  await wait(80);
+  check('entering the draw closes a covering chat sheet and keeps the draft', await screen() === 'stage' && !(await seen('.chat input')) && !(await typing()) && await typed() === 'pick canyon', { screen: await screen(), input: await seen('.chat input'), typing: await typing(), typed: await typed() });
 
   await open('screen=race&at=30&chat=0', PHONES.landscape, true);
   await tap('.touch [data-control="restart"]');
