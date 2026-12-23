@@ -1,5 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
+<base href="/">
 <title>Audio test</title>
 <style>
   body { font: 15px/1.5 system-ui; max-width: 900px; margin: 32px auto; padding: 0 16px; background: #10151d; color: #dfe6ee; }
@@ -27,6 +28,7 @@
 <table id="table"></table>
 <script type="module">
 import { AudioEngine } from '/src/audio/AudioEngine.js';
+import { SOUNDS, TRACKS } from '/src/audio/library.js';
 
 const RATE = 48000;
 const FRAME = 1 / 30;
@@ -53,7 +55,7 @@ const effects = {
   gate: () => engine.gate(gate++ % 14, 14), mote: () => engine.mote(chain++),
   'mote trail': () => { for (let i = 0; i < 20; i++) setTimeout(() => engine.mote(i), i * 100); },
   burst: () => engine.burst(), 'near miss': () => engine.nearMiss(0.8), crash: () => engine.crash(), fall: () => engine.fall(), respawn: () => engine.respawn(),
-  'thunder near': () => engine.thunder(0, 150), 'thunder far': () => engine.thunder(1, 1200), whale: () => engine.whale(),
+  'thunder near': () => engine.thunder(0, 150), 'thunder far': () => engine.thunder(1, 1200),
   '3 2 1 go': () => { for (const n of [3, 2, 1, 0]) setTimeout(() => engine.count(n), (3 - n) * 1000); },
   launch: () => engine.launch(), tow: () => engine.tow(), slingshot: () => engine.slingshot(), relic: () => engine.relic(),
   draw: () => { for (let i = 0; i < 24; i++) setTimeout(() => engine.drawTick(i / 23), 60 * i + 4 * i * i); },
@@ -150,24 +152,37 @@ function analyse(buffer, from, to) {
   };
 }
 
+// Stands in for the streaming player, which cannot run inside an offline context.
+const songs = new Map();
+const song = (name) => {
+  if (!songs.has(name)) songs.set(name, fetch(`/audio/music/${name}.mp3`).then((r) => r.arrayBuffer()).then((data) => new OfflineAudioContext(2, 1, RATE).decodeAudioData(data)));
+  return songs.get(name);
+};
+class BufferDeck {
+  constructor(mixer) { this.context = mixer.context; this.fader = mixer.gain(0); this.fader.connect(mixer.music.input); }
+  get seconds() { return this.node ? this.context.currentTime - this.from : 0; }
+  onEnd() {}
+  open(name) { this.pause(); this.buffer = window.loadedSongs[name]; }
+  pause() { this.node?.stop(); this.node = null; }
+  // Runs its callback at once, so nothing waits on real time.
+  play() {
+    this.node = this.context.createBufferSource(); this.node.buffer = this.buffer; this.node.connect(this.fader); this.node.start(); this.from = this.context.currentTime;
+    return { then: (go) => { go(); return { catch() {} }; } };
+  }
+}
+
 // Plays the engine frame by frame inside an offline context, exactly as the game loop would.
-window.render = async ({ seconds, mood = 'dawn', energy, flight = {}, events = [], volumes, tweak }) => {
+window.render = async ({ seconds, mood = 'dawn', flight = {}, events = [], volumes }) => {
+  window.loadedSongs ??= Object.fromEntries(await Promise.all(Object.keys(TRACKS).map(async (name) => [name, await song(name)])));
+  await engine.bank.ready;
   const context = new OfflineAudioContext(2, Math.ceil(seconds * RATE), RATE);
-  const offline = new AudioEngine({ context });
+  const offline = new AudioEngine({ context, DeckType: BufferDeck });
+  await offline.bank.ready;
   offline.setMood(mood);
   if (volumes) offline.setVolumes(volumes);
   offline.unlock();
-  if (energy !== undefined) offline.score.energy = energy;
-  if (tweak) new Function('engine', tweak)(offline);
   const queue = events.map((event) => [...event]).sort((a, b) => a[0] - b[0]);
   let voices = 0;
-  let dropped = 0;
-  const { play } = offline.mixer;
-  offline.mixer.play = function count(...args) {
-    const voice = play.apply(this, args);
-    if (!voice) dropped++;
-    return voice;
-  };
   const step = (t) => {
     while (queue.length && queue[0][0] <= t + 1e-6) {
       const [, method, ...args] = queue.shift();
@@ -176,20 +191,20 @@ window.render = async ({ seconds, mood = 'dawn', energy, flight = {}, events = [
       else offline[method](...args);
     }
     offline.update(FRAME, { speed: 0, flow: 0, left: false, right: false, altitude: 100, state: 'running', ...flight });
-    const sounding = [...offline.mixer.voices.music, ...offline.mixer.voices.world].filter((voice) => voice.end > context.currentTime);
+    const sounding = [...offline.mixer.voices.ui, ...offline.mixer.voices.world].filter((voice) => voice.end > context.currentTime);
     voices = Math.max(voices, sounding.length);
   };
   step(0);
   for (let t = FRAME; t < seconds; t += FRAME) context.suspend(t).then(() => { step(t); context.resume(); });
   const started = performance.now();
   const buffer = await context.startRendering();
-  return { buffer, voices, dropped, load: (performance.now() - started) / 1000 / seconds };
+  return { buffer, voices, load: (performance.now() - started) / 1000 / seconds };
 };
 
 window.measure = async (scenario) => {
-  const { buffer, voices, dropped, load } = await window.render(scenario);
+  const { buffer, voices, load } = await window.render(scenario);
   window.lastBuffer = buffer;
-  return { name: scenario.name, ...analyse(buffer, scenario.from ?? 0, scenario.to ?? scenario.seconds), voices, dropped, load: Number(load.toFixed(3)) };
+  return { name: scenario.name, ...analyse(buffer, scenario.from ?? 0, scenario.to ?? scenario.seconds), voices, load: Number(load.toFixed(3)) };
 };
 
 const MUSIC = { volumes: { sfx: 0 } };
@@ -198,9 +213,9 @@ const FULL = { speed: 74, flow: 0.9 };
 window.SCENARIOS = [
   { ...MUSIC, name: 'music menu', mood: 'menu', seconds: 30, from: 2, flight: { state: 'menu' } },
   ...['dawn', 'storm', 'night', 'neon', 'ember', 'tide'].flatMap((mood) => [
-    { ...MUSIC, name: `music ${mood} low`, mood, energy: 0.08, seconds: 20, from: 2, flight: { speed: 5 } },
-    { ...MUSIC, name: `music ${mood} mid`, mood, energy: 0.5, seconds: 20, from: 2, flight: { speed: 45, flow: 0.28 } },
-    { ...MUSIC, name: `music ${mood} high`, mood, energy: 1, seconds: 20, from: 2, flight: { ...FULL } },
+    { ...MUSIC, name: `music ${mood} low`, mood, seconds: 20, from: 2, flight: { speed: 5 } },
+    { ...MUSIC, name: `music ${mood} mid`, mood, seconds: 20, from: 2, flight: { speed: 45, flow: 0.28 } },
+    { ...MUSIC, name: `music ${mood} high`, mood, seconds: 20, from: 2, flight: { ...FULL } },
   ]),
   ...[0, 20, 45, 75, 95].map((speed) => ({ name: `wind ${speed} m/s`, volumes: { music: 0 }, seconds: 10, from: 2, flight: { speed } })),
   ...['left', 'right'].map((side) => ({ name: `reel ${side}`, volumes: { music: 0 }, seconds: 3, from: 0.2, flight: { state: 'running', [side]: true } })),
@@ -220,17 +235,16 @@ window.SCENARIOS = [
   { ...EFFECT, name: 'mote trail', seconds: 4, events: Array.from({ length: 30 }, (_, i) => [0.1 + i * 0.1, 'mote', i]), from: 0.1 },
   { ...EFFECT, name: 'thunder near', seconds: 8, events: [[0.1, 'thunder', 0, 150]], from: 0.1 },
   { ...EFFECT, name: 'thunder far', seconds: 9, events: [[0.1, 'thunder', 0.5, 1200]], from: 0.7 },
-  { ...EFFECT, name: 'whale', seconds: 9, events: [[0.1, 'whale']], from: 0.1 },
   ...['none', 'bronze', 'gold', 'author'].map((medal) => ({ ...MUSIC, name: `finish ${medal}`, seconds: 6, flight: { state: 'running' }, events: [[0.5, 'finish', medal], [0.5, 'state', 'finished']], from: 0.6 })),
   ...[1, 2, 3, 6].map((place) => ({ ...MUSIC, name: `podium ${place}`, seconds: 6, flight: { state: 'running' }, events: [[0.5, 'podium', place], [0.5, 'state', 'finished']], from: 0.6 })),
-  { name: 'full speed', mood: 'ember', energy: 1, seconds: 12, from: 2, flight: { ...FULL, speed: 85 } },
+  { name: 'full speed', mood: 'ember', seconds: 12, from: 2, flight: { ...FULL, speed: 85 } },
   { ...MUSIC, name: 'finish, podium', seconds: 8, flight: { state: 'running' }, events: [[0.5, 'finish', 'author'], [1.7, 'podium', 1], [1.7, 'state', 'finished']], from: 0.6 },
   {
-    name: 'worst race', mood: 'ember', energy: 1, seconds: 12, from: 1, flight: { ...FULL, speed: 90, left: true, right: true },
+    name: 'worst race', mood: 'ember', seconds: 12, from: 1, flight: { ...FULL, speed: 90, left: true, right: true },
     events: Array.from({ length: 44 }, (_, i) => [1 + i * 0.23, ...[['struck', 'pulse'], ['useItem', 'bolt', 1], ['hookHit', 'left', { sync: true }], ['blocked'], ['count', 0], ['slingshot'], ['burst'], ['useItem', 'pulse', 1]][i % 8]]),
   },
   {
-    name: 'worst case', mood: 'storm', energy: 1, seconds: 12, from: 1, flight: { ...FULL, speed: 90, left: true, right: true },
+    name: 'worst case', mood: 'storm', seconds: 12, from: 1, flight: { ...FULL, speed: 90, left: true, right: true },
     events: Array.from({ length: 40 }, (_, i) => [1 + i * 0.25, ['burst', 'crash', 'gate', 'hookHit', 'thunder'][i % 5], ...[[], [], [i % 12, 12], ['left', { sync: true }], [0, 50]][i % 5]]),
   },
 ];
@@ -243,5 +257,6 @@ $('run').onclick = async () => {
     $('table').insertRow().innerHTML = Object.values(row).map((value) => `<td>${value}</td>`).join('');
   }
 };
+window.sounds = Object.keys(SOUNDS);
 window.ready = true;
 </script>

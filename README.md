@@ -1,6 +1,6 @@
 # AERO-HOOK
 
-Sling yourself through the sky with two grappling hooks. Runs in the browser on Three.js. Every model, texture, sound and song is generated in code.
+Sling yourself through the sky with two grappling hooks. Runs in the browser on Three.js. Every model and texture is generated in code. The sounds and music are real recordings, credited in [CREDITS.md](CREDITS.md).
 
 ## Play
 
@@ -83,6 +83,12 @@ Everyone votes for the map and gets ready. The host starts it, or the clock when
 | `src/net`, `src/race`, `server` | Wire format, race rules and rivals, race server and bots |
 
 Physics runs at a fixed 120 steps per second, so a 60 Hz and a 165 Hz screen fly the same arcs.
+
+## Editing a sound
+
+`tools/audio-recipe.mjs` says which recording each sound and song is cut from. After changing it, run `npm run audio`, or `npm run audio hit reel` for only those two. It needs ffmpeg. `dev/audio.html` plays every sound and measures its loudness.
+
+Music is by Scott Buckley under CC BY 4.0. Keep the credit in Settings and in `CREDITS.md`. Everything else is CC0.
 
 ## Editing a course
 

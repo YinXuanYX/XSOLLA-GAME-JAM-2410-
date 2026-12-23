@@ -1,69 +1,73 @@
 import { glide } from './mixer.js';
 
-const WIND_LEVEL = 0.62;
+// What you hear standing still. The menu hangs over the first island.
+const PLACES = { menu: 'placeDawn', dawn: 'placeDawn', storm: 'placeStorm', night: 'placeNight', neon: 'placeNeon', ember: 'placeEmber', tide: 'placeTide' };
+const PLACE_LEVEL = { placeDawn: 0.1, placeStorm: 0.17, placeNight: 0.2, placeNeon: 0.15, placeEmber: 0.2, placeTide: 0.18 };
 
 // Everything that sounds all the time. The nodes are built once and only their parameters move.
 export class Ambience {
   constructor(mixer) {
     this.mixer = mixer;
-    this.time = 0;
     this.reels = {
-      left: { ...this.loop('winch', { type: 'bandpass', q: 0.4, pan: -0.4, verb: 0.08 }), pitch: 1.24, held: 0 },
-      right: { ...this.loop('winch', { type: 'bandpass', q: 0.4, pan: 0.4, verb: 0.08 }), pitch: 0.86, held: 0 },
+      left: { ...this.loop('reel', { spread: 0, pan: -0.4 }), pitch: 1.06, held: 0 },
+      right: { ...this.loop('reel', { spread: 0, pan: 0.4 }), pitch: 0.94, held: 0 },
     };
-    this.wind = {
-      low: this.loop('wind', { type: 'lowpass', q: -3, verb: 0 }),
-      mid: this.loop('wind', { type: 'bandpass', q: 0.75, verb: 0.05 }),
-      air: this.loop('wind', { type: 'bandpass', q: 0.5, verb: 0.08 }),
-    };
+    this.wind = this.loop('wind', { spread: 0.7, hz: 400 });
+    this.rush = this.loop('rush', { spread: 0.8, hz: 1500 });
+    this.places = {};
   }
 
-  loop(name, { type, q, pan = 0, verb }) {
+  // A mono recording heard twice, at two points far apart, is as wide as the sky it was made under.
+  loop(name, { spread, pan = 0, hz }) {
     const { context, bank, world } = this.mixer;
-    const { buffer } = bank.get(name);
-    const source = context.createBufferSource();
-    source.buffer = buffer;
-    source.loop = true;
-    const filter = this.mixer.filter(type, 400, q);
     const amp = this.mixer.gain(0);
-    const panner = context.createStereoPanner();
-    panner.pan.value = pan;
-    source.connect(filter).connect(amp).connect(panner).connect(world.dry.input);
-    if (verb) panner.connect(this.mixer.gain(verb)).connect(world.verb.input);
-    source.start(0, Math.random() * buffer.duration);
-    return { rate: source.playbackRate, hz: filter.frequency, amp: amp.gain, pan: panner.pan };
+    const input = hz ? this.mixer.filter('lowpass', hz, -3) : amp;
+    if (hz) input.connect(amp);
+    amp.connect(world.dry.input);
+    const rates = [];
+    const entry = { amp: amp.gain, hz: hz && input.frequency, rates };
+    bank.loop(name).then(({ buffer, start, loop }) => {
+      for (const side of spread ? [-spread, spread] : [pan]) {
+        const source = context.createBufferSource();
+        const panner = context.createStereoPanner();
+        source.buffer = buffer;
+        source.loop = true;
+        source.loopStart = start;
+        source.loopEnd = start + loop;
+        panner.pan.value = side;
+        source.connect(panner).connect(input);
+        source.start(0, start + (Math.random() * 0.4 + (side > 0 ? 0.5 : 0)) * loop);
+        rates.push(source.playbackRate);
+      }
+    }, () => {});
+    return entry;
+  }
+
+  setPlace(mood) {
+    this.place = PLACES[mood];
+    this.places[this.place] ??= this.loop(this.place, { spread: 0.75 });
+    const now = this.mixer.context.currentTime;
+    for (const [name, { amp }] of Object.entries(this.places)) glide(amp, name === this.place ? PLACE_LEVEL[name] : 0, 0.8, now);
   }
 
   update(dt, { speed, left, right, altitude, moving }) {
-    this.time += dt;
     const now = this.mixer.context.currentTime;
-    const t = this.time;
     const s = moving ? Math.min(1.2, speed / 75) : 0;
-    // Incommensurate sines wander without ever repeating audibly.
-    const gust = 0.5 + 0.22 * Math.sin(t * 0.53) + 0.17 * Math.sin(t * 1.27 + 1) + 0.11 * Math.sin(t * 2.9 + 2);
-    const buffet = 1 + 0.28 * s * s * Math.sin(t * 31 + 2.4 * Math.sin(t * 7.3)) * (0.4 + gust);
     const near = Math.exp(-Math.max(0, altitude) / 45);
-    const { low, mid, air } = this.wind;
-
-    glide(low.amp, WIND_LEVEL * (0.1 + 0.07 * gust + 0.85 * s ** 1.7 + 0.12 * near * s) * buffet, 0.05, now);
-    glide(low.hz, 170 + 260 * s + 60 * gust, 0.12, now);
-    glide(mid.amp, WIND_LEVEL * (0.05 + 0.08 * gust + 0.75 * s ** 1.5) * (0.75 + 0.5 * gust), 0.08, now);
-    glide(mid.hz, 330 + 640 * s * (0.75 + 0.5 * gust) + 90 * gust, 0.12, now);
-    glide(mid.pan, 0.45 * Math.sin(t * 0.37) * (0.5 + 0.5 * s), 0.15, now);
-    glide(air.amp, WIND_LEVEL * (0.014 + 0.32 * s ** 2.1 * (0.6 + 0.6 * gust)), 0.08, now);
-    glide(air.hz, 2100 + 1500 * s, 0.15, now);
-    glide(air.pan, -0.5 * Math.sin(t * 0.51 + 0.7), 0.15, now);
-
+    glide(this.wind.amp, 0.03 + 0.5 * s ** 1.6 + 0.08 * near * s, 0.08, now);
+    glide(this.wind.hz, 500 + 2600 * s, 0.12, now);
+    glide(this.rush.amp, 0.56 * s ** 2.2, 0.08, now);
+    glide(this.rush.hz, 1200 + 9000 * s ** 1.5, 0.12, now);
+    for (const rate of this.rush.rates) glide(rate, 0.85 + 0.3 * s, 0.2, now);
     this.reel(this.reels.left, left, s, dt, now);
     this.reel(this.reels.right, right, s, dt, now);
   }
 
+  // The ratchet runs faster as the cable comes in.
   reel(reel, on, s, dt, now) {
     reel.held = on ? reel.held + dt : 0;
     const strain = 1 - Math.exp(-reel.held / 0.8);
-    glide(reel.amp, on ? 0.2 + 0.14 * strain : 0, on ? 0.04 : 0.05, now);
-    if (!on) return;
-    glide(reel.rate, reel.pitch * (0.78 + 0.62 * strain + 0.2 * s), 0.06, now);
-    glide(reel.hz, 900 + 1300 * strain, 0.08, now);
+    glide(reel.amp, on ? 0.23 + 0.14 * strain : 0, on ? 0.03 : 0.04, now);
+    if (on) for (const rate of reel.rates) glide(rate, reel.pitch * (0.8 + 0.45 * strain + 0.2 * s), 0.06, now);
   }
 }

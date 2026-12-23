@@ -19,7 +19,7 @@ Goal: keep the flying, replace everything around it. The levels, gameplay and gr
 2. The next move is always visible. The next lantern is in view and lit before you need it.
 3. Failure is cheap. Death to flying again takes less than one second.
 4. Every second has a reward: a mote, a gate, a sync, a near miss, a view.
-5. Everything is generated in code. No downloaded models, textures or sounds.
+5. Models and textures are generated in code. Sounds and music are recordings, never synthesized, and each one is credited in `CREDITS.md`.
 
 ## Courses
 
@@ -32,14 +32,14 @@ Goal: keep the flying, replace everything around it. The levels, gameplay and gr
 
 ## Module contract
 
-Units are metres and seconds. Y is up. Forward at yaw 0 is -Z. `three` is r160. Modules never import `main.js`. No network assets.
+Units are metres and seconds. Y is up. Forward at yaw 0 is -Z. `three` is r160. Modules never import `main.js`. The only files loaded at run time are in `public`.
 
 ### `src/audio/AudioEngine.js`
 
 ```js
 export class AudioEngine {
   unlock()                         // first user gesture, idempotent
-  setMood(mood)                    // 'menu' | 'dawn' | 'storm' | 'night', crossfades music
+  setMood(mood)                    // 'menu' | 'dawn' | 'storm' | 'night', crossfades to that place's song and ambience
   setVolumes({ master, music, sfx })   // each 0..1
   update(dt, { speed, flow, left, right, altitude, state })
   // speed 0..95 m/s, flow 0..1, left/right: hook is reeling, altitude above the cloud sea,
@@ -47,7 +47,7 @@ export class AudioEngine {
   hookFire(side)  hookHit(side, { sync })  hookRelease(side, speed)
   gate(index, total)  mote(chain)  burst()  nearMiss(strength)
   crash()  fall()  respawn()  finish(medal)   // medal: 'author'|'gold'|'silver'|'bronze'|'none'
-  thunder(delaySeconds, distance)  whale()  uiMove()  uiSelect()
+  thunder(delaySeconds, distance)  uiMove()  uiSelect()
 }
 ```
 

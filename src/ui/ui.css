@@ -471,6 +471,8 @@ html {
 .ah-ui .sheet-in { position: absolute; right: var(--edge-r); top: 50%; width: min(38rem, 96vw); padding: 0.5rem 1.4rem; max-height: 100dvh; overflow: auto; scrollbar-width: thin; transform: translateY(-50%); }
 .ah-ui .sheet-rows { display: contents; }
 .ah-ui .sheet h2 { font: italic 700 2.8rem/1 "Barlow Condensed", sans-serif; margin-bottom: .3rem; }
+.ah-ui .sheet-credit { padding: .45rem 0; font-size: .95rem; opacity: .75; }
+.ah-ui .sheet-credit a { color: inherit; pointer-events: auto; }
 .ah-ui .sheet h3 { margin: .7rem 0 .2rem; color: var(--gold); padding-bottom: .35rem; border-bottom: 1px solid rgb(255 255 255 / .22); font: italic 600 1.25rem/1 "Barlow Condensed", sans-serif; }
 .ah-ui .row {
   position: relative;

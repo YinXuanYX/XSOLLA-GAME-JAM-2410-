@@ -1,102 +1,68 @@
-import { impulseResponse, RATE } from './dsp.js';
-import { FOLEY } from './foley.js';
-import { midiToHz } from './theory.js';
-import { DRUMS, PITCHED } from './voices.js';
+import { LOOP_START, SOUNDS } from './library.js';
 
-const UNPITCHED = { ...FOLEY, ...DRUMS, impulse: () => impulseResponse(RATE) };
+const DECODE_RATE = 44100;
 
-export function renderSample(name) {
-  const [family, root] = name.split(':');
-  return root ? PITCHED[family].render(Number(root)) : UNPITCHED[family]();
+const fileNames = (name) => {
+  const { takes, notes } = SOUNDS[name];
+  return notes ? notes.map((midi) => `${name}-${midi}`) : Array.from({ length: takes }, (_, i) => `${name}-${i + 1}`);
+};
+
+// The menu's own sounds come first.
+const ORDER = [...new Set(['tick', 'tock', 'marimba', 'placeDawn', ...Object.keys(SOUNDS)])].flatMap((name) => fileNames(name).map((file) => [file, SOUNDS[name].loop]));
+
+// An mp3 may open with a few hundredths of silence, which would make every hook land late.
+function onset(buffer) {
+  const data = buffer.getChannelData(0);
+  let peak = 0;
+  for (const x of data) peak = Math.max(peak, Math.abs(x));
+  const first = data.findIndex((x) => Math.abs(x) > peak * 0.02);
+  return Math.max(0, first / buffer.sampleRate - 0.001);
 }
 
-const family = (name) => PITCHED[name].roots.map((root) => `${name}:${root}`);
-
-// The menu needs these before it can make a sound.
-const ESSENTIAL = ['impulse', 'tick', 'wind', 'winch', ...family('sub'), ...family('choir'), ...family('strings'), ...family('harp'), ...family('glass')];
-
-export const RENDER_ORDER = [
-  ...ESSENTIAL, 'launchA', 'clankA', 'release', 'air', 'launchB', 'clankB', 'clankC', 'plunge', 'crash', 'rewind', 'burst', 'swish',
-  ...family('bell'), ...family('pizz'), ...family('bass'), ...Object.keys(DRUMS), ...family('horn'), ...family('flute'),
-  ...family('aurora'), 'crack', 'rumble', 'whale',
-  'twang', 'sever', 'zap', 'shock', ...family('pluck'), ...family('marimba'), ...family('saw'), ...family('brass'),
-];
-
-const rendered = new Map();
-const waiting = [];
-let worker = null;
-let warm = true;
-let over = false;
-
-function settle() {
-  warm = true;
-  waiting.splice(0).forEach((callback) => callback());
-}
-
-// Renders the whole set off the main thread. Without a worker, each sample is rendered on first use.
-export function warmUp() {
-  if (worker || typeof Worker === 'undefined') return;
-  try {
-    worker = new Worker(new URL('./bank.worker.js', import.meta.url), { type: 'module' });
-  } catch {
-    return;
-  }
-  warm = false;
-  worker.onmessage = ({ data }) => {
-    if (data.done) {
-      over = true;
-      worker.terminate();
-      return;
-    }
-    if (!rendered.has(data.name)) rendered.set(data.name, data.sample);
-    if (data.name === ESSENTIAL.at(-1)) settle();
-  };
-  worker.onerror = () => {
-    over = true;
-    worker.terminate();
-    settle();
-  };
-}
-
-export function whenWarm(callback) {
-  if (warm) callback();
-  else waiting.push(callback);
+// Loads and decodes every sound once per page. Decoding needs no click, only playing does.
+let library;
+function loadLibrary() {
+  if (library || typeof OfflineAudioContext === 'undefined') return library;
+  const decoder = new OfflineAudioContext(1, 1, DECODE_RATE);
+  library = new Map(ORDER.map(([file, loop]) => [file, fetch(`audio/sfx/${file}.mp3`)
+    .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(`${response.status} for ${file}`))))
+    .then((data) => decoder.decodeAudioData(data))
+    .then((buffer) => ({ buffer, start: loop ? LOOP_START : onset(buffer), loop }))]));
+  // A sound that fails to load stays silent.
+  for (const entry of library.values()) entry.catch((error) => console.warn('sound', error.message));
+  return library;
 }
 
 export class Bank {
-  constructor(context) {
-    this.context = context;
+  constructor() {
     this.entries = new Map();
+    this.last = new Map();
+    this.loading = loadLibrary();
+    this.ready = Promise.allSettled([...(this.loading ?? [])].map(([file, entry]) => entry.then((e) => this.entries.set(file, e))));
   }
 
-  get(name) {
-    let entry = this.entries.get(name);
-    if (!entry) {
-      if (!rendered.has(name)) rendered.set(name, renderSample(name));
-      const { channels, rate, loop = false, hz = 0 } = rendered.get(name);
-      const buffer = this.context.createBuffer(channels.length, channels[0].length, rate);
-      channels.forEach((data, i) => buffer.copyToChannel(data, i));
-      entry = { buffer, loop, hz };
-      this.entries.set(name, entry);
-    }
-    return entry;
+  // A take of this sound, never the same one twice in a row. Nothing while it is still loading.
+  take(name) {
+    const { takes } = SOUNDS[name];
+    const last = this.last.get(name) ?? 0;
+    const next = takes > 1 ? ((last + Math.floor(Math.random() * (takes - 1))) % takes) + 1 : 1;
+    this.last.set(name, next);
+    return this.entries.get(`${name}-${next}`);
   }
 
-  // Moves the finished samples over one at a time. A long one takes a few milliseconds on a phone,
-  // which should not fall on the moment the hook lands. The first copy is dropped, so nothing is kept twice.
-  stock() {
-    const name = RENDER_ORDER.find((n) => rendered.has(n));
-    if (name) {
-      this.get(name);
-      rendered.delete(name);
-    }
-    if (name || !over) setTimeout(() => this.stock(), 60);
+  exact(name, take) {
+    return this.entries.get(`${name}-${take}`);
   }
 
-  // The nearest recorded pitch, with the playback rate that lands exactly on `midi`.
-  pitched(name, midi) {
-    const root = PITCHED[name].roots.reduce((best, r) => (Math.abs(r - midi) < Math.abs(best - midi) ? r : best));
-    const entry = this.get(`${name}:${root}`);
-    return { ...entry, rate: midiToHz(midi) / entry.hz };
+  // The nearest recorded note, with the playback rate that lands on `midi`.
+  note(name, midi) {
+    const root = SOUNDS[name].notes.reduce((best, n) => (Math.abs(n - midi) < Math.abs(best - midi) ? n : best));
+    const entry = this.entries.get(`${name}-${root}`);
+    return entry && { ...entry, rate: 2 ** ((midi - root) / 12) };
+  }
+
+  // Resolves when a loop can start.
+  loop(name) {
+    return this.loading?.get(`${name}-1`) ?? new Promise(() => {});
   }
 }

@@ -27,6 +27,7 @@ const ROWS = [
   { key: 'master', label: 'Master', min: 0, max: 1, step: 0.05, show: percent },
   { key: 'music', label: 'Music', min: 0, max: 1, step: 0.05, show: percent },
   { key: 'sfx', label: 'Sound effects', min: 0, max: 1, step: 0.05, show: percent },
+  { credit: 'Music by <a href="https://www.scottbuckley.com.au" target="_blank" rel="noopener">Scott Buckley</a>, cut to fit, under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>' },
 ].filter((row) => row.when !== false);
 
 const LABELS = {
@@ -38,6 +39,7 @@ const LABELS = {
 function rowHtml(row) {
   const on = row.on ? `data-on="${row.on}"` : '';
   if (row.group) return `<h3 ${on}>${row.group}</h3>`;
+  if (row.credit) return `<p class="sheet-credit">${row.credit}</p>`;
   if (row.act) return `<button class="row row-act" data-act="${row.act}" ${on}><span class="row-label">${row.label}</span><i></i></button>`;
   if (row.toggle) {
     return `<button class="row row-toggle" data-key="${row.key}" ${on} role="switch">

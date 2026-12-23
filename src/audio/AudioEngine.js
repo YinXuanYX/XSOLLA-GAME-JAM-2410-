@@ -1,10 +1,12 @@
-import { energyFrom, fanfare, podium } from './arrangement.js';
 import { Ambience } from './ambience.js';
-import { warmUp, whenWarm } from './bank.js';
+import { Bank } from './bank.js';
 import { Effects } from './effects.js';
 import { Mixer } from './mixer.js';
-import { Score } from './score.js';
-import { MOODS } from './theory.js';
+import { Music } from './music.js';
+
+const MOODS = ['menu', 'dawn', 'storm', 'night', 'neon', 'ember', 'tide'];
+const FINALES = { author: 'triumph', gold: 'triumph', silver: 'success', bronze: 'arrival' };
+const PODIUM = ['triumph', 'success', 'arrival'];
 
 // How each game state colours the mix: music lowpass, music level, world level, and how fast it moves.
 const STATES = {
@@ -18,32 +20,38 @@ const STATES = {
 
 const PARAM_INTERVAL = 1 / 40;
 
+// How hard you are flying, 0 to 1.
+function energyFrom(speed, flow) {
+  const s = Math.min(1, Math.max(0, (speed - 10) / 58));
+  return Math.min(1, 0.62 * s + 0.48 * flow);
+}
+
 const clamp = (value, low, high, fallback) => (Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : fallback);
 
 export class AudioEngine {
-  constructor({ context } = {}) {
+  constructor({ context, DeckType } = {}) {
     this.context = context ?? null;
+    this.DeckType = DeckType;
     this.mood = 'menu';
     this.volumes = { master: 1, music: 1, sfx: 1 };
     this.flight = { speed: 0, flow: 0, left: false, right: false, altitude: 100, state: 'menu' };
-    this.opened = false;
     this.effects = null;
+    this.finale = false;
     this.pending = 0;
     this.budget = 0;
-    if (!context) warmUp();
+    this.bank = new Bank();
   }
 
-  // The context has to start inside the gesture. The graph follows as soon as its samples exist.
+  // The context and the players have to start inside the gesture.
   unlock() {
-    if (!this.opened) {
+    if (!this.effects) {
       const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
       if (!this.context && !Context) return;
-      this.opened = true;
       this.context ??= new Context({ latencyHint: 0.025 });
-      if (this.live) whenWarm(() => this.build());
-      else this.build();
+      this.build();
     }
     if (this.live && this.context.state !== 'running') this.context.resume().catch(() => {});
+    if (this.live && !document.hidden) this.music.resume();
   }
 
   get live() {
@@ -51,24 +59,29 @@ export class AudioEngine {
   }
 
   build() {
-    this.mixer = new Mixer(this.context);
+    this.mixer = new Mixer(this.context, this.bank);
     this.mixer.setBudget(this.budget);
-    this.score = new Score(this.mixer, Math.random);
+    this.music = new Music(this.mixer, { DeckType: this.DeckType });
     this.ambience = new Ambience(this.mixer);
-    this.effects = new Effects(this.mixer, this.score, Math.random);
+    this.effects = new Effects(this.mixer, this.music, Math.random);
     this.mixer.setVolumes(this.volumes);
     this.enter(this.flight.state);
-    this.score.begin(this.mood, { fade: 0.8 });
-    this.score.tick();
+    this.ambience.setPlace(this.mood);
+    this.music.play(this.mood, { fade: 0.8 });
     if (!this.live) return;
-    this.mixer.bank.stock();
-    // Keeps the music going on screens that do not run the game loop.
-    setInterval(() => this.context.state === 'running' && this.score.tick(), 120);
     document.addEventListener('visibilitychange', () => {
       this.mixer.setCurtain(!document.hidden);
-      if (!document.hidden) this.context.resume();
-      // Suspending mid-wave would pop, so let the fade finish first.
-      else setTimeout(() => document.hidden && this.context.suspend(), 150);
+      if (!document.hidden) {
+        this.context.resume();
+        this.music.resume();
+      } else {
+        // Suspending mid-wave would pop, so let the fade finish first.
+        setTimeout(() => {
+          if (!document.hidden) return;
+          this.music.sleep();
+          this.context.suspend();
+        }, 150);
+      }
     });
   }
 
@@ -79,9 +92,17 @@ export class AudioEngine {
   }
 
   setMood(mood) {
-    if (!MOODS[mood] || (mood === this.mood && !this.score?.finale)) return;
+    if (!MOODS.includes(mood)) return;
     this.mood = mood;
-    this.score?.begin(mood);
+    this.finale = false;
+    this.ambience?.setPlace(mood);
+    this.music?.play(mood);
+  }
+
+  // The last bars of a real piece, straight over whatever was playing. The menu's song follows it.
+  end(name) {
+    this.finale = true;
+    this.music?.play(name, { fade: 0.02, leave: 0.35 });
   }
 
   setBudget(budget) {
@@ -113,8 +134,8 @@ export class AudioEngine {
     const now = this.flight.state;
     if (now !== before) {
       this.enter(now);
-      if (now === 'finished') this.score.resolve();
-      else if (this.score.finale) this.score.begin(this.mood);
+      if (now === 'finished' && !this.finale) this.end('menu');
+      else if (now !== 'finished' && this.finale) this.setMood(this.mood);
     }
 
     this.pending += clamp(dt, 0, 0.25, 0);
@@ -123,9 +144,8 @@ export class AudioEngine {
     this.pending = 0;
 
     const flying = now === 'running' || now === 'dead';
-    if (now !== 'paused') {
-      this.score.setTarget(now === 'running' ? Math.max(0.08, energyFrom(this.flight.speed, this.flight.flow)) : 0, now === 'dead' ? step * 0.3 : step);
-    }
+    if (now === 'running' || now === 'ready') this.mixer.setDrive(energyFrom(this.flight.speed, this.flight.flow));
+    else if (now !== 'paused') this.mixer.setDrive(1);
     this.ambience.update(step, {
       ...this.flight,
       speed: now === 'finished' ? this.flight.speed * 0.4 : this.flight.speed,
@@ -133,7 +153,6 @@ export class AudioEngine {
       left: this.flight.left && now === 'running',
       right: this.flight.right && now === 'running',
     });
-    if (!this.budget || !this.live) this.score.tick();
   }
 
   hookFire(side) {
@@ -177,15 +196,11 @@ export class AudioEngine {
   }
 
   finish(medal) {
-    this.score?.celebrate(fanfare(medal));
+    this.end(FINALES[medal] ?? 'rest');
   }
 
   thunder(delaySeconds, distance) {
     this.effects?.thunder(delaySeconds, distance);
-  }
-
-  whale() {
-    this.effects?.whale();
   }
 
   count(n) {
@@ -241,7 +256,8 @@ export class AudioEngine {
   }
 
   podium(place) {
-    this.score?.celebrate(podium(place));
+    this.end(PODIUM[place - 1] ?? 'rest');
+    this.effects?.cheer({ 1: 0.9, 2: 0.65, 3: 0.5 }[place] ?? 0.3);
   }
 
   uiMove() {
