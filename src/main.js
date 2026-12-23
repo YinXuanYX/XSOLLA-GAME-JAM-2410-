@@ -577,7 +577,7 @@ function react(e) {
       if (live) { chase.face(e.yaw, 0.02); chase.kick = 1; chase.shake(0.6); audio.burst(); state.burst = 1; }
       break;
     case 'shortcut': if (live) ui.toast('The second dial', 'sync'); break;
-    case 'bat': if (live) { audio.crash(); chase.shake(0.7); ui.toast('Hit by the hand', 'warn'); } effects.spray(p, WHITE, { count: 24, speed: 16 }); break;
+    case 'bat': if (live) { audio.blocked(); chase.shake(0.7); ui.toast('Hit by the hand', 'warn'); } effects.spray(p, WHITE, { count: 24, speed: 16 }); break;
     case 'leap': if (live) audio.hookRelease('left', 50); effects.ring(p, WHITE, 5, 0.35); break;
     case 'empty': if (live) ui.toast('No Burst. Build Flow.', 'warn'); break;
     case 'charge': if (live) ui.toast('Burst ready', 'flow'); break;
