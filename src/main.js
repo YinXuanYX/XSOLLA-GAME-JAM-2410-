@@ -33,11 +33,11 @@ import { RaceMode } from './race/RaceMode.js';
 import { Racer } from './race/Racer.js';
 
 const params = new URLSearchParams(location.search);
-const GOLD = new THREE.Color(COLORS.GOLD), WHITE = new THREE.Color(1, 0.96, 0.88);
+const GOLD = new THREE.Color(COLORS.GOLD), WHITE = new THREE.Color(1, 0.96, 0.88), ICING = new THREE.Color(1, 0.42, 0.66);
 const BIOMES = ['dawn', 'storm', 'night'];
 const BIOME_SPAN = 1800;
 const TOUCH_GAIN = 0.0075;
-const BUZZ = { hook: 10, sync: 18, burst: 30, crash: 45, rapid: 20, vault: 30 };
+const BUZZ = { hook: 10, sync: 18, burst: 30, crash: 45, rapid: 20, vault: 30, slap: 90 };
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false, depth: false });
 renderer.debug.checkShaderErrors = import.meta.env.DEV;
@@ -538,6 +538,27 @@ function react(e) {
       effects.spray(p, WHITE, { count: 36, speed: 18, size: 0.2, life: 0.55 });
       if (live) { audio.slingshot(); chase.kick = 1; ui.toast('River vault', 'flow'); }
       break;
+    case 'giant': if (live) { audio.windup(0.6); chase.shake(0.4); if (!race.active) ui.toast(e.title, 'warn'); } break;
+    case 'windup': if (live) { audio.windup(e.near); chase.shake(0.22 * e.near); } break;
+    case 'swing': if (live) { audio.swing(e.near, e.back); chase.shake(0.4 * e.near); } break;
+    case 'dodge': if (live) { audio.dodge(e.strength); chase.shake(0.3); chase.kick = Math.min(1, chase.kick + 0.4); ui.toast('Dodged', 'near'); } effects.ring(p, WHITE, 8, 0.4); break;
+    case 'braced': if (live) { audio.blocked(); chase.shake(0.6); if (!race.active) ui.toast('Blocked', 'near'); } effects.ring(p, GOLD, 12, 0.5); break;
+    case 'slap': {
+      if (live) {
+        audio.slap();
+        chase.shake(1);
+        chase.kick = 1;
+        // The view is knocked over the way you fly.
+        chase.roll -= Math.sign(e.way.x * Math.cos(chase.yaw) - e.way.z * Math.sin(chase.yaw)) * 0.9;
+        if (!race.active) ui.toast('Smack!', 'warn');
+      }
+      state.burst = 1;
+      effects.ring(e.position, WHITE, 26, 0.55);
+      effects.ring(e.position, ICING, 15, 0.7);
+      effects.spray(e.position, ICING, { count: 70, speed: 34, size: 0.42, life: 1.1, gravity: 16, carry: _v.copy(e.way).multiplyScalar(0.55) });
+      effects.spray(e.position, GOLD, { count: 34, speed: 26, size: 0.26, life: 0.9, gravity: 8, carry: _v });
+      break;
+    }
     case 'turn': if (live) { audio.thunder(0, 200); chase.shake(1); if (!race.active) ui.toast(e.title, 'warn'); } break;
     case 'leap': if (live) audio.hookRelease('left', 50); effects.ring(p, WHITE, 5, 0.35); break;
     case 'empty': if (live) ui.toast('No Burst. Build Flow.', 'warn'); break;
@@ -885,7 +906,7 @@ function hold(dt) {
 }
 
 // Free look from any point beside the course: s along, r right, u up, then yaw and pitch offsets.
-function view(id, s, r = 0, u = 6, yaw = 0, pitch = 0, fov = 65) {
+function view(id, s, r = 0, u = 6, yaw = 0, pitch = 0, fov = 65, still = false) {
   load(id);
   state.frozen = true;
   avatar.setVisible(false);
@@ -905,7 +926,8 @@ function view(id, s, r = 0, u = 6, yaw = 0, pitch = 0, fov = 65) {
 
     if (state.level.endless) drift(s);
     pipeline.rush = 0;
-    pipeline.render(state.time);
+    // For a still on a software renderer, settle the full animation but draw only the final shadow interval.
+    if (!still || i >= 22) pipeline.render(state.time);
   }
   return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
 }

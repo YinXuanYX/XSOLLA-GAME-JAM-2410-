@@ -24,7 +24,7 @@ const hung = strings.map((s) => s.lantern);
 const strike = (i) => spot(PIANO.x + 2, PIANO.strings, PIANO.front - 66 - i * 30, S.piano + 60 + i * 30, { kind: 'strings', note: i, radius: 21, column: 13, kick: 21, lift: 15 });
 
 export default {
-  id: 11, name: 'Small Wonder', biome: 'home', endless: false, race: true, whale: false, birds: 0, mist: false,
+  id: 13, name: 'Small Wonder', biome: 'home', endless: false, race: true, whale: false, birds: 0, mist: false,
   tagline: 'Two centimetres tall. Race the marbles.', deathY: -60, sight: 420,
   path,
   lanterns: [

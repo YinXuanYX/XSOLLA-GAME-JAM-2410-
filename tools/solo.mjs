@@ -1,13 +1,13 @@
 // Flies courses alone the way a player gets there: hover the card, start it, finish, retry, back to the menu.
 // npx vite --port 3105 --strictPort
-// node tools/solo.mjs [ids, default 5 6 7 8 9 10] [--port 3105] [--shots folder]
+// node tools/solo.mjs [ids, default 5 6 7 8 9 10 11] [--port 3105] [--shots folder]
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';
 import { existsSync, mkdirSync } from 'node:fs';
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(`--${name}`); return i < 0 ? fallback : args.splice(i, 2)[1]; };
-const port = opt('port', 3105), shots = opt('shots', null), ids = args.length ? args.map(Number) : [5, 6, 7, 8, 9, 10];
+const port = opt('port', 3105), shots = opt('shots', null), ids = args.length ? args.map(Number) : [5, 6, 7, 8, 9, 10, 11];
 if (shots) mkdirSync(shots, { recursive: true });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -35,7 +35,7 @@ async function fly(id) {
     await page.keyboard.press('Enter');
     // Arrow keys to the card, so the preview flies the map first.
     await page.waitForSelector('.course.is-focus');
-    for (let i = 0; i < 10 && (await page.$eval('.course.is-focus', (n) => Number(n.dataset.id))) !== id; i++) await page.keyboard.press('ArrowRight');
+    for (let i = 0; i < 12 && (await page.$eval('.course.is-focus', (n) => Number(n.dataset.id))) !== id; i++) await page.keyboard.press('ArrowRight');
     await page.waitForFunction((id) => game.state.level.course.id === id, { timeout: 20000 }, id);
     await wait(900);
     await shot('menu');

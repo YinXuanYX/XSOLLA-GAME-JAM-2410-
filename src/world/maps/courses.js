@@ -6,6 +6,7 @@ import canyon from './canyon/course.js';
 import house from './house/course.js';
 
 import atlantis from './atlantis/course.js';
+import candy from './candy/course.js';
 
 // Race maps. Safe to import in Node: the race server flies its bots over the same data.
-export const MAPS = [skyline, caldera, lagoon, cosmos, canyon, atlantis, house];
+export const MAPS = [skyline, caldera, lagoon, cosmos, canyon, atlantis, candy, house];

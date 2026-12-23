@@ -419,23 +419,23 @@ async function chat() {
     check(`${name}, and keys go to the game while keeping the draft`, flown.join() === 'KeyW' && await typed() === 'wait f', { flown, typed: await typed() });
   }
 
-  for (const [name, trigger] of [
-    ['chat opened during the countdown closes on GO', () => preview.ui.race.count(0)],
-    ['chat opened during the countdown closes when race phase starts', () => preview.go('race')],
-  ]) {
-    await open('screen=grid&hold&chat=0');
-    await listen();
-    await press('KeyT');
-    await page.keyboard.type('glhf');
-    check(`${name}: open in grid`, await typing() && await seen('.chat input') && await typed() === 'glhf');
-    await page.evaluate(trigger);
-    await wait(80);
-    check(name, await screen() === 'game' && !(await typing()) && !(await seen('.chat input')) && await typed() === 'glhf', { typing: await typing(), typed: await typed() });
-    await reached('');
-    await page.keyboard.type('w');
-    const flown = await reached('keydown');
-    check(`${name}, and flight keys reach the game`, flown.join() === 'KeyW' && await typed() === 'glhf', { flown, typed: await typed() });
-  }
+  await open('screen=grid&hold&chat=0');
+  await listen();
+  await press('KeyT');
+  await page.keyboard.type('glhf');
+  check('chat opened during the countdown is open', await typing() && await seen('.chat input') && await typed() === 'glhf');
+  await page.evaluate(() => preview.ui.race.count(0));
+  await wait(80);
+  check('it closes on GO and keeps the draft', await screen() === 'game' && !(await typing()) && !(await seen('.chat input')) && await typed() === 'glhf', { typing: await typing(), typed: await typed() });
+  await reached('');
+  await page.keyboard.type('w');
+  check('and flight keys reach the game', (await reached('keydown')).join() === 'KeyW' && await typed() === 'glhf', await typed());
+  // The server says that the race is on a moment after GO, when someone may be typing again.
+  await press('KeyT');
+  await page.keyboard.type(' a');
+  await page.evaluate(() => preview.go('race'));
+  await page.keyboard.type('ll');
+  check('a line begun after GO is not cut off', await typing() && await typed() === 'glhf all', { typing: await typing(), typed: await typed() });
 
   await open('screen=race&at=30&chat=0');
   await listen();
