@@ -154,6 +154,8 @@ const WEAVES = /* glsl */ `
       vec2 at = vec2((fract(p.x * 0.75 + 0.5 * mod(floor(row), 2.0)) - 0.5) * 0.113, (fract(row) - 0.5) * 0.078);
       return vec2(within(length(at), 0.019, w), 0.0);
     }
+    // Around the fire a racer's own colour goes deeper.
+    if (uWeave == 5) return vec2(0.0, 0.62 * uTeam.a * smoothstep(1.5, 0.4, p.y));
     return vec2(0.0);
   }
   // Five tongues that lick up the cloth from its free end. x: the flame, y: its hot heart
@@ -179,7 +181,7 @@ export function createClothMaterial() {
       .replace('#include <common>', `#include <common>\nattribute vec2 aCloth;\nvarying vec2 vCloth;\nuniform vec4 uTeam;\n${ACCENT_GLSL}`)
       .replace('#include <color_vertex>', 'vColor = accented(color);\nvCloth = aCloth;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vCloth;\nuniform float uGlow;\n' + WEAVES)
+      .replace('#include <common>', '#include <common>\nvarying vec2 vCloth;\nuniform vec4 uTeam;\nuniform float uGlow;\n' + WEAVES)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         // aCloth: x across from -1 to 1, y metres from the free end. Woven bands or another pattern, and a stitched hem.
         float rim = abs(vCloth.x);
@@ -190,8 +192,9 @@ export function createClothMaterial() {
         float bands = uWeave > 0 ? woven.x : smoothstep(0.022 + px, 0.022, abs(at - 0.3)) + smoothstep(0.009 + px, 0.009, abs(at - 0.36)) + smoothstep(0.009 + px, 0.009, abs(at - 0.24));
         float hem = smoothstep(0.86, 0.9, rim);
         float thread = (0.5 + 0.5 * sin(vCloth.y * 700.0)) * smoothstep(0.004, 0.001, px);
-        // Fire keeps the hue of the cloth, so it still tells whose it is.
-        vec3 deep = diffuseColor.rgb * 0.36, hot = diffuseColor.rgb * 1.15 + vec3(0.12, 0.26, 0.02), heart = diffuseColor.rgb * 0.9 + vec3(0.52, 0.62, 0.26);
+        // Red burns orange, as fire does. A racer's own colour only burns lighter, or copper would pass for amber.
+        vec3 deep = diffuseColor.rgb * 0.36, hot = diffuseColor.rgb * 1.15 + mix(vec3(0.12, 0.26, 0.02), vec3(0.05), uTeam.a);
+        vec3 heart = diffuseColor.rgb * 0.9 + mix(vec3(0.52, 0.62, 0.26), vec3(0.24), uTeam.a);
         diffuseColor.rgb = mix(diffuseColor.rgb, deep, woven.y * (1.0 - hem));
         diffuseColor.rgb = mix(mix(diffuseColor.rgb, hot, fire.x * (1.0 - hem)), heart, fire.y * (1.0 - hem));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.78, 0.63), min(1.0, bands) * (1.0 - hem));

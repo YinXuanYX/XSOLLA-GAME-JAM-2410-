@@ -6,6 +6,7 @@
 //   skin=midnight  crest=horns  scarf=dots  color=0..7  own (their colour, not red and blue)  team=0..7 (dressed for a race)
 //   over=skin,crest,scarf,team   one tile for each of them   cols=tiles in a row   plain (no names on the tiles)
 //   air=dawn|storm|night|<a map's biome>  the game's own light, sky and picture   quality=ultra|high|medium|low|ultraLow
+//   settle=frames drawn for each tile, 24 unless given
 //   crowd=metres,metres   seven rivals as a race draws them, that far ahead
 //   faces   the flat drawing of every skin and crest, large and as small as in a list   ground=css colour behind them
 import * as THREE from 'three';
@@ -259,7 +260,8 @@ function sheet() {
     for (const view of views) {
       const x = (i % cols) * w, y = Math.floor(i++ / cols) * h;
       aimCamera(view, w / h);
-      render();
+      // Clouds are blended with the frames before, so the last tile would shine through whatever is thin in this one.
+      for (let n = air && !quality.light ? num('settle', 24) : 1; n > 0; n--) render();
       g.drawImage(renderer.domElement, x, y, w, h);
       if (params.has('plain')) continue;
       g.font = '600 13px system-ui, sans-serif';
