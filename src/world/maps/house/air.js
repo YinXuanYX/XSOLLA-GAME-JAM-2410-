@@ -109,37 +109,48 @@ export class Garden {
   dispose() { this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
 }
 
+// Painted from back to front: the sky, three rows of trees and the ground. As one shader it takes three times as long to build.
 const PAINTING = /* glsl */ `
+  uniform float uDepth;
   float gh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float gv(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); return mix(mix(gh(i), gh(i + vec2(1.0, 0.0)), f.x), mix(gh(i + vec2(0.0, 1.0)), gh(i + vec2(1.0)), f.x), f.y); }
   float gf(vec2 p) { return gv(p) * 0.5 + gv(p * 2.1 + 3.0) * 0.28 + gv(p * 4.3 + 9.0) * 0.14 + gv(p * 8.7) * 0.08; }
   // Lights out of focus are discs, each with a brighter rim.
   vec3 bokeh(vec2 p, float scale, float share, vec3 tint) { vec3 s = vec3(0.0); vec2 i = floor(p * scale); for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { vec2 c = i + vec2(x, y); float k = gh(c + scale); if (k > share) continue; vec2 o = c + 0.5 + (vec2(gh(c + 3.1), gh(c + 5.7)) - 0.5) * 0.8; float r = length(p * scale - o), R = 0.26 + 0.34 * gh(c + 8.8); s += tint * (0.4 + 0.9 * gh(c + 1.3)) * smoothstep(R + 0.03, R - 0.03, r) * (0.62 + 0.5 * smoothstep(R * 0.6, R, r)); } return s; }
   void main() {
-    vec3 d = normalize(vD); float a = atan(d.x, -d.z), h = asin(clamp(d.y, -1.0, 1.0)), mu = max(dot(d, SUN_DIR), 0.0); vec3 c = heaven(vec3(d.x, max(d.y, 0.012), d.z));
+    vec3 d = normalize(vD); float a = atan(d.x, -d.z), h = asin(clamp(d.y, -1.0, 1.0)), mu = max(dot(d, SUN_DIR), 0.0), full = 1.0; vec3 c;
+    #if PART == 0
+    c = heaven(vec3(d.x, max(d.y, 0.012), d.z));
     // Clouds, thin and gold on the side of the sun.
     if (d.y > 0.0) { vec2 q = d.xz / (d.y + 0.16); float n = gf(q * 0.9 + gf(q * 0.6) * 1.4); c = mix(c, vec3(1.35, 1.02, 0.78) + vec3(1.0, 0.45, 0.16) * pow(mu, 5.0), smoothstep(0.50, 0.80, n) * smoothstep(0.02, 0.20, d.y) * 0.7); }
     c += vec3(1.0, 0.62, 0.30) * (7.0 * smoothstep(0.9975, 0.9990, dot(d, SUN_DIR)) + 1.1 * pow(mu, 220.0));
-    // Trees at three depths, each layer darker and crisper than the one behind.
-    for (int i = 0; i < 3; i++) {
-      float k = float(i), top = (0.215 - 0.045 * k) * (0.35 + 1.05 * gf(vec2(a * (2.4 + 1.9 * k) + k * 17.0, 1.7 + k))) + 0.02 * gf(vec2(a * 26.0 + k * 5.0, h * 20.0)), soft = 0.040 - 0.010 * k;
+    #elif PART == 1
+    // Trees at three depths, each layer darker and crisper than the one behind. This is one of them.
+    {
+      float k = uDepth, top = (0.215 - 0.045 * k) * (0.35 + 1.05 * gf(vec2(a * (2.4 + 1.9 * k) + k * 17.0, 1.7 + k))) + 0.02 * gf(vec2(a * 26.0 + k * 5.0, h * 20.0)), soft = 0.040 - 0.010 * k;
       float clump = gf(vec2(a * 7.0 + k * 3.0, h * 13.0)), fine = gf(vec2(a * 21.0 + k, h * 34.0)); vec3 leaf = mix(vec3(0.46, 0.42, 0.17), vec3(0.075, 0.125, 0.036), k * 0.5) * (0.30 + 1.1 * smoothstep(0.30, 0.72, clump) + 0.5 * fine); leaf = mix(leaf, vec3(0.70, 0.55, 0.22), smoothstep(0.60, 0.80, clump * 0.6 + fine * 0.4) * 0.45); leaf += vec3(1.0, 0.56, 0.20) * pow(mu, 3.0) * (0.46 - 0.13 * k);
-      float in_ = smoothstep(top + soft, top - soft, h); c = mix(c, leaf, in_);
+      float in_ = smoothstep(top + soft, top - soft, h); c = leaf * in_; full = in_;
       vec2 b = vec2(a * 1.0, h); c += bokeh(b + k * 0.37, 26.0 + 9.0 * k, 0.15, vec3(1.0, 0.74, 0.34)) * in_ * smoothstep(-0.02, 0.05, h) * (0.35 + 1.6 * mu * mu) * 0.8;
     }
+    #else
     // A hedge, a border in flower and the lawn, with long shadows across it.
-    float hedge = 0.055 + 0.018 * gf(vec2(a * 11.0, 4.0)); vec3 green = vec3(0.070, 0.115, 0.036) * (0.7 + 1.0 * gf(vec2(a * 22.0, h * 60.0))) + vec3(0.55, 0.32, 0.10) * pow(mu, 4.0) * 0.35; c = mix(c, green, smoothstep(hedge + 0.012, hedge - 0.012, h));
+    float hedge = 0.055 + 0.018 * gf(vec2(a * 11.0, 4.0)); vec3 green = vec3(0.070, 0.115, 0.036) * (0.7 + 1.0 * gf(vec2(a * 22.0, h * 60.0))) + vec3(0.55, 0.32, 0.10) * pow(mu, 4.0) * 0.35; full = smoothstep(hedge + 0.012, hedge - 0.012, h); c = green * full;
     vec3 bloom = bokeh(vec2(a, h * 1.0), 40.0, 0.30, vec3(0.92, 0.26, 0.40)) + bokeh(vec2(a + 0.7, h), 48.0, 0.26, vec3(1.0, 0.80, 0.42)) + bokeh(vec2(a + 1.9, h), 44.0, 0.18, vec3(0.62, 0.50, 0.95)); c += bloom * smoothstep(-0.045, -0.02, h) * smoothstep(0.030, 0.005, h) * 0.75;
-    if (h < -0.012) { vec2 g = d.xz / max(0.03, -d.y); float shade = smoothstep(0.42, 0.62, gf(vec2(a * 5.0, 1.0 / max(0.05, -h) * 0.09))); vec3 lawn = mix(vec3(0.105, 0.150, 0.038), vec3(0.50, 0.44, 0.11), shade * (0.35 + 0.65 * mu)) * (0.8 + 0.45 * gf(g * 3.0)); lawn += vec3(0.9, 0.62, 0.22) * pow(max(0.0, dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(SUN_DIR.x, 0.0, SUN_DIR.z)))), 8.0) * 0.20; c = mix(c, lawn, smoothstep(-0.012, -0.040, h)); }
-    gl_FragColor = vec4(c, 1.0);
+    if (h < -0.012) { vec2 g = d.xz / max(0.03, -d.y); float shade = smoothstep(0.42, 0.62, gf(vec2(a * 5.0, 1.0 / max(0.05, -h) * 0.09))); vec3 lawn = mix(vec3(0.105, 0.150, 0.038), vec3(0.50, 0.44, 0.11), shade * (0.35 + 0.65 * mu)) * (0.8 + 0.45 * gf(g * 3.0)); lawn += vec3(0.9, 0.62, 0.22) * pow(max(0.0, dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(SUN_DIR.x, 0.0, SUN_DIR.z)))), 8.0) * 0.20; float near = smoothstep(-0.012, -0.040, h); c = mix(c, lawn, near); full = mix(full, 1.0, near); }
+    #endif
+    gl_FragColor = vec4(c, full);
   }`;
 
 // The picture stays for as long as the page is open.
 const easel = { scene: null, cube: null };
 function canvas() {
   if (easel.scene) return easel.scene;
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: `varying vec3 vD; ${SUN_GLSL} ${SKY_GLSL} ${PAINTING}` }));
-  easel.scene = new THREE.Scene(); easel.scene.add(dome);
+  const ball = new THREE.SphereGeometry(10, 48, 32);
+  easel.scene = new THREE.Scene();
+  for (const [i, [PART, depth]] of [[0, 0], [1, 0], [1, 1], [1, 2], [2, 0]].entries()) {
+    const layer = new THREE.Mesh(ball, new THREE.ShaderMaterial({ defines: { PART }, uniforms: { uDepth: { value: depth } }, side: THREE.BackSide, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: `varying vec3 vD; ${SUN_GLSL} ${SKY_GLSL} ${PAINTING}` }));
+    layer.renderOrder = i; easel.scene.add(layer);
+  }
   return easel.scene;
 }
 export const readyGarden = (renderer) => readied(renderer, canvas());
