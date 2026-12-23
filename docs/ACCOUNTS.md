@@ -23,7 +23,7 @@ Google only. There are no passwords, so there are none to leak or reset. The ser
 1. The page opens `/api/auth/google?to=<place>`.
 2. The server sends the browser to Google with a `state`, a `nonce` and a PKCE challenge. What it needs to check the answer goes into a cookie that lives for ten minutes.
 3. Google sends the browser back to `/api/auth/google/callback`. The server compares `state`, trades the code for an ID token over HTTPS, and checks `iss`, `aud`, `exp` and `nonce`.
-4. The player gets a session: 32 random bytes in a cookie. The database only has their SHA-256.
+4. The player gets a session: 32 random bytes in a cookie. The database only has their SHA-256. A session this browser still had is ended.
 
 `to` says where the player was: `popup`, or a place like `profile` or `board-3`. Anything else counts as `profile`.
 
@@ -32,11 +32,17 @@ Google only. There are no passwords, so there are none to leak or reset. The ser
 | `popup` | `/signed-in.html` | `/signed-in.html?no` |
 | a place | `/?open=<place>` | `/?open=<place>&signin=no` |
 
+The browser opens these two addresses itself, so they never answer with an error from the table below. Whatever goes wrong, too many tries included, leads to the last column.
+
+`/signed-in.html` says `signed-in` or `not-signed-in` on the `BroadcastChannel` named `soar`, because Google's pages cut the link between the window and the game. Then it closes.
+
 The cookie is `__Host-soar`: `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`. On plain http, which is only the dev server, it is `soar` without `Secure`. A session lasts 180 days from the last visit.
 
 ## The API
 
 Everything is JSON with `cache-control: no-store`. An error is a status and `{ "error": "<code>" }`. Anything but a GET needs `content-type: application/json` when it has a body, and an `Origin` header that is this site.
+
+The page also sends `soar-player` with the id of the player it speaks for. If the session is someone else's by then, because another tab let them in, the answer is 401 and nothing changes. Left out, it is not checked.
 
 | Request | Body | Answer |
 | --- | --- | --- |
@@ -47,9 +53,9 @@ Everything is JSON with `cache-control: no-store`. An error is a status and `{ "
 | `GET /api/board/<course>` | | `{ rows, me, of }` |
 | `POST /api/signout` | | 204 |
 
-- `signIn` is false when the server has no Google keys. `player` is null for a guest.
-- `player` is `{ id, name, color, look, settings, runs }`. `name`, `color`, `look` and `settings` are null until the page has sent them once.
-- `runs` has one entry for each course slot (`slotOf` in `save.js`): `{ best, splits, ghost, place, of }`. In Endless `ghost` is null.
+- `signIn` is false when the server has no Google keys or does not know its own address. `player` is null for a guest.
+- `player` is `{ id, name, color, look, settings, runs }`. `name`, `color`, `look` and `settings` are null until the page has sent them once. The server cleans all four, so the page takes over what comes back. A name with nothing left after that is `bad`.
+- `runs` has one entry for each course slot (`slotOf` in `save.js`): `{ best, splits, ghost, place, of }`. In Endless `ghost` is null. Slots of routes that were redrawn since can be among them.
 - `course` is a course id, `value` is seconds, or metres in Endless, and `ghost` is what `Recorder` made. Endless needs its ghost too, or nobody could check it.
 - `better` says whether this run replaced the one on file. `best`, `place` and `of` are about the run on file afterwards.
 - `rows` are the first 100: `{ place, id, name, color, look, value, at }`, `at` in milliseconds. `me` is `{ place, value }` or null. `of` counts everyone on the board.
@@ -61,7 +67,7 @@ Everything is JSON with `cache-control: no-store`. An error is a status and `{ "
 | 403 | `origin` | The request came from another site |
 | 404, 405 | `nothing` | No such thing here |
 | 413 | `big` | More than 256 KB |
-| 422 | `flight` | The referee does not believe the run |
+| 422 | `flight` | The referee does not believe the run, or one this good was taken off the board by hand |
 | 429 | `often` | Too many requests. `retry-after` has the seconds |
 | 500 | `oops` | Our fault. The log has a line, the answer says nothing |
 
@@ -89,10 +95,13 @@ The page sends the flight's ghost: the position 12 times a second, in decimetres
 - does not have as many points as its time allows,
 - does not begin at the start,
 - moves faster than anything in the game can, apart from a fall, which goes back to the last gate,
-- misses a gate, passes them out of order, or does not reach the line or the distance it claims.
+- misses a gate, passes them out of order, or does not reach the line or the distance it claims,
+- reaches a gate later than the gate times say.
+
+Where the game itself is not exact the referee sides with the player: a time may be a tenth of a second better than the ghost shows, and in Endless the last 20 m are not checked. What it lets through by mistake can be taken off the board, see `server/README.md`.
 
 This stops typed-in times and edited clocks. Someone who writes a program to draw a believable flight can still cheat, as in any game that runs on the player's own machine.
 
 ## What is stored
 
-Google's number for the account, the name, colour and look, the settings, and for each map the best run with its gate times and ghost. Sessions are stored as hashes. No email address, no real name, no IP address. **Delete account** in the profile removes all of it.
+Google's number for the account, the name, colour and look, the settings, and for each map the best run with its gate times and ghost. Sessions are stored as hashes. No email address, no real name, no IP address. **Delete account** in the profile removes all of it at once. The daily copies of the database forget it within a week.

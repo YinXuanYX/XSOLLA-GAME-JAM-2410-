@@ -1,6 +1,6 @@
 # Race server
 
-One Node process that runs the multiplayer rooms: clock, votes, bots, relics, hits, results and chat. `docs/MULTIPLAYER.md` has the rules and every message.
+One Node process that runs the multiplayer rooms: clock, votes, bots, relics, hits, results and chat. `docs/MULTIPLAYER.md` has the rules and every message. The same process keeps the accounts and the leaderboards, and `docs/ACCOUNTS.md` has those.
 
 ## Run it
 
@@ -10,12 +10,15 @@ npm run preview  # the same for a built game
 npm run race     # the race server alone, on 127.0.0.1:8787
 ```
 
-It needs Node 20 or newer. Maps are built when the process starts, one after another. That takes about 5 seconds on a laptop, and a race that is ready sooner waits for its map. In `dev` and `preview` it happens when the first room opens. Restart after changing a course, because the bots fly the server's own copy.
+It needs Node 20 or newer, and 22.16 or newer for accounts. On an older one the log says so and the races run without them. Maps are built when the process starts, one after another. That takes about 5 seconds on a laptop, and a race that is ready sooner waits for its map. In `dev` and `preview` it happens when the first room opens. Restart after changing a course, because the bots fly the server's own copy.
 
 | Variable | Default | |
 | --- | --- | --- |
 | `PORT`, `HOST` | `8787`, `127.0.0.1` | Where to listen |
 | `RACE_ORIGINS` | empty | Sites that may connect, like `https://a.example,https://b.example`. Empty means the site it is served from. `*` means any |
+| `SOAR_ORIGIN` | empty | The address players see, like `https://play.example.com`. Sign-in is off without it. Plain http only works for this machine |
+| `STATE_DIRECTORY` | `.data` | Folder of the database `soar.db`. systemd sets it |
+| `CREDENTIALS_DIRECTORY` | | Folder with Google's keys in a file named `google`. systemd sets it. Without it they are read from `server/google.json` |
 
 `GET /race/health` answers `{ "ok": true, "rooms": 2, "players": 5 }`.
 
@@ -33,6 +36,19 @@ location /race {
     proxy_read_timeout 1h;
     proxy_send_timeout 1h;
     proxy_buffering off;
+}
+```
+
+```nginx
+# Next to it, for accounts and leaderboards. Node refuses bodies over 256 KB itself, with an answer the game understands.
+location /api/ {
+    proxy_pass http://127.0.0.1:8787;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    client_max_body_size 1m;
+    gzip on;
+    gzip_types application/json;
 }
 ```
 
@@ -54,7 +70,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable soar-race
 ```
 
-The unit expects Node in `/usr/bin/node`. It runs as a throwaway user, reads only `/opt/soar-race` and is stopped at 400 MB.
+The unit expects Node in `/usr/bin/node`. It runs as a throwaway user, reads only `/opt/soar-race`, writes only `/var/lib/soar-race` and is stopped at 400 MB.
 
 Then deploy with `RACE_DIR` set. The script copies the server, installs what it needs, swaps it in, restarts it and waits until it answers. Without `RACE_DIR` it only copies the static files, as before.
 
@@ -62,7 +78,52 @@ Then deploy with `RACE_DIR` set. The script copies the server, installs what it 
 DEPLOY_HOST=user@host DEPLOY_DIR=/var/www/site RACE_DIR=/opt/soar-race tools/deploy.sh
 ```
 
+Never deploy with a `server/google.json` in the folder: the script copies all of `server`, and other users of the host could read it there.
+
 A restart ends the races that are on. Logs are in `journalctl -u soar-race`, one line for each problem.
+
+## Accounts
+
+### Switch them on once
+
+1. In the [Google Cloud console](https://console.cloud.google.com/auth/clients) make an OAuth client of the type "Web application". Its redirect address is `https://soar.yinxuan.work/api/auth/google/callback`. The only scope is `openid`. Publish the app, or only its test users can sign in.
+2. Download the client's JSON file and put it on the server, readable by root alone:
+
+   ```bash
+   sudo install -D -m 600 -o root -g root client_secret_*.json /etc/soar/google.json
+   ```
+3. Check `SOAR_ORIGIN` in `soar-race.service`, install the unit again as above, and add the `/api/` block to nginx.
+4. `sudo systemctl restart soar-race`, then `journalctl -u soar-race | grep api:` says `sign-in is on for https://soar.yinxuan.work`.
+
+Without the file or the address, sign-in is off and the races run as before.
+
+While developing no keys are needed. `npm run dev` lets everyone in without asking, as the player `dev`, or as `ann` through `/api/auth/google?as=ann`. To try the real thing, save the file as `server/google.json` and add `http://localhost:3000/api/auth/google/callback` to the client.
+
+### The database
+
+`/var/lib/soar-race/soar.db`, one SQLite file. Once a day it is copied next to itself, to `soar.db.copy0` up to `soar.db.copy6` in turn. `sudo ls -lt /var/lib/soar-race/` shows which is the newest. They are on the same disk, so keep one elsewhere too if the records matter.
+
+To go back to a copy:
+
+```bash
+sudo systemctl stop soar-race
+sudo sh -c 'cd /var/lib/soar-race && rm -f soar.db-wal soar.db-shm && cp -a soar.db.copy3 soar.db'
+sudo systemctl start soar-race
+```
+
+Accounts that were deleted after that day are back then, and have to be deleted again.
+
+### Take a run off a board
+
+The first command shows the board of map 3 with the id of each player. The second takes that player's run off it. Both work while the server runs, and the same player cannot send a run as good as that one again.
+
+```bash
+cd /opt/soar-race
+sudo node server/store.js /var/lib/soar-race/soar.db 3
+sudo node server/store.js /var/lib/soar-race/soar.db 3 JjpInItlYDVH
+```
+
+The log has a line for each flight the referee refused and why, like `api: a flight on Cinder Maw was refused, speed`.
 
 ## What it costs
 
@@ -72,12 +133,15 @@ node tools/load.mjs --rooms 6 --people 4 --seconds 60
 
 Six rooms of four people with bots, all racing: about 7% of one core and 170 MB at most (i5-13500HX, Node 25). Each player receives 6 KB a second.
 
+Accounts add about 3 MB when the server starts and 8 MB once a flight on every map has been checked. Checking one takes 2 to 5 ms.
+
 ## Limits
 
-They are in `LIMITS` at the top of `Hub.js`.
+They are in `LIMITS` at the top of `Hub.js`, and those for `/api/` in `accounts.js`.
 
 - 239 people and 40 rooms at once. One address may hold 24 connections and 6 rooms, and enter 30 rooms at once and then one every 2 seconds.
 - A message is at most 1 KB. More than 12 a second, or 40 motion packets, are dropped, and a client that keeps at it is cut off.
 - Five chat lines in 8 seconds for each person, 120 characters each. A room keeps the last 40 in memory and nothing goes to disk or the log. `CHAT` in `src/net/protocol.js` has these.
 - A connection that falls behind skips motion packets. One that has not answered for 16 seconds is closed.
 - Someone who has done nothing for 15 minutes is taken out of the room.
+- For `/api/`, one address may ask 400 times at once and then 20 times a second, and sign in 30 times at once and then once every 4 seconds. One player may ask 120 times at once and then twice a second, and send a run for every map twice over, plus 20, and then one every 2 seconds.
