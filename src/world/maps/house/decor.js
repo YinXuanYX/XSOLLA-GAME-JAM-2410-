@@ -35,6 +35,10 @@ export class Decor {
       this.root.add(mesh);
       return [name, mesh];
     }));
+    const shell = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(built.blind, 3));
+    this.shell = new THREE.Mesh(shell, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }));
+    Object.assign(this.shell, { castShadow: true, matrixAutoUpdate: false, name: 'shell' });
+    this.root.add(this.shell);
     this.beams = new Beams();
     this.garden = new Garden();
     this.window = greatWindow();
@@ -100,6 +104,8 @@ export class Decor {
     this.baked?.dispose();
     this.beams.dispose();
     this.garden.dispose();
+    this.shell.geometry.dispose();
+    this.shell.material.dispose();
     this.window.geometry.dispose();
     this.window.material.dispose();
   }

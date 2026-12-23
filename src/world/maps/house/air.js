@@ -116,7 +116,7 @@ const PAINTING = /* glsl */ `
   float gv(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); return mix(mix(gh(i), gh(i + vec2(1.0, 0.0)), f.x), mix(gh(i + vec2(0.0, 1.0)), gh(i + vec2(1.0)), f.x), f.y); }
   float gf(vec2 p) { return gv(p) * 0.5 + gv(p * 2.1 + 3.0) * 0.28 + gv(p * 4.3 + 9.0) * 0.14 + gv(p * 8.7) * 0.08; }
   // Lights out of focus are discs, each with a brighter rim.
-  vec3 bokeh(vec2 p, float scale, float share, vec3 tint) { vec3 s = vec3(0.0); vec2 i = floor(p * scale); for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { vec2 c = i + vec2(x, y); float k = gh(c + scale); if (k > share) continue; vec2 o = c + 0.5 + (vec2(gh(c + 3.1), gh(c + 5.7)) - 0.5) * 0.9; float r = length(p * scale - o), R = 0.20 + 0.30 * gh(c + 8.8); s += tint * (0.4 + 0.9 * gh(c + 1.3)) * smoothstep(R + 0.03, R - 0.03, r) * (0.62 + 0.5 * smoothstep(R * 0.6, R, r)); } return s; }
+  vec3 bokeh(vec2 p, float scale, float share, vec3 tint) { vec3 s = vec3(0.0); vec2 i = floor(p * scale); for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { vec2 c = i + vec2(x, y); float k = gh(c + scale); if (k > share) continue; vec2 o = c + 0.5 + (vec2(gh(c + 3.1), gh(c + 5.7)) - 0.5) * 0.8; float r = length(p * scale - o), R = 0.26 + 0.34 * gh(c + 8.8); s += tint * (0.4 + 0.9 * gh(c + 1.3)) * smoothstep(R + 0.03, R - 0.03, r) * (0.62 + 0.5 * smoothstep(R * 0.6, R, r)); } return s; }
   void main() {
     vec3 d = normalize(vD); float a = atan(d.x, -d.z), h = asin(clamp(d.y, -1.0, 1.0)), mu = max(dot(d, SUN_DIR), 0.0); vec3 c = heaven(vec3(d.x, max(d.y, 0.012), d.z));
     // Clouds, thin and gold on the side of the sun.
@@ -125,7 +125,7 @@ const PAINTING = /* glsl */ `
     // Trees at three depths, each layer darker and crisper than the one behind.
     for (int i = 0; i < 3; i++) {
       float k = float(i), top = (0.215 - 0.045 * k) * (0.35 + 1.05 * gf(vec2(a * (2.4 + 1.9 * k) + k * 17.0, 1.7 + k))) + 0.02 * gf(vec2(a * 26.0 + k * 5.0, h * 20.0)), soft = 0.040 - 0.010 * k;
-      vec3 leaf = mix(vec3(0.42, 0.40, 0.16), vec3(0.115, 0.165, 0.052), k * 0.5) * (0.55 + 1.0 * gf(vec2(a * 9.0 + k, h * 14.0))); leaf += vec3(1.0, 0.56, 0.20) * pow(mu, 3.0) * (0.46 - 0.13 * k);
+      float clump = gf(vec2(a * 7.0 + k * 3.0, h * 13.0)), fine = gf(vec2(a * 21.0 + k, h * 34.0)); vec3 leaf = mix(vec3(0.46, 0.42, 0.17), vec3(0.075, 0.125, 0.036), k * 0.5) * (0.30 + 1.1 * smoothstep(0.30, 0.72, clump) + 0.5 * fine); leaf = mix(leaf, vec3(0.70, 0.55, 0.22), smoothstep(0.60, 0.80, clump * 0.6 + fine * 0.4) * 0.45); leaf += vec3(1.0, 0.56, 0.20) * pow(mu, 3.0) * (0.46 - 0.13 * k);
       float in_ = smoothstep(top + soft, top - soft, h); c = mix(c, leaf, in_);
       vec2 b = vec2(a * 1.0, h); c += bokeh(b + k * 0.37, 26.0 + 9.0 * k, 0.15, vec3(1.0, 0.74, 0.34)) * in_ * smoothstep(-0.02, 0.05, h) * (0.35 + 1.6 * mu * mu) * 0.8;
     }

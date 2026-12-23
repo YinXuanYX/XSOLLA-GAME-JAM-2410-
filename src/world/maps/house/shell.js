@@ -1,6 +1,6 @@
 import { Matrix4 } from 'three';
 import { M, V, arched, rect } from './kit.js';
-import { CEILING, CHEST, DOORS, FOOT, GROUND, HALL, HIGH, KITCHEN, LOFT, PARLOUR, STEP, UP, WELL, WINDOWS } from './plan.js';
+import { CEILING, CHEST, DOORS, FOOT, GROUND, HALL, HIGH, KITCHEN, LOFT, PARLOUR, ROOF, STEP, UP, WELL, WINDOWS } from './plan.js';
 
 // Walls, floors, ceilings, glass and stairs. Nobody ever sees the house from behind its walls, so they have one side only.
 const PALE = [0.80, 0.77, 0.70], CREAM = [0.83, 0.78, 0.66], WHITE = [0.84, 0.83, 0.79], MOSS = [0.115, 0.185, 0.145], SAGE = [0.42, 0.50, 0.40], TEAL = [0.085, 0.20, 0.215];
@@ -25,6 +25,7 @@ function wall(k, r, side, { gaps = [], stuff, skirt = 14, cornice = 10, panel = 
   // Doorways reach the floor, so they are notches in the outline and not holes.
   const foot = doors.sort((p, q) => p.a - q.a).flatMap(({ a, w, h }) => [[a - w / 2, 0], [a - w / 2, h], [a + w / 2, h], [a + w / 2, 0]]), base = panel?.high ?? 0;
   stuff(k);
+  k.shutter([[-20, -20], ...foot.map(([a, h]) => [a, h || -20]), [len + 20, -20], [len + 20, high + 20], [-20, high + 20]], panes.map((h) => h.shape), (a, y) => at([a, y], 3));
   const cutAt = (y, up) => (up ? [[0, y], ...foot.map(([a, h]) => [a, Math.max(h, y)]), [len, y], [len, high], [0, high]] : [[0, 0], ...foot.map(([a, h]) => [a, Math.min(h, y)]), [len, 0], [len, y], [0, y]]);
   k.firm(() => {
     if (!base) k.sheet(cutAt(0, true), panes.map((h) => h.shape), (a, y) => at([a, y]), { u });
@@ -56,7 +57,7 @@ function wall(k, r, side, { gaps = [], stuff, skirt = 14, cornice = 10, panel = 
 }
 
 const floor = (k, r, o = {}) => k.firm(() => k.sheet([[r.min[0], -r.max[2]], [r.max[0], -r.max[2]], [r.max[0], -r.min[2]], [r.min[0], -r.min[2]]], o.holes ?? [], (x, z) => [x, r.min[1], -z], { sideways: o.sideways }));
-const lid = (k, r, y = r.max[1]) => k.firm(() => k.sheet([[r.min[0], r.min[2]], [r.max[0], r.min[2]], [r.max[0], r.max[2]], [r.min[0], r.max[2]]], [], (x, z) => [x, y, z]));
+const lid = (k, r, y = r.max[1]) => k.shutter([[r.min[0] - 20, r.min[2] - 20], [r.max[0] + 20, r.min[2] - 20], [r.max[0] + 20, r.max[2] + 20], [r.min[0] - 20, r.max[2] + 20]], [], (x, z) => [x, y + 3, z]).firm(() => k.sheet([[r.min[0], r.min[2]], [r.max[0], r.min[2]], [r.max[0], r.max[2]], [r.min[0], r.max[2]]], [], (x, z) => [x, y, z]));
 const paint = (tint, o = {}) => (k) => k.use(M.PAINT, { tint, density: 4, ...o });
 
 for (const [name, r] of Object.entries({ loft: LOFT, hall: HALL, kitchen: KITCHEN, parlour: PARLOUR })) r.name = name;
@@ -99,6 +100,8 @@ export function loft(k) {
     k.sheet([[0, 0], [z1 - z0, 0], [z1 - z0, s], [0, s]], WINDOWS.filter((w) => w.kind === 'roof').map((w) => rect(w.w, w.h, w.at[2] - z0, s / 2 - w.h / 2)), slant(1));
     k.use(M.PAINT, { tint: WHITE, density: 4 });
     k.sheet([[-flat, z0], [flat, z0], [flat, z1], [-flat, z1]], [], (x, z) => [x, y1, z]);
+    k.shutter([[-flat - 20, z0 - 20], [flat + 20, z0 - 20], [flat + 20, z1 + 20], [-flat - 20, z1 + 20]], [], (x, z) => [x, y1 + 3, z]);
+    for (const side of [-1, 1]) { const out = (a, b) => slant(side)(a, b).map((v, i) => v + [side * ROOF[0], ROOF[1], 0][i] * 3), l = z1 - z0; k.shutter([[-20, -8], [l + 20, -8], [l + 20, s + 8], [-20, s + 8]], side > 0 ? WINDOWS.filter((w) => w.kind === 'roof').map((w) => rect(w.w, w.h, w.at[2] - z0, s / 2 - w.h / 2)) : [], out); k.shutter([[z0 - 20, y0 - 30], [z1 + 20, y0 - 30], [z1 + 20, ridge + 6], [z0 - 20, ridge + 6]], [], (z, y) => [side * (x1 + 3), y, z]); }
     for (const w of WINDOWS.filter((q) => q.kind === 'roof')) {
       // Linings of the skylights, square to the glass.
       const c = [[-w.w / 2, -w.h / 2], [w.w / 2, -w.h / 2], [w.w / 2, w.h / 2], [-w.w / 2, w.h / 2]].map(([a, b]) => slant(1)(w.at[2] - z0 + a, s / 2 + b)), out = c.map((p) => p.map((v, i) => v + w.face[i] * 13));
@@ -109,6 +112,8 @@ export function loft(k) {
     const gable = [[-x1, 0], [x1, 0], [x1, knee], [flat, y1 - y0], [-flat, y1 - y0], [-x1, knee]], w = WINDOWS.find((q) => q.kind === 'stained');
     panel(k);
     k.sheet(gable, [], (x, y) => [-x, y0 + y, z1]);
+    k.shutter([[-x1 - 10, -30], [x1 + 10, -30], [x1 + 10, y1 - y0 + 20], [-x1 - 10, y1 - y0 + 20]], [], (x, y) => [x, y0 + y, z1 + 3]);
+    k.shutter([[-x1 - 10, CEILING - y0 - 6], [-w.w / 2, CEILING - y0 - 6], ...arched(w.w, w.h, 0, w.at[1] - w.h / 2 - y0, 22).slice(2).reverse(), [w.w / 2, CEILING - y0 - 6], [x1 + 10, CEILING - y0 - 6], [x1 + 10, y1 - y0 + 20], [-x1 - 10, y1 - y0 + 20]], [], (x, y) => [x, y0 + y, z0 - 3]);
     // Under the floor of the loft the same wall goes on down to the hall.
     k.use(M.PAINT, { tint: CREAM, density: 3 });
     const round = arched(w.w, w.h, 0, w.at[1] - w.h / 2 - y0, 22).slice(2).reverse(), low = CEILING - y0;
@@ -156,6 +161,7 @@ export function hall(k) {
   floor(k, r);
   k.use(M.PAINT, { tint: WHITE, density: 4 });
   // The ceiling leaves the well open.
+  for (const [a, b] of [[r.min[0] - 20, -WELL.x], [WELL.x, r.max[0] + 20]]) k.shutter([[a, r.min[2] - 20], [b, r.min[2] - 20], [b, r.max[2] + 20], [a, r.max[2] + 20]], [], (x, z) => [x, r.max[1] + 3, z]);
   k.firm(() => { for (const [a, b] of [[r.min[0], -WELL.x], [WELL.x, r.max[0]]]) k.sheet([[a, r.min[2]], [b, r.min[2]], [b, r.max[2]], [a, r.max[2]]], [], (x, z) => [x, r.max[1], z]); });
   const w = WINDOWS.find((q) => q.kind === 'stained');
   k.firm(() => {
@@ -163,6 +169,7 @@ export function hall(k) {
     paint(CREAM)(k);
     const y = w.at[1] - w.h / 2, small = holesOf('hall', [0, 0, -1]).map((q) => rect(q.w, q.h, q.at[0], q.at[1] - q.h / 2)), d = DOORS.kitchen;
     k.sheet([[r.min[0], 74], [d.x - d.w / 2, 74], [d.x - d.w / 2, d.h], [d.x + d.w / 2, d.h], [d.x + d.w / 2, 74], [r.max[0], 74], [r.max[0], CEILING], [w.w / 2, CEILING], [w.w / 2, y], [-w.w / 2, y], [-w.w / 2, CEILING], [r.min[0], CEILING]], small, (x, h) => [x, h, r.min[2]]);
+    k.shutter([[r.min[0] - 20, -20], [d.x - d.w / 2, -20], [d.x - d.w / 2, d.h], [d.x + d.w / 2, d.h], [d.x + d.w / 2, -20], [r.max[0] + 20, -20], [r.max[0] + 20, CEILING + 24], [w.w / 2, CEILING + 24], [w.w / 2, y], [-w.w / 2, y], [-w.w / 2, CEILING + 24], [r.min[0] - 20, CEILING + 24]], small, (x, h) => [x, h, r.min[2] - 3]);
     green.panel.stuff(k);
     for (const [a, b] of [[r.min[0], d.x - d.w / 2], [d.x + d.w / 2, r.max[0]]]) k.sheet([[a, 0], [b, 0], [b, 74], [a, 74]], [], (x, h) => [x, h, r.min[2]]);
     k.use(M.PAINT, { tint: WHITE, gloss: 0.35 });

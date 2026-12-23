@@ -14,7 +14,7 @@ export default {
     fogDensity: 0.00006, fogFalloff: 0.0002, fogBase: 0,
     cloudLit: v3([1.3, 1.0, 0.8]), cloudShade: v3([0.5, 0.45, 0.55]), cloudCover: 0.4, clouds: 0,
     stars: 0, aurora: 0, cirrus: 0.6, moon: 0, overcast: 0,
-    exposure: 1.0, saturation: 1.06, contrast: 1.06,
+    exposure: 1.22, saturation: 1.06, contrast: 1.06,
     shadowTint: v3([0.98, 0.98, 1.04]), lightTint: v3([1.03, 1.0, 0.96]), rays: 0.55,
   },
   palette: {

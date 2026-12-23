@@ -112,14 +112,14 @@ function pan(k, r, h, tint) { metal(k, tint, 0.75); k.turned([[0.01, 0], [r * 0.
 export function counters(k) {
   const east = KITCHEN.max[0], west = KITCHEN.min[0], h = 70, d = 48;
   // Under the windows: the sink, a tap that drips, herbs in the light.
-  k.at(east - d / 2, 0, -1036, -Math.PI / 2, () => {
+  k.at(east - d / 2, 0, -1434, -Math.PI / 2, () => {
     cupboards(k, [['door', 44], ['drawers', 40], ['door', 46], ['door', 46], ['drawers', 40], ['door', 46], ['door', 46], ['drawers', 44], ['door', 44]], d, h);
     k.at(118, h + 3, 0, 0, () => { china(k); k.firm(() => { for (const [x, z, w, q] of [[0, 15.4, 56, 3], [0, -15.4, 56, 3], [-26.5, 0, 3, 28], [26.5, 0, 3, 28]]) k.box(x, 0, z, w, 2.4, q, { bevel: 0.9, skip: 'u' }); }); metal(k); k.box(0, 0.05, 0, 51, 0.1, 28); brass(k, 0.9); k.firm(() => { k.turned([[0.01, 2.4], [2.4, 2.4], [2.4, 3.4], [1.3, 4.4], [1.3, 18]]  , 14); }); k.at(0, 0, -17, 0, () => { k.turned([[2.8, 0], [2.8, 1.2], [1.4, 2.4], [1.4, 15]], 14); k.tube([[0, 14, 0], [0, 25, 0.6], [0, 30, 4], [0, 31, 9], [0, 28.6, 13], [0, 25.6, 13.6]], 1.25, 12); for (const s of [-1, 1]) { k.tube([[0, 7, 0], [s * 8, 7, 0]], 1.0, 8); k.ball(s * 8.6, 7.4, 0, 1.9, 10); } }); });
     for (const [x, tint, s] of [[62, [0.56, 0.26, 0.14], 3], [178, [0.56, 0.26, 0.14], 8], [262, [0.62, 0.58, 0.50], 17], [312, [0.56, 0.26, 0.14], 23]]) k.at(x, h + 3, -14, 0, () => { pot(k, 6.4, 9.5, tint); k.at(0, 8, 0, 0, () => k.trim(() => leaves(k, 30, s, { long: 13, wide: 3.4, rise: 1.45, droop: 0.9, tint: [0.13, 0.33, 0.08] }))); });
     k.at(214, h + 3, 2, 0.2, () => { wood(k, [0.56, 0.36, 0.18], 0.4); k.firm(() => k.box(0, 0, 0, 34, 1.8, 24, { bevel: 0.7 })); for (const [x, z, s] of [[-6, 3, 1], [-1, 5, 0.8], [6, -4, 1.1]]) k.at(x, 1.8, z, x, () => { k.use(M.GLOSS, { tint: [0.76, 0.07, 0.035], gloss: 0.9 }); k.ball(0, 2.7 * s, 0, 2.9 * s, 16, { squash: 0.86 }); }); });
   });
   // Across the room: the stove, the pans over it, shelves of plates, the fridge.
-  k.at(west + d / 2, 0, -1430, Math.PI / 2, () => {
+  k.at(west + d / 2, 0, -1036, Math.PI / 2, () => {
     k.at(300, 0, 0, 0, () => cupboards(k, [['drawers', 40], ['door', 56]], d, h)); k.at(118, 0, 0, 0, () => cupboards(k, [['door', 46], ['drawers', 44], ['door', 0.01]], d, h));
     k.at(254, 0, 0, 0, () => k.firm(() => {
       k.use(M.GLOSS, { tint: [0.06, 0.13, 0.15], gloss: 0.85, density: 2 }); k.box(0, 4, 0, 90, h - 2, d, { bevel: 1.2 }); metal(k); k.box(0, h + 2, 0, 90, 1.2, d, { bevel: 0.4 }); k.use(M.METAL, { tint: [0.04, 0.04, 0.045], gloss: 0.4 });

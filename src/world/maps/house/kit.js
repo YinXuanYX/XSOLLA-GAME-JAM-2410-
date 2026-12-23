@@ -17,7 +17,7 @@ const unit = (a) => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / 
 // tools/house-light.mjs fills in. With `full` off only what can be touched is kept, which is all the race server needs.
 export class Joiner {
   constructor(full = true) {
-    Object.assign(this, { full, count: 0, room: 0, main: [], small: [], solid: [], charts: [], lamps: [], matrix: new Matrix4(), hard: false, fine: false });
+    Object.assign(this, { full, count: 0, room: 0, main: [], small: [], solid: [], blind: [], charts: [], lamps: [], matrix: new Matrix4(), hard: false, fine: false });
     this.use(M.PAINT);
   }
 
@@ -173,6 +173,17 @@ export class Joiner {
     this.#grow(all.length);
     all.forEach((p, i) => this.#corner(spots[i], n, ...(sideways ? [p.y + v, p.x + u] : [p.x + u, p.y + v]), chart, (p.x - x0) / w, (p.y - y0) / h));
     for (const [a, b, c] of tris) this.#tri(base + a, base + b, base + c);
+    return this;
+  }
+
+  // A sheet nobody sees, a hand's width outside a wall, that keeps the sun out of the joints between the wall and its trim.
+  shutter(outline, holes, put) {
+    if (!this.full) return this;
+    const shape = outline.map((p) => new Vector2(...p)), cut = holes.map((h) => h.map((p) => new Vector2(...p)));
+    if (ShapeUtils.isClockWise(shape)) shape.reverse();
+    for (const h of cut) if (!ShapeUtils.isClockWise(h)) h.reverse();
+    const all = [...shape, ...cut.flat()];
+    for (const t of ShapeUtils.triangulateShape(shape, cut)) for (const i of t) { _p.set(...put(all[i].x, all[i].y)).applyMatrix4(this.matrix); this.blind.push(_p.x, _p.y, _p.z); }
     return this;
   }
 

@@ -13,7 +13,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'h
 renderer.debug.checkShaderErrors = true; renderer.autoClear = false;
 for (const name of ['EXT_color_buffer_float', 'EXT_float_blend', 'OES_texture_float_linear']) if (!gl.getExtension(name)) say(`${name} is missing`);
 
-const { rooms, lamps, wide, high } = house(), list = Object.values(rooms), count = list.reduce((n, g) => n + g.attributes.position.count, 0);
+const { rooms, lamps, blind, wide, high } = house(), list = Object.values(rooms), shown = list.reduce((n, g) => n + g.attributes.position.count, 0), count = shown + blind.length / 3;
 say(`${wide}x${high}, ${count} corners`);
 
 // Every room in one geometry, and what the tracer has to know about each corner as pictures.
@@ -29,12 +29,14 @@ for (const g of list) {
   for (let i = 0; i < g.index.count; i++) index.push(base + g.index.getX(i));
   base += p.count;
 }
+// The shell outside the walls only stands in the way of light.
+pos.set(blind, base * 3); for (let i = 0; i < blind.length / 3; i++) { index.push(base + i); nor.set([0, 0, -1, 0], (base + i) * 4); }
 const whole = new THREE.BufferGeometry();
 whole.setAttribute('position', new THREE.BufferAttribute(pos, 3));
 whole.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from({ length: count * 3 }, (_, i) => nor[Math.floor(i / 3) * 4 + (i % 3)]), 3));
 whole.setAttribute('aLight', new THREE.BufferAttribute(Float32Array.from({ length: count * 2 }, (_, i) => seat[Math.floor(i / 2) * 4 + (i % 2)]), 2));
 whole.setIndex(index);
-const flat = whole.clone();
+const flat = whole.clone(); flat.setIndex(index.slice(0, index.length - blind.length / 3));
 const bvh = new MeshBVHUniformStruct();
 bvh.updateFrom(new MeshBVH(whole, { strategy: SAH, maxLeafTris: 3 }));
 const picture = (data) => { const t = new THREE.DataTexture(data, side, rows, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; };

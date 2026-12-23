@@ -24,8 +24,8 @@ export function join(name, full) {
 // The whole house, ready to draw: one geometry a room, all on one light picture.
 const WIDE = 2048;
 export function house() {
-  const kits = Object.keys(ROOMS).map((name) => [name, join(name, true)]), { seats, high } = pack(kits.flatMap(([, k]) => k.charts), WIDE), rooms = {}, lamps = [];
+  const kits = Object.keys(ROOMS).map((name) => [name, join(name, true)]), { seats, high } = pack(kits.flatMap(([, k]) => k.charts), WIDE), rooms = {}, lamps = [], blind = [];
   let at = 0;
-  for (const [name, k] of kits) { rooms[name] = k.geometry(seats.slice(at, at + k.charts.length), WIDE, high); at += k.charts.length; lamps.push(...k.lamps); }
-  return { rooms, lamps, wide: WIDE, high };
+  for (const [name, k] of kits) { rooms[name] = k.geometry(seats.slice(at, at + k.charts.length), WIDE, high); at += k.charts.length; lamps.push(...k.lamps); for (const v of k.blind) blind.push(v); }
+  return { rooms, lamps, blind: Float32Array.from(blind), wide: WIDE, high };
 }

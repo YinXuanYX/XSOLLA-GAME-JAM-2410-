@@ -153,7 +153,7 @@ export function terrace(k) {
 }
 // What closes the garden off: hedges cut square, and behind them the painted trees.
 export function hedges(k) {
-  const z = PARLOUR.min[2] - 1500; k.use(M.RUG, { tint: [0.060, 0.110, 0.030], density: 14 });
+  const z = PARLOUR.min[2] - 1500; k.use(M.RUG, { tint: [0.045, 0.105, 0.022], density: 14 });
   const n = 60, line = (a, b, h, deep) => k.patch([[0, 0], [1, 0], [1, deep]].map(([y, o], j) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n, w = Math.sin(i * 1.7) * 7 + Math.sin(i * 0.61) * 9; return [a[0] + (b[0] - a[0]) * t, GROUND + y * (h + w * 0.8), a[1] + (b[1] - a[1]) * t - o + (j < 2 ? w : 0)]; })));
   line([-2700, z], [1300, z], 150, 90);
 }
