@@ -14,7 +14,8 @@ for (const { id, name } of COURSE_LIST.filter((c) => c.id !== 2)) {
   test(`${name} has a sign often enough that nobody flies long without one`, () => {
     // A rope that whirls you round and rings strung down a fall lead you by themselves.
     const led = [...level.lanterns.filter((l) => l.swing).map((l) => l.to), ...level.pads.filter((p) => p.dive).map((p) => p.s)];
-    const stops = [0, ...arrows.map((a) => a.s), ...led, long].sort((a, b) => a - b), widest = Math.max(...stops.slice(1).map((s, i) => s - stops[i]));
+    const stops = [0, ...arrows.map((a) => a.s), ...led, long].sort((a, b) => a - b), [from, to] = level.course.walled ?? [0, 0];
+    const widest = Math.max(...stops.slice(1).map((s, i) => s - stops[i] - Math.max(0, Math.min(s, to) - Math.max(stops[i], from))));
     assert.ok(widest < (level.endless ? 1300 : 640), `${widest.toFixed(0)} m without a sign`);
   });
 

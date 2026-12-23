@@ -19,7 +19,7 @@ Object.assign(lap.at(-1), { inward: false, r: 3, u: 24 });
 // Seven rings down the hourglass, wound round its axis. The wind alone is slow. Each ring you thread throws you on.
 const rings = Array.from({ length: 7 }, (_, i) => {
   const s = S.glass + 62 + i * 76, a = i * 1.12, y = track.at(s).y;
-  return { kind: 'sand', dive: true, s, at: [GLASS.x + Math.sin(a) * 12.5, y, GLASS.z + Math.cos(a) * 12.5], radius: 7, kick: 18, lift: 0 };
+  return { kind: 'sand', dive: true, s, world: [GLASS.x + Math.sin(a) * 12.5, y, GLASS.z + Math.cos(a) * 12.5], radius: 7, kick: 18, lift: 0 };
 });
 
 // The way home parts here. High: a swing round the Earth. Low: a second dial, small and far off the line, that skips it.

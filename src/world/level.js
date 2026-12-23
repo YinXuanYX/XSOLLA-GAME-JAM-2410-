@@ -53,7 +53,7 @@ export class Level {
     // Dials that hang off the line: { s, r, u, radius, to }. You go in along the course there and come out at `to`.
     this.dials = (this.course.dials ?? []).map((d) => ({ radius: 9, ...d, position: this.track.place(d.s, d.r, d.u).clone(), normal: this.track.tangent(d.s).clone() }));
     // What makes a race map its own: things to be thrown by, to hitch a ride on, and to skim.
-    this.pads = (this.course.pads ?? []).map((p) => ({ radius: 9, kick: 18, lift: 0, ...p, position: p.at ? new Vector3(...p.at) : this.flown(p.s).clone().addScaledVector(this.track.right(p.s, _a), p.r ?? 0).add(_b.set(0, p.u ?? 0, 0)) }));
+    this.pads = (this.course.pads ?? []).map((p) => ({ radius: 9, kick: 18, lift: 0, ...p, position: p.world ? new Vector3(...p.world) : this.flown(p.s).clone().addScaledVector(this.track.right(p.s, _a), p.r ?? 0).add(_b.set(0, p.u ?? 0, 0)) }));
     this.rides = this.course.rides ?? [];
     this.skim = this.course.skim ?? null;
     this.waves = this.course.waves ?? [];

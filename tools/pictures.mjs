@@ -5,7 +5,7 @@ import puppeteer from 'puppeteer-core';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 
 // Where the bot stops, and how far the view turns from there. Or a moment, and where a free camera stands then.
-const SHOTS = { 10: { time: 1.7, view: [35, 4, 9, 0, 0.08, 73] }, 1: [640, [0.1, 0.02]], 2: [470, [0.12, 0.16]], 3: [1090, [-0.1, 0.05]], 8: { time: 0.35, view: [948, 142, 88, -0.055, -0.075, 62] }, 11: { time: 1.15, view: [1974, -79, 41, -0.21, 0.065, 52] }, 12: [3680, [0, 0]] };
+const SHOTS = { 10: { time: 1.7, view: [35, 4, 9, 0, 0.08, 73] }, 1: [640, [0.1, 0.02]], 2: [470, [0.12, 0.16]], 3: [1090, [-0.1, 0.05]], 6: { time: 3, view: [1262, 0, 6, 0, 0.12, 75] }, 8: { time: 0.35, view: [948, 142, 88, -0.055, -0.075, 62] }, 11: { time: 1.15, view: [1974, -79, 41, -0.21, 0.065, 52] }, 12: [3680, [0, 0]] };
 const software = process.env.SOFTWARE === '1';
 const ids = process.argv.slice(2).map(Number).filter((id) => SHOTS[id]);
 const out = new URL('../public/maps/', import.meta.url);

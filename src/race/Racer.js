@@ -26,6 +26,9 @@ const RAPID = { reach: 5, least: 42, hover: 2.5, climb: 6, most: 20, ahead: 40, 
 // Slapped: the share of your own speed you keep, seconds without hooks, and how close a miss counts as dodged.
 const SLAP = { keep: 0.15, daze: 0.7, flow: 0.5, dodge: 14, reward: 0.12 };
 
+// Fire makes you faster. Every new fire you reach while the last one still burns makes it hotter, up to `over.length`.
+const BLAZE = { seconds: 3.2, over: [10, 14, 18, 23] };
+
 // Whether something that works on a beat is on at `time`: { every, on, phase }, all in seconds.
 // `then: { from, every, on, phase }` is another beat it changes to later in the race.
 export function onBeat(beat, time) {
@@ -80,6 +83,8 @@ export class Racer extends Run {
     this.batted = -9;
     this.rapid = 0;      // seconds left of a ride down the flood
     this.ridden = false; // one ride, then it takes a new hook to earn another
+    this.burn = 0;       // seconds the fire on us still lasts
+    this.heat = 0;       // how hot it is, 0 while we are not burning
     // Each racer keeps their own copy, because the server's rooms share one level.
     this.rides = this.level.rides.map((plan, i) => ({ id: `ride${i}`, plan, position: new Vector3(), velocity: new Vector3(), s: 0, out: true }));
     this.waves = this.level.waves.map((plan) => ({ plan, s: 0, out: true, on: 0, ahead: Infinity }));
@@ -157,7 +162,7 @@ export class Racer extends Run {
       const low = tow.rival.plan?.floor !== undefined && this.flight.position.y < tow.rival.plan.floor && this.flight.velocity.y < 0;
       if (!h.active || low || tow.rival.out || h.time > (tow.rival.plan ? tow.rival.plan.seconds ?? RIDE.seconds : TOW_SECONDS) || h.anchor.distanceTo(this.flight.position) < FLIGHT.LANTERN_PASS) this.#letGo(side, h.active);
     }
-    const jammed = this.jam > 0, { chain, burstCooldown } = this;
+    const jammed = this.jam > 0, { chain, burstCooldown, s: was } = this;
     super.step(dt, jammed ? Object.assign(_jammed, input, { left: false, right: false, burst: false }) : input);
     this.#claim(chain);
     this.#surge();
@@ -170,12 +175,14 @@ export class Racer extends Run {
     this.#throw();
     this.#bat();
     this.#skimmed(dt);
+    this.#blaze(dt);
     this.#surf(dt);
     this.#rapids(dt, input);
     this.#toss();
     this.#swat();
     const { turn } = this.level.course;
-    if (turn && this.time >= turn.at && this.time - dt < turn.at) this.emit('turn', turn);
+    // The big moment of a map comes at a time for everybody, or for each as they pass a spot.
+    if (turn && (turn.s === undefined ? this.time >= turn.at && this.time - dt < turn.at : this.s >= turn.s && was < turn.s)) this.emit('turn', turn);
   }
 
   // On the grid only gravity acts. Presses are remembered so an early one counts from the signal.
@@ -214,6 +221,7 @@ export class Racer extends Run {
         this.chain = chain; // hooking a rival keeps the rhythm going
         this.gain(FLOW.SYNC);
         this.emit('tow', { rival: t.rival.id });
+        if (t.rival.plan?.fire) this.#ignite();
       }
       this.ridden = false;
       if (this.rapid > 0 && this.state === 'running') this.#vault();
@@ -325,6 +333,8 @@ export class Racer extends Run {
   }
 
   // Rings, geysers and the like. `kick` goes along the course, or along `way` if the pad has one. `lift` goes up.
+  // `bounce` gives back that much of the speed you fall in with, `take` first takes away that much of the speed you have,
+  // and `fire` sets you alight.
   #throw() {
     const { flight, level } = this;
     level.pads.forEach((pad, i) => {
@@ -333,11 +343,14 @@ export class Racer extends Run {
       if (pad.column) { if (_to.y < 0 || _to.y > pad.column) return; _to.y = 0; }
       if (_to.length() > pad.radius) return;
       this.padAt[i] = this.time;
-      (pad.way ? _dir.fromArray(pad.way) : level.track.tangent(pad.s + 20, _dir)).multiplyScalar(pad.kick).setY(_dir.y + pad.lift);
+      const fall = Math.max(0, -flight.velocity.y);
+      if (pad.take) flight.velocity.multiplyScalar(1 - pad.take);
+      (pad.way ? _dir.fromArray(pad.way) : level.track.tangent(pad.s + 20, _dir)).multiplyScalar(pad.kick).setY(_dir.y + pad.lift + fall * (pad.bounce ?? 0));
       if (pad.lift) flight.velocity.y = Math.max(flight.velocity.y, 0);
       flight.boost(_dir, 1, Math.min(20, pad.kick));
       this.gain(FLOW.SYNC);
-      this.emit('pad', { index: i, pad });
+      this.emit('pad', { index: i, pad, fall });
+      if (pad.fire) this.#ignite();
     });
   }
 
@@ -373,6 +386,20 @@ export class Racer extends Run {
     this.gain(SKIM.flow * dt);
     flight.overdrive = Math.max(flight.overdrive, SKIM.over * this.skim);
     if (before < 1 && this.skim === 1) this.emit('skim');
+    if (zone.fire && this.skim === 1) this.burn > 0 ? (this.burn = Math.max(this.burn, 1)) : this.#ignite();
+  }
+
+  #ignite() {
+    this.heat = this.burn > 0 ? Math.min(BLAZE.over.length, this.heat + 1) : 1;
+    this.burn = BLAZE.seconds;
+    this.emit('ignite', { heat: this.heat });
+  }
+
+  #blaze(dt) {
+    if (!(this.burn > 0)) return;
+    this.burn = Math.max(0, this.burn - dt);
+    if (this.burn > 0) this.flight.overdrive = Math.max(this.flight.overdrive, BLAZE.over[this.heat - 1]);
+    else this.heat = 0;
   }
 
   // A wave runs down the course on the race clock. On its face you are carried, above or behind it you are not.
@@ -527,7 +554,7 @@ export class Racer extends Run {
 
   respawn() {
     super.respawn();
-    this.rapid = 0;
+    this.rapid = this.burn = this.heat = 0;
     this.ridden = false;
     if (this.checkpoint < 0) this.flight.reset(this.grid);
   }

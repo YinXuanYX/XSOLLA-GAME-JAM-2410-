@@ -56,6 +56,14 @@ export default {
     float ash = smoothstep(0.60, 0.92, n.y * 0.6 + shade.y * 0.4 + (b.r - 0.5) * 0.5);
     rock = mix(rock, uDirt * (0.22 + 0.3 * b.r), ash * 0.8); rough = 0.93;
     col = rock; glow = molten(vW, shade, rock, 0.1) + rock * vec3(1.0, 0.34, 0.06) * vS.x * vS.x * 5.0;` },
+  // Broken rock under your feet, beds of old flows from afar. vS.x is how close a river of lava runs.
+  mountain: { ...own, ...low('0.05'), body: /* glsl */ `${ROCK(0.8)}${ASH(0.60, 0.88)}
+    vec4 far = relief(tRock, vW, n, 0.0052, push, 1.1);
+    rock *= mix(1.0, mix(0.35, 1.35, smoothstep(0.30, 0.68, far.b)), smoothstep(60.0, 420.0, eye));
+    col = rock; glow = molten(vW, shade, rock, 1.0 - rough);
+    float lit = vS.x * vS.x, seam = cracked(vW, n, 0.0135) + (0.5 - cavity) * 0.05;
+    glow += rock * vec3(1.0, 0.34, 0.06) * lit * 7.0 + ember(smoothstep(0.12, 0.03, seam) * smoothstep(0.25, 0.9, vS.x) * 0.72);
+    glow += ember((0.90 - cavity * 0.75) * exp(-h * 0.95 + 0.30)) * smoothstep(5.0, 0.0, h);` },
   // Charred bone, pale where it still shows.
   oldBone: { ...own, ...low('0.1'), body: /* glsl */ `
     float h = vW.y - LAKE, eye = distance(cameraPosition, vW);
@@ -80,11 +88,13 @@ export default {
     float ledge = smoothstep(0.80, 0.98, sin(vW.y * 1.15 + a.r * 5.0) * 0.5 + 0.5);
     vec3 rock = mix(uRockA, uRockB, smoothstep(0.3, 0.75, b.r * 0.5 + cavity * 0.5)) * mix(0.20, 1.30, smoothstep(0.26, 0.74, cavity));
     rock = mix(rock, uRockC, smoothstep(0.54, 0.72, a.a) * 0.5);
-    float glass = smoothstep(0.46, 0.62, drip.r + (r2.a - 0.5) * 0.3) * (1.0 - vS.y);
-    rock = mix(rock, vec3(0.020, 0.018, 0.020), glass * 0.45) * (1.0 + ledge * 0.5) * (1.0 - 0.62 * vS.y);
+    float glass = smoothstep(0.46, 0.62, drip.r + (r2.a - 0.5) * 0.3);
+    rock = mix(rock, vec3(0.020, 0.018, 0.020), glass * 0.45) * (1.0 + ledge * 0.5);
     shade = normalize(n + push); rough = mix(0.92, 0.55, glass);
     col = rock; glow = molten(vW, shade, rock * 0.62, 1.05 - rough);
     ${FISSURES}
+    // vS.y: how much of the heat behind the wall shows, wherever the lake is too far down to light it.
+    glow += (ember(smoothstep(0.100, 0.020, seam) * (0.70 + 0.14 * sin(uClock.x * 2.3 + vW.y * 0.05))) + vec3(0.9, 0.11, 0.014) * smoothstep(0.34, 0.04, seam) * 0.16) * vS.y;
     float joint = vS.x * smoothstep(0.62, 0.40, cavity) + max(vS.x - 0.45, 0.0) * 0.5;
     glow += ember(joint * 0.86) + rock * vec3(1.0, 0.32, 0.05) * vS.x * 2.4;` },
   cinderColumns: { ...own, ...low('0.05'), body: /* glsl */ `

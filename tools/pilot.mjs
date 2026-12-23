@@ -42,7 +42,8 @@ export function fly(level, options, { limit = level.track.length > 5000 ? 240 : 
 
 function cleanLine(course, baked, props) {
   const level = new Level(course, baked, { props });
-  const tries = [1, 2, 3, 4].map((seed) => fly(level, { skill: 1, seed }, { race: false }));
+  // Where vents and the like throw you along the line, the line is what they make of it.
+  const tries = [1, 2, 3, 4].map((seed) => fly(level, { skill: 1, seed }, { race: Boolean(course.bakedByRace) }));
   tries.sort((a, b) => a.deaths.length - b.deaths.length || b.done - a.done || a.crashes.length - b.crashes.length || b.gatesHit - a.gatesHit || a.time - b.time);
   const { time, line } = tries[0];
   return { time: Number(time.toFixed(2)), line };

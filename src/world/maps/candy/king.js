@@ -6,6 +6,7 @@ import { BERRY, DARK, GILT, GINGER, Kit, LEMON, LILAC, M, MINT, PINK, ROSE, TANG
 import { KING } from './route.js';
 import { ARM, EVERY, HAND, SHOULDER, SWING, WIND, armAt, makePose } from './slap.js';
 import { candy, recipe, surfaces } from './surfaces.js';
+import { made } from '../../../core/made.js';
 
 // King Crumble, all icing and no patience. One skinned mesh. His left arm is posed by armAt() from slap.js, which is also
 // what hits people, and the rest of him follows it: he leans back for a slap, throws his whole body into it, laughs when
@@ -436,7 +437,7 @@ export class King {
 
   setQuality(q) {
     this.light = Boolean(q.light);
-    for (const [name, cut] of this.light ? [['low', 0.3]] : [['near', 0.92], ['far', 0.42]]) this.cuts[name] ??= figure(cut);
+    for (const [name, cut] of this.light ? [['low', 0.3]] : [['near', 0.92], ['far', 0.42]]) this.cuts[name] ??= made(`king ${name}`, () => figure(cut));
     this.body.geometry = this.cuts[this.light ? 'low' : 'near'];
     this.body.castShadow = q.shadow > 0;
     this.dust.geometry.instanceCount = q.flat ? 50 : q.light ? 90 : 210;

@@ -66,7 +66,7 @@ Maps must also be fun, each with its own special mechanic:
 | Map | Signature |
 | --- | --- |
 | Neon Meridian | Hook the maglev on its timetable, chain boost rings off the safe line |
-| Cinder Maw | Geysers on a beat throw you onto a faster upper line, skimming the lava fills Flow |
+| Cinder Maw | Vents throw you back up, fire makes you faster, and the volcano shoots you out through its top. `docs/CINDER.md` |
 | Azure Teeth | Skim the water for Flow, blowholes, leaping animals you can hook |
 | Nebula Reach | Everything falls slowly, ships to hook, and a breech that fires you out of the dreadnought |
 
@@ -114,6 +114,6 @@ All five hit the usage limit at about 1:10 and were resumed at 5:47. Tell worker
 
 - Azure Teeth: falls at the needle, 2.6M triangles on shadow frames in the cave, low rock looks soft, sandbars look alike.
 - Neon Meridian: high is up to 1.36x course 1 at s=2400, the Cut is brown and plain, the crown's letter ring reads as a plain band, gate 2950 is often missed.
-- Cinder Maw: skimming takes a deliberate dive (line is 15 to 19 m up), ore buckets save little time, masonry on low is plain.
+- Cinder Maw: rebuilt since, see `docs/CINDER.md`.
 - Solo hero turned black when racer colours came in (fixed, tested). Look at solo again before the end.
 - Music comes back instead of staying calm when you pause while watching after your own finish.
