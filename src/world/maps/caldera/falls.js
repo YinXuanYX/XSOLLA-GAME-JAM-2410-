@@ -39,7 +39,7 @@ function rope({ path, side, width, thick, until, rows, spread = 0.35, reach = 1,
 
 // `falls`: { at, dir, width, speed } in world space. `runs`: streams that hug a slope, as lists of points.
 export class Falls {
-  constructor(falls, runs = []) {
+  constructor(falls, runs = [], sheets = []) {
     const parts = [], simple = [], add = (o) => { parts.push(rope(o)); simple.push(rope({ ...o, rows: o.rows >> 1, around: 8 })); };
     this.list = falls.map((f) => {
       const until = (Math.sqrt(f.lift ** 2 + 2 * G * (f.at.y - LAKE + 1.5)) + f.lift) / G, side = new THREE.Vector3(-f.dir.z, 0, f.dir.x);
@@ -55,6 +55,7 @@ export class Falls {
         width, thick, until: length / speed, rows: 40, spread: 0.7, reach: 4,
       });
     }
+    for (const s of sheets) { parts.push(s.full); simple.push(s.simple); }
     this.full = mergeGeometries(parts); this.simple = mergeGeometries(simple);
     for (const g of [...parts, ...simple]) g.dispose();
     this.mesh = new THREE.Mesh(this.full, new THREE.ShaderMaterial({

@@ -55,7 +55,21 @@ export default {
     shade = normalize(n + push);
     float ash = smoothstep(0.60, 0.92, n.y * 0.6 + shade.y * 0.4 + (b.r - 0.5) * 0.5);
     rock = mix(rock, uDirt * (0.22 + 0.3 * b.r), ash * 0.8); rough = 0.93;
-    col = rock; glow = molten(vW, shade, rock, 0.1);` },
+    col = rock; glow = molten(vW, shade, rock, 0.1) + rock * vec3(1.0, 0.34, 0.06) * vS.x * vS.x * 5.0;` },
+  // Charred bone, pale where it still shows.
+  oldBone: { ...own, ...low('0.1'), body: /* glsl */ `
+    float h = vW.y - LAKE, eye = distance(cameraPosition, vW);
+    vec4 a = tri(vW, n, 0.022), b = tri(vW, n, 0.11);
+    vec3 push = vec3(0.0);
+    vec4 r1 = relief(tCrust, vW, n, 0.045, push, 0.8), r2 = relief(tIron, vW, n, 0.19, push, 0.6 * smoothstep(160.0, 40.0, eye));
+    float cavity = r1.b * 0.55 + r2.b * 0.45, char = smoothstep(0.40, 0.66, a.r * 0.55 + b.r * 0.25 + 0.28 * exp(-h / 16.0) + (0.5 - cavity) * 0.5);
+    vec3 rock = mix(vec3(0.36, 0.34, 0.315), vec3(0.055, 0.050, 0.052), char * 0.92) * mix(0.35, 1.2, smoothstep(0.28, 0.66, cavity));
+    float split = smoothstep(0.10, 0.02, cracked(vW * vec3(1.0, 0.45, 1.0), n, 0.030) + (0.5 - cavity) * 0.05);
+    rock *= 1.0 - split * 0.75;
+    shade = normalize(n + push);
+    float ash = smoothstep(0.62, 0.9, n.y * 0.6 + shade.y * 0.4);
+    rock = mix(rock, uDirt * 0.75, ash * 0.7); rough = 0.8;
+    col = rock; glow = molten(vW, shade, rock, 0.3) + ember(split * exp(-h / 15.0) * 0.72);` },
   lavaTube: { ...own, ...low('0.05'), body: /* glsl */ `
     float h = vW.y - LAKE, eye = distance(cameraPosition, vW), close = 1.0 - smoothstep(30.0, 120.0, eye);
     vec4 a = tri(vW, n, 0.0105), b = tri(vW, n, 0.052), drip = tri(vW * vec3(1.0, 0.10, 1.0) + b.r * 0.6, n, 0.19);
@@ -70,7 +84,9 @@ export default {
     rock = mix(rock, vec3(0.012, 0.010, 0.011), glass * 0.8) * (1.0 + ledge * 0.5);
     shade = normalize(n + push); rough = mix(0.85, 0.24, glass);
     col = rock; glow = molten(vW, shade, rock * 0.85, 1.05 - rough);
-    ${FISSURES}` },
+    ${FISSURES}
+    float joint = vS.x * smoothstep(0.62, 0.40, cavity) + max(vS.x - 0.45, 0.0) * 0.5;
+    glow += ember(joint * 0.86) + rock * vec3(1.0, 0.32, 0.05) * vS.x * 2.4;` },
   cinderColumns: { ...own, ...low('0.05'), body: /* glsl */ `
     float h = vW.y - LAKE, eye = distance(cameraPosition, vW);
     vec4 a = tri(vW, n, 0.017), b = tri(vW, n, 0.083);

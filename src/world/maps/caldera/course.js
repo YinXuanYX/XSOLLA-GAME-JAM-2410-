@@ -32,7 +32,7 @@ export default {
   turn: { at: ERUPTS, title: 'The mountain erupts', line: 'Every vent blows twice as fast' },
   deathY: LAKE_Y + 2, tube: TUBE, path,
   lanterns: [
-    ...beat(62, 368, 61.2), ...beat(432, 842, 68.3, { start: 'left', r: 7.5, u: 15 }), ...beat(912, 1908, 66.4, { start: 'left' }),
+    ...beat(62, 368, 61.2), ...beat(432, 846, 59, { start: 'left', r: 7.5, u: 15 }), ...beat(912, 1908, 66.4, { start: 'left' }),
     ...beat(1972, 2230, 64, { start: 'left', u: 14 }), ...beat(2290, 2570, 56, { start: 'right' }), ...beat(2836, 3340, 66, { start: 'right', r: 8 }),
   ],
   gates: [
@@ -66,11 +66,11 @@ export default {
     ['cinderPad', 0, 0, -1.6, { fixed: true }],
     ['forgeGate', 48, 0, -16],
     // The drop.
-    ['fang2', 150, -78, -56], ['fang1', 176, 74, -58], ['organ2', 246, -76, -48], ['shelf', 282, 112, -30], ['scree1', 282, 106, -28, { fixed: true }],
+    ['fang2', 150, -78, -56], ['fang1', 176, 74, -58], ['organ2', 246, -76, -48], ['gauntlet', null, 0, 0, { world: [104, -30, -352], yaw: 2.2, tilt: 0.10, scale: 1.75, fixed: true }], ['shelf', 214, 122, -40, { scale: 0.8 }], ['scree1', 282, 106, -28, { fixed: true }],
     ['fang3', 338, -58, -34, { yaw: 2 }], ['rockArch1', 424, 0, -15], ['organ1', 452, 66, -20, { yaw: 1 }],
     // The Skillet, and the Fang with a way round either side.
-    ['raft1', 506, -34, -9, { yaw: 1 }], ['raft2', 540, 46, -8], ['organ3', 590, -62, -12], ['raft3', 640, 44, -7, { yaw: 2 }],
-    ['fang2', 690, -60, -12, { fixed: true, yaw: 1.4 }], ['fang3', 726, 62, -14, { yaw: 4 }], ['raft2', 786, 34, -14, { yaw: 3 }], ['organ2', 822, -86, -30, { yaw: 2 }], ['fang1', 838, 88, -36, { yaw: 1 }],
+    ['raft1', 506, -34, -9, { yaw: 1 }], ['raft2', 540, 46, -8], ['organ3', 590, -62, -12], 
+    ['ribcage', 694, 2, -14, { fixed: true }], ['fang2', 712, -112, -26, { fixed: true, yaw: 1.4, scale: 1.25 }], ['fang3', 660, 96, -22, { yaw: 4 }], ['raft2', 786, 34, -14, { yaw: 3 }], ['organ2', 822, -86, -30, { yaw: 2 }], ['fang1', 838, 88, -36, { yaw: 1 }],
     // The Chain Hall.
     ...[[916, 1, 4], [998, 2, 1], [1080, 4, 1], [1162, 1, 4]].flatMap(([s, left, right], i) => [
       [`pillar${left}`, s, -47, -8, { fixed: true, yaw: (i % 2) * Math.PI }], [`pillar${right}`, s, 47, -8, { fixed: true, yaw: ((i + 1) % 2) * Math.PI }],
@@ -90,16 +90,17 @@ export default {
     ['beacon', null, 0, 0, { world: [-20, 32.5, -1530], fixed: true }], ['beacon', null, 0, 0, { world: [26, 32.5, -1534], fixed: true }],
     // Something to hook on the far side, for whoever came over the top.
     ['pillar2', null, 0, 0, { world: [-46, -18, -1690], yaw: 0.5, fixed: true }], ['fang1', null, 0, 0, { world: [104, -36, -1700], yaw: 1, fixed: true }],
-    ['organ1', 1450, -66, -40], ['organ2', 1590, -80, -34, { yaw: 1 }], ['fang1', 1716, -72, -36, { yaw: 3 }], ['fang2', 1840, -80, -34, { yaw: 1 }],
+    ['organ1', 1450, -66, -40], ['organ2', 1590, -80, -34, { yaw: 1 }], ['helm', null, 0, 0, { world: [-214, -34, -1812], yaw: 0.22, tilt: 0.09, fixed: true }],
     // The Throat.
     ['throat', null, 0, 0, { world: [0, 0, 0] }],
     // The Bellows and the dive.
-    ['fang4', 2340, -88, -44, { yaw: 1 }], ['fang2', 2400, 96, -64, { yaw: 3 }], ['organ2', 2320, 74, -46, { yaw: 1 }],
+    ['fang4', 2310, -94, -44, { yaw: 1 }], ['furnace1', null, 0, 0, { world: [-14, 148, -2150], fixed: true }], ['furnace2', null, 0, 0, { world: [150, 110, -2196], tilt: -0.16, fixed: true }], ['furnace1', null, 0, 0, { world: [-88, 104, -2262], yaw: 2, scale: 0.8, tilt: 0.05, fixed: true }],
     ['fang4', 2570, 88, -96, { yaw: 3.6 }], ['fang4', 2670, -90, -96, { yaw: 5, scale: 1.1 }], ['fang2', 2740, 84, -40, { yaw: 2 }],
     // The Cinder Field.
     ['fang1', 2900, -54, -24, { fixed: true, yaw: 2.2 }], ['organ3', 2970, 60, -22], ['raft2', 2972, -36, -20, { yaw: 1 }], ['organ1', 3050, 74, -26, { yaw: 3 }],
     ['fang3', 3070, -68, -24, { yaw: 1 }], ['pillar2', 3160, -56, -28, { fixed: true, yaw: Math.PI / 2 }], ['pillar3', 3160, 56, -28, { fixed: true }], ['pillar1', 3256, -62, -18, { fixed: true }], ['pillar4', 3256, 62, -18, { fixed: true }],
     ['ruin2', 3098, 34, -34, { yaw: 0.4 }], ['ruin1', 3208, -40, -44, { yaw: 1.1 }],
+    ['greatChain', 2996, 0, 0, { fixed: true }],
     ['chainSpan', 3256, 0, 48, { scale: 1.3, fixed: true }],
     // The Anvil.
     ['anvil', 9999, 0, -20, { ahead: 92, fixed: true }], ['blade', 9999, 14, -18.6, { ahead: 109, yaw: 0.05, pitch: 0.28, fixed: true }], ['anvilRock', 9999, 0, -65, { ahead: 104 }], ['hammer', 9999, 96, -52, { ahead: 96, yaw: 0.7, tilt: 0.5, fixed: true }],

@@ -11,7 +11,7 @@ import { SKYLIGHTS, farRocks } from './prefabs.js';
 import { coarsen } from './shapes.js';
 import { Haze, Shafts, Smoke } from './smoke.js';
 import { Lite } from './lite.js';
-import { Crater, VENT, plainCrater, runs } from './wall.js';
+import { Crater, VENT, coneRuns, plainCrater, spills } from './wall.js';
 
 const HOLE = new THREE.Vector3(0.46, 0.66, -0.76).normalize();
 const JETS = [1, 2, 3];
@@ -22,12 +22,14 @@ export class Decor {
     this.level = level;
     this.root = new THREE.Group();
     this.fx = new THREE.Group();
+    const sheets = spills();
     this.falls = new Falls(level.placements.flatMap(({ prefab, matrix, scale }) => (prefab.falls ?? []).map((f) => ({
       at: new THREE.Vector3(...f.at).applyMatrix4(matrix), dir: new THREE.Vector3(...f.dir).transformDirection(matrix).setY(0).normalize(),
       width: f.width * scale, thick: f.thick, speed: f.speed, lift: f.lift ?? 0,
-    }))), runs());
+    }))), coneRuns(), sheets);
     this.lake = new Lake(level, [
       ...this.falls.list.map(({ foot, width }) => ({ x: foot.x, z: foot.z, reach: 26 + width * 1.6 })),
+      ...sheets.map(({ foot, width }) => ({ x: foot.x, z: foot.z, reach: 40 + width * 2.4 })),
       ...level.pads.map(({ position: p, radius }) => ({ x: p.x, z: p.z, reach: radius * 2.7 })),
     ]);
     this.sky = new EmberSky(VENT, HOLE);
