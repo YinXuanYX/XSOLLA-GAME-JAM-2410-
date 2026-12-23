@@ -9,7 +9,7 @@ import { AutoQuality, softwareRenderer, startingPreset } from './render/auto.js'
 import { resolveQuality, tierName } from './render/quality.js';
 import { COURSES, COURSE_LIST, RACE_LIST } from './world/courses.js';
 import { Level } from './world/level.js';
-import { ahead } from './world/ahead.js';
+import { ahead, opened } from './world/ahead.js';
 import { LevelView, shipSilhouette } from './world/view.js';
 import { PLAYER_UNIFORM, dress } from './world/foliage.js';
 import { prefab } from './world/prefabs.js';
@@ -163,17 +163,22 @@ function setBiome(name) {
 const alone = (level) => (level.course.race ? new Racer(level, { solo: true }) : new Run(level));
 
 const levels = new Map();
-// Resolves once map `id` can be loaded without holding up the page.
-const ready = (id) => (levels.has(id) ? Promise.resolve() : ahead(id, pipeline.quality));
+// Resolves once map `id` can be loaded without holding up the page, in the quality it will open with.
+const ready = (id) => ahead(id, resolveQuality(save.settings));
 
 function load(id) {
   if (state.level?.course.id === id) return;
   state.view?.dispose();
+  state.view = null;
+  state.auto?.reset();
+  // A higher preset that is due starts here, before anything of the new map is built.
+  if (state.adaptive && state.auto) applySettings();
   if (!levels.has(id)) levels.set(id, new Level(COURSES[id], baked[id]));
   const level = levels.get(id);
   setBiome(level.course.biome);
   const view = new LevelView(level, atmosphere);
   view.setQuality(pipeline.quality);
+  opened(id, pipeline.quality);
   scene.add(view.root);
   pipeline.fx.add(view.fx);
   pipeline.setCourse(level.track);
@@ -181,8 +186,6 @@ function load(id) {
   lightning.life = 0;
   lightning.update(0);
   state.driftKey = null;
-  state.auto?.reset();
-  if (state.adaptive && state.auto) applySettings();
   pipeline.tick = 0;
   // Async polling can outlive a course and inspect materials already disposed.
   if (state.auto && !pipeline.quality.light) compile(false);
