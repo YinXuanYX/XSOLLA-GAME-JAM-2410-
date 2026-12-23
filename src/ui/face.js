@@ -5,7 +5,7 @@ import { COLORS } from '../net/protocol.js';
 
 const css = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
 // Towards white above 0, towards black below.
-const tone = (hex, by) => {
+export const tone = (hex, by) => {
   const to = by > 0 ? 255 : 0, k = Math.abs(by);
   return css([16, 8, 0].reduce((all, at) => { const c = (hex >> at) & 255; return all | (Math.round(c + (to - c) * k) << at); }, 0));
 };

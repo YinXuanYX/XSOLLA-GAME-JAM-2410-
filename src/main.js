@@ -28,6 +28,7 @@ import { Ghost, Recorder, Save, medalFor, nextMedal, slotOf } from './game/save.
 import { moveIn } from './game/moved.js';
 import { Profile } from './game/profile.js';
 import { Account } from './game/account.js';
+import { Wardrobe } from './game/wardrobe.js';
 import { Avatar } from './actors/Avatar.js';
 import { AudioEngine } from './audio/AudioEngine.js';
 import { UI } from './ui/UI.js';
@@ -98,13 +99,16 @@ const ui = new UI({
   },
   onPress: (action) => press(action),
   onRace: (action, data) => race.act(action, data),
+  onProfile: (action, data) => wardrobe[action](data),
 });
 ui.setInput(handheld ? 'touch' : 'mouse');
 const account = new Account({ save, profile, courses: COURSE_LIST, mouse: () => ui.input === 'mouse' });
+const wardrobe = new Wardrobe({ state, avatar, effects, camera, drawn, room: () => ui.profile.box, calm: matchMedia('(prefers-reduced-motion: reduce)') });
+ui.join({ profile, save, account, courses: COURSE_LIST });
 // Settings and records change here, in another tab or on another device.
 save.listen((what) => {
   if (what === 'settings') applySettings();
-  else if (state.mode === 'menu' && !state.loading && ['title', 'courses'].includes(ui.$('.menu').dataset.view) && !ui.root.matches('.sheet-open, .editing')) showMenu();
+  else if (state.mode === 'menu') ui.showRecords(save.records);
 });
 profile.listen(() => { if (state.mode === 'menu') suitUp(); });
 
@@ -605,7 +609,7 @@ function complete(e) {
   // The autopilot is no player, so its runs stay out of accounts. Our own browser checks need them there.
   const auto = Boolean(state.pilot) && !import.meta.env.DEV;
   const { better, medal, run: flown } = save.submit(course, value, run.splits.slice(), recorder.data.slice(), auto);
-  const placed = account.finish(course, flown);
+  const sent = account.finish(course, flown), placed = auto ? null : sent;
   const shown = level.endless ? medalFor(course, value) : medal;
   state.mode = 'finishing';
   state.slow = 0.22;
@@ -696,16 +700,17 @@ function frame(dt) {
   }
   const flown = race.before(dt);
   if (state.mode !== 'paused') {
-    if (flown) simulate(dt);
+    if (wardrobe.open) wardrobe.update(dt);
+    else if (flown) simulate(dt);
     for (const e of state.run.drain()) react(e);
   }
-  const { run, level, view } = state;
+  const { level, view } = state, run = wardrobe.run ?? state.run;
   const live = state.mode === 'playing' || state.mode === 'finishing' || state.mode === 'results';
   const step = state.mode === 'paused' ? 0 : dt * state.slow;
   const { flight } = run;
 
   if (state.mode === 'menu') {
-    director.update(dt, drawn, flight.velocity, level, run.s, state.time);
+    if (!wardrobe.open) director.update(dt, drawn, flight.velocity, level, run.s, state.time);
     if (run.state === 'finished' && (state.menuDone -= dt) < 0) attract();
   } else if (state.mode !== 'paused') {
     if (state.pilot) {
@@ -723,7 +728,7 @@ function frame(dt) {
   state.burst = Math.max(0, state.burst - step * 1.8);
   Object.assign(avatarState, { velocity: flight.velocity, yaw: chase.yaw, pitch: chase.pitch, hooks: flight.hooks, grounded: flight.grounded, flow: run.flow, burst: state.burst });
   if (state.mode === 'menu') { avatarState.yaw = state.pilot.yaw; avatarState.pitch = state.pilot.pitch; }
-  if (step > 0 && avatar.object3D.visible && !(race.active && state.mode === 'results')) avatar.update(step, avatarState);
+  if (step > 0 && avatar.object3D.visible && !wardrobe.open && !(race.active && state.mode === 'results')) avatar.update(step, avatarState);
   race.camera(dt);
   if (state.ghost && live) {
     const on = state.ghost.sample(run.time, ghostP, ghostV) && ghostP.distanceTo(drawn) > 5;
@@ -733,7 +738,7 @@ function frame(dt) {
   if (run.rapid > 0 && step > 0) {
     effects.spray(_v.copy(drawn).setY(drawn.y - 1), WHITE, { count: Math.ceil(step * 240), speed: 7, size: 0.11, life: 0.28, carry: _dir.copy(flight.velocity).multiplyScalar(0.74) });
   }
-  effects.update(step, { muzzle: (side, out) => avatar.getMuzzle(side, out), hooks: flight.hooks, velocity: state.mode === 'menu' ? _zero : flight.velocity });
+  if (!wardrobe.open) effects.update(step, { muzzle: (side, out) => avatar.getMuzzle(side, out), hooks: flight.hooks, velocity: state.mode === 'menu' ? _zero : flight.velocity });
   PLAYER_UNIFORM.value.set([drawn.x, drawn.y - 1, drawn.z]);
   atmosphere.update(dt, state.time, camera, _v.copy(camera.position).addScaledVector(camera.getWorldDirection(_dir).setY(0).normalize(), atmosphere.shadowRadius * 0.62).setY(drawn.y - 8));
   view.guiding = state.mode === 'playing' && !state.overlay && (!race.active || race.flying);
@@ -980,7 +985,7 @@ const race = new RaceMode({
   compile: settle,
 });
 
-window.game = { race, bench, strike, lightning, state, play, menu, restart, seek, view, chase, pipeline, atmosphere, renderer, scene, camera, audio, ui, save, profile, account, avatar, THREE };
+window.game = { race, bench, wardrobe, strike, lightning, state, play, menu, restart, seek, view, chase, pipeline, atmosphere, renderer, scene, camera, audio, ui, save, profile, account, avatar, THREE };
 
 function measureBoot() {
   const gl = renderer.getContext(), pixel = new Uint8Array(4), times = [];
@@ -1033,6 +1038,13 @@ applySettings();
 if (params.has('course')) await play(Number(params.get('course')));
 else menu();
 if (params.has('room')) race.enter(params.get('room'));
+if (params.has('open')) {
+  // Back from Google in this tab. The account has read `signin` by now, so a reload starts clean.
+  ui.visit(params.get('open'));
+  const url = new URL(location.href);
+  for (const key of ['open', 'signin']) url.searchParams.delete(key);
+  history.replaceState(null, '', url);
+}
 document.getElementById('boot').classList.add('done');
 setTimeout(() => document.getElementById('boot')?.remove(), 900);
 last = performance.now();

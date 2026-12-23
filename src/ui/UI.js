@@ -6,12 +6,16 @@ import '@fontsource/barlow/500.css';
 import '@fontsource/barlow/600.css';
 import './ui.css';
 import './touch.css';
+import { Board } from './Board.js';
 import { Hud } from './Hud.js';
+import { Profile } from './Profile.js';
 import { Settings } from './Settings.js';
 import { Touch } from './Touch.js';
 import { LayoutEditor } from './LayoutEditor.js';
 import { RaceUI } from './RaceUI.js';
+import './account.css';
 import { normalise } from './layout.js';
+import { runLine } from './standing.js';
 import { slotOf } from '../game/save.js';
 import { logo, medal, keycap, slidersIcon, cloudBank } from './art.js';
 import { formatTime, formatScore, formatMetres, formatDelta, medalName, MEDALS, escapeHtml } from './format.js';
@@ -36,7 +40,7 @@ const MENU = [
   { act: 'courses', name: 'Play', line: 'Fly a course alone, beat your time and earn medals.' },
   { act: 'soon', name: 'Ranked', soon: true, line: 'Ranked races are still being built.' },
   { act: 'race-open', name: 'Custom lobby', line: 'Race friends online, up to eight people.' },
-  { act: 'soon', name: 'Profile', soon: true, line: 'Your profile is still being built.' },
+  { act: 'profile', name: 'Profile', line: 'Your look, your best runs and your account.' },
   { act: 'soon', name: 'Shop', soon: true, line: 'The shop is still being built.' },
 ];
 const mainHtml = ({ act, name, soon }, i) => `<button class="main${soon ? ' is-soon' : ''}" data-act="${act}" data-main="${i}">
@@ -65,6 +69,7 @@ export class UI {
   #readyAt = 0;
   #current = null;
   #opener = null;
+  #sheet = null;
   #led = 'courses';
   #editFrom = null;
   #courseId = null;
@@ -91,6 +96,9 @@ export class UI {
     this.root = document.createElement('div');
     this.root.className = 'soar-ui';
     this.race = new RaceUI(this.#raceHost());
+    const host = { items: () => this.#items(), focus: (item) => this.#focus(item), keep: () => this.#keep(), emit: (action, data) => handlers.onProfile?.(action, data) };
+    this.profile = new Profile(host);
+    this.board = new Board(host);
     this.root.innerHTML = `
       <section class="screen menu" data-view="title">
         <div class="scrim scrim-top"></div><div class="scrim scrim-menu"></div><div class="scrim scrim-title"></div>
@@ -102,6 +110,7 @@ export class UI {
         <p class="flying"><small>Now flying</small><b></b></p>
         <p class="fine"><a href="/privacy.html" target="_blank" rel="noopener">Privacy</a><a href="/terms.html" target="_blank" rel="noopener">Terms</a></p>
         <p class="turn" data-on="touch">Turn your phone sideways for a wider view.</p>
+        <button class="link to-board" data-act="board">${keycap('L')}<span>Leaderboard</span></button>
         <button class="link to-settings" data-act="settings">${slidersIcon()}<span>Settings</span></button>
         <nav class="courses" aria-label="Courses"></nav>
         <div class="foot" data-on="mouse">${legend()}<span class="go">${keycap('Enter')}Fly</span></div>
@@ -127,7 +136,8 @@ export class UI {
       <div class="veil">${cloudBank()}<i></i></div>`;
     this.root.prepend(this.hud.el, this.race.hud.el, this.touch.el, this.race.hud.top);
     this.race.mount(this.root);
-    this.root.querySelector('.veil').before(this.settings.el, this.editor.el);
+    this.root.querySelector('.menu .logo').before(this.profile.el);
+    this.root.querySelector('.veil').before(this.settings.el, this.board.el, this.editor.el);
     this.$ = (selector) => this.root.querySelector(selector);
     this.setInput('mouse');
     document.body.append(this.root);
@@ -141,7 +151,7 @@ export class UI {
     this.root.addEventListener('pointermove', (e) => {
       // The mouse drifting over a button must not take the focus from someone typing.
       if (e.pointerType === 'touch' || document.activeElement?.matches('input[type="text"]')) return;
-      const item = e.target.closest('button, label.row');
+      const item = e.target.closest('button, a, label.row');
       if (!item) return;
       const target = item.matches('label') ? item.querySelector('input') : item;
       if (this.#items().includes(target)) this.#focus(target);
@@ -160,10 +170,37 @@ export class UI {
     if (this.#current && !displayed(this.#current)) this.#focus(this.#items()[0], true);
   }
 
+  // Whose account, name and best runs the screens are about: src/game/{account,profile,save}.js, and every course there is.
+  join(owners) {
+    this.account = owners.account;
+    this.profile.join(owners);
+    this.board.join(owners);
+    owners.account.listen(() => this.#paintPlace());
+  }
+
   showMenu({ courses, records = {}, settings }) {
     this.courses = courses;
     if (settings) this.settings.load(settings);
-    this.$('.courses').innerHTML = courses.map((course) => {
+    this.showRecords(records);
+    if (!courses.some((c) => c.id === this.#courseId)) {
+      this.#courseId = (courses.find((c) => !records[slotOf(c)]) || courses[0]).id;
+    }
+    this.root.dataset.biome = '';
+    this.#go('menu');
+    if (this.#menuView === 'courses') this.#showCourses();
+    else this.#showTitle();
+  }
+
+  // Goes to a place by its name in the address: `profile`, or `board-3` for the leaderboard of map 3.
+  visit(place) {
+    const course = this.courses.find(({ id }) => place === `board-${id}`);
+    if (course) { this.#courseId = course.id; this.#showCourses(); this.#openBoard(course); } else if (place === 'profile') this.#showProfile();
+  }
+
+  // Best runs can change at any time, by signing in for one.
+  showRecords(records) {
+    if (!this.courses) return;
+    this.$('.courses').innerHTML = this.courses.map((course) => {
       const record = records[slotOf(course)];
       const next = nextMedal(course, record);
       const best = record?.best ? `<b>${formatScore(course, record.best)}</b>` : course.endless ? 'No run yet' : 'No time yet';
@@ -176,13 +213,7 @@ export class UI {
           ? `<span class="course-next">${medalName(next.name)} ${formatScore(course, next.time)}</span>` : ''}</span>
       </button>`;
     }).join('');
-    if (!courses.some((c) => c.id === this.#courseId)) {
-      this.#courseId = (courses.find((c) => !records[slotOf(c)]) || courses[0]).id;
-    }
-    this.root.dataset.biome = '';
-    this.#go('menu');
-    if (this.#menuView === 'courses') this.#showCourses();
-    else this.#showTitle();
+    this.#keep();
   }
 
   // The course the bot behind the menu is flying.
@@ -216,6 +247,8 @@ export class UI {
     this.root.dataset.biome = result.course.biome;
     this.$('.results').innerHTML = resultsHtml(result);
     this.hud.hint(null);
+    this.#paintPlace();
+    result.placed?.then((answer) => { result.answer = answer; this.#paintPlace(); });
     this.#go('results', RESULTS_GUARD_MS);
     this.#focus(this.$('.actions button'), true);
   }
@@ -251,12 +284,22 @@ export class UI {
     return state.animation.finished;
   }
 
-  get #sheetOpen() { return this.root.classList.contains('sheet-open'); }
+  // How this run stands on the leaderboard, as far as we know by now.
+  #paintPlace() {
+    const { result } = this, line = this.$('.res-place');
+    if (!line || !this.account) return;
+    const text = result.placed ? runLine(this.account, { answer: result.answer, place: this.account.placeOf(result.course), better: result.isBest }) : null;
+    line.hidden = !text;
+    line.querySelector('span').textContent = text ?? '';
+  }
+
   get #editing() { return this.root.classList.contains('editing'); }
+  get #dresser() { return this.#screen === 'menu' && this.#menuView === 'profile' ? this.profile : null; }
 
   #go(screen, guard = 0) {
     if (this.#editing) this.editor.cancel();
-    this.#closeSettings(false);
+    this.#closeSheet(false);
+    if (screen !== 'menu' && this.#menuView === 'profile') this.#view('title');
     this.touch.release();
     this.#screen = screen;
     // A key press that caused this call must not also act on the new screen.
@@ -268,18 +311,24 @@ export class UI {
     this.#setInert();
   }
 
-  // Only the layer on top takes input: the editor, then the settings sheet, then the screen.
+  // Only the layer on top takes input: the editor, then an open sheet, then the screen.
   #setInert() {
-    const editing = this.#editing, sheet = this.#sheetOpen;
-    this.settings.el.inert = !sheet || editing;
+    const editing = this.#editing, sheet = Boolean(this.#sheet);
+    for (const each of [this.settings, this.board]) each.el.inert = this.#sheet !== each || editing;
     this.race.chat.el.inert = sheet || editing;
     for (const node of this.root.querySelectorAll('.screen')) node.inert = sheet || editing || !node.classList.contains('on');
   }
 
+  // The courier is only in the dressing room while the Profile screen is up.
+  #view(view) {
+    const { dataset } = this.$('.menu'), was = dataset.view;
+    this.#menuView = dataset.view = view;
+    if (was !== view && [was, view].includes('profile')) this.handlers.onProfile?.(view === 'profile' ? 'enter' : 'leave');
+  }
+
   // Coming back from a place puts the focus on the entry that led there.
   #showTitle() {
-    this.#menuView = 'title';
-    this.$('.menu').dataset.view = 'title';
+    this.#view('title');
     this.#focus(this.$(`.main[data-act="${this.#led}"]`), true);
   }
 
@@ -290,19 +339,24 @@ export class UI {
   }
 
   #showCourses() {
-    this.#menuView = 'courses';
     this.#led = 'courses';
-    this.$('.menu').dataset.view = 'courses';
+    this.#view('courses');
     this.#focus(this.$(`.course[data-id="${this.#courseId}"]`), true);
     this.#current?.scrollIntoView({ block: 'nearest' });
   }
 
   #showRace() {
     if (this.#menuView === 'race' && this.#current) return;
-    this.#menuView = 'race';
     this.#led = 'race-open';
-    this.$('.menu').dataset.view = 'race';
+    this.#view('race');
     this.#focus(this.race.homeFirst, true);
+  }
+
+  #showProfile() {
+    this.#led = 'profile';
+    this.profile.enter();
+    this.#view('profile');
+    this.#focus(this.profile.first, true);
   }
 
   // What the race screens may ask of the rest of the interface.
@@ -314,7 +368,7 @@ export class UI {
       get screen() { return ui.#screen; },
       get view() { return ui.#menuView; },
       get current() { return ui.#current; },
-      get sheet() { return ui.#sheetOpen; },
+      get sheet() { return Boolean(ui.#sheet); },
       emit: (action, data) => this.handlers.onRace?.(action, data),
       select: () => this.handlers.onSelect?.(),
       items: () => this.#items(),
@@ -330,18 +384,44 @@ export class UI {
     };
   }
 
-  #openSettings() {
+  #openSheet(sheet) {
     this.#opener = this.#current;
+    this.#sheet = sheet;
+    sheet.el.classList.add('on');
     this.root.classList.add('sheet-open');
     this.#setInert();
-    this.#focus(this.#items()[0], true);
+    this.#focus(sheet.first ?? this.#items()[0], true);
   }
 
-  #closeSettings(restore = true) {
-    if (!this.#sheetOpen) return;
+  #closeSheet(restore = true) {
+    if (!this.#sheet) return;
+    this.#sheet.el.classList.remove('on');
+    this.#sheet = null;
     this.root.classList.remove('sheet-open');
     this.#setInert();
-    if (restore && this.#opener) this.#focus(this.#opener, true);
+    if (!restore || !this.#opener) return;
+    this.#setCurrent(this.#opener);
+    if (this.#opener.isConnected) this.#opener.focus({ preventScroll: true }); else this.#keep();
+  }
+
+  // The map a button is about: its own, the one just flown, or the card with the focus.
+  #boardOf({ dataset }) {
+    const id = dataset.board ? Number(dataset.board) : this.#screen === 'results' ? this.result.course.id : this.#courseId;
+    return this.board.courses.find((c) => c.id === id);
+  }
+
+  #openBoard(course) {
+    if (this.#sheet) return;
+    this.board.show(course);
+    this.#openSheet(this.board);
+  }
+
+  // News from the server or another tab can draw what had the focus anew, or take it away.
+  #keep() {
+    const items = this.#items(), was = this.#current;
+    if (!was || items.includes(was)) return;
+    const { act, id } = was.dataset, same = items.find((n) => act && n.dataset.act === act && n.dataset.id === id);
+    this.#focus(same ?? (this.#sheet ?? this.#dresser)?.first ?? items[0], true);
   }
 
   #openEditor() {
@@ -366,8 +446,14 @@ export class UI {
     switch (button.dataset.act) {
       case 'courses': return this.#showCourses();
       case 'soon': return this.#soon(button);
-      case 'settings': return this.#openSettings();
-      case 'close': return this.#closeSettings();
+      case 'profile': return this.#showProfile();
+      case 'back': return this.#showTitle();
+      case 'settings': return this.#openSheet(this.settings);
+      case 'close': return this.#closeSheet();
+      case 'board': return this.#openBoard(this.#boardOf(button));
+      case 'board-turn': return this.board.turn(Number(button.dataset.step));
+      case 'board-retry': return this.board.retry();
+      case 'sign-in': return this.account.signIn(this.#sheet === this.board ? `board-${this.board.course.id}` : 'profile');
       case 'layout': return this.#openEditor();
       case 'start': return this.#start(Number(button.dataset.id));
       case 'resume': return handlers.onResume?.();
@@ -375,7 +461,7 @@ export class UI {
       case 'next': return this.#start(this.result.nextCourseId);
       case 'to-courses': this.#menuView = 'courses'; return handlers.onMenu?.();
       case 'to-title': this.#menuView = 'title'; return handlers.onMenu?.();
-      default: this.race.act(button.dataset.act, button);
+      default: (button.dataset.act.startsWith('me-') ? this.profile : this.race).act(button.dataset.act, button);
     }
   }
 
@@ -388,21 +474,23 @@ export class UI {
   // Everything the arrow keys can reach on the visible screen, in order.
   #items() {
     if (this.#editing) return [];
-    if (this.#sheetOpen) return this.settings.items.filter(displayed);
+    if (this.#sheet) return this.#sheet.items.filter(displayed);
     const race = this.race.items(this.#screen, this.#menuView);
     if (race) return race.filter(displayed);
     const selector = {
-      menu: this.#menuView === 'title' ? '.main, .to-settings' : '.course, .to-settings',
+      menu: { title: '.main, .to-settings', courses: '.to-board, .to-settings, .course', profile: '.dresser :is(button, input, a), .to-settings' }[this.#menuView],
       pause: '.entry',
-      results: '.actions button',
+      results: '.res-place, .actions button',
     }[this.#screen];
     return selector ? [...this.root.querySelectorAll(selector)].filter(displayed) : [];
   }
 
   #setCurrent(item) {
-    this.#current?.closest('.row, .field, button')?.classList.remove('is-focus');
+    const mark = (node, on) => (node?.closest('.row, .field, button') ?? node)?.classList.toggle('is-focus', on);
+    mark(this.#current, false);
     this.#current = item;
-    item?.closest('.row, .field, button')?.classList.add('is-focus');
+    mark(item, true);
+    if (item?.matches('.course')) this.#courseId = Number(item.dataset.id);
     if (item?.dataset.main) this.$('.main-line').textContent = MENU[item.dataset.main].line;
   }
 
@@ -439,7 +527,9 @@ export class UI {
       if (e.code === 'Escape') { e.preventDefault(); this.handlers.onSelect?.(); this.editor.cancel(); }
       return;
     }
-    const sheet = this.#sheetOpen;
+    const sheet = this.#sheet;
+    if ((sheet ?? this.#dresser)?.key?.(e, this.#current)) return e.preventDefault();
+    if (this.#dresser && e.target.matches?.('input[type="text"]')) return;
     if (!sheet && this.race.items(this.#screen, this.#menuView)) {
       if (this.race.key(e, this.#current)) return e.preventDefault();
       if (e.target.matches?.('input')) return;
@@ -461,25 +551,27 @@ export class UI {
           else this.#move(1);
           return true;
         case 'ArrowLeft': case 'KeyA':
-          if (sheet) this.settings.step(this.#current, -1); else this.#move(-1);
+          if (sheet) sheet.step(this.#current, -1); else this.#move(-1);
           return true;
         case 'ArrowRight': case 'KeyD':
-          if (sheet) this.settings.step(this.#current, 1); else this.#move(1);
+          if (sheet) sheet.step(this.#current, 1); else this.#move(1);
           return true;
         case 'Enter': case 'NumpadEnter': case 'Space':
           if (e.repeat) return true;
-          if (this.#current?.matches('button')) this.#current.click();
+          if (this.#current?.matches('button, a')) this.#current.click();
           return true;
       }
       if (e.repeat) return false;
       if (e.code === 'Escape') {
-        if (sheet) { this.handlers.onSelect?.(); this.#closeSettings(); return true; }
-        if (inCourses) { this.handlers.onSelect?.(); this.#showTitle(); return true; }
+        if (sheet) { this.handlers.onSelect?.(); this.#closeSheet(); return true; }
+        if (inCourses || this.#dresser) { this.handlers.onSelect?.(); this.#showTitle(); return true; }
         if (this.#screen === 'pause') return press('[data-act="resume"]');
         if (this.#screen === 'results') return press('.actions [data-act="to-courses"]');
         return false;
       }
       if (sheet) return false;
+      if (e.code === 'KeyL' && inCourses) return press('.to-board');
+      if (e.code === 'KeyL' && this.#screen === 'results') return press('.res-place:not([hidden])');
       const digit = /^(?:Digit|Numpad)([0-9])$/.exec(e.code)?.[1];
       if (inCourses && digit) return press(`.course[data-id="${digit === '0' ? 10 : digit}"]`);
       if (inTitle && digit > 0) { this.#focus(this.$(`[data-main="${digit - 1}"]`), true); return press(`[data-main="${digit - 1}"]`); }
@@ -490,7 +582,6 @@ export class UI {
 
     const early = e.timeStamp < this.#readyAt;
     if (early ? ['Enter', 'Space'].includes(e.code) : run()) e.preventDefault();
-    if (inCourses && this.#current?.dataset.id) this.#courseId = Number(this.#current.dataset.id);
   }
 }
 
@@ -542,6 +633,7 @@ function resultsHtml(result) {
       <h2 class="res-course">${escapeHtml(course.name)}</h2>
       <p class="res-time">${big}</p>
       <p class="res-compare">${compare}</p>
+      <button class="link res-place" data-act="board" hidden>${keycap('L')}<span role="status"></span></button>
       <dl class="stats">${stats.map(([name, value], i) => `<div style="--i:${i}"><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl>
     </div>
     <div class="res-side">
