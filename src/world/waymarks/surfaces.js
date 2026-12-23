@@ -3,6 +3,7 @@ import { ATMOS, LIGHT_AIR_GLSL } from '../../render/atmosphere.js';
 import { registerLight } from '../../render/light.js';
 import { registerSurface, surfaceUniforms } from '../../render/surfaces.js';
 import { LAVA, LIT_GLSL } from '../maps/caldera/lava.js';
+import { M } from '../maps/candy/kit.js';
 import { CHEVRONS, MADE, SLOPE } from './kit.js';
 
 // `vS` is the place on the arrow in metres, so every material knows its chevrons. Light runs through them toward
@@ -19,6 +20,21 @@ float chevronGap(vec2 m) { return abs(alongWay(m) - clamp(floor(alongWay(m) + 0.
 #define chevronPulse(m) pulse(clamp(floor(alongWay(m) + 0.5), 0.0, 4.0))
 `;
 const own = (body, extra = {}) => ({ flat: 0, uniforms: () => ({}), pars: WAY, body, ...extra });
+
+const SWEET = /* glsl */ `
+// Share of a pixel \`w\` wide that a band from 0 to \`k\` covers, repeating every unit.
+float band(float x, float w, float k) { w = max(w, 1e-4); float a = x - 0.5 * w, b = x + 0.5 * w; return clamp((floor(b) * k + min(fract(b), k) - floor(a) * k - min(fract(a), k)) / w, 0.0, 1.0); }
+float dice(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+// Hundreds and thousands, a stick in most cells. Returns how much of one is here and which.
+float sticks(vec2 p, out float id) {
+  float best = 0.0; id = 0.0; vec2 cell = floor(p);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 c = cell + vec2(i, j); float r = dice(c); if (r > 0.62) continue;
+    vec2 o = p - c - 0.5 - (vec2(dice(c + 7.1), dice(c + 13.7)) - 0.5) * 0.7; float a = r * 41.0, s = sin(a), k = cos(a); o = vec2(o.x * k + o.y * s, o.y * k - o.x * s);
+    float here = smoothstep(0.125, 0.085, length(vec2(max(0.0, abs(o.x) - 0.25), o.y))); if (here > best) { best = here; id = fract(r * 91.7); }
+  }
+  return best;
+}`;
 
 const RECIPES = {
   // Hammered gold, dark in the dents, with chevrons of blue enamel set between thin gold walls.
@@ -129,6 +145,28 @@ const RECIPES = {
     float spot = max(length(dFdx(vS)), length(dFdy(vS))), near = 1.0 - smoothstep(0.04, 0.16, spot); vec2 g = abs(fract(vS / 1.1) - 0.5); float net = smoothstep(0.455, 0.49, max(g.x, g.y)) * near;
     float spill = smoothstep(2.4, 0.4, chevronGap(vS)) * chevronPulse(vS), heat = smoothstep(-2.0, 6.0, vS.x);
     col = vec3(0.006, 0.010, 0.018); rough = 0.12; metal = 0.0; glow = vec3(0.01, 0.10, 0.16) * (0.10 + net * 0.9) + mix(vec3(0.01, 0.22, 0.36), vec3(0.42, 0.15, 0.02), heat) * spill * 0.55;`),
+  // Everything sweet, built with the candy kit: each corner carries its colour and what it is made of. On glass and icing
+  // `vS` is the place on the arrow. The glass is dark and the icing bright, so it reads against pink clouds and pale sky.
+  waySweet: own(/* glsl */ `
+    int kind = int(floor(floor(vColor.a * 255.0 + 0.5) / 16.0) + 0.5); vec3 tint = vColor.rgb * vColor.rgb, v = normalize(cameraPosition - vW);
+    float look = clamp(abs(dot(v, n)), 0.0, 1.0), rim = pow(1.0 - look, 3.0); vec4 b = tri(vW, n, 0.09), d = tri(vW, n, 0.55); vec2 w = fwidth(vS);
+    col = tint; rough = 0.3; metal = 0.0; glow = tint * 0.05;
+    if (kind == ${M.STRIPE}) {
+      float x = vS.x + vS.y, wide = band(x, w.x + (w.y > 0.5 ? 0.0 : w.y), 0.5); col = mix(vec3(0.95, 0.90, 0.85), tint, wide); rough = 0.10 + 0.05 * d.r; bump = -wide * 0.01; glow = col * 0.07;
+    } else if (kind == ${M.JELLY}) {
+      float gap = chevronGap(vS), spill = smoothstep(2.9, 0.9, gap) * chevronPulse(vS), id, s = sticks(vS * 0.95, id) * (1.0 - smoothstep(0.10, 0.45, max(w.x, w.y))) * smoothstep(1.25, 1.5, gap);
+      vec3 stick = id < 0.25 ? vec3(0.98, 0.78, 0.16) : id < 0.5 ? vec3(0.20, 0.80, 0.62) : id < 0.75 ? vec3(0.95, 0.92, 0.88) : vec3(0.98, 0.44, 0.10);
+      col = mix(tint * mix(0.75, 1.2, b.r), stick, s); rough = mix(0.13 + 0.05 * d.r, 0.30, s); bump = b.r * 0.04 + s * 0.06; glow = mix(tint * (0.12 + 0.40 * rim) + vec3(0.85, 0.12, 0.05) * spill * 0.30, stick * 0.16, s);
+    } else if (kind == ${M.GLAZE}) {
+      // Combed along its length, and lit from inside as the light goes by.
+      float lit = chevronPulse(vS) - 0.25; col = tint * mix(0.92, 1.05, b.r); rough = 0.30 + 0.12 * d.r; bump = 0.030 * cos(chevronGap(vS) * 11.0); glow = tint * vec3(1.0, 0.88, 0.60) * (0.30 + 1.75 * lit);
+    } else if (kind == ${M.CREAM}) {
+      col *= mix(0.94, 1.04, b.r); rough = 0.48 + 0.10 * d.r; bump = b.r * 0.10; glow = tint * (0.07 + 0.06 * rim);
+    } else if (kind == ${M.WAFER}) {
+      vec2 c = abs(fract(vS) - 0.5), q = smoothstep(vec2(0.36) + w, vec2(0.30) - w, c); float pit = q.x * q.y * (1.0 - smoothstep(0.5, 1.4, max(w.x, w.y))); col *= mix(1.08, 0.60, pit) * mix(0.88, 1.08, b.r); rough = 0.82; bump = -pit * 0.20;
+    } else if (kind == ${M.CHOC}) {
+      col *= mix(0.80, 1.20, b.r); rough = 0.26 + 0.14 * d.r; bump = b.r * 0.05; glow = tint * vec3(1.0, 0.6, 0.45) * rim * 0.4;
+    } else { col *= mix(1.15, 0.72, b.r); rough = 0.86; bump = d.r * 0.05; }`, { colors: true, pars: WAY + SWEET }),
   // Only drawn on Low and Ultra Low, by the material below.
   wayPlain: own('col = vec3(0.3);'),
 };
@@ -138,9 +176,10 @@ const PAINT = {
   stone: [0.72, 0.66, 0.56], blue: [0.020, 0.075, 0.36], gold: [1.0, 0.60, 0.17], rock: [0.20, 0.25, 0.36], crystal: [0.05, 0.42, 0.85], cabinet: [0.055, 0.060, 0.080], tube: [1.0, 0.50, 0.10], iron: [0.050, 0.046, 0.050],
   lava: [1.4, 0.52, 0.07], paint: [0.88, 0.235, 0.045], wood: [0.36, 0.29, 0.21], rope: [0.36, 0.29, 0.18], steel: [0.20, 0.19, 0.19], earth: [0.11, 0.10, 0.12], cyan: [0.08, 0.85, 1.15], cream: [0.95, 0.89, 0.74],
   ion: [0.06, 0.74, 1.10], alloy: [0.070, 0.080, 0.110], teal: [0.015, 0.190, 0.200],
+  choco: [0.060, 0.024, 0.013], sugar: [0.52, 0.012, 0.115], icing: [0.95, 0.90, 0.85], berry: [0.62, 0.030, 0.150], lemon: [1.0, 0.78, 0.15], mint: [0.24, 0.78, 0.55], wafer: [0.78, 0.50, 0.22],
 };
 // How much of the colour is its own light at rest, and how much more the running light adds.
-const SHINE = { gold: [0.12, 0.8], crystal: [0.5, 1.7], tube: [0.45, 1.7], lava: [0.9, 0.7], cyan: [1, 0], cream: [0.05, 0.5], ion: [0.45, 1.7] };
+const SHINE = { gold: [0.12, 0.8], crystal: [0.5, 1.7], tube: [0.45, 1.7], lava: [0.9, 0.7], cyan: [1, 0], cream: [0.05, 0.5], ion: [0.45, 1.7], sugar: [0.20, 0.12], lemon: [0.34, 1.3] };
 const names = Object.entries(MADE).sort((a, b) => a[1] - b[1]).map(([name]) => name);
 const list = (of) => names.map(of).join(', ');
 let low = null;

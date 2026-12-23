@@ -55,6 +55,7 @@ html {
 .soar-ui[data-biome="cosmos"] { --ink: 12 12 42; }
 .soar-ui[data-biome="gorge"] { --ink: 48 18 14; }
 .soar-ui[data-biome="atlantis"] { --ink: 3 24 49; }
+.soar-ui[data-biome="candy"] { --ink: 66 16 54; }
 
 .soar-ui *, .soar-ui *::before, .soar-ui *::after { box-sizing: border-box; }
 .soar-ui :is(h1, h2, h3, p, ul, ol, dl, dd) { margin: 0; padding: 0; font-weight: inherit; }
@@ -599,6 +600,7 @@ html {
 .soar-ui[data-biome="cosmos"] .veil { color: #453a86; }
 .soar-ui[data-biome="gorge"] .veil { color: #c8703f; }
 .soar-ui[data-biome="atlantis"] .veil { color: #28aeb7; }
+.soar-ui[data-biome="candy"] .veil { color: #ffc2d5; }
 .soar-ui .veil svg { display: block; width: 100%; height: 100%; filter: blur(1.6rem); }
 /* It only shows when a map takes a while. It moves by transforms alone, so a busy page cannot stop it. */
 .soar-ui .veil i { position: absolute; left: 50%; top: 50%; width: 11rem; height: .2rem; margin-left: -5.5rem; overflow: hidden; background: rgb(var(--ink) / .22); opacity: 0; transition: opacity .15s; }
@@ -658,10 +660,10 @@ html {
 .soar-ui .results.on .earned .medal-feather { animation: soar-wing .55s calc(.76s + var(--i) * .1s) cubic-bezier(.2, 1.3, .4, 1) both; }
 .soar-ui .results.on .earned .medal-star { animation: soar-pop .5s 1.15s var(--out) both; }
 
-/* Keep ten courses in two rows, with room for the longer names to grow on focus. */
+/* Keep the courses in two rows, with room for the longer names to grow on focus. */
 @media (orientation: landscape) {
-  .soar-ui .courses:has(.course:nth-child(10)) {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+  .soar-ui .courses:has(.course:nth-child(11)) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     column-gap: 1.8vw;
     & .course { container-type: inline-size; }
     & .course-name { font-size: min(3rem, 15.5cqi); }

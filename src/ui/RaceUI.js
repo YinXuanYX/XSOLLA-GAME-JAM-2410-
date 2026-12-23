@@ -78,7 +78,6 @@ export class RaceUI {
     for (const p of room.players) this.#known.set(p.id, p);
     this.finder.rest();
     this.link('online');
-    if (was?.phase !== 'race' && room.phase === 'race') this.chat.close();
     // Until `start` is called for this race there is nothing to fly yet, so the title card stays.
     const screen = SCREEN[room.phase] === 'game' && this.#started !== room.round ? 'stage' : SCREEN[room.phase];
     switch (screen) {

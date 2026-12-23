@@ -18,6 +18,9 @@ export const SOUNDS = {
   swell: { takes: 1 },
   thunder: { takes: 3 },
   rumble: { takes: 2 },
+  windup: { takes: 2 },
+  swing: { takes: 2 },
+  slap: { takes: 2 },
   spark: { takes: 2 },
   pulse: { takes: 1 },
   clang: { takes: 1 },
@@ -38,6 +41,7 @@ export const SOUNDS = {
   placeEmber: { takes: 1, loop: 8 },
   placeTide: { takes: 1, loop: 8 },
   placeCosmos: { takes: 1, loop: 9 },
+  placeCandy: { takes: 1, loop: 12 },
 };
 
 // Files are audio/music/<name>.mp3. `keys` is [second, major key as a pitch class] wherever the music changes key.
@@ -51,6 +55,7 @@ export const TRACKS = {
   tide: { title: "Ride The Wind", keys: [[0,4],[76,9],[146,6],[150,2],[209,6]] },
   cosmos: { title: "Starfire", keys: [[0,11],[6,2],[85,9],[168,7],[177,2]] },
   gorge: { title: "Race The Sun", keys: [[0,9],[43,7],[188,9],[210,7]] },
+  candy: { title: "Tomorrow", keys: [[0,0],[13,3],[31,11],[42,2],[55,7],[66,0],[89,8],[98,0]] },
   triumph: { title: "Victor Lux", then: 'menu', keys: [[0,0]] },
   success: { title: "Jubilee", then: 'menu', keys: [[0,5]] },
   arrival: { title: "Born Of The Sky", then: 'menu', keys: [[0,4]] },
