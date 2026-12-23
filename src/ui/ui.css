@@ -197,7 +197,7 @@ html {
 
 /* The main menu stays on the left third, so the flight behind it has the rest of the picture. */
 .soar-ui .home { position: absolute; left: var(--edge-l); bottom: calc(var(--safe-b) + 3.4rem); transition: opacity .25s, transform .4s var(--out), visibility 0s; }
-.soar-ui .menu:not([data-view="title"]) :is(.home, .flying) { opacity: 0; visibility: hidden; transform: translateX(-1.6rem); transition-delay: 0s, 0s, .25s; }
+.soar-ui .menu:not([data-view="title"]) :is(.home, .flying, .fine) { opacity: 0; visibility: hidden; transform: translateX(-1.6rem); transition-delay: 0s, 0s, .25s; }
 .soar-ui .mains { display: flex; flex-direction: column; align-items: flex-start; }
 .soar-ui .main { position: relative; display: flex; align-items: center; gap: 1.2rem; height: 4.3rem; font: italic 700 3.3rem/1 "Barlow Condensed", sans-serif; opacity: .86; transition: transform .22s var(--out), opacity .15s; }
 .soar-ui .main::before { content: ""; position: absolute; left: -1.5rem; top: 18%; bottom: 18%; width: .5rem; background: #fff; transform: skewX(-12deg) scaleY(0); transition: transform .2s var(--out); }
@@ -211,6 +211,9 @@ html {
 .soar-ui .flying:has(b:empty) { visibility: hidden; }
 .soar-ui .flying small { display: block; font: 600 1.1rem/1 "Barlow Condensed", sans-serif; opacity: .9; }
 .soar-ui .flying b { display: block; margin-top: .4rem; font: italic 700 2.3rem/1 "Barlow Condensed", sans-serif; }
+.soar-ui .fine { position: absolute; right: var(--edge-r); bottom: calc(var(--safe-b) + .8rem); display: flex; gap: 1.2rem; font-size: .95rem; line-height: 1; transition: opacity .25s; }
+.soar-ui .fine a { padding: .5rem 0; color: inherit; opacity: .8; text-underline-offset: .2em; pointer-events: auto; }
+.soar-ui .fine a:hover { opacity: 1; }
 .soar-ui .to-settings { position: absolute; right: var(--edge-r); top: calc(var(--safe-t) + 2.9rem); }
 .soar-ui .turn { display: none; }
 
@@ -677,6 +680,7 @@ html {
   .soar-ui .main-line { font-size: 1.1rem; }
   .soar-ui .main { height: 3.7rem; font-size: 2.8rem; }
   .soar-ui .flying { display: none; }
+  .soar-ui .fine { right: auto; left: var(--edge-l); bottom: calc(var(--safe-b) - .3rem); }
   .soar-ui .to-settings { top: calc(var(--safe-t) + .9rem); }
   .soar-ui .gpu-notice { top: calc(var(--safe-t) + 12rem); bottom: auto; }
   .soar-ui .scrim-title { background: linear-gradient(to top, rgb(var(--ink) / .7), rgb(var(--ink) / .5) 34%, rgb(var(--ink) / .1) 54%, transparent); }
@@ -754,7 +758,8 @@ html {
   .soar-ui .home { bottom: calc(var(--safe-b) + .5rem); }
   .soar-ui .main { height: max(44px, 3.3rem); font-size: 2.3rem; }
   .soar-ui .main-line { min-height: 0; margin-top: .1rem; font-size: 1.05rem; }
-  .soar-ui .flying { bottom: calc(var(--safe-b) + .6rem); }
+  .soar-ui .flying { bottom: calc(var(--safe-b) + 3rem); }
+  .soar-ui .fine { bottom: calc(var(--safe-b) + .3rem); }
   .soar-ui .flying b { font-size: 1.7rem; }
   .soar-ui .to-settings { top: calc(var(--safe-t) + .8rem); }
   .soar-ui .gpu-notice { top: calc(var(--safe-t) + 5rem); bottom: auto; }

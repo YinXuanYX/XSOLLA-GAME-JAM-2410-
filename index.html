@@ -22,12 +22,14 @@
     #boot i { position: absolute; left: 50%; bottom: 18%; width: 180px; height: 2px; margin-left: -90px; background: #fff5; overflow: hidden; }
     #boot i::after { content: ''; position: absolute; inset: 0; background: #fff; transform-origin: 0 0; animation: boot 1.6s ease-in-out infinite; }
     @keyframes boot { 0% { transform: scaleX(0); } 60% { transform: scaleX(1); } 100% { transform: translateX(100%); } }
+    #boot p { position: absolute; left: 0; right: 0; bottom: 4%; margin: 0; padding: 0 1rem; color: #2b2550; font: 500 13px/1.6 system-ui, sans-serif; text-align: center; }
+    #boot a { color: inherit; }
     #boot.done { opacity: 0; pointer-events: none; }
   </style>
 </head>
 <body>
   <div id="stage"></div>
-  <div id="boot"><i></i></div>
+  <div id="boot"><i></i><p>Soar is a free browser game. Fly with two grappling hooks, alone or against friends.<br /><a href="/privacy.html">Privacy</a> &nbsp; <a href="/terms.html">Terms</a></p></div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>
