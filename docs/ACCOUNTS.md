@@ -93,6 +93,23 @@ What is on the page meets what is on the server each time the page opens, right 
 - Level times rank by who flew it first.
 - A redrawn route gets a new slot and so starts with an empty board.
 
+## On the screen
+
+| Part | File |
+| --- | --- |
+| The Profile screen: name, wardrobe, best runs, account | `src/ui/Profile.js` |
+| The courier in the dressing room behind it | `src/game/wardrobe.js` |
+| The leaderboard, a sheet like Settings | `src/ui/Board.js` |
+| Every sentence about the account and a place | `src/ui/standing.js` |
+| Styles of all of it | `src/ui/account.css` |
+
+- `ui.join({ profile, save, account, courses })` hands the screens the owners from the table at the top. They listen, and draw only what changed.
+- `onProfile(action, data)` tells the game about the dressing room: `enter`, `leave`, `turn` with pixels dragged, `show` with the part that was changed.
+- The dressing room is the start platform of the map behind the menu. The flight waits meanwhile, with its own run, and goes on afterwards. The courier stands in the middle of `.room`, wherever the styles put that box, and is as big as it allows. `tests/wardrobe.test.mjs` checks for every map that nothing stands in the way of the camera.
+- `ui.visit(place)` goes to a place by its name in the address. `main.js` does that for `?open=` and then cleans the address.
+- The leaderboard keeps the last answer for each map. News replaces it, a lost line does not.
+- Names of other players are set as text, never as markup.
+
 ## Checking a flight
 
 The page sends the flight's ghost: the position 12 times a second, in decimetres. The referee flies along it against the server's own copy of the course and refuses a run whose ghost

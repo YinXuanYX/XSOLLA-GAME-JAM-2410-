@@ -9,10 +9,10 @@ import { RaceHud } from './race/RaceHud.js';
 import { Stage } from './race/Stage.js';
 import { Table } from './race/Table.js';
 import { watchPictures } from './race/art.js';
-import { boxToward, lobbyNext } from './race/logic.js';
+import { lobbyNext } from './race/logic.js';
+import { WAYS, neighbour } from './steer.js';
 
 const SCREEN = { lobby: 'lobby', draw: 'stage', load: 'stage', grid: 'game', race: 'game', results: 'table' };
-const WAYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down' };
 const CONFIRM_MS = 3000;
 const NOBODY = { name: 'Someone', color: 7 };
 
@@ -203,9 +203,8 @@ export class RaceUI {
       if (!e.code.startsWith('Arrow') || way === 'left' || way === 'right') return false;
     }
     if (way) {
-      const items = this.#host.items(), at = items.indexOf(current);
-      const next = at < 0 ? 0 : boxToward(items.map((n) => n.getBoundingClientRect()), at, way);
-      if (next >= 0) { this.#host.focus(items[next]); items[next].scrollIntoView({ block: 'nearest' }); }
+      const next = neighbour(this.#host.items(), current, way);
+      if (next) { this.#host.focus(next); next.scrollIntoView({ block: 'nearest' }); }
       return true;
     }
     if (e.repeat) return false;

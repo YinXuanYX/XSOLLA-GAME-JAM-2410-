@@ -168,7 +168,7 @@ async function screens(name) {
     await shot(page, screen);
   };
   await look('title');
-  for (const [i, act] of ['courses', 'soon', 'race-open', 'soon', 'soon'].entries()) check(page.where, `entry ${i + 1} of the menu can be reached`, await centre(page, `.main[data-main="${i}"][data-act="${act}"]`).then((r) => r && r.left >= 0 && r.right <= (PHONES[name]?.width ?? 1e4) && r.bottom <= (PHONES[name]?.height ?? 1e4) + 1));
+  for (const [i, act] of ['courses', 'soon', 'race-open', 'profile', 'soon'].entries()) check(page.where, `entry ${i + 1} of the menu can be reached`, await centre(page, `.main[data-main="${i}"][data-act="${act}"]`).then((r) => r && r.left >= 0 && r.right <= (PHONES[name]?.width ?? 1e4) && r.bottom <= (PHONES[name]?.height ?? 1e4) + 1));
   await tap(page, '.main[data-main="1"]');
   check(page.where, 'an entry that is not ready says so and stays', await page.evaluate(() => document.querySelector('.menu').dataset.view === 'title' && /still being built/.test(document.querySelector('.main-line').textContent)));
   await tap(page, '.main[data-act="courses"]');
@@ -178,6 +178,9 @@ async function screens(name) {
   await look('settings');
   await page.evaluate(() => document.querySelector('.sheet [data-act="close"]').scrollIntoView());
   await tap(page, '.sheet [data-act="close"]');
+  await tap(page, '.to-board');
+  await look('board');
+  await tap(page, '.board [data-act="close"]');
   await start(page);
   await page.evaluate(() => { game.ui.toast('Close call', 'near'); });
   await look('game');

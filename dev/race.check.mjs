@@ -63,13 +63,13 @@ const unreached = () => page.evaluate(() => {
 async function keys() {
   await open('screen=title');
   const menu = await page.evaluate(() => [...document.querySelectorAll('.menu .main')].filter((n) => n.checkVisibility({ visibilityProperty: true })).map((n) => [n.querySelector('.main-name').textContent, Boolean(n.querySelector('.main-soon'))]));
-  check('the title has five entries and says which are not ready', JSON.stringify(menu) === JSON.stringify([['Play', false], ['Ranked', true], ['Custom lobby', false], ['Profile', true], ['Shop', true]]), menu);
+  check('the title has five entries and says which are not ready', JSON.stringify(menu) === JSON.stringify([['Play', false], ['Ranked', true], ['Custom lobby', false], ['Profile', false], ['Shop', true]]), menu);
   const entry = () => page.evaluate(() => document.activeElement.querySelector?.('.main-name')?.textContent), view = () => page.evaluate(() => document.querySelector('.menu').dataset.view);
   check('Play has the focus', await entry() === 'Play');
   await page.mouse.click(DESK[0] * 0.62, DESK[1] * 0.45);
   await press('KeyR');
   check('a click on the sky or R goes nowhere', await view() === 'title' && !(await seen('.race-home')) && !(await seen('.course')) && (await page.evaluate(() => preview.log.length)) === 0);
-  for (const [key, name] of [['Digit2', 'Ranked'], ['Digit4', 'Profile'], ['Digit5', 'Shop']]) {
+  for (const [key, name] of [['Digit2', 'Ranked'], ['Digit5', 'Shop']]) {
     await press(key);
     const line = await text('.main-line');
     check(`${key} goes to ${name}, which stays on the title and says why`, await entry() === name && await view() === 'title' && await screen() === 'menu' && await seen('.main-line') && /still being built/.test(line), { entry: await entry(), line });
@@ -177,6 +177,10 @@ async function keys() {
   check('arrows reach every button a guest has', walk.count > 12 && !walk.missed.length && !walk.lost.length, walk);
   await page.evaluate(() => { preview.people.splice(5); preview.people[0].bot = true; preview.send(); });
   await wait(450);
+  check('everyone in the list shows their helmet, in the box an open seat has', await page.evaluate(() => {
+    const box = (n) => { const r = n.getBoundingClientRect(); return [r.width, r.height]; }, [w, h] = box(document.querySelector('.seat.is-free .chip'));
+    return [...document.querySelectorAll('.seat:not(.is-free)')].every((n) => { const [a, b] = box(n.querySelector('.chip .face')); return Math.abs(b - h) < 1 && a <= w + 1; });
+  }));
   const seats = await page.evaluate(() => [...document.querySelectorAll('.seats .seat')].filter((n) => n.checkVisibility({ visibilityProperty: true })).sort((a, b) => a.getBoundingClientRect().y - b.getBoundingClientRect().y).map((n) => n.querySelector('.seat-name').textContent));
   check('people come first, then bots, then open seats', seats.join() === 'Swift Heron,Juno,Pip,Mika,Captain Gust,Open seat,Open seat,Open seat' && /3 of 8/.test(await text('.who-count')), seats);
 
