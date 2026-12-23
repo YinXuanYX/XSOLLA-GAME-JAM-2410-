@@ -54,6 +54,8 @@ export class Levels {
 // Only the collision shape matters here. Dropping the rest saves memory and makes rays cheaper.
 function lighten(prefab) {
   prefab.meshes = [];
-  prefab.far = prefab.light = null;
+  // Some maps build these on first use, so they are taken away and not written over.
+  delete prefab.far;
+  delete prefab.light;
   for (const name of Object.keys(prefab.geometry.attributes)) if (name !== 'position') prefab.geometry.deleteAttribute(name);
 }
