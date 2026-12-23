@@ -115,7 +115,7 @@ export class Pilot {
         this.side = next.l.swing ? (this.random() < 0.5 ? 'left' : 'right') : next.l.side;
         this.goal = next.l;
         // How long they dare to hold on to a swing, in metres past the way out.
-        this.nerve = 1.5 - (1 - this.skill) * (8 + (this.random() - 0.5) * 32);
+        if (next.l.swing) this.nerve = 1.5 - (1 - this.skill) * (8 + (this.random() - 0.5) * 32);
         this.held = 0;
         input[this.side] = true;
       }

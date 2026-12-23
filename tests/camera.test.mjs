@@ -36,3 +36,14 @@ test('a drag looks right and up, and Invert Y flips only the vertical', () => {
   chase.look(100, -50, 0.0075);
   assert.ok(Math.abs(chase.yaw + 1.5) < 1e-9 && Math.abs(chase.pitch) < 1e-9);
 });
+
+test('the picture rolls over with a world turned upside down, or stays level for who asks for that', () => {
+  for (const [steady, up] of [[false, -1], [true, 1]]) {
+    const chase = new ChaseCamera(new PerspectiveCamera()), open = { raycast: () => null };
+    chase.settings.steady = steady;
+    chase.up = -1;
+    for (let i = 0; i < 240; i++) chase.update(1 / 60, new Vector3(), new Vector3(0, 0, -40), open, 0);
+    assert.ok(Math.abs(new Vector3(0, 1, 0).applyQuaternion(chase.camera.quaternion).y - up) < 0.1);
+    assert.ok(chase.tipped > 0.99, 'the flyer has to turn over either way');
+  }
+});
