@@ -77,15 +77,24 @@ export function boxToward(boxes, from, way) {
   return best;
 }
 
-export function lobbyStatus(room, me) {
-  if (room.endsAt !== null) return 'Race starts in';
-  if (room.open) return 'Waiting for players';
-  if (room.host === me) return 'Start when everyone is in';
-  const host = room.players.find((p) => p.id === room.host);
-  return host ? `${host.name} starts the race` : 'Starts when everyone is ready';
+// What the lobby waits for, and the one button that helps. In a custom lobby the host starts, so nobody else has to
+// wonder who does. `act` is what the button reports.
+export function lobbyNext(room, me) {
+  const people = room.players.filter((p) => !p.bot && p.online), mine = people.find((p) => p.id === me);
+  const leads = !room.open && room.host === me, late = people.filter((p) => p.id !== me && !p.ready);
+  const button = leads ? { act: 'start', label: 'Start race', on: false } : { act: 'ready', label: mine?.ready ? 'Ready' : 'Ready up', on: Boolean(mine?.ready) };
+  const text = () => {
+    if (room.endsAt !== null) return 'Race starts in';
+    if (leads && people.length < 2) return room.bots === 'off' ? 'Share the code, or start alone' : 'Share the code, or start against bots';
+    if (leads) return late.length > 1 ? `Waiting for ${late.length} players` : late.length ? `Waiting for ${late[0].name}` : 'Everyone is ready';
+    if (!mine?.ready) return 'Vote, then ready up';
+    return `${room.players.find((p) => p.id === room.host)?.name ?? 'The host'} starts the race`;
+  };
+  return { ...button, text: text() };
 }
 
-export function seatsNote(room) {
-  const free = SEATS - room.players.length;
-  return free ? plural(free, 'open seat') : 'The room is full';
+// Everyone in the order the list shows them, people before bots, and how many seats are left over.
+export function seating({ players }) {
+  const people = players.filter((p) => !p.bot);
+  return { rows: [...people, ...players.filter((p) => p.bot)], people: people.length, free: Math.max(0, SEATS - players.length) };
 }

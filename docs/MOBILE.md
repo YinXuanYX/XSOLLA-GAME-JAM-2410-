@@ -20,6 +20,7 @@ Goal: a player on a phone or tablet browser can fly every course with their thum
 3. The stick steers. Burst shows its charges.
 4. Aim assist turns the view gently toward the next lantern while the thumb is still. It moves the camera only. Flight constants stay frozen.
 5. The game follows the last device used. A touch shows the touch controls. A mouse click hides them.
+6. In a race the Restart button opens the emotes, and the chat from there. A finger on the game closes the chat again. In the lobby and on the results a button with the last line opens it.
 
 ## Layout editor
 
@@ -109,6 +110,7 @@ handlers.onLook(dx, dy)  handlers.onPress(action)
 ```bash
 npm test
 npx vite --port 3105 --strictPort
-node tools/touch.mjs            # every check on emulated phones and tablets
+node tools/touch.mjs            # every check on emulated phones and tablets, --jobs 2 for fewer browsers at once
 node tools/touch.mjs --android  # the same checks in Chrome on a connected Android device
+node dev/race.check.mjs touch   # the race screens and the chat with a finger, see the top of the file
 ```

@@ -16,7 +16,7 @@
 1. **Pure Hookshot Traversal:** The player **cannot jump** and **cannot air-dash**. Once leaving the starting platform, 100% of verticality and propulsion comes from firing, holding, and strategically releasing the Left and Right grappling hooks.
 2. **Linear Pull + Conserved Momentum:** Hooks act as high-powered winches that pull the player directly toward the anchor point while held, cancelling downward fall slack and redirecting velocity. Releasing a hook (`mouseup`) immediately detaches the tether and **conserves 100% of the player's current velocity vector**.
 3. **Floor is Lava (The Void):** Touching the abyss plane below the course ($Y < -30.0\text{ m}$) or colliding with red hazard blocks results in an instant **Void Death** and `< 50ms` instant restart via the `R` key.
-4. **Zero External Assets:** All 3D geometry (character rig, ropes, monoliths, rings, hazard blocks, skybox) must be procedurally generated in code using flat-shaded low-poly `THREE.BufferGeometry` primitives. All audio effects must be synthesized in real time using the browser's native `AudioContext`.
+4. **Generated Visuals, Recorded Audio:** All 3D geometry (character rig, ropes, monoliths, rings, hazard blocks, skybox) must be procedurally generated in code using flat-shaded low-poly `THREE.BufferGeometry` primitives. All audio is cut from licensed recordings of real sounds and human-made music, credited in `CREDITS.md`.
 
 ---
 
@@ -38,7 +38,7 @@ Coding agents must adhere to the following modular directory structure. Do not u
     ├── CameraController.js  # PointerLock 3rd-person spring-arm camera, wall-clip raycast, dynamic FOV
     ├── LevelGenerator.js    # Seeded PRNG, 6 procedural chunk builders, course assembly, Endless queue
     ├── UIManager.js         # Millisecond speedrun timer, speedometer, crosshair state, PB localStorage
-    └── AudioSynth.js        # Procedural Web Audio API sound generator (hooks, wind, win, death)
+    └── audio/              # Recorded sounds and music: engine, mixer, music, ambience, effects
 ```
 
 ---
@@ -121,7 +121,7 @@ The application operates on a strict 5-state finite state machine (`GameState`):
    * The millisecond timer increments every frame via `performance.now() - runStartTime`.
 4. **`DEAD`**: Triggered when `player.position.y < CONFIG.LEVEL.VOID_DEATH_Y` or upon contact with a `HAZARD` physics body.
    * Detaches all hooks immediately.
-   * Plays synthesized death sound.
+   * Plays the crash sound.
    * Displays `"VOID FALL — PRESS [R] OR [CLICK] TO RESTART"` overlay.
 5. **`FINISHED`**: Triggered when the player passes through the Finish Gate Ring plane ($Z \le Z_{\text{finish}}$ and distance from gate center $< R_{\text{gate}}$).
    * Stops timer, compares against `localStorage` Personal Best (PB), awards Medal (**Author / Gold / Silver / Bronze**), and displays split summary.
@@ -291,13 +291,11 @@ The UI must be sleek, futuristic, high-contrast, and non-intrusive:
 
 ---
 
-### 4.8 Procedural Web Audio Synthesizer (`src/AudioSynth.js`)
-Use `window.AudioContext` to generate all audio with zero external files:
-* **`playHookFire(side)`:** High-to-low frequency sweep (`800Hz -> 220Hz` over `90ms`, sawtooth + bandpass noise burst) pitched slightly higher for Left Hook and lower for Right Hook.
-* **`playHookHit()`:** Metallic clank (`1200Hz` triangle ping + short `60ms` high-pass noise transient).
-* **`updateWindAndReel(speed, leftActive, rightActive)`:** Continuous looping white-noise buffer routed through a Biquad bandpass filter whose center frequency (`200Hz -> 1400Hz`) and gain (`0.0 -> 0.25`) modulate dynamically with player speed $\|\vec{v}\|$, plus a subtle rising turbine pitch while hooks are actively reeling.
-* **`playCourseClear()`:** Arpeggiated major chord synth chime (`C5 - E5 - G5 - C6`).
-* **`playDeath()`:** Sub-bass drop (`160Hz -> 35Hz` sawtooth over `400ms`).
+### 4.8 Audio (`src/audio`)
+Effects and songs are recordings in `public/audio`, built by `node tools/audio.mjs` from `tools/audio-recipe.mjs`.
+* **Hooks:** compressed air and a cable whip on fire, forge steel and an axe on hit, slightly higher on the left and lower on the right.
+* **Wind and reel:** two wind recordings and a ratchet that open and speed up with player speed and cable strain.
+* **Music:** one song for each place, streamed and crossfaded. Bells, marimba and glockenspiel are tuned to the key the song is in.
 
 ---
 

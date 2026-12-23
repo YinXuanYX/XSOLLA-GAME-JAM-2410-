@@ -176,7 +176,7 @@ function still(over = {}, extras = {}) {
 const menu = () => ui.showMenu({ courses: COURSES, records: RECORDS, settings });
 const open = {
   title: menu,
-  courses: () => { menu(); document.querySelector('.start').click(); },
+  courses: () => { menu(); document.querySelector('[data-act="courses"]').click(); },
   hud: () => (params.has('live') ? play(COURSES[0]) : still({ speed: 68, charges: 2, flow: 0.62, left: true, right: false })),
   endless: () => { course = COURSES[3]; if (params.has('live')) play(course); else still({ speed: 84, charges: 3, flow: 0.9, threat: 0.82, distance: 2384 }); },
   pause: () => { ui.showGame(course); ui.showPause(); },

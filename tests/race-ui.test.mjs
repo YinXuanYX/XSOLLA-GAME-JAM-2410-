@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { boxToward, cupRows, firstShown, gapText, lobbyStatus, ordinal, plateFade, raceRows, reelAt, reelStart, REEL_CARDS, seatsNote, secondsLeft, tally, cupStory } from '../src/ui/race/logic.js';
+import { boxToward, cupRows, firstShown, gapText, lobbyNext, ordinal, plateFade, raceRows, reelAt, reelStart, REEL_CARDS, seating, secondsLeft, tally, cupStory } from '../src/ui/race/logic.js';
 
 test('places read the way people say them', () => {
   assert.deepEqual([1, 2, 3, 4, 8, 11, 12, 13, 21, 22, 103, 111].map((n) => n + ordinal(n)), ['1st', '2nd', '3rd', '4th', '8th', '11th', '12th', '13th', '21st', '22nd', '103rd', '111th']);
@@ -105,14 +105,32 @@ test('arrow keys move to the neighbour on screen and stop at the edge', () => {
   assert.equal(boxToward(grid, 0, 'up'), -1);
 });
 
-test('the lobby says what everyone is waiting for', () => {
-  assert.equal(lobbyStatus(room({ endsAt: 5 }), 1), 'Race starts in');
-  assert.equal(lobbyStatus(room(), 1), 'Start when everyone is in');
-  assert.equal(lobbyStatus(room(), 2), 'Mika starts the race');
-  assert.equal(lobbyStatus(room({ open: true }), 2), 'Waiting for players');
-  assert.equal(seatsNote(room()), '5 open seats');
-  assert.equal(seatsNote(room({ players: Array(7).fill({}) })), '1 open seat');
-  assert.equal(seatsNote(room({ players: Array(8).fill({}) })), 'The room is full');
+const seat = (id, name, over = {}) => ({ id, name, bot: false, online: true, ready: false, ...over });
+const gang = (...ready) => ['Mika', 'Juno', 'Pip'].map((name, i) => seat(i + 1, name, { ready: Boolean(ready[i]) }));
+const next = (over, me) => { const { text, label, act } = lobbyNext(room(over), me); return [text, label, act]; };
+
+test('the lobby has one button, and says what it waits for', () => {
+  const bot = seat(240, 'Gust', { bot: true, ready: true });
+  assert.deepEqual(next({ players: [seat(1, 'Mika'), bot] }, 1), ['Share the code, or start against bots', 'Start race', 'start']);
+  assert.deepEqual(next({ players: [seat(1, 'Mika')], bots: 'off' }, 1), ['Share the code, or start alone', 'Start race', 'start']);
+  assert.deepEqual(next({ players: gang() }, 1), ['Waiting for 2 players', 'Start race', 'start']);
+  assert.deepEqual(next({ players: gang(0, 1, 0) }, 1), ['Waiting for Pip', 'Start race', 'start']);
+  assert.deepEqual(next({ players: gang(0, 1, 1) }, 1), ['Everyone is ready', 'Start race', 'start']);
+  assert.deepEqual(next({ players: gang() }, 2), ['Vote, then ready up', 'Ready up', 'ready']);
+  assert.deepEqual(next({ players: gang(0, 1) }, 2), ['Mika starts the race', 'Ready', 'ready']);
+  assert.deepEqual(next({ players: gang(), endsAt: 5 }, 1), ['Race starts in', 'Start race', 'start']);
+  assert.deepEqual(next({ players: gang(), endsAt: 5, open: true }, 1), ['Race starts in', 'Ready up', 'ready']);
+});
+
+test('nobody waits for someone who lost the connection', () => {
+  const players = gang(0, 1, 0);
+  players[2].online = false;
+  assert.equal(lobbyNext(room({ players }), 1).text, 'Everyone is ready');
+});
+
+test('people sit above bots, and the rest of the seats are open', () => {
+  const { rows, people, free } = seating({ players: [seat(1, 'A'), seat(240, 'Bot', { bot: true }), seat(2, 'B')] });
+  assert.deepEqual([rows.map((p) => p.id), people, free], [[1, 2, 240], 2, 5]);
 });
 
 test('the cup story names the one to beat and how long is left', () => {

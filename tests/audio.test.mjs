@@ -1,69 +1,55 @@
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { AudioEngine } from '../src/audio/AudioEngine.js';
 import { Effects } from '../src/audio/effects.js';
-import { MEDALS, arrange, energyFrom, fanfare, layerLevel, podium } from '../src/audio/arrangement.js';
-import { RENDER_ORDER, renderSample } from '../src/audio/bank.js';
-import { MOODS, chordAt, gateNote, moteNote } from '../src/audio/theory.js';
+import { SOUNDS, TRACKS } from '../src/audio/library.js';
+import { Music } from '../src/audio/music.js';
+import { gateNote, keyAt, moteNote } from '../src/audio/scale.js';
 
-// Written out by hand from the design, not read from the code: C is 0.
-const D_MAJOR = [2, 4, 6, 7, 9, 11, 1];
-const D_MINOR = [2, 4, 5, 7, 9, 10, 0];
-const E_MINOR = [4, 6, 7, 9, 11, 0, 2];
-const G_MINOR = [7, 9, 10, 0, 2, 3, 5];
-const A_LYDIAN = [9, 11, 1, 3, 4, 6, 8];
-const F_DORIAN = [5, 7, 8, 10, 0, 2, 3];
-const KEYS = { menu: D_MAJOR, dawn: D_MAJOR, storm: D_MINOR, night: D_MAJOR, neon: E_MINOR, ember: G_MINOR, tide: A_LYDIAN, cosmos: F_DORIAN };
-const RACE_MOODS = ['neon', 'ember', 'tide', 'cosmos'];
-const C_SHARP = 1;
-const BARS = 16;
-// Notes a chord borrows from outside the key, and the ones they push out: [in, out].
-const BORROWED = { neon: { Aadd9: [1, 0] }, ember: { D: [6, 5], Abmaj7: [8, 9] } };
-
-const inKey = (mood, midi, chord) => {
-  const pc = midi % 12;
-  // The storm borrows a C sharp over its A major chord and nowhere else.
-  if (mood === 'storm' && chord?.symbol === 'A') return pc !== 0 && (pc === C_SHARP || KEYS.storm.includes(pc));
-  const [borrowed, replaced] = BORROWED[mood]?.[chord?.symbol] ?? [];
-  if (borrowed !== undefined) return pc !== replaced && (pc === borrowed || KEYS[mood].includes(pc));
-  return KEYS[mood].includes(pc);
-};
-
-const everyChord = (visit) => {
-  for (const mood of Object.keys(KEYS)) for (let bar = 0; bar < BARS; bar++) for (const step of [0, 8]) visit(mood, chordAt(mood, bar, step));
-};
+const PLACES = ['menu', 'dawn', 'storm', 'night', 'neon', 'ember', 'tide', 'cosmos'];
+const KEYS = Array.from({ length: 12 }, (_, key) => key);
+// The five notes of a major pentatonic, written out by hand: C D E G A.
+const inKey = (key, midi) => [0, 2, 4, 7, 9].includes((midi - key + 120) % 12);
 
 const CALLS = [
-  ['setMood', 'dawn'], ['setMood', 'nowhere'], ['setVolumes', { master: 0.5, music: 0.2, sfx: 1 }], ['setVolumes', {}], ['setVolumes'],
+  ['setMood', 'dawn'], ['setMood', 'nowhere'], ['setVolumes', { master: 0.5, music: 0.2, sfx: 1 }], ['setVolumes', {}], ['setVolumes'], ['setBudget', 1],
   ['update', 1 / 60, { speed: 40, flow: 0.5, left: true, right: false, altitude: 50, state: 'running' }],
   ['update', NaN, { speed: NaN, state: 'nonsense' }], ['update', 0.016],
   ['hookFire', 'left'], ['hookHit', 'right', { sync: true }], ['hookHit', 'left'], ['hookRelease', 'left', 40],
   ['gate', 0, 10], ['mote', 3], ['burst'], ['nearMiss', 0.5], ['crash'], ['fall'], ['respawn'], ['finish', 'gold'],
-  ['thunder', 0.5, 400], ['whale'], ['uiMove'], ['uiSelect'],
-  ['setMood', 'neon'], ['setMood', 'ember'], ['setMood', 'tide'], ['setMood', 'cosmos'],
-  ['count', 3], ['count', 0], ['launch'], ['tow'], ['slingshot'], ['relic'], ['drawTick', 0.5], ['item', 'gale'], ['useItem', 'bolt', 0.4],
-  ['struck', 'bolt'], ['blocked'], ['place', true], ['place', false], ['lastCall'], ['podium', 1], ['podium'],
+  ['thunder', 0.5, 400], ['uiMove'], ['uiSelect'], ['count', 3], ['count', 0], ['launch'], ['tow'], ['slingshot'], ['relic'], ['drawTick', 0.5],
+  ['item', 'gale'], ['useItem', 'bolt', 0.4], ['struck', 'bolt'], ['blocked'], ['hit'], ['place', true], ['place', false], ['lastCall'], ['podium', 1], ['podium'],
 ];
 
-// Stands in for the browser's half of the engine and writes down what it is asked to play.
-function recorder(mood, bar = 0, step = 0) {
+const ITEMS = ['gale', 'bolt', 'pulse', 'ward'];
+const EFFECTS = [
+  ...['left', 'right', undefined].flatMap((side) => [['hookFire', side], ['hookHit', side, true], ['hookHit', side, false], ...[0, 80, NaN].map((speed) => ['hookRelease', side, speed])]),
+  ['gate', 0, 12], ['gate', 11, 12], ['gate', NaN, 0], ['mote', 0], ['mote', 1e6], ['burst'], ['nearMiss', 1], ['nearMiss', NaN], ['crash'], ['fall'], ['respawn'],
+  ['thunder', 0, 100], ['thunder', 2, 1500], ['thunder', NaN, NaN], ['uiMove'], ['uiSelect'], ['cheer', 0.5],
+  ...[3, 2, 1, 0, NaN].map((n) => ['count', n]), ['launch'], ['tow'], ['slingshot'], ['relic'], ['blocked'], ['hit'], ['place', true], ['place', false], ['lastCall'],
+  ...[0, 0.5, 1, 7, NaN].map((progress) => ['drawTick', progress]),
+  ...[...ITEMS, 'unknown', undefined].flatMap((kind) => [['item', kind], ['struck', kind], ...[0, 0.5, 1, -3, undefined].map((near) => ['useItem', kind, near])]),
+];
+
+// Stands in for the browser's half and writes down what it is asked to play.
+function recorder(key = 2) {
   const played = [];
   const ducks = [];
   const mixer = {
     context: { currentTime: 10 },
-    bank: { pitched: (inst, midi) => ({ inst, midi }) },
-    play: (source, options = {}) => played.push({ ...(source.inst ? source : { inst: source, midi: null }), ...options }),
+    bank: { note: (name, midi) => ({ name, midi }), exact: (name, take) => ({ name, take }) },
+    play: (source, options = {}) => played.push({ ...(source.name ? source : { name: source }), ...options }),
     duck: (depth, hold, recover) => ducks.push({ depth, hold, recover }),
   };
-  return { played, ducks, mixer, effects: new Effects(mixer, { harmony: () => ({ mood, chord: chordAt(mood, bar, step) }) }, () => 0.5) };
+  return { played, ducks, effects: new Effects(mixer, { key }, () => 0.5) };
 }
 
-const ITEMS = ['gale', 'bolt', 'pulse', 'ward'];
-const RACE_CALLS = [
-  ...[3, 2, 1, 0, NaN].map((n) => ['count', n]), ['launch'], ['tow'], ['slingshot'], ['relic'], ['blocked'], ['place', true], ['place', false], ['lastCall'],
-  ...[0, 0.5, 1, 7, NaN].map((progress) => ['drawTick', progress]),
-  ...[...ITEMS, 'unknown', undefined].flatMap((kind) => [['item', kind], ['struck', kind], ...[0, 0.5, 1, -3, undefined].map((near) => ['useItem', kind, near])]),
-];
+const heard = (method, ...args) => {
+  const { played, effects } = recorder();
+  effects[method](...args);
+  return played;
+};
 
 test('every method is a silent no-op without an AudioContext, before and after unlock', () => {
   assert.equal(globalThis.AudioContext, undefined);
@@ -75,149 +61,73 @@ test('every method is a silent no-op without an AudioContext, before and after u
   }
 });
 
-test('gate bells stay in key and never step down', () => {
-  everyChord((mood, chord) => {
-    for (const total of [6, 12, 20]) {
-      const notes = Array.from({ length: total }, (_, i) => gateNote(mood, chord, i, total));
-      for (const midi of notes) assert.ok(inKey(mood, midi, chord), `${mood} ${chord.symbol} ${midi}`);
-      notes.forEach((midi, i) => assert.ok(i === 0 || midi >= notes[i - 1]));
-      assert.ok(notes.at(-1) >= notes[0] + 7, 'the last gate rings clearly higher than the first');
-    }
-  });
+test('every sound and song the game asks for is in public/audio, and nothing else is', () => {
+  const files = (folder) => readdirSync(new URL(`../public/audio/${folder}`, import.meta.url)).sort();
+  const sounds = Object.entries(SOUNDS).flatMap(([name, { takes, notes }]) => (notes ?? Array.from({ length: takes }, (_, i) => i + 1)).map((n) => `${name}-${n}.mp3`));
+  assert.deepEqual(files('sfx'), sounds.sort());
+  assert.deepEqual(files('music'), Object.keys(TRACKS).map((name) => `${name}.mp3`).sort());
+  for (const mood of PLACES) assert.ok(TRACKS[mood], `${mood} has a song`);
 });
 
-test('motes climb the scale and then stay near the top', () => {
-  everyChord((mood, chord) => {
-    const notes = Array.from({ length: 60 }, (_, i) => moteNote(mood, chord, i));
-    for (const midi of notes) assert.ok(inKey(mood, midi, chord) && midi <= 98);
-    for (let i = 1; i < 8; i++) assert.ok(notes[i] > notes[i - 1]);
+test('the composer and every song are credited', () => {
+  const credits = readFileSync(new URL('../CREDITS.md', import.meta.url), 'utf8');
+  assert.match(credits, /Scott Buckley/);
+  assert.match(credits, /creativecommons\.org\/licenses\/by\/4\.0/);
+  for (const { title } of Object.values(TRACKS)) assert.ok(credits.includes(`[${title}]`), title);
+});
+
+test('effects only use sounds that exist, stay in key, and stay finite and few, whatever they are given', () => {
+  for (const key of KEYS) for (const [method, ...args] of EFFECTS) {
+    const { played, effects } = recorder(key);
+    effects[method](...args);
+    const call = `${method} ${args} in ${key}`;
+    assert.ok(played.length > 0 && played.length <= 7, `${call} uses ${played.length} voices`);
+    for (const { name, midi, gain, at = 10, rate = 1, filter = 1000, verb = 0 } of played) {
+      assert.ok(SOUNDS[name], `${call} asks for ${name}`);
+      assert.ok([gain, at, rate, filter, verb].every(Number.isFinite) && gain > 0 && gain <= 2 && at >= 10 && at < 13, `${call} ${name}`);
+      if (midi !== undefined) assert.ok(inKey(key, midi) && midi >= 48 && midi <= 108, `${call} ${name} ${midi}`);
+    }
+  }
+});
+
+test('gates never step down and end clearly higher', () => {
+  for (const key of KEYS) for (const total of [6, 12, 20]) {
+    const notes = Array.from({ length: total }, (_, i) => gateNote(key, i, total));
+    notes.forEach((midi, i) => assert.ok(inKey(key, midi) && (i === 0 || midi >= notes[i - 1])));
+    assert.ok(notes.at(-1) >= notes[0] + 7);
+  }
+});
+
+test('motes climb and then stay near the top', () => {
+  for (const key of KEYS) {
+    const notes = Array.from({ length: 60 }, (_, i) => moteNote(key, i));
+    for (const midi of notes) assert.ok(inKey(key, midi));
+    for (let i = 1; i < 7; i++) assert.ok(notes[i] > notes[i - 1]);
     assert.ok(Math.min(...notes.slice(20)) >= notes[3]);
-  });
+  }
 });
 
 test('odd gate and mote numbers still give a note', () => {
-  const chord = chordAt('dawn', 0);
-  for (let gate = 0; gate < 50; gate++) assert.ok(inKey('dawn', gateNote('dawn', chord, gate, 0), chord), 'an endless run has no total');
-  for (const odd of [-1, NaN, undefined, 1e6, 2.5]) {
-    assert.ok(inKey('dawn', gateNote('dawn', chord, odd, 10), chord));
-    assert.ok(inKey('dawn', moteNote('dawn', chord, odd), chord));
-  }
+  for (let gate = 0; gate < 50; gate++) assert.ok(inKey(4, gateNote(4, gate, 0)), 'an endless run has no total');
+  for (const odd of [-1, NaN, undefined, 1e6, 2.5]) assert.ok(inKey(4, gateNote(4, odd, 10)) && inKey(4, moteNote(4, odd)));
 });
 
-test('every note of the score is in key', () => {
-  for (const mood of Object.keys(KEYS)) {
-    let pitched = 0;
-    for (const energy of [0, 0.5, 1]) {
-      for (let step = 0; step < BARS * 16 * 2; step++) {
-        const chord = chordAt(mood, Math.floor(step / 16), step % 16);
-        for (const note of arrange(mood, step, energy, () => 0.1)) {
-          if (note.midi === null) continue;
-          pitched++;
-          assert.ok(inKey(mood, note.midi, chord), `${mood} step ${step} ${note.inst} ${note.midi} over ${chord.symbol}`);
-          assert.ok(note.vel > 0 && note.vel <= 1 && note.beats > 0);
-        }
-      }
-    }
-    assert.ok(pitched > 200);
-  }
+test('the bells follow a song through its key changes', () => {
+  const keys = [[0, 4], [24, 7], [31, 9]];
+  assert.deepEqual([0, 23.9, 24, 30, 31, 500].map((s) => keyAt(keys, s)), [4, 4, 7, 7, 9, 9]);
 });
 
-test('the same theme opens every mood', () => {
-  const contour = (mood) => {
-    const tune = [];
-    const layer = mood === 'menu' ? 'hint' : 'lead';
-    for (let step = 0; step < 32; step++) {
-      const note = arrange(mood, step, 1, () => 0.9).find((n) => n.layer === layer);
-      if (note) tune.push([step, note.midi]);
-    }
-    return tune.map(([step, midi], i) => [step, i ? Math.sign(midi - tune[i - 1][1]) : 0]);
-  };
-  const theme = [[0, 0], [4, 1], [10, 1], [16, 1], [28, -1]];
-  for (const mood of Object.keys(KEYS)) assert.deepEqual(contour(mood), theme, mood);
-});
-
-test('layers arrive in order as speed and flow build', () => {
-  const heard = (speed, flow) => ['pad', 'pulse', 'arp', 'perc', 'drums', 'lead'].filter((layer) => layerLevel('dawn', layer, energyFrom(speed, flow)) > 0.05);
-  assert.deepEqual(heard(0, 0), ['pad']);
-  assert.deepEqual(heard(45, 0.1), ['pad', 'pulse', 'arp']);
-  assert.deepEqual(heard(50, 0.3), ['pad', 'pulse', 'arp', 'perc']);
-  assert.deepEqual(heard(75, 0.9), ['pad', 'pulse', 'arp', 'perc', 'drums', 'lead']);
-});
-
-test('race moods keep finding new things to play for a whole race', () => {
-  for (const mood of RACE_MOODS) {
-    const { bars, bpm } = MOODS[mood];
-    assert.ok(bars.length >= 8 && new Set(bars.flat().map(({ symbol }) => symbol)).size >= 6);
-    const phrases = Math.floor(180 / (240 / bpm) / 4);
-    const heard = Array.from({ length: phrases }, (_, phrase) =>
-      JSON.stringify(Array.from({ length: 64 }, (_, i) => arrange(mood, phrase * 64 + i, 1, () => 0.5))));
-    assert.ok(new Set(heard).size >= 12, `${mood} has ${new Set(heard).size} different phrases`);
-  }
-});
-
-test('the ember tune only grows its second voices flat out', () => {
-  const voices = (energy) => arrange('ember', 0, energy, () => 0.5).filter(({ layer }) => layer === 'lead').length;
-  assert.ok(voices(1) > voices(0.7));
-});
-
-test('race moods fit the voices the mixer has', () => {
-  for (const mood of ['dawn', 'storm', ...RACE_MOODS]) {
-    const beat = 60 / MOODS[mood].bpm;
-    const starts = Array(16 * 48).fill(0);
-    for (let step = 0; step < starts.length; step++) starts[step] = arrange(mood, step, 1, () => 0.5).length;
-    for (let bar = 0; bar < 48; bar++) {
-      const second = starts.slice(bar * 16, bar * 16 + 16).reduce((sum, n) => sum + n, 0) / (beat * 4);
-      assert.ok(second < 60, `${mood} bar ${bar} starts ${second} notes a second`);
-    }
-  }
-});
-
-test('race sounds stay in key, finite and few, whatever they are given', () => {
-  for (const mood of Object.keys(KEYS)) for (let bar = 0; bar < BARS; bar++) for (const step of [0, 8]) {
-    const chord = chordAt(mood, bar, step);
-    for (const [method, ...args] of RACE_CALLS) {
-      const { played, effects } = recorder(mood, bar, step);
-      effects[method](...args);
-      const name = `${mood} ${chord.symbol} ${method} ${args}`;
-      assert.ok(played.length > 0 && played.length <= (method === 'drawTick' ? 2 : 7), `${name} uses ${played.length} voices`);
-      for (const { midi, gain, inst, at = 10, rate = 1, filter = 1000, verb = 0 } of played) {
-        assert.ok([gain, at, rate, filter, verb].every(Number.isFinite) && gain > 0 && gain <= 1 && at >= 10 && at < 12, `${name} ${inst}`);
-        if (midi !== null) assert.ok(inKey(mood, midi, chord), `${name} ${inst} ${midi}`);
-      }
-    }
-  }
-});
-
-test('the count climbs, even over a chord change, and go lands on more', () => {
-  for (const mood of Object.keys(KEYS)) for (let bar = 0; bar < BARS; bar++) {
-    const { played, effects } = recorder(mood, bar);
-    const tops = [];
-    const weights = [];
-    for (const [i, n] of [3, 2, 1].entries()) {
-      effects.score.harmony = () => ({ mood, chord: chordAt(mood, bar + i) });
-      played.length = 0;
-      effects.count(n);
-      tops.push(Math.max(...played.map(({ midi }) => midi ?? 0)));
-      weights.push(played.reduce((sum, { gain }) => sum + gain, 0));
-    }
-    played.length = 0;
-    effects.count(0);
-    weights.push(played.reduce((sum, { gain }) => sum + gain, 0));
-    for (const list of [tops, weights]) list.forEach((x, i) => assert.ok(i === 0 || x > list[i - 1], `${mood} ${bar} ${list}`));
-  }
+test('the count climbs and hits harder, and go lands on more', () => {
+  const rounds = [3, 2, 1, 0].map((n) => heard('count', n));
+  const tops = rounds.map((played) => Math.max(...played.map(({ midi }) => midi ?? 0)));
+  const weights = rounds.map((played) => played.reduce((sum, { gain }) => sum + gain, 0));
+  for (const list of [tops, weights]) list.forEach((x, i) => assert.ok(i === 0 || x > list[i - 1], `${list}`));
 });
 
 test('every item has its own sound, and use gets louder and brighter up close', () => {
-  const signature = (method, ...args) => {
-    const { played, effects } = recorder('dawn');
-    effects[method](...args);
-    return played;
-  };
-  for (const method of ['item', 'useItem']) {
-    assert.equal(new Set(ITEMS.map((kind) => JSON.stringify(signature(method, kind, 1)))).size, ITEMS.length);
-  }
+  for (const method of ['item', 'useItem']) assert.equal(new Set(ITEMS.map((kind) => heard(method, kind, 1).map(({ name }) => name).join())).size, ITEMS.length);
   for (const kind of ITEMS) {
-    const [far, middle, close] = [0, 0.5, 1].map((near) => signature('useItem', kind, near)[0]);
+    const [far, middle, close] = [0, 0.5, 1].map((near) => heard('useItem', kind, near)[0]);
     assert.ok(far.gain < middle.gain && middle.gain < close.gain);
     assert.ok(far.filter < middle.filter && close.filter === undefined);
   }
@@ -225,64 +135,91 @@ test('every item has its own sound, and use gets louder and brighter up close', 
 
 test('being hit pushes the music down harder than anything else, and briefly', () => {
   const duck = (method, ...args) => {
-    const { ducks, effects } = recorder('storm');
+    const { ducks, effects } = recorder();
     effects[method](...args);
-    return ducks[0]?.depth ?? 0;
+    return ducks[0] ?? { depth: 0 };
   };
-  for (const kind of ['bolt', 'pulse']) {
-    for (const [method, ...args] of [...RACE_CALLS.filter(([name]) => name !== 'struck'), ['burst'], ['crash'], ['gate', 0, 9]]) assert.ok(duck('struck', kind) > duck(method, ...args), method);
-    const { ducks, effects } = recorder('storm');
-    effects.struck(kind);
-    assert.ok(ducks[0].hold + ducks[0].recover < 1);
-  }
+  const others = Math.max(...EFFECTS.filter(([name]) => name !== 'struck').map((call) => duck(...call).depth));
+  const { depth, hold, recover } = duck('struck', 'bolt');
+  assert.ok(depth > others && hold + recover < 1);
 });
 
 test('gaining a place steps up and losing one steps down', () => {
-  everyChord((mood, chord) => {
-    for (const [better, direction] of [[true, 1], [false, -1]]) {
-      const { played, effects } = recorder(mood);
-      effects.score.harmony = () => ({ mood, chord });
-      effects.place(better);
-      const [first, second] = played.filter(({ inst }) => inst === 'marimba');
-      assert.equal(Math.sign(second.midi - first.midi), direction);
-      assert.ok(second.at > first.at);
-    }
-  });
-});
-
-test('the podium is grandest for first, and always in D major', () => {
-  const sizes = [1, 2, 3, 4].map((place) => podium(place).length);
-  sizes.forEach((size, i) => assert.ok(i === 0 || size < sizes[i - 1]));
-  assert.ok(podium(1).length > fanfare('gold').length);
-  for (const odd of [8, 0, NaN, undefined]) assert.deepEqual(podium(odd), podium(4));
-  for (const place of [1, 2, 3, 4]) for (const { midi, vel, at, length } of podium(place)) {
-    assert.ok(vel > 0 && vel <= 1 && at >= 0 && at < 4 && length > 0);
-    if (midi !== null) assert.ok(D_MAJOR.includes(midi % 12));
+  for (const [better, direction] of [[true, 1], [false, -1]]) {
+    const [first, second] = heard('place', better);
+    assert.equal(Math.sign(second.midi - first.midi), direction);
+    assert.ok(second.at > first.at);
   }
 });
 
-test('better medals get a richer fanfare, always ending in D major', () => {
-  const sizes = MEDALS.map((medal) => fanfare(medal).length);
-  assert.deepEqual(MEDALS, ['none', 'bronze', 'silver', 'gold', 'author']);
-  sizes.forEach((size, i) => assert.ok(i === 0 || size > sizes[i - 1]));
-  for (const medal of [...MEDALS, 'unknown']) for (const { midi } of fanfare(medal)) if (midi !== null) assert.ok(D_MAJOR.includes(midi % 12));
+// A player the test drives by hand: `play` waits for `sound()`, or fails the way a browser does before the first click.
+function jukebox() {
+  const log = [];
+  const param = () => ({ level: 0, setTargetAtTime(value) { this.level = value; } });
+  class Deck {
+    constructor() { this.fader = { gain: param() }; this.seconds = 0; this.playing = false; }
+    onEnd(callback) { this.end = callback; }
+    open(name) { this.name = name; this.seconds = 0; this.playing = false; }
+    pause() { this.playing = false; }
+    rewind() { this.seconds = 0; }
+    play() { log.push(this.name); return new Promise((resolve, reject) => { this.sound = () => { this.playing = true; resolve(); }; this.refuse = () => reject(new Error('NotAllowedError')); }); }
+  }
+  const music = new Music({ context: { currentTime: 0 } }, { DeckType: Deck });
+  const settle = () => new Promise((resolve) => { setImmediate(resolve); });
+  const audible = () => music.decks.filter((deck) => deck.fader.gain.level > 0).map((deck) => deck.name);
+  const start = async (name) => { music.play(name, { fade: 0.01 }); music.deck.sound(); await settle(); };
+  return { music, log, settle, audible, start };
+}
+
+test('a song keeps playing until the next one really sounds', async () => {
+  const { music, audible, settle, start } = jukebox();
+  await start('menu');
+  assert.deepEqual(audible(), ['menu']);
+  music.play('dawn', { fade: 0.01 });
+  await settle();
+  assert.deepEqual(audible(), ['menu']);
+  music.deck.sound();
+  await settle();
+  assert.deepEqual(audible(), ['dawn']);
 });
 
-test('every rendered sound is finite, unclipped, centred and starts and ends without a click', () => {
-  for (const name of RENDER_ORDER) {
-    const { channels, loop } = renderSample(name);
-    for (const data of channels) {
-      let peak = 0;
-      let sum = 0;
-      for (const x of data) {
-        peak = Math.max(peak, Math.abs(x));
-        sum += x;
-      }
-      assert.ok(Number.isFinite(sum) && peak > 0.05, `${name} is silent or broken`);
-      if (name !== 'impulse') assert.ok(peak <= 1.1, `${name} peaks at ${peak}`);
-      assert.ok(Math.abs(sum / data.length) < 0.003, `${name} has an offset`);
-      const seam = loop ? Math.abs(data[0] - data.at(-1)) : Math.max(Math.abs(data[0]), Math.abs(data.at(-1)));
-      assert.ok(seam < (name === 'wind' ? 0.45 : 0.12), `${name} seam ${seam}`);
-    }
-  }
+test('asking for the song that is on does not start it over', async () => {
+  const { music, log, start } = jukebox();
+  await start('storm');
+  music.play('storm');
+  assert.deepEqual(log, ['storm']);
+});
+
+test('the ending of a race leads into the menu song, and a song of the course goes round again', async () => {
+  const { music, log, start } = jukebox();
+  await start('triumph');
+  music.deck.end();
+  assert.equal(log.at(-1), 'menu');
+  await start('neon');
+  music.deck.seconds = 200;
+  music.deck.end();
+  assert.deepEqual([music.name, music.deck.seconds, log.at(-1)], ['neon', 0, 'neon']);
+});
+
+test('a browser that refuses to play before a click starts on the click', async () => {
+  const { music, audible, settle } = jukebox();
+  music.play('menu', { fade: 0.01 });
+  music.deck.refuse();
+  await settle();
+  assert.deepEqual(audible(), []);
+  music.resume();
+  music.deck.sound();
+  await settle();
+  assert.deepEqual(audible(), ['menu']);
+});
+
+test('a hidden tab plays nothing, and picks up the newest song when it returns', async () => {
+  const { music, log, start } = jukebox();
+  await start('menu');
+  music.sleep();
+  assert.ok(music.decks.every((deck) => !deck.playing));
+  music.play('tide');
+  assert.deepEqual(log, ['menu']);
+  music.resume();
+  assert.equal(log.at(-1), 'tide');
 });

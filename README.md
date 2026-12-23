@@ -1,6 +1,6 @@
 # AERO-HOOK
 
-Sling yourself through the sky with two grappling hooks. Runs in the browser on Three.js. Every model, texture, sound and song is generated in code.
+Sling yourself through the sky with two grappling hooks. Runs in the browser on Three.js. Every model and texture is generated in code. The sounds and music are real recordings, credited in [CREDITS.md](CREDITS.md).
 
 ## Play
 
@@ -48,9 +48,9 @@ The four race maps below can be flown alone too, with medals and a ghost.
 
 ## Race your friends
 
-Press **Race online** on the title screen. **Quick race** finds an open room, **Create room** gives you a four-letter code and a link to share. Up to eight people race at once and bots fill the empty seats, so it also works alone.
+Press **Custom lobby** on the title screen. **Create** gives you a four-letter code and a link to share, **Join** takes a friend's code, and **Quick join** finds whoever is online. Up to eight people race at once and bots fill the empty seats, so it also works alone. **Ranked**, **Profile** and **Shop** are not built yet.
 
-Everyone votes for the map, then it is 3, 2, 1, go. Points add up over a cup of four races.
+Everyone votes for the map and gets ready. The host starts it, or the clock when you came by **Quick join**. Then it is 3, 2, 1, go. Points add up over a cup of four races.
 
 | In a race | |
 | --- | --- |
@@ -59,6 +59,7 @@ Everyone votes for the map, then it is 3, 2, 1, go. Points add up over a cup of 
 | Perfect start | Hook right on go |
 | Relics | Fly through one for an item, use it with C. Gale, Bolt, Pulse or Ward |
 | Emotes | 1 to 6 |
+| Chat | T, in the lobby and on the results too. Enter sends, Esc goes back. Point at a line to mute its writer |
 
 | Race map | Place | Only here |
 | --- | --- | --- |
@@ -83,6 +84,12 @@ Everyone votes for the map, then it is 3, 2, 1, go. Points add up over a cup of 
 | `src/net`, `src/race`, `server` | Wire format, race rules and rivals, race server and bots |
 
 Physics runs at a fixed 120 steps per second, so a 60 Hz and a 165 Hz screen fly the same arcs.
+
+## Editing a sound
+
+`tools/audio-recipe.mjs` says which recording each sound and song is cut from. After changing it, run `npm run audio`, or `npm run audio hit reel` for only those two. It needs ffmpeg. `dev/audio.html` plays every sound and measures its loudness.
+
+Music is by Scott Buckley under CC BY 4.0. Keep the credit in Settings and in `CREDITS.md`. Everything else is CC0.
 
 ## Editing a course
 
@@ -118,7 +125,7 @@ node tools/solo.mjs --port 3105    # the four race maps, or name the ids
 
 ```bash
 npx vite --port 3105 --strictPort
-node tools/race.mjs --people 3             # real browsers fly a whole race and must agree on the result
+node tools/race.mjs --people 3             # real browsers fly a whole race, chat, and must agree on every line and the result
 node tools/race.mjs --people 3 --trouble   # the same with a dropped connection, a latecomer and a quitter
 node tools/load.mjs                        # six full rooms against the server
 ```

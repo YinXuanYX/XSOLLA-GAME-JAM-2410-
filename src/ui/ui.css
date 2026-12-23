@@ -24,8 +24,6 @@ html {
   --edge-r: max(var(--edge), var(--safe-r) + 1.2rem);
   --logo: 52rem;
   --logo-top: calc(var(--safe-t) + 2.6rem);
-  /* On the title: logo height, its top margin and the room left for the buttons below. */
-  --logo-rise: 21.5rem;
   --type-shadow: 0 .05em .1em rgb(var(--ink) / .45), 0 0 .7em rgb(var(--ink) / .4);
   /* For small type that floats with no scrim behind it. */
   --loose-shadow: 0 0 .12em rgb(var(--ink) / .85), 0 0 .4em rgb(var(--ink) / .6), 0 0 1em rgb(var(--ink) / .4);
@@ -170,8 +168,8 @@ html {
     radial-gradient(38rem 14rem at 0 0, rgb(var(--ink) / .4), rgb(var(--ink) / .24) 45%, rgb(var(--ink) / .06) 80%, transparent);
 }
 .ah-ui .scrim-title {
-  left: -25%; bottom: -34%; width: 115%; height: 100%;
-  background: radial-gradient(closest-side, rgb(var(--ink) / .4), rgb(var(--ink) / .3) 40%, rgb(var(--ink) / .1) 74%, transparent);
+  inset: 0;
+  background: linear-gradient(90deg, rgb(var(--ink) / .66), rgb(var(--ink) / .5) 22%, rgb(var(--ink) / .16) 42%, transparent 56%), radial-gradient(28rem 12rem at 100% 100%, rgb(var(--ink) / .5), rgb(var(--ink) / .24) 50%, transparent);
   transition: opacity .45s;
 }
 .ah-ui .menu[data-view="title"] .scrim-menu { opacity: 0; }
@@ -186,7 +184,7 @@ html {
   transform-origin: 0 0;
   transition: transform .6s var(--out);
 }
-.ah-ui .menu[data-view="title"] .logo { transform: translateY(calc(100dvh - var(--safe-t) - var(--safe-b) - var(--logo-rise))); }
+.ah-ui .menu[data-view="title"] .logo { transform: scale(var(--logo-title, .76)); }
 .ah-ui .menu:not([data-view="title"]) .logo { transform: scale(.36); }
 .ah-ui .logo-art { display: block; width: 100%; overflow: visible; filter: drop-shadow(0 .15rem .6rem rgb(var(--ink) / .38)); }
 .ah-ui .logo-type { fill: #fff; }
@@ -195,16 +193,22 @@ html {
 .ah-ui .logo-pin-red { fill: var(--red); }
 .ah-ui .logo-pin-blue { fill: var(--blue); }
 
-.ah-ui .ways {
-  position: absolute;
-  left: var(--edge-l);
-  bottom: calc(var(--safe-b) + 3.6rem);
-  display: flex;
-  gap: 1rem 3.2rem;
-  transition: opacity .25s, transform .4s var(--out), visibility 0s;
-}
-.ah-ui .ways .link { font-size: 1.7rem; }
-.ah-ui .menu:not([data-view="title"]) .ways { opacity: 0; visibility: hidden; transform: translateY(1rem); transition-delay: 0s, 0s, .25s; }
+/* The main menu stays on the left third, so the flight behind it has the rest of the picture. */
+.ah-ui .home { position: absolute; left: var(--edge-l); bottom: calc(var(--safe-b) + 3.4rem); transition: opacity .25s, transform .4s var(--out), visibility 0s; }
+.ah-ui .menu:not([data-view="title"]) :is(.home, .flying) { opacity: 0; visibility: hidden; transform: translateX(-1.6rem); transition-delay: 0s, 0s, .25s; }
+.ah-ui .mains { display: flex; flex-direction: column; align-items: flex-start; }
+.ah-ui .main { position: relative; display: flex; align-items: center; gap: 1.2rem; height: 4.3rem; font: italic 700 3.3rem/1 "Barlow Condensed", sans-serif; opacity: .86; transition: transform .22s var(--out), opacity .15s; }
+.ah-ui .main::before { content: ""; position: absolute; left: -1.5rem; top: 18%; bottom: 18%; width: .5rem; background: #fff; transform: skewX(-12deg) scaleY(0); transition: transform .2s var(--out); }
+.ah-ui .main.is-focus { opacity: 1; transform: translateX(1.5rem); }
+.ah-ui .main.is-focus::before { transform: skewX(-12deg); }
+.ah-ui .main kbd { flex: none; font-size: 1.05rem; font-style: normal; }
+.ah-ui .main.is-soon :is(kbd, .main-name) { opacity: .74; }
+.ah-ui .main-soon { padding: .32em .7em; background: rgb(var(--ink) / .6); box-shadow: inset 0 0 0 .1rem var(--gold); color: var(--gold); font: 600 1.05rem/1 "Barlow Condensed", sans-serif; transform: skewX(-12deg); }
+.ah-ui .main-line { min-height: 1.4em; margin-top: .9rem; font-size: 1.2rem; }
+.ah-ui .flying { position: absolute; right: var(--edge-r); bottom: calc(var(--safe-b) + 3.4rem); text-align: right; transition: opacity .25s; }
+.ah-ui .flying:has(b:empty) { visibility: hidden; }
+.ah-ui .flying small { display: block; font: 600 1.1rem/1 "Barlow Condensed", sans-serif; opacity: .9; }
+.ah-ui .flying b { display: block; margin-top: .4rem; font: italic 700 2.3rem/1 "Barlow Condensed", sans-serif; }
 .ah-ui .to-settings { position: absolute; right: var(--edge-r); top: calc(var(--safe-t) + 2.9rem); }
 .ah-ui .turn { display: none; }
 
@@ -468,6 +472,8 @@ html {
 .ah-ui .sheet-in { position: absolute; right: var(--edge-r); top: 50%; width: min(38rem, 96vw); padding: 0.5rem 1.4rem; max-height: 100dvh; overflow: auto; scrollbar-width: thin; transform: translateY(-50%); }
 .ah-ui .sheet-rows { display: contents; }
 .ah-ui .sheet h2 { font: italic 700 2.8rem/1 "Barlow Condensed", sans-serif; margin-bottom: .3rem; }
+.ah-ui .sheet-credit { padding: .45rem 0; font-size: .95rem; opacity: .75; }
+.ah-ui .sheet-credit a { color: inherit; pointer-events: auto; }
 .ah-ui .sheet h3 { margin: .7rem 0 .2rem; color: var(--gold); padding-bottom: .35rem; border-bottom: 1px solid rgb(255 255 255 / .22); font: italic 600 1.25rem/1 "Barlow Condensed", sans-serif; }
 .ah-ui .row {
   position: relative;
@@ -515,8 +521,8 @@ html {
 .ah-ui .gpu-notice {
   position: absolute;
   pointer-events: auto;
-  bottom: 3rem;
-  left: var(--edge-l);
+  bottom: 9rem;
+  right: var(--edge-r);
   max-width: min(29rem, 85vw);
   color: #fff;
   background: rgb(var(--ink) / .92);
@@ -647,14 +653,17 @@ html {
     --edge: 1.8rem;
     --logo: calc(100vw - var(--edge-l) - var(--edge-r));
     --logo-top: calc(var(--safe-t) + 1.5rem);
-    --logo-rise: calc(var(--logo) * .188 + 15.4rem);
+    --logo-title: 1;
   }
   .ah-ui .menu:not([data-view="title"]) .logo { transform: scale(.42); }
-  .ah-ui .ways { bottom: calc(var(--safe-b) + 4.4rem); flex-direction: column; align-items: flex-start; }
-  .ah-ui .ways .link { font-size: 2.1rem; }
+  .ah-ui .menu[data-view="title"] .logo { top: calc(var(--safe-t) + 4.8rem); }
+  .ah-ui .home { right: var(--edge-r); bottom: calc(var(--safe-b) + 4.2rem); }
+  .ah-ui .main-line { font-size: 1.1rem; }
+  .ah-ui .main { height: 3.7rem; font-size: 2.8rem; }
+  .ah-ui .flying { display: none; }
   .ah-ui .to-settings { top: calc(var(--safe-t) + .9rem); }
-  .ah-ui .gpu-notice { top: calc(var(--safe-t) + 6rem); bottom: auto; }
-  .ah-ui .scrim-title { left: -60%; bottom: -14%; width: 220%; height: 60%; }
+  .ah-ui .gpu-notice { top: calc(var(--safe-t) + 12rem); bottom: auto; }
+  .ah-ui .scrim-title { background: linear-gradient(to top, rgb(var(--ink) / .7), rgb(var(--ink) / .5) 34%, rgb(var(--ink) / .1) 54%, transparent); }
   .ah-ui .scrim-menu { height: 100%; background: linear-gradient(to top, rgb(var(--ink) / .76), rgb(var(--ink) / .6) 45%, rgb(var(--ink) / .5) 75%, transparent); }
 
   .ah-ui .courses {
@@ -723,12 +732,16 @@ html {
     --edge: 2.6rem;
     --logo: min(48rem, 100vw - var(--edge-l) - var(--edge-r));
     --logo-top: calc(var(--safe-t) + 1.2rem);
-    --logo-rise: calc(var(--logo) * .188 + 7.4rem);
+    --logo-title: .56;
   }
   .ah-ui .menu:not([data-view="title"]) .logo { transform: scale(.36); }
-  .ah-ui .ways { bottom: calc(var(--safe-b) + 1.6rem); }
+  .ah-ui .home { bottom: calc(var(--safe-b) + .5rem); }
+  .ah-ui .main { height: max(44px, 3.3rem); font-size: 2.3rem; }
+  .ah-ui .main-line { min-height: 0; margin-top: .1rem; font-size: 1.05rem; }
+  .ah-ui .flying { bottom: calc(var(--safe-b) + .6rem); }
+  .ah-ui .flying b { font-size: 1.7rem; }
   .ah-ui .to-settings { top: calc(var(--safe-t) + .8rem); }
-  .ah-ui .gpu-notice { top: calc(var(--safe-t) + 1.2rem); bottom: auto; }
+  .ah-ui .gpu-notice { top: calc(var(--safe-t) + 5rem); bottom: auto; }
   .ah-ui .courses { gap: .9rem 2rem; }
   .ah-ui .course-top { height: 2.8rem; }
   .ah-ui .course-line { display: none; }
@@ -768,11 +781,11 @@ html {
 /* ---- touch ---- */
 
 .ah-ui[data-input="touch"] {
-  & .menu.on[data-view="title"] { pointer-events: auto; cursor: pointer; }
-  & :is(.link, .entry, .row-act, .row-done, .course):active { opacity: .6; }
+  & :is(.link, .entry, .main, .row-act, .row-done, .course):active { opacity: .6; }
   & .link { min-height: 44px; }
   & .course { opacity: 1; }
   & .entry { min-height: 44px; opacity: 1; }
+  & .main { min-width: 60px; }
   & .fps { left: 50%; top: auto; bottom: calc(var(--safe-b) + .5rem); transform: translateX(-50%); }
   & :is(.courses, .res-in, .sheet-rows) { pointer-events: auto; touch-action: pan-y; overscroll-behavior: contain; }
   & .touch-key { display: inline-block; vertical-align: middle; line-height: 0; }

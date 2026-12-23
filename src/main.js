@@ -267,6 +267,7 @@ function attract() {
   ghostAvatar.setVisible(false);
   state.view.reset();
   director.cut();
+  ui.flying(state.level.course);
 }
 
 function menu() {
@@ -779,6 +780,8 @@ document.addEventListener('pointerlockchange', () => {
   state.lockedAt = performance.now();
   const { letGo } = state;
   state.letGo = false;
+  // Esc always frees the pointer. While someone types it only ends the typing.
+  if (!document.pointerLockElement && !letGo && ui.race.chat.typing) return void ui.race.chat.close();
   if (!document.pointerLockElement && ui.input === 'mouse' && !state.pilot && !letGo) pause();
 });
 document.addEventListener('fullscreenchange', () => {

@@ -13,7 +13,7 @@ const FLIGHT = 620, STAGGER = 55;
 const SCRAPS = 46;
 
 const raceRow = (row, player) => `<li class="tr" data-id="${Number(row.id)}">${chip(player)}<span class="tr-name">${escapeHtml(player.name)}</span>
-  <span class="tr-time">${row.time === null ? 'Not home' : row.gap ? `+${row.gap.toFixed(2)}` : formatTime(row.time)}</span><b class="tr-gain">${row.gained ? `+${row.gained}` : ''}</b></li>`;
+  <span class="tr-time">${row.time === null ? 'DNF' : row.gap ? `+${row.gap.toFixed(2)}` : formatTime(row.time)}</span><b class="tr-gain">${row.gained ? `+${row.gained}` : ''}</b></li>`;
 const cupRow = (row, player) => `<li class="tr" data-id="${Number(row.id)}">${chip(player)}<span class="tr-name">${escapeHtml(player.name)}<span class="tr-crown">${crown()}</span></span><b class="tr-total">${row.before}</b></li>`;
 const places = (rows) => rows.map((_, i) => `<li class="tr-place" style="--at:${i}" aria-hidden="true">${i + 1}</li>`).join('');
 
@@ -37,7 +37,7 @@ export class Table {
       <div class="table-champ"><p class="champ-over"></p><h2 class="champ-name"></h2><p class="champ-line"></p></div>
       <div class="table-race"><div class="table-mine"></div><ol class="trs"></ol><ul class="table-awards"></ul></div>
       <div class="table-cup"><header><h3></h3><span class="cup-ticks"></span></header><ol class="trs"></ol><p class="table-story"></p></div>
-      <footer class="foot table-foot"><button class="link" data-act="race-leave">${keycap('Esc')}<span>Leave</span></button><button class="link table-next" data-act="race-ready" aria-pressed="false">${keycap('R')}<span>Ready</span></button><p class="when"><span class="when-text"></span><b></b></p></footer>`;
+      <footer class="foot table-foot"><button class="link" data-act="race-leave">${keycap('Esc')}<span>Leave</span></button><button class="link table-next" data-act="race-ready" aria-pressed="false">${keycap('R')}<span>Continue</span></button><p class="when"><span class="when-text"></span><b></b></p></footer>`;
     this.$ = (selector) => this.el.querySelector(selector);
     this.set = { seconds: onChange((value) => { this.$('.when b').textContent = value ?? ''; }) };
   }
@@ -48,7 +48,7 @@ export class Table {
     this.#endsAt = room.endsAt;
     const ready = Boolean(room.players.find((p) => p.id === me)?.ready), next = this.$('.table-next');
     next.setAttribute('aria-pressed', ready);
-    next.lastElementChild.textContent = ready ? 'Waiting for the others' : 'Ready';
+    next.lastElementChild.textContent = ready ? 'Waiting for the others' : 'Continue';
     const key = `${room.code} ${room.round}`;
     if (key === this.#key) return;
     this.#key = key;
@@ -61,7 +61,7 @@ export class Table {
     this.$('.table-champ').style.setProperty('--c', colourOf(champ.color));
     this.$('h3').textContent = cup.over ? 'Final cup table' : `Cup, race ${cup.race} of ${cup.of}`;
     this.$('.cup-ticks').innerHTML = cupTicks({ race: cup.race + (cup.over ? 1 : 0), of: cup.of });
-    this.$('.when-text').textContent = cup.over ? 'New cup in' : 'Next vote in';
+    this.$('.when-text').textContent = cup.over ? 'New cup in' : 'Lobby opens in';
     this.#race = this.#list('.table-race .trs', rows, raceRow, playerOf);
     this.#totals = this.#list('.table-cup .trs', rows, cupRow, playerOf);
     for (const list of [this.#race, this.#totals]) list.get(me)?.classList.add('is-me');
@@ -133,5 +133,5 @@ function mineHtml(rows, me, playerOf, course) {
   if (!mine) return `${head}<p class="table-winner">${escapeHtml(first ? playerOf(first.id).name : 'Nobody')}</p><p class="table-time"><span>wins the race</span></p>`;
   const gap = mine.gap ? `<span>${mine.gap.toFixed(2)} s behind ${escapeHtml(playerOf(first.id).name)}</span>` : second?.gap ? `<span class="ahead">Won by ${second.gap.toFixed(2)} s</span>` : '';
   return `${head}<p class="table-place">${mine.place}<small>${ordinal(mine.place)}</small></p>
-    <p class="table-time">${mine.time === null ? '<span>Not home in time</span>' : `<b>${formatTime(mine.time)}</b>${gap}`}</p>`;
+    <p class="table-time">${mine.time === null ? '<span>Did not finish</span>' : `<b>${formatTime(mine.time)}</b>${gap}`}</p>`;
 }

@@ -20,7 +20,8 @@ async function fly(id) {
   try {
     const page = await browser.newPage();
     page.on('pageerror', (e) => faults.push(e.message));
-    page.on('requestfailed', (r) => faults.push(`${r.failure()?.errorText} ${r.url()}`));
+    // Changing the song stops the download of the last one, which is no fault. A missing file still shows as a console error.
+    page.on('requestfailed', (r) => { const why = r.failure()?.errorText; if (why !== 'net::ERR_ABORTED' || !r.url().includes('/audio/music/')) faults.push(`${why} ${r.url()}`); });
     page.on('console', (m) => m.type() === 'error' && faults.push(m.text().slice(0, 300)));
     await page.evaluateOnNewDocument(() => { if (!localStorage.getItem('aerohook.v5')) localStorage.setItem('aerohook.v5', JSON.stringify({ settings: { quality: 'low' } })); });
     const open = async () => {
@@ -30,6 +31,7 @@ async function fly(id) {
     const shot = (name) => shots && page.screenshot({ path: `${shots}/${id}_${name}.png` });
     const now = () => page.evaluate(() => { const { state, save } = game, { run } = state; return { mode: state.mode, id: state.level.course.id, race: state.level.course.race, state: run.state, time: run.time, rides: run.rides?.length ?? 0, solo: run.solo, ghost: Boolean(state.ghost), records: Object.keys(save.records) }; });
     await open();
+    // Play has the focus on the title.
     await page.keyboard.press('Enter');
     // Arrow keys to the card, so the preview flies the map first.
     await page.waitForSelector('.course.is-focus');
@@ -65,6 +67,9 @@ async function fly(id) {
     const back = await now();
     assert.equal(back.mode, 'menu');
     assert.equal(back.id, id, 'the title should keep flying the map you left');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.querySelector('.menu').dataset.view === 'title', { timeout: 5000 });
+    assert.equal(await page.$eval('.flying b', (n) => n.textContent), await page.evaluate(() => game.state.level.course.name), 'the title should name the course the bot flies');
     await shot('back');
     assert.deepEqual(faults, []);
     return `course ${id}: ${end.time.toFixed(2)} s, next ${next}, ${JSON.stringify(events)}`;

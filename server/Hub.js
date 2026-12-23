@@ -14,6 +14,7 @@ export const LIMITS = {
   talk: { rate: 12, burst: 40 }, motion: { rate: 40, burst: 60 },
   abuse: { rate: 5, burst: 400 },           // refused messages before we hang up
   guess: { rate: 0.2, burst: 12 },          // wrong room codes from one address
+  enter: { rate: 0.5, burst: 30 },          // rooms entered from one address, because everybody there is told each time
   behind: 32 * 1024, stuck: 1024 * 1024,    // unsent bytes at which motion is skipped, and at which we hang up
 };
 const ERRORS = {
@@ -21,6 +22,7 @@ const ERRORS = {
   full: 'That room is full.',
   version: 'There is a new version. Reload the page.',
   busy: 'The race server is full. Try again in a minute.',
+  often: 'Too many joins in a row. Wait a few seconds.',
 };
 const steady = () => Math.round(performance.timeOrigin + performance.now()); // never jumps when the system clock is set
 const JOINABLE = ['lobby', 'results'];
@@ -36,6 +38,7 @@ export class Hub {
     this.rooms = new Map();   // by code
     this.lastId = 0;
     this.guesses = new Map();
+    this.entries = new Map();
   }
 
   get stats() { return { rooms: this.rooms.size, players: [...this.clients].filter((c) => c.person).length }; }
@@ -128,7 +131,7 @@ export class Hub {
     for (const p of this.people.values()) if (p.address === address) same++;
     const id = same < this.limits.sockets ? this.#newId() : 0;
     if (!id) return null;
-    const person = { id, token: randomBytes(18).toString('base64url'), client: null, room: null, address };
+    const person = { id, token: randomBytes(18).toString('base64url'), client: null, room: null, address, chatted: [] };
     this.people.set(person.token, person);
     this.byId.set(id, person);
     return person;
@@ -156,13 +159,14 @@ export class Hub {
   // ---- rooms ----
 
   quick(person) {
-    if (person.room?.open) return;
+    if (person.room?.open || !this.#mayEnter(person)) return;
     const open = [...this.rooms.values()].filter((r) => r.open && !r.full && JOINABLE.includes(r.phase));
     const room = open.sort((a, b) => b.people.length - a.people.length)[0] ?? this.#newRoom(person, true);
     if (room) this.#enter(person, room);
   }
 
   create(person) {
+    if (!this.#mayEnter(person)) return;
     const room = this.#newRoom(person, false);
     if (room) this.#enter(person, room);
   }
@@ -176,7 +180,16 @@ export class Hub {
       return this.#refuse(person.client, take(guess, this.now()) ? 'no-room' : 'busy');
     }
     if (room.full) return this.#refuse(person.client, 'full');
+    if (!this.#mayEnter(person)) return;
     this.#enter(person, room);
+  }
+
+  #mayEnter({ client, address }) {
+    const entry = this.entries.get(address) ?? bucket(this.limits.enter, this.now());
+    this.entries.set(address, entry);
+    if (take(entry, this.now())) return true;
+    this.#refuse(client, 'often');
+    return false;
   }
 
   leave(person, reason = 'left') {
@@ -236,7 +249,7 @@ export class Hub {
   tick() {
     const now = this.now(), { hello, idle } = this.limits;
     for (const room of [...this.rooms.values()]) this.#guard(room, () => room.tick());
-    for (const [address, guess] of this.guesses) if (now - guess.at > 120000) this.guesses.delete(address);
+    for (const seen of [this.guesses, this.entries]) for (const [address, { at }] of seen) if (now - at > 120000) seen.delete(address);
     for (const client of [...this.clients]) if (!client.person && now - client.since > hello) this.#hangUp(client, 1008);
     for (const person of [...this.people.values()]) {
       if (!person.client) { if (now - person.lostAt >= (person.room && !person.room.open && person.room.phase === 'lobby' ? SHARING : AWAY) * 1000) this.leave(person); }

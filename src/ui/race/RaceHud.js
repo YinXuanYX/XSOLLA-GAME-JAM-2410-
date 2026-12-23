@@ -2,9 +2,8 @@ import { EMOTES, ITEMS, LAST_CALL_MS, SEATS } from '../../net/protocol.js';
 import { calm, onChange } from '../Hud.js';
 import { keycap } from '../art.js';
 import { escapeHtml } from '../format.js';
-import { arrow, chip, colourOf, itemIcon, itemSlot } from './art.js';
+import { arrow, chip, colourOf, emoteRow, itemIcon, itemSlot, speech } from './art.js';
 import { firstShown, gapText, ordinal, plateFade } from './logic.js';
-import { emoteRow } from './Lobby.js';
 
 const GAPS_EVERY = 0.25;
 const RUNNERS_EVERY = 1 / 15;  // on Low. A runner moves about a pixel in that time
@@ -92,7 +91,7 @@ export class RaceHud {
     this.top.innerHTML = `
       <div class="watching"><button data-act="race-watch" data-step="-1" aria-label="Previous racer">${keycap('\u2190')}${arrow('back')}</button>
         <p><small>Watching</small><b></b></p><button data-act="race-watch" data-step="1" aria-label="Next racer">${arrow('on')}${keycap('\u2192')}</button></div>
-      <div class="tray emotes" role="group" aria-label="Emotes">${emoteRow()}</div>`;
+      <div class="tray emotes" role="group" aria-label="Emotes and chat">${emoteRow()}<button data-act="chat-open" aria-label="Chat">${speech()}</button></div>`;
 
     const $ = (selector) => this.el.querySelector(selector);
     this.$ = $;

@@ -1,29 +1,29 @@
-import { BOT_LEVELS, EMOTES, PHASES } from '../../net/protocol.js';
+import { BOT_LEVELS, EMOTES, PHASES, SEATS } from '../../net/protocol.js';
 import { calm, onChange } from '../Hud.js';
 import { keycap, slidersIcon } from '../art.js';
 import { escapeHtml } from '../format.js';
 import { chip, colourOf, mapPicture, tick } from './art.js';
-import { lobbyStatus, seatsNote, secondsLeft, tally } from './logic.js';
-
-const EMOTE_NAMES = ['Wave', 'Fire', 'Laugh', 'Wow', 'Devil', 'Trophy'];
-export const emoteRow = () => EMOTES.map((glyph, i) =>
-  `<button data-act="race-emote" data-emote="${i}" aria-label="${EMOTE_NAMES[i]}"><span>${glyph}</span><small data-on="mouse">${i + 1}</small></button>`).join('');
+import { lobbyNext, seating, secondsLeft, tally } from './logic.js';
 
 export const cupTicks = (cup) => Array.from({ length: cup.of }, (_, i) => `<i class="${i + 1 < cup.race ? 'done' : i + 1 === cup.race ? 'next' : ''}"></i>`).join('');
 
 const cardHtml = (id, course) => `<button class="map" data-act="race-vote" data-map="${id}" aria-pressed="false">
   ${mapPicture(course)}
   <span class="map-in">
-    <span class="map-top">${course?.race ? '<b class="map-new">New</b>' : ''}<span class="map-count"><small></small><b></b></span></span>
+    <span class="map-top"><span class="map-count"><small></small><b></b></span></span>
     <span class="map-votes"></span>
     <span class="map-name">${escapeHtml(course?.name ?? `Map ${id}`)}</span>
-    <span class="map-line">${escapeHtml(course?.tagline ?? '')}</span>
   </span>
   <span class="map-mine">${tick()}Your vote</span></button>`;
 
 const seatHtml = (p) => `<li class="seat" data-id="${Number(p.id)}">${chip(p)}<span class="seat-name"></span><span class="seat-tag"></span><span class="seat-emote"></span>
   <span class="seat-points"></span><span class="seat-ready" role="img">${tick()}</span></li>`;
+const openSeat = '<li class="seat is-free"><i class="chip"></i><span class="seat-name">Open seat</span></li>';
+const TURN_MS = 1500;
+const title = (word) => word[0].toUpperCase() + word.slice(1);
 
+// Who is here on the left, what comes next in the middle, the chat on the right. Below them one line says what the
+// lobby waits for, beside the one button that moves it along.
 export class Lobby {
   #seats = new Map();
   #votes = new Map();
@@ -31,6 +31,8 @@ export class Lobby {
   #maps = '';
   #endsAt = null;
   #fresh = true;
+  #act = null;
+  #turnedAt = -Infinity;
 
   constructor() {
     this.el = document.createElement('section');
@@ -39,38 +41,42 @@ export class Lobby {
     this.el.innerHTML = `
       <div class="scrim lobby-scrim"></div>
       <header class="lobby-head">
-        <h2>Vote for a map</h2>
-        <p class="cup"><span class="cup-ticks"></span><span class="cup-text"></span></p>
-        <p class="when"><span class="when-text"></span><b></b></p>
-        <div class="time-bar"><i></i></div>
+        <div><h2></h2><p class="lobby-kind"></p></div>
+        <div class="room-code"><p><small>Lobby code</small><b></b></p><button class="link" data-act="race-invite"><span></span></button></div>
+        <button class="link lobby-settings" data-act="settings" aria-label="Settings">${slidersIcon()}<span>Settings</span></button>
       </header>
-      <div class="maps" role="group" aria-label="Maps"></div>
-      <aside class="lobby-side">
-        <div class="room-code"><p><small>Room code</small><b></b></p><button class="link" data-act="race-invite"><span></span></button></div>
-        <ol class="seats" aria-label="Players"></ol>
-        <p class="seats-note"></p>
-        <div class="bots" role="radiogroup" aria-label="Bots"><span>Bots</span>${BOT_LEVELS.map((level) =>
-          `<button role="radio" data-act="race-bots" data-bots="${level}"><span>${level[0].toUpperCase()}${level.slice(1)}</span></button>`).join('')}</div>
-        <div class="emotes" role="group" aria-label="Emotes">${emoteRow()}</div>
-        <div class="lobby-go">
-          <button class="slab" data-act="race-ready" aria-pressed="false">${keycap('R')}${tick()}<span>Ready</span></button>
-          <button class="link" data-act="race-start"><span>Start now</span></button>
-        </div>
-      </aside>
-      <button class="link lobby-settings" data-act="settings" aria-label="Settings">${slidersIcon()}<span>Settings</span></button>
-      <footer class="foot"><button class="link" data-act="race-leave">${keycap('Esc')}<span>Leave</span></button>
-        <ul class="legend" data-on="mouse"><li><span class="keys">${['\u2190', '\u2191', '\u2193', '\u2192'].map(keycap).join('')}</span>Choose</li><li>${keycap('Enter')}Vote</li></ul></footer>`;
+      <section class="lobby-who" aria-label="Players">
+        <header class="col-head"><h3>Players</h3><span class="who-count"></span><small class="who-points">Points</small><small class="who-ready">Ready</small></header>
+        <ol class="seats">${openSeat.repeat(SEATS)}</ol>
+        <div class="bots" role="radiogroup" aria-label="Bots"><span>Bots</span><b class="bots-now"></b>${BOT_LEVELS.map((level) =>
+          `<button role="radio" data-act="race-bots" data-bots="${level}"><span>${title(level)}</span></button>`).join('')}</div>
+      </section>
+      <section class="lobby-what" aria-label="Maps">
+        <header class="col-head"><h3>Vote for a map</h3><small>Most votes wins</small><p class="cup"><span class="cup-ticks"></span><span class="cup-text"></span></p></header>
+        <div class="maps" role="group" aria-label="Maps"></div>
+      </section>
+      <footer class="lobby-foot">
+        <div class="time-bar"><i></i></div>
+        <button class="link" data-act="race-leave">${keycap('Esc')}<span>Leave</span></button>
+        <p class="when" role="status"><span class="when-text"></span><b></b></p>
+        <button class="slab" data-act="race-go">${keycap('R')}${tick()}<span></span></button>
+      </footer>`;
     const $ = (selector) => this.el.querySelector(selector);
     this.$ = $;
+    this.$free = [...this.el.querySelectorAll('.seat.is-free')];
     const text = (selector) => onChange((value) => { $(selector).textContent = value; });
     this.set = {
+      title: text('h2'),
+      kind: text('.lobby-kind'),
       status: text('.when-text'),
       seconds: onChange((value) => { $('.when b').textContent = value ?? ''; this.el.classList.toggle('is-timed', value !== null); this.el.classList.toggle('is-soon', value !== null && value <= 5); }),
       bar: onChange((permille) => { $('.time-bar i').style.transform = `scaleX(${permille / 1000})`; }),
       cup: onChange((key) => { const [race, of] = key.split('/').map(Number); $('.cup-ticks').innerHTML = cupTicks({ race, of }); $('.cup-text').textContent = `Race ${race} of ${of}`; }),
       code: text('.room-code b'),
       invite: text('[data-act="race-invite"] span'),
-      note: text('.seats-note'),
+      count: text('.who-count'),
+      bots: text('.bots-now'),
+      go: text('.slab > span'),
     };
   }
 
@@ -90,25 +96,32 @@ export class Lobby {
       this.$('.maps').innerHTML = room.maps.map((id) => cardHtml(id, courses[id])).join('');
       for (const node of this.$('.maps').children) this.#cards.set(Number(node.dataset.map), node);
     }
-    this.el.classList.toggle('is-open', room.open);
+    const next = lobbyNext(room, me), slab = this.$('.slab');
     this.el.classList.toggle('is-host', host);
+    this.el.classList.toggle('has-points', room.cup.race > 1);
     this.#endsAt = room.endsAt;
-    this.set.status(lobbyStatus(room, me));
+    this.set.title(room.open ? 'Open lobby' : 'Custom lobby');
+    this.set.kind(room.open ? 'Anyone can join' : 'Only people with the code can join');
+    this.set.status(next.text);
+    this.set.go(next.label);
+    if (this.#act && next.act !== this.#act && !this.#fresh) this.#turnedAt = performance.now();
+    this.#act = next.act;
+    slab.classList.toggle('is-on', next.on);
+    slab.setAttribute('aria-pressed', next.on);
     this.set.cup(`${room.cup.race}/${room.cup.of}`);
     this.set.code(room.code);
-    this.set.note(seatsNote(room));
+    this.set.bots(title(room.bots));
     this.#paintSeats(room, me);
     this.#paintVotes(room, me);
     for (const button of this.el.querySelectorAll('[data-bots]')) {
       button.setAttribute('aria-checked', button.dataset.bots === room.bots);
       button.hidden = !host;
     }
-    this.$('.bots').hidden = !host;
-    const ready = Boolean(room.players.find((p) => p.id === me)?.ready), slab = this.$('.slab');
-    slab.setAttribute('aria-pressed', ready);
-    this.$('[data-act="race-start"]').hidden = room.open || !host;
     this.#fresh = false;
   }
+
+  // Whether the button has just come to mean something else, because the host left. A press now was meant for the old one.
+  get turning() { return performance.now() - this.#turnedAt < TURN_MS; }
 
   tick(now) {
     this.set.seconds(secondsLeft(this.#endsAt, now));
@@ -130,8 +143,10 @@ export class Lobby {
   }
 
   #paintSeats(room, me) {
-    const list = this.$('.seats'), gone = new Set(this.#seats.keys());
-    room.players.forEach((p, i) => {
+    const list = this.$('.seats'), gone = new Set(this.#seats.keys()), { rows, people, free } = seating(room);
+    this.set.count(`${people} of ${SEATS}`);
+    this.$free.forEach((node, i) => { node.hidden = i >= free; });
+    rows.forEach((p, i) => {
       let node = this.#seats.get(p.id);
       const face = `${p.color} ${p.name}`;
       if (!node || node.dataset.face !== face) {
@@ -146,13 +161,16 @@ export class Lobby {
       }
       gone.delete(p.id);
       node.classList.toggle('is-me', p.id === me);
-      node.classList.toggle('is-ready', p.ready);
+      // The host of a custom lobby starts the race and bots are always set, so neither has a box to tick.
+      const waits = !p.bot && (room.open || p.id !== room.host);
+      node.classList.toggle('is-ready', p.ready && waits);
+      node.classList.toggle('is-set', !waits);
       node.classList.toggle('is-away', !p.online);
-      const tag = !p.online ? 'Away' : p.bot ? 'Bot' : p.id !== me ? (p.id === room.host ? 'Host' : '') : p.id === room.host ? '<i>You, </i>Host' : 'You';
+      const tag = !p.online ? 'Away' : p.bot ? 'Bot' : p.id !== me ? (p.id === room.host && !room.open ? 'Host' : '') : p.id === room.host && !room.open ? '<i>You, </i>Host' : 'You';
       if (node.dataset.tag !== tag) node.children[2].innerHTML = node.dataset.tag = tag;
-      const points = room.cup.race > 1 || p.points ? `${p.points}` : '';
+      const points = room.cup.race > 1 ? `${p.points}` : '';
       if (node.children[4].textContent !== points) node.children[4].textContent = points;
-      node.lastElementChild.setAttribute('aria-label', p.ready ? 'Ready' : 'Not ready');
+      node.lastElementChild.setAttribute('aria-label', !waits ? '' : p.ready ? 'Ready' : 'Not ready');
       if (list.children[i] !== node) list.insertBefore(node, list.children[i] ?? null);
     });
     for (const id of gone) { this.#seats.get(id).remove(); this.#seats.delete(id); }

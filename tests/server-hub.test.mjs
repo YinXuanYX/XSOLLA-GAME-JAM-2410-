@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { rng } from '../src/core/noise.js';
-import { CODE_LENGTH, MOTION, SEATS, VERSION, cleanCode, packMotion } from '../src/net/protocol.js';
+import { CHAT, CODE_LENGTH, MOTION, SEATS, VERSION, cleanCode, packMotion } from '../src/net/protocol.js';
 import { addressOf, originAllowed } from '../server/attach.js';
 import { Hub } from '../server/Hub.js';
 import { levels } from './server-kit.mjs';
@@ -194,6 +194,29 @@ test('an old game and a full server are turned away with a reason', () => {
   assert.equal(s.rooms, 1);
 });
 
+test('leaving and coming back does not buy more chat lines', () => {
+  const s = service(), a = s.player('A'), b = s.player('B');
+  a.say('create');
+  for (let i = 0; i < 6; i++) {
+    b.say('join', { code: codeOf(a) });
+    for (let n = 0; n < 4; n++) b.say('chat', { text: `${i} ${n}` });
+    b.say('leave');
+  }
+  assert.equal(a.got.filter((m) => m.type === 'chat').flatMap((m) => m.lines).length, CHAT.burst);
+});
+
+test('one address cannot walk in and out all day', () => {
+  const s = service({ limits: { enter: { rate: 0.5, burst: 4 } } }), a = s.player('A', { address: '9.9.9.9' }), b = s.player('B');
+  a.say('create');
+  const joined = () => a.got.filter((m, i, all) => m.type === 'room' && m.players.some((p) => p.name === 'B') && !all.slice(0, i).findLast((o) => o.type === 'room').players.some((p) => p.name === 'B')).length;
+  for (let i = 0; i < 20; i++) { b.say('join', { code: codeOf(a) }); b.say('leave'); }
+  assert.equal(joined(), 4);
+  assert.equal(b.last('error').code, 'often');
+  s.pass(3000);
+  b.say('join', { code: codeOf(a) });
+  assert.equal(joined(), 5, 'a moment later the door is open again');
+});
+
 test('one address cannot take every socket', () => {
   const s = service({ limits: { sockets: 3 } });
   for (let i = 0; i < 3; i++) { assert.ok(s.hub.admits('5.5.5.5')); s.connect('5.5.5.5'); }
@@ -214,9 +237,9 @@ test('no input can crash the server or disturb a room', () => {
   const good = s.player('Good'), bad = s.player('Bad'), random = rng(11);
   good.say('create');
   bad.say('join', { code: codeOf(good) });
-  const types = ['hello', 'ping', 'quick', 'join', 'profile', 'vote', 'ready', 'option', 'start', 'loaded', 'gate', 'finish', 'grab', 'use', 'blocked', 'emote', '__proto__', 'constructor', 'toString', '', 7, null];
+  const types = ['hello', 'ping', 'quick', 'join', 'profile', 'vote', 'ready', 'option', 'start', 'loaded', 'gate', 'finish', 'grab', 'use', 'blocked', 'emote', 'chat', '__proto__', 'constructor', 'toString', '', 7, null];
   const values = [null, undefined, -1, 0, 1, 2.5, 1e308, NaN, 'x', '__proto__', '\u0000\uD800', [], [[]], {}, { toString: 1 }, true, 'a'.repeat(900)];
-  const fields = ['v', 't', 'token', 'name', 'color', 'code', 'map', 'on', 'bots', 'round', 'index', 'kind', 'from'];
+  const fields = ['v', 't', 'token', 'name', 'color', 'code', 'map', 'on', 'bots', 'round', 'index', 'kind', 'from', 'text'];
   const any = (list) => list[Math.floor(random() * list.length)];
   const storm = () => {
     for (const raw of ['', '{', 'null', '[]', '7', '"x"', '{"type":{}}', '[[[[[[']) bad.raw(raw);
@@ -248,6 +271,8 @@ test('a message with a wrong field is ignored whole', () => {
   a.say('emote', { index: 99 });
   a.say('emote', { index: '1' });
   a.say('option', { bots: 'godlike' });
+  a.say('chat', { text: ' \u200B ' });
+  a.say('chat', { text: { toString: 'x' } });
   a.say('profile', { name: {}, color: 0 });
   assert.equal(a.got.length, before);
   a.say('ready', { on: true });

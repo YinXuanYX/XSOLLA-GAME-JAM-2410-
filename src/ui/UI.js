@@ -24,11 +24,23 @@ const CONTROLS = [
   [['R'], 'Restart', 'solo'],
   [['C'], 'Use item', 'race'],
   [['1-6'], 'Emotes', 'race'],
+  [['T'], 'Chat', 'race'],
   [['Esc'], 'Pause'],
 ];
 
 const legend = () => `<ul class="legend">${CONTROLS
   .map(([keys, label, only]) => `<li${only ? ` data-only="${only}"` : ''}><span class="keys">${keys.map(keycap).join('')}</span>${label}</li>`).join('')}</ul>`;
+
+// The title's menu, in the order of its number keys. An entry marked `soon` is not built yet and only says so.
+const MENU = [
+  { act: 'courses', name: 'Play', line: 'Fly a course alone, beat your time and earn medals.' },
+  { act: 'soon', name: 'Ranked', soon: true, line: 'Ranked races are still being built.' },
+  { act: 'race-open', name: 'Custom lobby', line: 'Race friends online, up to eight people.' },
+  { act: 'soon', name: 'Profile', soon: true, line: 'Your profile is still being built.' },
+  { act: 'soon', name: 'Shop', soon: true, line: 'The shop is still being built.' },
+];
+const mainHtml = ({ act, name, soon }, i) => `<button class="main${soon ? ' is-soon' : ''}" data-act="${act}" data-main="${i}">
+  ${keycap(String(i + 1))}<span class="main-name">${name}</span>${soon ? '<i class="main-soon">Soon</i>' : ''}</button>`;
 
 // Keys still held from flight must not press a button on the results screen.
 const RESULTS_GUARD_MS = 450;
@@ -53,6 +65,7 @@ export class UI {
   #readyAt = 0;
   #current = null;
   #opener = null;
+  #led = 'courses';
   #editFrom = null;
   #courseId = null;
   #veil = { on: false, animation: null };
@@ -82,10 +95,11 @@ export class UI {
       <section class="screen menu" data-view="title">
         <div class="scrim scrim-top"></div><div class="scrim scrim-menu"></div><div class="scrim scrim-title"></div>
         <h1 class="logo">${logo()}</h1>
-        <nav class="ways" aria-label="Play">
-          <button class="link start" data-act="courses">${keycap('Enter')}<span>Choose a course</span></button>
-          <button class="link to-race" data-act="race-open">${keycap('R')}<span>Race online</span></button>
-        </nav>
+        <div class="home">
+          <nav class="mains" aria-label="Main menu">${MENU.map(mainHtml).join('')}</nav>
+          <p class="main-line" role="status"></p>
+        </div>
+        <p class="flying"><small>Now flying</small><b></b></p>
         <p class="turn" data-on="touch">Turn your phone sideways for a wider view.</p>
         <button class="link to-settings" data-act="settings">${slidersIcon()}<span>Settings</span></button>
         <nav class="courses" aria-label="Courses"></nav>
@@ -134,16 +148,6 @@ export class UI {
     this.root.addEventListener('focusin', (e) => {
       if (this.#items().includes(e.target)) this.#focus(e.target);
     });
-    // A finger opens the courses on its click. On landing, that same click would start whatever course came up under it.
-    for (const type of ['pointerdown', 'click']) {
-      window.addEventListener(type, (e) => {
-        if (type === 'pointerdown' && e.pointerType === 'touch') return;
-        if (this.#screen === 'menu' && this.#menuView === 'title' && !this.#sheetOpen && !this.#editing && !e.target.closest?.('button')) {
-          this.handlers.onSelect?.();
-          this.#showCourses();
-        }
-      });
-    }
     window.addEventListener('keydown', (e) => this.#key(e), true);
   }
 
@@ -180,13 +184,16 @@ export class UI {
     else this.#showTitle();
   }
 
+  // The course the bot behind the menu is flying.
+  flying(course) { this.$('.flying b').textContent = course?.name ?? ''; }
+
   showGame(course) {
     const resumed = this.#screen === 'pause' && this.course?.id === course.id;
     this.course = course;
     this.#courseId = course.id;
     this.root.dataset.biome = course.biome;
     if (!resumed) this.hud.start(course);
-    document.activeElement?.blur?.();
+    if (!this.race.chat.typing) document.activeElement?.blur?.();
     this.#go('game');
   }
 
@@ -255,6 +262,7 @@ export class UI {
     this.#setCurrent(null);
     this.root.dataset.screen = screen;
     for (const [name, selector] of Object.entries(SCREENS)) this.$(selector).classList.toggle('on', name === screen);
+    this.race.chat.show(screen);
     this.#setInert();
   }
 
@@ -262,17 +270,26 @@ export class UI {
   #setInert() {
     const editing = this.#editing, sheet = this.#sheetOpen;
     this.settings.el.inert = !sheet || editing;
+    this.race.chat.el.inert = sheet || editing;
     for (const node of this.root.querySelectorAll('.screen')) node.inert = sheet || editing || !node.classList.contains('on');
   }
 
+  // Coming back from a place puts the focus on the entry that led there.
   #showTitle() {
     this.#menuView = 'title';
     this.$('.menu').dataset.view = 'title';
-    this.#focus(this.$('.start'), true);
+    this.#focus(this.$(`.main[data-act="${this.#led}"]`), true);
+  }
+
+  #soon(button) {
+    const nudge = calm.matches ? [{ opacity: 0.4 }, { opacity: 1 }] : [0, -0.5, 0.4, -0.2, 0].map((x) => ({ transform: `translateX(${x}rem)` }));
+    button.querySelector('.main-soon').animate(nudge, { duration: 260 });
+    this.$('.main-line').animate([{ color: 'var(--gold)' }, { color: 'var(--gold)', offset: 0.6 }, {}], { duration: 1600 });
   }
 
   #showCourses() {
     this.#menuView = 'courses';
+    this.#led = 'courses';
     this.$('.menu').dataset.view = 'courses';
     this.#focus(this.$(`.course[data-id="${this.#courseId}"]`), true);
     this.#current?.scrollIntoView({ block: 'nearest' });
@@ -281,6 +298,7 @@ export class UI {
   #showRace() {
     if (this.#menuView === 'race' && this.#current) return;
     this.#menuView = 'race';
+    this.#led = 'race-open';
     this.$('.menu').dataset.view = 'race';
     this.#focus(this.race.homeFirst, true);
   }
@@ -345,6 +363,7 @@ export class UI {
     handlers.onSelect?.();
     switch (button.dataset.act) {
       case 'courses': return this.#showCourses();
+      case 'soon': return this.#soon(button);
       case 'settings': return this.#openSettings();
       case 'close': return this.#closeSettings();
       case 'layout': return this.#openEditor();
@@ -371,7 +390,7 @@ export class UI {
     const race = this.race.items(this.#screen, this.#menuView);
     if (race) return race.filter(displayed);
     const selector = {
-      menu: this.#menuView === 'title' ? '.start, .to-race, .to-settings' : '.course, .to-settings',
+      menu: this.#menuView === 'title' ? '.main, .to-settings' : '.course, .to-settings',
       pause: '.entry',
       results: '.actions button',
     }[this.#screen];
@@ -382,6 +401,7 @@ export class UI {
     this.#current?.closest('.row, .field, button')?.classList.remove('is-focus');
     this.#current = item;
     item?.closest('.row, .field, button')?.classList.add('is-focus');
+    if (item?.dataset.main) this.$('.main-line').textContent = MENU[item.dataset.main].line;
   }
 
   #focus(item, silent = false) {
@@ -411,7 +431,7 @@ export class UI {
   }
 
   #key(e) {
-    if (this.#screen === null || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (this.#screen === null || e.ctrlKey || e.metaKey || e.altKey || this.race.chat.owns(e)) return;
     if (this.#screen === 'game') { if (this.race.flightKey(e)) e.preventDefault(); return; }
     if (this.#editing) {
       if (e.code === 'Escape') { e.preventDefault(); this.handlers.onSelect?.(); this.editor.cancel(); }
@@ -459,8 +479,9 @@ export class UI {
       }
       if (sheet) return false;
       const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1];
-      if (digit && (inCourses || inTitle)) return press(`.course[data-id="${digit}"]`);
-      if (e.code === 'KeyR' && inTitle) return press('.to-race');
+      if (digit && inTitle) { this.#focus(this.$(`[data-main="${digit - 1}"]`), true); return press(`[data-main="${digit - 1}"]`); }
+      if (digit && inCourses) return press(`.course[data-id="${digit}"]`);
+      if (this.#screen === 'pause' && this.race.chatKey(e)) return true;
       if (e.code === 'KeyR' && this.#screen === 'results') return press('.actions [data-act="restart"]');
       return false;
     };

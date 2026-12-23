@@ -1,4 +1,4 @@
-import { COLORS, ITEMS } from '../../net/protocol.js';
+import { COLORS, EMOTES, ITEMS } from '../../net/protocol.js';
 import { escapeHtml } from '../format.js';
 
 export const KINDS = Object.keys(ITEMS);
@@ -27,7 +27,12 @@ export const itemSlot = () => `<div class="slot" data-item=""><div class="slot-w
 
 export const tick = () => icon('mark mark-tick', '0 0 24 24', '<path d="M3 13l6 6L21 5"/>');
 export const crown = () => icon('mark mark-crown', '0 0 48 32', '<path d="M3 5l10 10L24 1l11 14L45 5l-4 24H7z"/>');
+export const speech = () => icon('mark mark-speech', '0 0 24 24', '<path d="M4 3h17l-2.6 13H11l-6 5 1-5H1.6z"/>');
 export const arrow = (way) => icon(`mark mark-${way}`, '0 0 24 24', `<path d="${way === 'back' ? 'M16 3 6 12l10 9' : 'M8 3l10 9-10 9'}"/>`);
+
+const EMOTE_NAMES = ['Wave', 'Fire', 'Laugh', 'Wow', 'Devil', 'Trophy'];
+export const emoteRow = () => EMOTES.map((glyph, i) =>
+  `<button data-act="race-emote" data-emote="${i}" aria-label="${EMOTE_NAMES[i]}"><span>${glyph}</span><small data-on="mouse">${i + 1}</small></button>`).join('');
 
 // ---- map pictures ----
 

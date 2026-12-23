@@ -1,7 +1,7 @@
 // What the race server and the game say to each other. Shared by both, so it imports nothing.
 // Control messages are JSON with a `type`. Motion is binary. Every clock is server time in milliseconds.
 
-export const VERSION = 1;
+export const VERSION = 2;
 export const PATH = '/race';
 export const SEATS = 8;
 export const TICK_HZ = 20;
@@ -16,6 +16,9 @@ export const COLORS = [
 ];
 
 export const EMOTES = ['👋', '🔥', '😂', '😮', '😈', '🏆'];
+
+// `keep` lines are remembered by the room, for whoever joins or reloads. At most `burst` lines per person in `windowMs`.
+export const CHAT = { length: 120, keep: 40, burst: 5, windowMs: 8000 };
 
 // Room phases, in order. `ms` is how long a timed phase lasts.
 export const PHASES = {
@@ -58,6 +61,19 @@ export function rollItem(rank, racers, roll, behind = 0) {
 }
 
 export const cleanName = (raw) => String(raw ?? '').normalize('NFKC').replace(/\p{Default_Ignorable_Code_Point}/gu, '').replace(/\s+/g, ' ').replace(/[^\p{L}\p{N} _.\-]/gu, '').replace(/ +/g, ' ').trim().slice(0, NAME_LENGTH).trim();
+// Everything people write with, emoji included, without control characters, direction tricks or towers of accents.
+export const cleanChat = (raw) => [...String(raw ?? '').normalize('NFC').toWellFormed()
+  .replace(/[\p{Cc}\s\u2800]+/gu, ' ').replace(/(?![\u200C\u200D\uFE0F])\p{Default_Ignorable_Code_Point}/gu, '').replace(/([\p{M}\u200C\u200D]{3})[\p{M}\u200C\u200D]+/gu, '$1')
+  .trim()].slice(0, CHAT.length).join('').trim().replace(/^[\p{M}\u200C\u200D ]+$/u, '');
+
+// `sent` holds when someone's last lines went out. The game asks before it sends, the server asks again with some
+// `slack`, because lines that left on time can still arrive bunched up.
+export function mayChat(sent, now, slack = 0) {
+  while (sent.length && now - sent[0] >= CHAT.windowMs - slack) sent.shift();
+  if (sent.length >= CHAT.burst) return false;
+  sent.push(now);
+  return true;
+}
 export const cleanCode = (raw) => String(raw ?? '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, CODE_LENGTH);
 
 // ---- motion ----

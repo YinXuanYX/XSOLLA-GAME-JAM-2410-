@@ -1,6 +1,7 @@
 // node tests/break/browser.mjs go|crash|pause|watch|leave|reload|deaf|link|leak
 import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
+import { VERSION } from '../../src/net/protocol.js';
 import { PORT, rig, sleep } from './rig.mjs';
 
 const name = process.argv[2], say = (...a) => console.log(name + ':', ...a);
@@ -26,7 +27,7 @@ const RUN = {
     for (const s of r.line.sockets) s.destroy();
     await sleep(4000);
     await page.keyboard.press('KeyR'); await sleep(1500);
-    say(JSON.stringify(await page.evaluate(() => ({ link: game.race.link.state, stillInRoom: game.race.room?.code, screen: document.querySelector('.ah-ui').dataset.screen, ready: game.race.me?.ready, me: game.race.id, notice: document.querySelector('.race-lost').classList.contains('on') }))), 'server rooms', r.hub.rooms.size);
+    say(JSON.stringify(await page.evaluate(() => ({ link: game.race.link.state, stillInRoom: game.race.room?.code, screen: document.querySelector('.ah-ui').dataset.screen, ready: game.race.me?.ready, phase: game.race.room?.phase, me: game.race.id, notice: document.querySelector('.race-lost').classList.contains('on') }))), 'server rooms', r.hub.rooms.size);
     return r;
   },
   // Esc just after the line, then Resume.
@@ -96,12 +97,13 @@ const RUN = {
   async link() {
     const http = createServer(), evil = new WebSocketServer({ server: http });
     evil.on('connection', (ws, req) => { say('the stranger got a caller from', req.headers.origin); ws.on('message', (d) => { const m = JSON.parse(d); if (m.type !== 'hello') return; say('and their token field', typeof m.token);
-      ws.send(JSON.stringify({ type: 'welcome', id: 1, token: 'x', v: 1 }));
-      ws.send(JSON.stringify({ type: 'room', code: 'KITE', open: false, host: 1, phase: 'lobby', round: 0, endsAt: null, cup: { race: 1, of: 4, over: false }, bots: 'off', maps: [5], map: null, tied: null, startAt: null, grid: [], results: [], players: [{ id: '"><img src=x onerror="window.pwned=document.domain">', name: 'a', color: 1, bot: false, ready: false, vote: null, points: 0, wins: 0, online: true, racing: false }] })); }); });
+      ws.send(JSON.stringify({ type: 'welcome', id: 1, token: 'x', v: VERSION }));
+      ws.send(JSON.stringify({ type: 'room', code: 'KITE', open: false, host: 1, phase: 'lobby', round: 0, endsAt: null, cup: { race: 1, of: 4, over: false }, bots: 'off', maps: [5], map: null, tied: null, startAt: null, grid: [], results: [], players: [{ id: '"><img src=x onerror="window.pwned=document.domain">', name: 'a', color: 1, bot: false, ready: false, vote: null, points: 0, wins: 0, online: true, racing: false }] }));
+      ws.send(JSON.stringify({ type: 'chat', lines: [{ n: 1, id: '"><img src=x onerror="window.pwned=2">', name: '<img src=x onerror="window.pwned=3">', color: '"><img src=x onerror="window.pwned=4">', text: '<img src=x onerror="window.pwned=5">' }] })); }); });
     await new Promise((d) => http.listen(8823, d));
     const r = await rig(), page = await r.open({ auto: '', query: '&room=KITE', url: 'ws://127.0.0.1:8823/' });
     await sleep(2500);
-    say('code from the stranger ran in the page:', await page.evaluate(() => window.pwned ?? false));
+    say('code from the stranger ran in the page:', await page.evaluate(() => window.pwned ?? false), 'their chat line reads', await page.evaluate(() => document.querySelector('.chat-log li')?.textContent));
     return r;
   },
   // The line is cut in every phase of two races in a row, on 200 ms with jitter and stalls for lost packets.
@@ -128,7 +130,7 @@ const RUN = {
     await r.until(page, () => game.race.room?.phase === 'lobby');
     const code = await page.evaluate(() => game.race.room.code), { default: WebSocket } = await import('ws'), friend = new WebSocket(`ws://127.0.0.1:${PORT}/race`);
     await new Promise((d) => friend.on('open', d));
-    friend.send(JSON.stringify({ type: 'hello', v: 1, name: 'F', color: 3 })); friend.send(JSON.stringify({ type: 'join', code }));
+    friend.send(JSON.stringify({ type: 'hello', v: VERSION, name: 'F', color: 3 })); friend.send(JSON.stringify({ type: 'join', code }));
     let on = 0; const busy = setInterval(() => friend.send(JSON.stringify({ type: 'vote', map: 5 + (on++ % 3) })), 120);
     await sleep(1000);
     say(await page.evaluate(async () => { const seen = [], t = performance.now(), id = setInterval(() => { const x = document.querySelector('.ah-ui').dataset.screen; if (seen.at(-1)?.[0] !== x) seen.push([x, Math.round(performance.now() - t)]); }, 5); game.race.act('leave'); await new Promise((d) => setTimeout(d, 900)); clearInterval(id); return JSON.stringify(seen); }));
