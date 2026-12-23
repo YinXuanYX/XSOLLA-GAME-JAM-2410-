@@ -422,7 +422,7 @@ test('an answer that arrives after signing out does not bring the player back', 
 test('a setting changed while the first answer is on its way stays changed', async () => {
   const { server, browser, clock } = world(), pc = browser(), a = pc.open();
   a.save.change({ fov: 90, sfx: 0.4 });
-  a.profile.change({ name: 'Ana' });
+  a.profile.change({ name: 'Ana', color: 0 });
   await pc.google('ana');
   let release;
   const phone = browser({ mouse: false });
@@ -431,11 +431,13 @@ test('a setting changed while the first answer is on its way stays changed', asy
   const b = phone.open();
   await rest();
   b.save.change({ fov: 100 });
+  const tint = b.profile.color === 7 ? 6 : 7;
+  b.profile.change({ color: tint });
   release();
   server.hold = null;
   await clock.pass(5000);
-  assert.deepEqual([b.save.settings.fov, b.save.settings.sfx, b.profile.name], [100, 0.4, 'Ana']);
-  assert.deepEqual([server.of('ana').settings.fov, server.of('ana').name], [100, 'Ana']);
+  assert.deepEqual([b.save.settings.fov, b.save.settings.sfx, b.profile.name, b.profile.color], [100, 0.4, 'Ana', tint]);
+  assert.deepEqual([server.of('ana').settings.fov, server.of('ana').name, server.of('ana').color], [100, 'Ana', tint]);
 
   b.close();
   server.hold = new Promise((r) => { release = r; });
@@ -669,6 +671,49 @@ test('signing in again right after leaving without a connection ends the old ses
   assert.deepEqual([tab.account.state, tab.best()], ['in', { 1: 30 }]);
 });
 
+test('signing in while the last session is still being ended does not end the new one', async () => {
+  const { server, browser } = world(), shared = browser(), tab = shared.open();
+  await shared.google('ana');
+  let release;
+  server.hold = new Promise((r) => { release = r; });
+  tab.save.submit(LAP, 35, [], GHOST);
+  const left = tab.account.signOut();
+  await rest();
+  const back = shared.google('ana');
+  release();
+  server.hold = null;
+  await left; await back; await rest();
+  assert.deepEqual([tab.account.state, server.alive(shared.jar), tab.best()], ['in', true, { 1: 35 }]);
+});
+
+test('a run flown on one player’s page does not go to whoever turns out to be signed in', async () => {
+  const { server, browser } = world(), shared = browser();
+  let tab = shared.open(), release;
+  await shared.google('ana');
+  tab.close();
+  server.google(shared.jar, 'ben');
+  server.hold = new Promise((r) => { release = r; });
+  tab = shared.open();
+  const flown = tab.fly(LAP, 34);
+  release();
+  server.hold = null;
+  assert.equal(await flown, null);
+  assert.deepEqual([server.runs('ben'), tab.best()], [{}, {}]);
+  await shared.google('ana');
+  assert.deepEqual(server.runs('ana'), { 1: 34 });
+});
+
+test('signing in through this tab reaches the tabs that were open already', async () => {
+  const { server, browser } = world(), shared = browser({ mouse: false }), old = shared.open(), gone = shared.open();
+  await rest();
+  old.fly(LAP, 40);
+  gone.close();
+  server.google(shared.jar, 'ana');
+  shared.open('?open=profile');
+  await rest();
+  assert.deepEqual([says(old), old.best()], [{ state: 'in', why: null, id: 'p1' }, { 1: 40 }]);
+});
+
 test('a server without sign-in is told apart from one that is down', async () => {
   const { server, browser, clock } = world();
   server.signIn = false;
@@ -689,10 +734,13 @@ test('a server without sign-in is told apart from one that is down', async () =>
   await known.fly(LAP, 40);
   await home.google('ana');
   known.close();
-  server.instead = [503, '<html>'];
-  known = home.open();
-  await rest();
-  assert.deepEqual([says(known), known.best()], [{ state: 'lost', why: null, id: 'p1' }, { 1: 40 }]);
+  for (const instead of [[503, '<html>'], [200, '<html>Welcome to the hotel'], [404, { error: 'nothing' }]]) {
+    server.instead = instead;
+    known = home.open();
+    await rest();
+    assert.deepEqual([says(known), known.best()], [{ state: 'lost', why: null, id: 'p1' }, { 1: 40 }], `${instead}`);
+    known.close();
+  }
 });
 
 test('too many requests waits as long as the server says', async () => {
@@ -707,6 +755,15 @@ test('too many requests waits as long as the server says', async () => {
   assert.equal(server.log.length, sent);
   await clock.pass(2000);
   assert.deepEqual(server.runs('ana'), { 1: 40 });
+});
+
+test('a finished run tries a lost line again at once', async () => {
+  const { server, browser } = world(), home = browser(), tab = home.open();
+  await home.google('ana');
+  server.down = true;
+  assert.equal(await tab.fly(LAP, 40), null);
+  server.down = false;
+  assert.deepEqual(await tab.fly(LAP, 42), { better: false, best: 40, place: 1, of: 1 });
 });
 
 test('a finished run answers with its place, and a board can be read', async () => {
@@ -725,4 +782,87 @@ test('a finished run answers with its place, and a board can be read', async () 
   assert.equal(await a.account.board(LAP), null, 'only signed-in players see it');
   assert.ok(heard.includes('state'));
   assert.equal(server.count('GET /api/board/1'), 1);
+});
+
+// Two people, two computers, tabs left open, lines that break, sessions that end. Every run has a time of its own, so
+// it can be followed wherever it goes. What a guest did belongs to the first player it reaches, and to nobody after that.
+test('whatever happens in whatever order, no run or name is lost or ends up with somebody else', async () => {
+  const lucky = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const seen = { runs: 0, guests: 0, signIns: 0 };
+  for (let seed = 1; seed <= (Number(process.env.WORLDS) || 300); seed++) {
+    const random = lucky(seed), any = (list) => list[Math.floor(random() * list.length)], steps = [];
+    const { server, browser, clock } = world(), homes = [browser(), browser()].map((b) => ({ ...b, tabs: [b.open()], b }));
+    const runs = [], names = new Map(), fail = (what) => `seed ${seed}: ${what}\n${steps.join('\n')}`;
+    let n = 0;
+    const idOf = (who) => server.of(who)?.id;
+    const belongs = (id, name, held, where) => {
+      for (const run of runs) if (held[run.slot] === run.best) {
+        run.flier ??= id;
+        assert.equal(run.flier, id, fail(`${where} has the run ${run.best} of ${run.flier}`));
+      }
+      if (!names.has(name)) return;
+      if (names.get(name) === null) names.set(name, id);
+      assert.equal(names.get(name), id, fail(`${where} has ${name}, the name of ${names.get(name)}`));
+    };
+    const check = () => {
+      for (const who of server.people.keys()) belongs(idOf(who), server.of(who).name, server.runs(who), who);
+      for (const { tabs } of homes) for (const tab of tabs) belongs(tab.account.id, tab.profile.name, tab.best(), `the page of ${tab.account.id}`);
+    };
+    const acts = {
+      fly(home, tab) {
+        const course = any(COURSES), value = (course.endless ? 1000 : 30) + ++n / 64 + Math.floor(random() * 20);
+        assert.ok(n < 64, 'or two runs could have the same time');
+        runs.push({ flier: tab.account.id, slot: slotOf(course), endless: course.endless, best: value });
+        seen.runs++;
+        if (tab.account.id === null) seen.guests++;
+        tab.fly(course, value);
+      },
+      rename(home, tab) {
+        const name = `Name ${++n}`;
+        names.set(name, tab.account.id);
+        tab.profile.change({ name });
+      },
+      tune(home, tab) { tab.save.change({ fov: 60 + Math.floor(random() * 50) }); },
+      async google(home, tab) {
+        if (server.down || tab.account.id !== null || tab.account.state === 'asking') return;
+        await tab.account.signIn();
+        seen.signIns++;
+        await home.google(any(['ana', 'ben']));
+      },
+      leave(home, tab) { tab.account.signOut(); },
+      close(home, tab) { tab.close(); home.tabs.splice(home.tabs.indexOf(tab), 1); },
+      open(home) { if (home.tabs.length < 3) home.tabs.push(home.open()); },
+      down() { server.down = true; },
+      up() { server.down = false; },
+      cut() { server.cut = { at: server.log.length + 1 + Math.floor(random() * 3), after: random() < 0.5 }; },
+      end(home) { server.end(home.jar); },
+      wait: () => clock.pass(any([100, 2000, 20000])),
+    };
+    const odds = ['fly', 'fly', 'fly', 'rename', 'tune', 'google', 'google', 'google', 'leave', 'leave', 'close', 'open', 'open', 'down', 'up', 'up', 'cut', 'end', 'wait', 'wait'];
+    for (let i = 0; i < 40; i++) {
+      const at = Math.floor(random() * 2), home = homes[at], act = any(odds), tab = any(home.tabs);
+      if (!tab && !['open', 'down', 'up', 'wait', 'end'].includes(act)) continue;
+      steps.push(`${act} at ${at} tab ${home.tabs.indexOf(tab)} (${tab?.account.state}, ${tab?.account.id})`);
+      await acts[act](home, tab);
+      if (random() < 0.7) await rest();
+      check();
+    }
+    // At last the line is good, and both of them sign in everywhere.
+    Object.assign(server, { down: false, cut: null });
+    for (const who of ['ana', 'ben', 'ana', 'ben']) for (const home of homes) {
+      if (!home.tabs.length) home.tabs.push(home.open());
+      await clock.pass(400000);
+      const tab = home.tabs[0];
+      await tab.account.signOut();
+      await home.google(who);
+      await clock.pass(5000);
+      assert.equal(tab.account.id, idOf(who), fail(`${who} cannot get in`));
+    }
+    check();
+    for (const { flier, slot, endless, best } of runs) {
+      const reached = [...server.people.values()].filter(({ id }) => flier === null || id === flier).some(({ runs: held }) => held[slot] && (endless ? held[slot].best >= best : held[slot].best <= best));
+      assert.ok(reached, fail(`the run ${best} of ${flier} is gone`));
+    }
+  }
+  assert.ok(seen.runs > 1200 && seen.guests > 500 && seen.runs - seen.guests > 400 && seen.signIns > 500, JSON.stringify(seen));
 });

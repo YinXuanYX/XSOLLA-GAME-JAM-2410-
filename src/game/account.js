@@ -199,9 +199,10 @@ export class Account extends Kept {
     this.gathering = this.clock.set(() => this.sync(), GATHER);
   }
 
-  // Waits out the first answer. Resolves to whether somebody is signed in.
+  // Waits out the first answer, and tries a lost line again. Resolves to whether somebody is signed in.
   async #known() {
     if (this.state === 'asking') await this.#last;
+    else if (this.state === 'lost' && this.id !== null) await this.sync();
     return this.state === 'in';
   }
 
