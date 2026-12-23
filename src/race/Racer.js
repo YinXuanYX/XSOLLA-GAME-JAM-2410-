@@ -152,7 +152,7 @@ export class Racer extends Run {
       const low = tow.rival.plan?.floor !== undefined && this.flight.position.y < tow.rival.plan.floor && this.flight.velocity.y < 0;
       if (!h.active || low || tow.rival.out || h.time > (tow.rival.plan ? tow.rival.plan.seconds ?? RIDE.seconds : TOW_SECONDS) || h.anchor.distanceTo(this.flight.position) < FLIGHT.LANTERN_PASS) this.#letGo(side, h.active);
     }
-    const jammed = this.jam > 0, { chain, burstCooldown } = this;
+    const jammed = this.jam > 0, { chain, burstCooldown, s: was } = this;
     super.step(dt, jammed ? Object.assign(_jammed, input, { left: false, right: false, burst: false }) : input);
     this.#claim(chain);
     this.#surge();
@@ -169,7 +169,8 @@ export class Racer extends Run {
     this.#rapids(dt, input);
     this.#toss();
     const { turn } = this.level.course;
-    if (turn && this.time >= turn.at && this.time - dt < turn.at) this.emit('turn', turn);
+    // The big moment of a map comes at a time for everybody, or for each as they pass a spot.
+    if (turn && (turn.s === undefined ? this.time >= turn.at && this.time - dt < turn.at : this.s >= turn.s && was < turn.s)) this.emit('turn', turn);
   }
 
   // On the grid only gravity acts. Presses are remembered so an early one counts from the signal.

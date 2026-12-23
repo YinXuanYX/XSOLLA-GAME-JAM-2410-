@@ -6,7 +6,7 @@ import { FLIGHT } from '../../../core/constants.js';
 import { PLAYER_UNIFORM } from '../../foliage.js';
 import { billboards } from '../../markers.js';
 import { racers } from './breath.js';
-import { EMBER_GLSL, LAVA } from './lava.js';
+import { EMBER_GLSL, LAKE, LAVA } from './lava.js';
 
 const quads = (count, seed) => {
   const g = new THREE.InstancedBufferGeometry(), r = rng(seed);
@@ -22,6 +22,8 @@ const OVER = { transparent: true, depthWrite: false, side: THREE.DoubleSide, ble
 // ---- bombs ----
 
 const TAIL = 34, REACH = 62;
+export const HITS = 3;
+const DROP = 1.25;  // seconds one of the loose ones takes from the sky into the lake
 const GLOW = 'void main() { float r = length(vQ); if (r > 1.0) discard; gl_FragColor = vec4(vTint.rgb * (pow(1.0 - r, 2.6) * 0.55 + exp(-r * r * 26.0) * 0.6) * vTint.a, 1.0); }';
 
 function boulder(detail) {
@@ -31,12 +33,16 @@ function boulder(detail) {
   return g;
 }
 
-// Rocks the mountain has thrown out, for you to hook. Each drags fire and smoke down the way it came.
+// Rocks the mountain has thrown out, each dragging fire and smoke down the way it came. Those that fall beside the line
+// are rides for you to hook. A few loose ones go over your head on the way home and hit the lake in front of you.
 export class HookBombs {
   constructor(level) {
     this.track = level.track;
     this.plans = level.rides;
-    const n = Math.max(1, this.plans.length);
+    this.home = level.course.mountain.shore - 240;
+    this.loose = Array.from({ length: HITS }, (_, i) => ({ born: -99, wait: 0.6 + i * 0.5, from: new THREE.Vector3(), to: new THREE.Vector3(), hit: -99 }));
+    this.random = rng(9);
+    const n = this.plans.length + HITS;
     this.uniforms = { ...ATMOS, tDetail: { value: detailTexture() }, tLava: LAVA.tLava, uAt: { value: Array.from({ length: n * 3 }, () => new THREE.Vector4()) } };
     this.full = boulder(5); this.simple = boulder(2);
     this.rocks = new THREE.InstancedMesh(this.full, new THREE.ShaderMaterial({
@@ -85,29 +91,47 @@ export class HookBombs {
     this.glow = billboards(n, GLOW);
   }
 
-  update(time, run) {
+  // `tail` says where it was: called with 1 and 2 for halfway down the tail and its end.
+  #show(i, time, p, tail) {
     const { aPos, aTint, aSize } = this.glow.geometry.attributes, at = this.uniforms.uAt.value;
-    let any = 0;
+    at[i * 3].w = Number(Boolean(p));
+    aTint.setXYZW(i, 1.0, 0.62, 0.22, Number(Boolean(p)));
+    if (!p) return void this.rocks.setMatrixAt(i, _m.makeScale(0, 0, 0));
+    this.any = true;
+    this.rocks.setMatrixAt(i, _m.makeRotationFromEuler(_e.set(time * 2.1 + i, time * 1.3 + i * 2, 0)).setPosition(p));
+    at[i * 3].set(p.x, p.y, p.z, 1);
+    for (const k of [1, 2]) { tail(k, _p); at[i * 3 + k].set(_p.x, _p.y, _p.z, 1); }
+    aPos.setXYZ(i, p.x, p.y, p.z);
+    aSize.setXY(i, 11, 0.018);
+  }
+
+  update(time, run) {
+    const { aPos, aTint, aSize } = this.glow.geometry.attributes;
+    this.any = false;
     this.plans.forEach((plan, i) => {
-      const ride = run.rides?.[i], shown = Boolean(ride) && !ride.out && ride.s > plan.from;
-      at[i * 3].w = Number(shown);
-      aTint.setXYZW(i, 1.0, 0.62, 0.22, Number(shown));
-      if (!shown) { this.rocks.setMatrixAt(i, _m.makeScale(0, 0, 0)); return; }
-      any++;
-      const { position: p } = ride, back = Math.min(REACH, ride.s - plan.from);
-      this.rocks.setMatrixAt(i, _m.makeRotationFromEuler(_e.set(time * 2.1 + i, time * 1.3 + i * 2, 0)).setPosition(p));
-      at[i * 3].set(p.x, p.y, p.z, 1);
-      for (const k of [1, 2]) { this.track.place(ride.s - (back * k) / 2, plan.r, plan.u + k * 0.8, _p); at[i * 3 + k].set(_p.x, _p.y, _p.z, 1); }
-      aPos.setXYZ(i, p.x, p.y, p.z);
-      aSize.setXY(i, 11, 0.018);
+      const ride = run.rides?.[i], shown = Boolean(ride) && !ride.out && ride.s > plan.from, back = shown ? Math.min(REACH, ride.s - plan.from) : 0;
+      this.#show(i, time, shown ? ride.position : null, (k, out) => this.track.place(ride.s - (back * k) / 2, plan.r, plan.u + k * 0.8, out));
     });
-    this.rocks.visible = this.tail.visible = this.glow.visible = any > 0;
-    if (any) this.rocks.instanceMatrix.needsUpdate = aPos.needsUpdate = aTint.needsUpdate = aSize.needsUpdate = true;
+    const r = this.random, home = run.state === 'running' && run.s > this.home;
+    this.loose.forEach((rock, i) => {
+      if (home && time > rock.born + DROP + rock.wait) {
+        this.track.place(Math.min(this.track.length + 60, run.s + r.range(170, 330)), r.sign() * r.range(40, 105), 0, rock.to).setY(LAKE);
+        rock.from.copy(rock.to).add(_p.set(r.range(-70, 70), r.range(250, 330), r.range(170, 260)));
+        Object.assign(rock, { born: time, wait: r.range(0.15, 0.9), hit: time + DROP, told: false });
+      }
+      const k = (time - rock.born) / DROP, on = k >= 0 && k < 1;
+      this.#show(this.plans.length + i, time, on ? _q.lerpVectors(rock.from, rock.to, k * (0.75 + 0.25 * k)) : null, (j, out) => { const b = Math.max(0, k - j * 0.10); out.lerpVectors(rock.from, rock.to, b * (0.75 + 0.25 * b)); });
+      if (k < 1 || rock.told || !(time - rock.hit < 1)) return;
+      rock.told = true;
+      run.emit('impact', { distance: rock.to.distanceTo(run.flight.position) });
+    });
+    this.rocks.visible = this.tail.visible = this.glow.visible = this.any;
+    if (this.any) this.rocks.instanceMatrix.needsUpdate = aPos.needsUpdate = aTint.needsUpdate = aSize.needsUpdate = true;
   }
 
   setQuality(q) {
     this.rocks.geometry = q.light ? this.simple : this.full;
-    this.tail.geometry.instanceCount = this.plans.length * TAIL * (q.flat ? 0 : 1);
+    this.tail.geometry.instanceCount = (this.plans.length + HITS) * TAIL * (q.flat ? 0 : 1);
     const { material } = this.rocks;
     if (!!material.defines.LIGHT === !!q.light) return;
     if (q.light) material.defines.LIGHT = 1;
@@ -177,4 +201,4 @@ export class Blaze {
   setQuality(q) { this.mesh.geometry.instanceCount = SEATS * EACH; this.mesh.visible = !q.flat; }
 }
 
-const _m = new THREE.Matrix4(), _e = new THREE.Euler(), _p = new THREE.Vector3();
+const _m = new THREE.Matrix4(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _q = new THREE.Vector3();

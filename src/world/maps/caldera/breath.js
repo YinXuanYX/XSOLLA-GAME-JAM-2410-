@@ -53,7 +53,7 @@ export class Vents {
         void main() {
           vec4 c = texture2D(tLava, vP.xz * 0.021 + vN.xz * 0.05);
           float split = smoothstep(mix(0.16, 0.55, vSwell), 0.0, c.r - (c.b - 0.5) * 0.3);
-          vec3 col = ember(max(split * mix(0.75, 1.1, vSwell), mix(0.34, 0.74, vSwell) + (c.b - 0.5) * 0.25)) * (1.0 + vSwell * 0.8);
+          vec3 col = ember(max(split * mix(0.75, 0.96, vSwell), mix(0.34, 0.58, vSwell) + (c.b - 0.5) * 0.30));
           #ifdef LIGHT
             col *= 0.6;
           #endif

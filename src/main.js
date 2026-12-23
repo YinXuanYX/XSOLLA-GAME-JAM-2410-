@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { FLIGHT, SEA_Y, COLORS } from './core/constants.js';
-import { clamp } from './core/noise.js';
+import { CAMERA, FLIGHT, SEA_Y, COLORS } from './core/constants.js';
+import { clamp, damp, smoothstep } from './core/noise.js';
 import { FixedClock } from './core/clock.js';
 import { ATMOS, Atmosphere, MOODS, blendMood, shareAtmosphere } from './render/atmosphere.js';
 import { setLightMaterial } from './render/light.js';
@@ -65,7 +65,7 @@ shareAtmosphere(scene);
 shareAtmosphere(pipeline.fx);
 avatar.object3D.traverse((o) => { if (o.isSkinnedMesh && !o.customDepthMaterial) o.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); });
 
-const state = { mode: 'menu', level: null, view: null, run: null, pilot: null, ghost: null, time: 0, clock: new FixedClock(), slow: 1, burst: 0, veiled: false, hint: null, biome: null, thunder: 6, frozen: false, lockedAt: 0 };
+const state = { mode: 'menu', level: null, view: null, run: null, pilot: null, ghost: null, time: 0, clock: new FixedClock(), slow: 1, burst: 0, veiled: false, hint: null, biome: null, thunder: 6, frozen: false, lockedAt: 0, lookedAt: 0 };
 const keys = new Set();
 const mouse = { left: false, right: false, burst: false, item: false };
 const calm = { time: 0, goal: null };
@@ -90,6 +90,7 @@ const ui = new UI({
   onLook: (dx, dy) => {
     if (state.mode !== 'playing' || state.pilot) return;
     calm.time = 0;
+    state.lookedAt = state.time;
     chase.look(dx, dy, TOUCH_GAIN * save.settings.touchSensitivity);
   },
   onPress: (action) => press(action),
@@ -260,7 +261,9 @@ function queuePreview(id) {
 }
 
 function attract() {
-  if (state.run.constructor !== Run) state.run = new Run(state.level);
+  // A plain run is enough to look at most maps. Where the race rules carry you along the way, the bot needs them too.
+  const { bakedByRace } = state.level.course;
+  if (state.run.constructor !== (bakedByRace ? Racer : Run) || (bakedByRace && !state.run.solo)) state.run = bakedByRace ? alone(state.level) : new Run(state.level);
   effects.reset();
   state.run.restart();
   state.pilot = new Pilot(state.run, { skill: 0.92, seed: Math.floor(Math.random() * 1e6) });
@@ -517,6 +520,7 @@ function react(e) {
       if (live) { audio.slingshot(); chase.kick = 1; ui.toast('River vault', 'flow'); }
       break;
     case 'turn': if (live) { audio.thunder(0, 200); chase.shake(1); if (!race.active) ui.toast(e.title, 'warn'); } break;
+    case 'impact': if (live) { audio.thunder(0, 250 + e.distance * 2); chase.shake(Math.max(0, 0.5 - e.distance / 500)); } break;
     case 'leap': if (live) audio.hookRelease('left', 50); effects.ring(p, WHITE, 5, 0.35); break;
     case 'empty': if (live) ui.toast('No Burst. Build Flow.', 'warn'); break;
     case 'charge': if (live) ui.toast('Burst ready', 'flow'); break;
@@ -621,6 +625,15 @@ function updateHud(dt) {
   ui.update(dt, hud);
 }
 
+// A `wild` wind throws you where you may not be looking. The view turns along with it for as long as you leave it alone.
+function lookAlong(dt) {
+  const { run, level } = state, wind = run.inCurrent;
+  if (!wind?.wild || run.state !== 'running') return;
+  const way = level.track.tangent(Math.min(run.s + 26, wind.to), _dir), k = damp(5 * smoothstep(0.15, 0.7, state.time - state.lookedAt), dt), turn = level.track.yaw(run.s + 26) - chase.yaw;
+  chase.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * k;
+  chase.pitch += (clamp(Math.asin(way.y), -CAMERA.PITCH_LIMIT, CAMERA.PITCH_LIMIT) - chase.pitch) * k;
+}
+
 const avatarState = { position: drawn, velocity: null, yaw: 0, pitch: 0, hooks: null, grounded: false, flow: 0, burst: 0 };
 const ghostState = { position: ghostP, velocity: ghostV, yaw: 0, pitch: 0, hooks: { left: { active: false, anchor: new THREE.Vector3() }, right: { active: false, anchor: new THREE.Vector3() } }, grounded: false, flow: 0, burst: 0 };
 
@@ -630,6 +643,7 @@ function frame(dt) {
     chaseEye();
     assist(chase, state.run, input.eye, dt, save.settings.touchAssist, calm);
   }
+  if (state.mode === 'playing' && !state.pilot && !state.overlay) lookAlong(dt);
   const flown = race.before(dt);
   if (state.mode !== 'paused') {
     if (flown) simulate(dt);
@@ -769,7 +783,9 @@ addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('mousemove', (e) => {
   // A race starts on the signal, not on a click, so it can be flown before the pointer is caught.
   if (!(document.pointerLockElement || race.flying) || state.overlay || state.mode !== 'playing' || performance.now() - state.lockedAt < 120) return;
-  if (Math.abs(e.movementX) < 500 && Math.abs(e.movementY) < 500) chase.look(e.movementX, e.movementY);
+  if (Math.abs(e.movementX) > 500 || Math.abs(e.movementY) > 500) return;
+  state.lookedAt = state.time;
+  chase.look(e.movementX, e.movementY);
 });
 addEventListener('mousedown', (e) => {
   audio.unlock();

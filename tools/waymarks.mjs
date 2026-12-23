@@ -58,7 +58,7 @@ function survey(id, baked) {
   function place(want) {
     const eyes = VIEWS.map((v) => ({ v, eye: line(want.s - v).add(new Vector3(0, 1.4, 0)), way: line(want.s - v + 45).sub(line(want.s - v)).normalize() }));
     const face = eyes[2].eye, ahead = line(want.s).sub(line(want.s - 70)).normalize(), flat = ahead.clone().setY(0).normalize(), right = new Vector3().crossVectors(flat, UP).normalize();
-    const base = want.ring ? want.ring.position.clone() : line(want.s), kind = SETS[setAt(level.course, want.s)], set = base.y > (kind.floats ?? Infinity) ? { ...kind, slim: 0, air: 0, ground: null } : kind;
+    const base = want.ring ? want.ring.position.clone() : line(want.s), kind = SETS[setAt(level.course, want.s)], set = base.y > (kind.floats ?? Infinity) ? { ...kind, slim: 0, air: 0, ground: null, room: 26 } : kind;
     let best = null;
     const inLeaves = (spot) => { const at = new Vector3(spot.x, spot.y, spot.z), side = new Vector3(Math.cos(spot.yaw), 0, -Math.sin(spot.yaw)); return eyes.slice(0, 4).filter(({ eye }) => [0, -0.7, 0.7].some((k) => leafy(eye, at.clone().addScaledVector(side, k * HALF * spot.scale).add(new Vector3(0, -5 * spot.scale, 0))))).length; };
     for (const scale of set.scales ?? [2.0, 1.65, 1.3, 1.0]) {
@@ -75,7 +75,7 @@ function survey(id, baked) {
     return best && { s: Math.round(want.s), kind: want.kind, weight: want.weight, ...best };
 
     function judge(at, scale) {
-      const reach = HALF * scale, clear = HIGH * scale + 9;   // the ball round the middle; the tips come later
+      const reach = HALF * scale, clear = HIGH * scale + (set.room ?? 9);   // the ball round the middle; the tips come later
       // Cheap tests first. The pole must miss the line as well as the arrow.
       const back = new Vector3().subVectors(face, at).setY(0).normalize(), foot = at.clone().addScaledVector(back, set.back * scale), slim = set.slim * scale;
       for (const { p, s } of points) {

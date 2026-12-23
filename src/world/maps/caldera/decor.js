@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { ATMOS, MOODS, blendMood } from '../../../render/atmosphere.js';
 import { lerp, rng, smoothstep } from '../../../core/noise.js';
 import { Vents, Wake } from './breath.js';
-import { Blaze, HookBombs } from './burning.js';
-import { Bombs, Draft, Fountains, Sparks } from './fire.js';
+import { Blaze, HITS, HookBombs } from './burning.js';
+import { Bombs, Draft, Fountains, SITES, Sparks } from './fire.js';
 import { Falls } from './falls.js';
 import { Lake } from './lake.js';
 import { EmberSky } from './sky.js';
@@ -122,6 +122,7 @@ export class Decor {
     this.blaze.update(dt, run);
     this.wake.update(dt, time, run);
     this.#breathe(time, camera.position);
+    this.#splash();
     const heat = Math.max(run.skim ?? 0, this.blaze.own);
     this.haze.uniforms.uSkim.value = heat;
     this.lake.uniforms.uBreath.value = run.time;
@@ -186,6 +187,9 @@ export class Decor {
       this.fountains.set(slot, x, LAKE, z, calm ? 15 + 14 * swell : size[best].y * 0.8, calm ? { spread: 0.22, size: 0.85 } : { start: last[best], length: 1.25, spread: 0.27, size: 1.15 });
     }
   }
+
+  // Where a loose bomb goes in, the lake jumps.
+  #splash() { this.hooks.loose.forEach(({ to, hit }, i) => this.fountains.set(SITES - HITS + i, to.x, LAKE, to.z, 46, { start: hit, length: 0.55, spread: 0.55, size: 1.9 })); }
 
   // Fire turns the light from below up, so the hero glows with the heat they are taking.
   #warm(heat, { scene }) {

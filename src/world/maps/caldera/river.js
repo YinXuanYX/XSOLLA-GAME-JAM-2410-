@@ -55,8 +55,8 @@ export class River {
           vec2 p = vec2(u * ${HALF.toFixed(1)} + (wave - 0.5) * 6.0, vF.y);
           vec4 big = plates(p, 1.0 / 62.0, fast), small = plates(p * vec2(1.0, 0.62), 1.0 / 23.0, fast * 0.62);
           #ifdef LIGHT
-            float T = clamp(big.g * 0.95 + small.b * 0.45 + (wave - 0.45) * 0.5 + smoothstep(0.42, 0.62, off) * 0.35, 0.0, 1.0);
-            gl_FragColor = vec4(mix(vec3(0.030, 0.022, 0.022), vec3(1.75 * T, 1.25 * T * T * T, 0.42 * T * T * T * T * T), smoothstep(0.16, 0.52, T)), 1.0); return;
+            float K = clamp(big.g * 0.95 + small.b * 0.45 + (wave - 0.45) * 0.5 + smoothstep(0.42, 0.62, off) * 0.35, 0.0, 1.0);
+            gl_FragColor = vec4(mix(vec3(0.030, 0.022, 0.022), vec3(1.75 * K, 1.25 * K * K * K, 0.42 * K * K * K * K * K), smoothstep(0.16, 0.52, K)), 1.0); return;
           #endif
           float melt = smoothstep(0.64, 0.92, wave + (big.b - 0.5) * 0.9 - off * 0.10 + uRage * 0.03), seam = min(big.r * 1.1, small.r + 0.12);
           // Skin that has cooled on top, the gaps between the plates, and open melt where the current tears it.

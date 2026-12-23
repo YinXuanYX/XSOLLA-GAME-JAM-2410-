@@ -44,7 +44,8 @@ export default {
   tagline: 'In through the mouth. Out through the top.',
   deathY: LAKE + 2, path, bakedByRace: true, sight: 620, signsFrom: 200,
   // What the scenery needs to know about where you are: the shaft, the ash, and where the mountain lets go.
-  mountain: { heart: heartAt, mouth: mouthAt, over: overAt, ash: ASH },
+  mountain: { heart: heartAt, mouth: mouthAt, shore: shoreAt, ash: ASH },
+  turn: { s: mouthAt + 30, title: 'The mountain erupts', line: 'Get off it before it all comes down' },
   lanterns,
   gates: [
     { s: 236 }, { s: vents[0].s + 128, radius: 22 }, { s: vents[1].s + 112, radius: 21 }, { s: vents[2].s + 112, radius: 21 }, { s: vents[3].s + 112, radius: 21 }, { s: mawAt, radius: 20 }, { s: mawAt + 176, radius: 17 }, { s: heartAt - 96, radius: 18 },
