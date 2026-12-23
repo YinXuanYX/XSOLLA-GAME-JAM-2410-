@@ -1,13 +1,13 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, renameSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import * as sqlite from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { slotOf } from '../src/game/save.js';
 import { COURSES } from '../src/world/courses.js';
+import { SESSION_MS } from './limits.js';
 
 const DAY = 86400000;
-export const SESSION_MS = 180 * DAY;
 const COPIES = 7;
 const ROWS = 100;
 
@@ -202,6 +202,7 @@ export class Store {
     if (!sqlite.backup) throw new Error('copies need Node 22.16 or newer');
     const day = Math.floor(this.#now() / DAY), path = `${this.path}.copy${day % COPIES}`;
     try { if (Math.floor(statSync(path).mtimeMs / DAY) === day) return null; } catch { /* the first one */ }
+    rmSync(`${path}.new`, { force: true });
     await sqlite.backup(this.#db, `${path}.new`);
     renameSync(`${path}.new`, path);
     return path;

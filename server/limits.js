@@ -1,3 +1,5 @@
+export const SESSION_MS = 180 * 86400000;   // from the last visit
+
 // Rates. `rate` is per second, `burst` is how much may come at once.
 export const bucket = ({ rate, burst }, now) => ({ rate, burst, left: burst, at: now });
 export function take(b, now) {

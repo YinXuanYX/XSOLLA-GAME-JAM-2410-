@@ -5,14 +5,21 @@ After=network.target
 [Service]
 WorkingDirectory=/opt/soar-race
 Environment=NODE_ENV=production HOST=127.0.0.1 PORT=8787
+# The address players see. Sign-in is off without it.
+Environment=SOAR_ORIGIN=https://soar.yinxuan.work
+# The JSON file Google offers for download. Without the second line a missing file would keep the races from starting.
+LoadCredential=google:/etc/soar/google.json
+SetCredential=google:none
 # Needed only when the page is on another host than /race:
 # Environment=RACE_ORIGINS=https://play.example.com
 ExecStart=/usr/bin/node --max-semi-space-size=4 --max-old-space-size=160 server/index.js
 Restart=always
 RestartSec=2
 
-# A user that exists only while this runs and owns nothing.
+# A user that exists only while this runs and owns nothing but the database in /var/lib/soar-race.
 DynamicUser=yes
+StateDirectory=soar-race
+StateDirectoryMode=0700
 MemoryHigh=300M
 MemoryMax=400M
 CPUWeight=50
