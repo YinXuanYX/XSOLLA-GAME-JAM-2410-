@@ -1,0 +1,136 @@
+import * as THREE from 'three';
+import { made } from '../../../core/made.js';
+import { ATMOS } from '../../../render/atmosphere.js';
+import { Pass, target } from '../../../render/pass.js';
+import { Beams, Garden, greatWindow, readyGarden } from './air.js';
+import { artSheet } from './art.js';
+import { house } from './rooms.js';
+import { roomMaterial, shared } from './material.js';
+import { Moving } from './moving.js';
+import { GROUND, HALL, IRIS, KITCHEN, LOFT, PARLOUR, SEEN, UP, roomAt } from './plan.js';
+import { drawStuff, readyStuff } from './stuff.js';
+
+// Haze never hides a wall. Rings and lanterns keep to the usual distances.
+const OPEN = [5000, 6000, 0];
+// The box each room's mirrors fold their picture onto, and where that picture is taken from.
+const BOXES = {
+  loft: { ...LOFT, eye: [30, UP + 84, -300] }, stairs: { min: [-230, 0, LOFT.min[2]], max: [230, LOFT.max[1], -500], eye: [0, 200, -760] }, hall: { ...HALL, eye: [-250, 66, -940] },
+  kitchen: { ...KITCHEN, eye: [-560, 104, -1230] }, parlour: { ...PARLOUR, eye: [-790, 92, -1650] }, garden: { min: [-3000, GROUND, -4000], max: [1500, 1600, -2060], eye: [-880, 90, -2200] },
+};
+const light = new URL('./light.webp', import.meta.url).href, sun = new URL('./sun.webp', import.meta.url).href;
+let built = null, stack = null, fine = false;
+
+// Two pictures in one: light from all around in the colours, and how much sun gets there in the last channel.
+const JOIN = 'varying vec2 vUv; uniform sampler2D tLight, tSun; void main() { gl_FragColor = vec4(texture2D(tLight, vUv).rgb, texture2D(tSun, vUv).r); }';
+// Unpacked away from the page, so that it never has to wait for a picture.
+const load = (url) => new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).loadAsync(url).then((image) => { const t = new THREE.Texture(image); Object.assign(t, { flipY: false, generateMipmaps: false, minFilter: THREE.LinearFilter, needsUpdate: true }); return t; });
+
+export class Decor {
+  constructor(level) {
+    this.level = level;
+    this.iris = 1;
+    this.root = new THREE.Group();
+    this.fx = new THREE.Group();
+    built = made('house', house);
+    this.rooms = Object.fromEntries(Object.entries(built.rooms).map(([name, geometry]) => {
+      const mesh = new THREE.Mesh(geometry, roomMaterial(name, BOXES[name]));
+      mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.name = name;
+      this.root.add(mesh);
+      return [name, mesh];
+    }));
+    const shell = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(built.blind, 3));
+    this.shell = new THREE.Mesh(shell, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }));
+    Object.assign(this.shell, { castShadow: true, matrixAutoUpdate: false, name: 'shell' });
+    this.root.add(this.shell);
+    this.beams = new Beams();
+    this.garden = new Garden();
+    this.window = greatWindow();
+    this.moving = new Moving(level);
+    this.root.add(this.window, this.garden.mesh, this.moving.root);
+    this.fx.add(this.beams.mesh, this.moving.fx);
+    // The worker that builds the map ahead of time has no pictures to show.
+    if (typeof document === 'undefined') return;
+    shared.tArt.value ??= artSheet();
+    this.ready = Promise.all([load(light), load(sun)]).then((pair) => { this.pair = pair; });
+  }
+
+  // What the page would have to wait for in its first picture. The game asks for it while the map is still covered.
+  prepare(renderer) { return Promise.all([this.ready, readyStuff(renderer), readyGarden(renderer)]); }
+
+  setQuality(q) {
+    this.light = Boolean(q.light);
+    for (const mesh of Object.values(this.rooms)) mesh.geometry.setDrawRange(0, this.light ? mesh.geometry.userData.main : Infinity);
+    this.near = q.lod < Infinity ? q.distance : 0;
+    this.beams.setQuality(q);
+    this.moving.setQuality(q);
+    this.#air(false);
+  }
+
+  #air(open) { ATMOS.uRange.value.set(open ? OPEN : this.near ? [this.near * 0.56, this.near, 0] : [6000 * 0.56, 6000, 0]); }
+
+  // The light picture goes to the graphics card once it has arrived, and the materials are drawn there.
+  #light(renderer) {
+    const [a, b] = this.pair, was = renderer.getRenderTarget();
+    this.pair = null;
+    this.baked = target(built.wide, built.high, { type: THREE.UnsignedByteType });
+    const join = new Pass(JOIN, { tLight: a, tSun: b });
+    join.render(renderer, this.baked);
+    join.material.dispose(); a.dispose(); b.dispose();
+    shared.tBaked.value = this.baked.texture;
+    renderer.setRenderTarget(was);
+    this.mirrored = false;
+  }
+
+  #show(from) { for (const [name, mesh] of Object.entries(this.rooms)) mesh.visible = SEEN[from].includes(name); }
+
+  // Takes a picture all round from the middle of every room, for whatever shines in it.
+  #mirror(pipeline) {
+    const { renderer, scene } = pipeline, was = renderer.getRenderTarget(), hidden = [], pmrem = new THREE.PMREMGenerator(renderer), camera = new THREE.CubeCamera(2, 4000, null);
+    this.moving.root.visible = false;
+    for (const o of scene.children) if (o.visible && !o.isLight && o !== this.root.parent && !(o.isMesh && o.renderOrder === 900)) { o.visible = false; hidden.push(o); }
+    for (const o of this.root.parent.children) if (o.visible && o !== this.root) { o.visible = false; hidden.push(o); }
+    this.mirrors?.forEach((m) => m.dispose());
+    this.cubes = {}; this.mirrors = Object.entries(this.rooms).flatMap(([name, mesh]) => {
+      const cube = camera.renderTarget = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType });
+      this.#show(name); camera.position.set(...BOXES[name].eye); camera.updateMatrixWorld(true);
+      camera.update(renderer, scene);
+      const picture = pmrem.fromCubemap(cube.texture);
+      mesh.userData.env = picture.texture;
+      this.cubes[name] = cube.texture;
+      return [picture, cube];
+    });
+    for (const mesh of Object.values(this.rooms)) { mesh.material.envMap = mesh.userData.env; mesh.material.userData.room.uMirror.value = 1; }
+    for (const o of hidden) o.visible = true;
+    this.moving.root.visible = true; this.moving.mirror(this.cubes);
+    pmrem.dispose(); renderer.setRenderTarget(was);
+    this.mirrored = true;
+  }
+
+  update(dt, time, run, camera, pipeline) {
+    this.#air(true);
+    if (!stack || (!fine && !this.light)) { stack?.dispose(); fine = !this.light; stack = drawStuff(pipeline.renderer, fine ? 1024 : 512); shared.tStuff.value = stack.texture; }
+    this.garden.paint(pipeline.renderer, this.light ? 256 : 512);
+    if (this.pair) this.#light(pipeline.renderer);
+    this.beams.update(pipeline);
+    this.moving.update(dt, time, run, camera);
+    // Coming out into the garden dazzles for a moment, then the eye gets used to it.
+    const { position: eye } = camera, here = roomAt(eye), door = Math.min(1, Math.max(0, (PARLOUR.min[2] + 90 - eye.z) / 110)), want = here === 'parlour' ? IRIS.parlour + (IRIS.garden - IRIS.parlour) * door : IRIS[here];
+    this.iris += (want - this.iris) * (dt && this.here ? 1 - Math.exp(-dt * (want < this.iris ? 5 : 3)) : 1);
+    this.#show(this.here = here);
+    (pipeline.light ? pipeline.finish : pipeline.final).uniforms.uExposure.value = pipeline.mood.exposure * this.iris;
+    if (this.baked && !this.mirrored && !this.light) this.#mirror(pipeline);
+  }
+
+  dispose() {
+    this.#air(false);
+    this.mirrors?.forEach((m) => m.dispose());
+    this.baked?.dispose();
+    this.beams.dispose();
+    this.moving.dispose();
+    this.garden.dispose();
+    this.shell.geometry.dispose();
+    this.shell.material.dispose();
+    this.window.geometry.dispose();
+    this.window.material.dispose();
+  }
+}

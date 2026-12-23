@@ -5,6 +5,7 @@ import cosmos from './cosmos.js';
 import dawn from './dawn.js';
 import ember from './ember.js';
 import gorge from './gorge.js';
+import home from './home.js';
 import neon from './neon.js';
 import night from './night.js';
 import spots from './spots.js';
@@ -12,7 +13,7 @@ import storm from './storm.js';
 import tide from './tide.js';
 
 // Signs that show the way, one set for each place. tools/waymarks.mjs decides where they stand.
-export const SETS = Object.fromEntries([dawn, storm, night, neon, ember, tide, cosmos, gorge, candy, { ...dawn, biome: 'atlantis', ground: null, finish: false }, clock].map((set) => [set.biome, set]));
+export const SETS = Object.fromEntries([dawn, storm, night, neon, ember, tide, cosmos, gorge, candy, { ...dawn, biome: 'atlantis', ground: null, finish: false }, clock, home].map((set) => [set.biome, set]));
 export const SPAN = 1800, BIOMES = ['dawn', 'storm', 'night'];
 export const setAt = (course, s) => (course.endless ? BIOMES[Math.floor(s / SPAN) % 3] : course.biome);
 

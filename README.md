@@ -73,6 +73,7 @@ Everyone votes for the map and gets ready. The host starts it, or the clock when
 | Atlantis | A submerged palace, fighting pits and glowing caves | Chain hooks against the drag, then ride the current to a finish above the waves |
 | Frosting Falls | A candy kingdom above clouds of candyfloss | King Crumble slaps twice. Watch his hand glow, then go over his palm and under the back of it |
 | Hourfall | One day round a clock as tall as a mountain, twice as long as any other map | Whirl round planets, climb the tower, fly upside down through a hanging city, fall through an hourglass |
+| Small Wonder | A house, and you are two centimetres tall | Four marbles roll at the pace of the medals. Hook a lantern on a string, hold on and ride it |
 
 `npm run dev` includes the race server. To host it, see `server/README.md`. `docs/MULTIPLAYER.md` has the design.
 

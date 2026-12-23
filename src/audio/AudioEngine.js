@@ -4,7 +4,7 @@ import { Effects } from './effects.js';
 import { Mixer } from './mixer.js';
 import { Music } from './music.js';
 
-const MOODS = ['menu', 'dawn', 'storm', 'night', 'neon', 'ember', 'tide', 'cosmos', 'gorge', 'candy', 'clock'];
+const MOODS = ['menu', 'dawn', 'storm', 'night', 'neon', 'ember', 'tide', 'cosmos', 'gorge', 'candy', 'clock', 'home'];
 const FINALES = { author: 'triumph', gold: 'triumph', silver: 'success', bronze: 'arrival' };
 const PODIUM = ['triumph', 'success', 'arrival'];
 
@@ -200,6 +200,19 @@ export class AudioEngine {
 
   dodge(strength) {
     this.effects?.dodge(strength);
+  }
+
+  // Things that throw you, by what they are, and strings you ride. `note` counts along a row of them.
+  pad(kind, note) {
+    this.effects?.pad(kind, note);
+  }
+
+  zip(side) {
+    this.effects?.zip(side);
+  }
+
+  fling(side) {
+    this.effects?.fling(side);
   }
 
   crash() {

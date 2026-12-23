@@ -44,7 +44,7 @@ export class Pilot {
     for (const l of level.lanterns) {
       // Lanterns of the low road are for those who take it, and they pass up what hangs over the dial it leads to.
       if (l.low ? !this.low : this.low && level.dials.some((d) => l.s > d.s - 170 && l.s < d.to)) continue;
-      if (l.until < from || run.clock - (run.used.get(l) ?? -9) < 1.4) continue;
+      if (l.until < from || run.clock - (run.used.get(l) ?? -9) < 1.4 || run.rules?.skips?.(l, this)) continue;
       if (l.swing && (flight.hooks.left.lantern === l || flight.hooks.right.lantern === l)) continue;
       const d = level.lanternAt(l, run.clock).distanceTo(flight.position);
       return { l, d };
@@ -103,7 +103,8 @@ export class Pilot {
       const l = this.goal;
       const gone = !cur.active && this.held > 0.3;
       this.held += dt;
-      const near = l.swing ? run.s > l.to + this.nerve : l.position.distanceTo(p) < 15 + this.slack + flight.speed * 0.05 || run.s > l.s - 7;
+      const near = l.swing ? run.s > l.to + this.nerve
+        : !run.rules?.grips?.(l, this) && (l.position.distanceTo(p) < 15 + this.slack + flight.speed * 0.05 || run.s > l.s - 7);
       if (gone || near) {
         input[this.side] = false;
         this.side = null;
