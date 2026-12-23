@@ -1,5 +1,6 @@
 import { Vector4 } from 'three';
 import { surface } from '../../../render/surfaces.js';
+import { plainMasonry } from './lite.js';
 import { M } from './mason.js';
 import { GLASS, SHAFT, TOWER } from './route.js';
 
@@ -140,7 +141,7 @@ const BODY = /* glsl */ `
 export const surfaces = {
   hf_masonry: {
     flat: 0, uniforms: () => own, pars: `#define GX ${f(GLASS.x)}\n#define GZ ${f(GLASS.z)}\n${PARS}`, body: BODY, ambient: 'gOpen',
-    light: 'vec3(0.6, 0.52, 0.42)',
+    light: 'vec3(0.6, 0.52, 0.42)', make: (flat) => plainMasonry(own, flat),
   },
 };
 

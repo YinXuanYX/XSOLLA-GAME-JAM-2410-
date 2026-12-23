@@ -306,8 +306,7 @@ export function face(k, detail = 2) {
 }
 
 // One hand of the great dial, pointing up from its hub: blued steel with an open heart.
-export function pointer(long, wide) {
-  const k = new Mason();
+export function pointer(k, long, wide) {
   iron(k, [0.020, 0.045, 0.115]);
   const shape = [[-wide * 0.35, -long * 0.22], [wide * 0.35, -long * 0.22], [wide * 0.22, 0], [wide * 0.34, long * 0.45], [wide, long * 0.62], [wide * 0.72, long * 0.74], [wide * 0.16, long * 0.80], [0.05, long], [-0.05, long], [-wide * 0.16, long * 0.80], [-wide * 0.72, long * 0.74], [-wide, long * 0.62], [-wide * 0.34, long * 0.45], [-wide * 0.22, 0]];
   const heart = circle(wide * 0.42, 0, long * 0.64, 14);

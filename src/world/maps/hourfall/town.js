@@ -1,3 +1,4 @@
+import { made } from '../../../core/made.js';
 import { fbm3, noise3, rng } from '../../../core/noise.js';
 import { registerPrefab } from '../../prefabs.js';
 import { HOUSES, bridge, church, dome, gate, house, monument } from './houses.js';
@@ -24,8 +25,8 @@ const apart = (a, b, room) => {
   return false;
 };
 // Every building: its kind, where the middle of its front stands and which way that front looks.
-export const PLACES = [];
-(() => {
+const plan = () => {
+  const PLACES = [];
   const r = rng(1410);
   ZONES.forEach((zone, z) => {
     const taken = [];
@@ -61,19 +62,21 @@ export const PLACES = [];
   for (const [zone, s] of [[0, S.over + 128], [0, circles.saturn.to + 96], [0, circles.saturn.to + 236], [0, circles.saturn.to + 372], [0, S.under - 92], [1, S.flip + 96], [1, S.flop - 84]]) { const p = track.at(s), t = track.tangent(s), l = Math.hypot(t.x, t.z); PLACES.push({ name: 'bridge', zone, x: p.x, z: p.z, ground: ZONES[zone].ground, front: [t.x / l, t.z / l], s }); }
   const [mx, my, mz] = circles.saturn.center;
   PLACES.push({ name: 'monument', zone: 0, x: mx, z: mz, ground: ZONES[0].ground, front: [0, 1], s: circles.saturn.s });
-})();
+  return PLACES;
+};
 
 // Lamp posts along both kerbs, and round the square.
-export const POSTS = ZONES.flatMap(({ from, to, ground, road }, z) => {
+const lampPosts = () => ZONES.flatMap(({ from, to, ground, road }, z) => {
   const out = [];
   for (let s = from + 24; s < to - 20; s += 27) for (const side of [-1, 1]) { const p = track.place(s, side * (road + 1.5), 0); if (reach(z, p.x, p.z) > road - 2) out.push({ x: p.x, z: p.z, ground, yaw: track.yaw(s) }); }
   return out;
 });
 
 // Lindens along the quays and boats on the water: x, z, the way it is turned, and its size.
-const CANAL = 13, r2 = rng(88);
-export const TREES = [], BOATS = [];
-ZONES.forEach(({ from, to, ground }, z) => {
+const CANAL = 13;
+const greens = (PLACES) => {
+  const r2 = rng(88), TREES = [], BOATS = [];
+  ZONES.forEach(({ from, to, ground }, z) => {
   const far = (s, r) => { const p = track.place(s, r, 0); return { x: p.x, z: p.z, clear: reach(z, p.x, p.z) }; }, bridges = PLACES.filter((p) => p.name === 'bridge' && p.zone === z);
   for (let s = from + 40; s < to - 34; s += 11.5) for (const side of [-1, 1]) {
     const p = far(s, side * 18.2);
@@ -82,6 +85,11 @@ ZONES.forEach(({ from, to, ground }, z) => {
     if (q.clear > 10 && r2() < 0.34 && !bridges.some((b) => Math.hypot(b.x - q.x, b.z - q.z) < 12)) BOATS.push({ ...q, ground, yaw: track.yaw(s + 5) + r2.range(-0.12, 0.12) + (r2() < 0.5 ? Math.PI : 0) });
   }
 });
+  return { trees: TREES, boats: BOATS };
+};
+
+// The whole plan. It takes a moment, so it is drawn when somebody first asks for it.
+export const town = () => made('hf town', () => { const places = plan(); return { places, posts: lampPosts(), ...greens(places) }; });
 
 const HIGH = ZONES[0].ground - circles.saturn.center[1] - 25;
 export const BUILD = {
@@ -91,7 +99,7 @@ export const BUILD = {
 for (const [name, build] of Object.entries(BUILD)) registerPrefab(`hf_${name}`, () => { const k = new Mason(false); build(k, name.startsWith('house') ? 1 : 1); return { meshes: [], geometry: k.collision() }; });
 
 // Turned over: a half turn about x, then about y until the front looks the right way.
-export const townProps = PLACES.map(({ name, x, z, ground, front, s }) => [`hf_${name}`, s, 0, 0, { world: [x, ground, z], yaw: Math.atan2(-front[0], -front[1]), pitch: Math.PI, frame: false, fixed: true }]);
+export const townProps = () => town().places.map(({ name, x, z, ground, front, s }) => [`hf_${name}`, s, 0, 0, { world: [x, ground, z], yaw: Math.atan2(-front[0], -front[1]), pitch: Math.PI, frame: false, fixed: true }]);
 
 // ---- the rock ----
 const CELL = 13;

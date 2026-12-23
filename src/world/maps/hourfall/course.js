@@ -22,6 +22,7 @@ const rings = Array.from({ length: 7 }, (_, i) => {
 const FORK = S.face + 300;
 export const BELL = { from: moon2.to + 40, at: 78, every: 5.2, speed: 112 };
 
+let all = null;
 export default {
   id: 12, name: 'Hourfall', biome: 'clock', endless: false, race: true, whale: false, birds: 0, mist: false,
   tagline: 'One day, ninety seconds, no fixed floor.', fall: 95, sight: 420, lastCall: 45000,
@@ -58,6 +59,6 @@ export default {
   relics: [280, planet2.to + 120, S.out + 300, S.over + 100, saturn.to + 320, S.face + 190, S.flop + 90, moon2.to + 160].map(at),
   podium: { ahead: END.ahead, u: END.u + 0.02 },
   hints: [],
-  props,
+  get props() { return (all ??= props()); },   // drawn up only for those who come here
   medals: { author: 90, gold: 102, silver: 128, bronze: 185 },
 };

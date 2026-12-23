@@ -76,27 +76,35 @@ function paint(renderer, skin, slopes, size) {
   return target;
 }
 
+// How Low draws one: its picture, the sun on it and the light from all round.
+const plain = () => new THREE.ShaderMaterial({
+  uniforms: { ...ATMOS, map: { value: null } },
+  vertexShader: 'varying vec2 vUv; varying vec3 vLit; uniform vec3 uSunDir, uSunCol, uFillSky, uFillGround; void main() { vUv = uv; vec3 n = normalize(mat3(modelMatrix) * normal); vLit = mix(uFillGround, uFillSky, n.y * 0.5 + 0.5) + max(0.0, dot(n, uSunDir)) * uSunCol * 0.31; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: 'varying vec2 vUv; varying vec3 vLit; uniform sampler2D map; void main() { vec3 c = texture2D(map, vUv).rgb; gl_FragColor = vec4(c * c * vLit, 1.0); }',
+});
+
 // A planet with its skin still blank. `bake` paints it, once there is a renderer to do it with.
 export class Planet {
-  constructor(name, radius, { spin = 0.03, tilt = 0.4 } = {}) {
+  constructor(name, radius, { spin = 0.03, tilt = 0.4, light = false } = {}) {
     this.name = name;
     this.spin = spin;
     this.root = new THREE.Group();
     this.root.rotation.z = tilt;
-    const m = this.material = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
+    const m = this.material = light ? plain() : new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
     m.userData.planet = name;
-    m.onBeforeCompile = (shader) => {
+    if (!light) m.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <map_fragment>', '#ifdef USE_MAP\nvec4 skin = texture2D(map, vMapUv); diffuseColor.rgb = skin.rgb * skin.rgb;\n#endif')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness;\n#ifdef USE_MAP\nroughnessFactor = skin.a;\n#endif')
         // A thin veil of air catches the light at the edge.
         .replace('#include <opaque_fragment>', `outgoingLight += vec3(${name === 'earth' ? '0.16, 0.36, 0.72' : '0.10, 0.09, 0.08'}) * pow(1.0 - abs(dot(normalize(vViewPosition), normal)), ${name === 'earth' ? '3.0' : '4.0'}) * max(0.0, dot(normalize(vNormal), normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz)) * 0.75 + 0.35) * (uHorizon + 0.35);\n#include <opaque_fragment>`);
     };
-    m.customProgramCacheKey = () => `hf-planet-${name === 'earth' ? 1 : 0}`;
-    this.ball = new THREE.Mesh(new THREE.SphereGeometry(radius, 96, 64), m);
+    if (!light) m.customProgramCacheKey = () => `hf-planet-${name === 'earth' ? 1 : 0}`;
+    this.ball = new THREE.Mesh(light ? new THREE.SphereGeometry(radius, 36, 24) : new THREE.SphereGeometry(radius, 96, 64), m);
     this.ball.castShadow = this.ball.receiveShadow = true;
     this.root.add(this.ball);
-    if (name === 'earth') {
+    this.light = light;
+    if (name === 'earth' && !light) {
       this.clouds = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.012, 80, 48), new THREE.ShaderMaterial({
         uniforms: { ...ATMOS }, transparent: true, depthWrite: false,
         vertexShader: 'varying vec3 vD, vN; void main() { vD = normalize(position); vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -120,7 +128,8 @@ export class Planet {
     if (this.size === size) return;
     this.dropped();
     this.size = size;
-    this.targets = [false, true].map((slopes) => paint(renderer, SKINS[this.name], slopes, size));
+    this.targets = (this.light ? [false] : [false, true]).map((slopes) => paint(renderer, SKINS[this.name], slopes, size));
+    if (this.light) { this.material.uniforms.map.value = this.targets[0].texture; return; }
     this.material.map = this.targets[0].texture;
     this.material.normalMap = this.targets[1].texture;
     this.material.normalScale.set(0.9, 0.9);

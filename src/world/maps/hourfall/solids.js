@@ -27,4 +27,4 @@ const once = {
 };
 for (const [name, build] of Object.entries(once)) registerPrefab(name, build);
 
-export const props = [...Object.keys(once).map((name) => [name, 0, 0, 0, { world: [0, 0, 0], fixed: true, frame: false }]), ...townProps, ...rockProps];
+export const props = () => [...Object.keys(once).map((name) => [name, 0, 0, 0, { world: [0, 0, 0], fixed: true, frame: false }]), ...townProps(), ...rockProps];
