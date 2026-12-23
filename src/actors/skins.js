@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SKINS } from '../net/looks.js';
-import { PARTS, colour } from './paint.js';
+import { PAINT, PARTS, colour } from './paint.js';
 
 // [colour, roughness times, metal plus, glow times, light of its own]. What a skin leaves out stays as the Courier has it.
 // `wash` is how much of a racer's colour the pale shell takes on in a race. `accents` have a finish but never a colour.
@@ -38,6 +38,8 @@ const DYES = {
 
 // The paint each dye is mixed for. Lighter and darker paint of the same part keeps its distance to it.
 const BASE = { shell: 'ivory', suit: 'slateLight', trim: 'leather', boots: 'boot', metal: 'bronze', visor: 'visor', core: 'core' };
+/** The plain colour of each part, for drawing a courier flat. */
+export const swatches = (id) => Object.fromEntries(Object.entries(BASE).map(([part, paint]) => [part, DYES[id][part]?.[0] ?? PAINT[paint][1]]));
 const luma = ({ r, g, b }) => 0.3 * r + 0.6 * g + 0.1 * b;
 
 // A skin as the shaders take it. dye: colour for each part, then 0 to keep its paint, 1 to dye it, more to let it shine.

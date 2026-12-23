@@ -7,6 +7,7 @@
 //   over=skin,crest,scarf,team   one tile for each of them   cols=tiles in a row   plain (no names on the tiles)
 //   air=dawn|storm|night|<a map's biome>  the game's own light, sky and picture   quality=ultra|high|medium|low|ultraLow
 //   crowd=metres,metres   seven rivals as a race draws them, that far ahead
+//   faces   the flat drawing of every skin and crest, large and as small as in a list   ground=css colour behind them
 import * as THREE from 'three';
 import { Avatar } from '../src/actors/Avatar.js';
 import { CRESTS, SCARVES, SKINS, cleanLook } from '../src/net/looks.js';
@@ -16,6 +17,7 @@ import { MOODS as AIRS, Atmosphere } from '../src/render/atmosphere.js';
 import { setLightMaterial } from '../src/render/light.js';
 import { Pipeline } from '../src/render/pipeline.js';
 import { resolveQuality } from '../src/render/quality.js';
+import { face } from '../src/ui/face.js';
 
 const params = new URLSearchParams(location.search);
 const num = (k, d) => (params.has(k) ? Number(params.get(k)) : d);
@@ -296,7 +298,17 @@ function report() {
 if (!air) report();
 else resize(innerWidth, innerHeight);
 
-if (params.has('sheet')) {
+// Rows are skins, columns are crests. The colours take turns, and every other row has the accents in the racer's own colour.
+function faces() {
+  const row = (size, skin, r) => CRESTS.map((crest, c) => `<i style="width:${size}px;height:${size}px">${face({ look: { skin: skin.id, crest: crest.id, duo: r % 2 === 0 }, color: (r + c) % COLORS.length })}</i>`).join('');
+  document.body.innerHTML = `<style>body { background: ${params.get('ground') || '#16202c'}; color: #9ab; font: 600 13px system-ui; padding: 12px; overflow: auto } div { display: flex; gap: 8px; align-items: center; margin-bottom: 8px } b { width: 70px } i { display: block; margin-right: 2px } svg { display: block }</style>
+    ${SKINS.map((skin, r) => `<div><b>${skin.name}</b>${row(96, skin, r)}<span style="width:16px"></span>${row(32, skin, r)}</div>`).join('')}`;
+}
+
+if (params.has('faces')) {
+  faces();
+  window.__ready = true;
+} else if (params.has('sheet')) {
   sheet();
   window.__ready = true;
 } else if (params.has('pose')) {
