@@ -5,7 +5,7 @@ import { LOFT, SUN, WINDOWS } from './plan.js';
 export const SUNLIGHT = { colour: [1.0, 0.70, 0.40], power: 11 };
 export const SKY = { zenith: [0.11, 0.24, 0.50], mid: [0.44, 0.52, 0.62], horizon: [1.30, 0.86, 0.52], glow: [1.0, 0.52, 0.22], lawn: [0.16, 0.17, 0.07] };
 // How much brighter the sky is as a lamp than as a picture. A real one is a hundred times brighter than a room.
-export const SKY_GAIN = 14;
+export const SKY_GAIN = 9;
 // The brightest light the picture can hold.
 export const RANGE = 12;
 

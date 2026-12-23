@@ -134,7 +134,7 @@ export function terrace(k) {
   const z = PARLOUR.min[2], r = rng(21);
   k.firm(() => {
     // The lawn, as far as the hedge.
-    k.use(M.RUG, { tint: [0.155, 0.215, 0.050], density: 12 }); k.face([-2700, GROUND - 1, z - 330], [1300, GROUND - 1, z - 330], [1300, GROUND - 1, z - 1500], [-2700, GROUND - 1, z - 1500]);
+    k.use(M.RUG, { tint: [0.085, 0.150, 0.026], density: 12 }); k.face([-2700, GROUND - 1, z - 330], [1300, GROUND - 1, z - 330], [1300, GROUND - 1, z - 1500], [-2700, GROUND - 1, z - 1500]);
     k.use(M.STONE, { tint: [0.46, 0.43, 0.37], density: 5 }); k.box(-900, GROUND - 6, z - 333, 1220, 8, 12, { bevel: 1.2 });
   });
   // Pots of lavender and geraniums along the edge.

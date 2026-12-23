@@ -82,7 +82,7 @@ const BODY = /* glsl */ `
   }
   vec4 lit = texture2D(tBaked, vLight); vec3 around = lit.rgb * lit.rgb * ${RANGE.toFixed(1)}; around = around / (1.0 + 0.20 * max(0.0, dot(around, vec3(0.33)) - 2.2)) + vec3(0.110, 0.098, 0.088); gBaked = lit.a; gStain = throughGlass(vW, SUN_DIR, 0.5);
   // Relief catches light from the side it leans to. The picture only knows the flat face, so its slopes are shaded by hand.
-  around *= 1.0 - 0.30 * clamp(dot(slope, vec3(0.3, 0.7, 0.5)), -0.8, 0.8); gShut = clamp(dot(around, vec3(0.33)) * 0.55, 0.0, 1.3); if (kind == ${M.LACQUER} || kind == ${M.METAL}) gShut = 0.40 + 0.6 * gShut;
+  around *= 1.0 - 0.30 * clamp(dot(slope, vec3(0.3, 0.7, 0.5)), -0.8, 0.8); gShut = clamp(dot(around, vec3(0.33)) * 0.55, 0.0, 1.3); if (kind == ${M.METAL}) gShut = 0.40 + 0.6 * gShut; if (kind == ${M.LACQUER}) gShut = 2.2 + 0.9 * gShut;
   if (kind != ${M.GLOW}) glow += col * (1.0 - metal) * around / 3.14159265;`;
 
 const VARY = 'attribute vec4 aMat, aCol; attribute vec2 aLight;\nvarying vec4 vMat, vTint; varying vec2 vLight;\n';

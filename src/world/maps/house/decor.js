@@ -26,6 +26,7 @@ const load = (url) => new THREE.ImageLoader().loadAsync(url).then((image) => { c
 export class Decor {
   constructor(level) {
     this.level = level;
+    this.iris = 1;
     this.root = new THREE.Group();
     this.fx = new THREE.Group();
     built ??= house();
@@ -95,6 +96,10 @@ export class Decor {
     this.garden.paint(pipeline.renderer, this.light ? 256 : 512);
     if (this.pair) this.#light(pipeline.renderer);
     this.beams.update(pipeline);
+    // Coming out into the garden dazzles for a moment, then the eye gets used to it.
+    const outside = Math.min(1, Math.max(0, (PARLOUR.min[2] + 60 - camera.position.z) / 200)) * (camera.position.y < 230 ? 1 : 0), want = 1 - 0.46 * outside;
+    this.iris += (want - this.iris) * (dt ? 1 - Math.exp(-dt * (want < this.iris ? 2.2 : 4)) : 1);
+    (pipeline.light ? pipeline.finish : pipeline.final).uniforms.uExposure.value = pipeline.mood.exposure * this.iris;
     if (this.baked && !this.mirrored && !this.light) this.#mirror(pipeline);
   }
 

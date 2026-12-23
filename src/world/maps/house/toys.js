@@ -19,15 +19,15 @@ export function castle(k) {
   const z = -262, y = UP, S = 15, r = rng(5), tints = [BEECH, BEECH, RED, BEECH, YELLOW, BLUE, BEECH, GREEN];
   k.firm(() => {
     for (const s of [-1, 1]) {
-      const x = s * 56 + 2;
+      const x = s * 64 + 2;
       for (let j = 0; j < 7; j++) for (const [a, b] of j % 2 ? [[-0.5, 0], [0.5, 0]] : [[0, -0.5], [0, 0.5]]) k.at(x, y + j * S, z, r.range(-0.03, 0.03), () => block(k, a * S, 0, b * S, j % 2 ? S : S * 2, S, j % 2 ? S * 2 : S, r.pick(tints), r()));
       // Side walls with an arch in them.
       for (const [q, h] of [[-1, 2], [1, 3]]) { const zz = z + q * 34; for (let j = 0; j < h; j++) block(k, x + s * 4, y + j * S, zz, S, S, S * 1.6, r.pick(tints), r()); roof(k, x + s * 4, y + h * S, zz, 11, 14, r.pick([RED, BLUE, ORANGE])); }
-      drum(k, x, y + 7 * S, z, 9, 17, s < 0 ? ORANGE : TEAL); roof(k, x, y + 7 * S + 17, z, 14, 23, s < 0 ? BLUE : RED); flag(k, x, y + 7 * S + 39, z, 13, s < 0 ? YELLOW : GREEN);
+      drum(k, x, y + 7 * S, z, 9, 17, s < 0 ? ORANGE : TEAL); roof(k, x, y + 7 * S + 23, z, 14, 23, s < 0 ? BLUE : RED); flag(k, x, y + 7 * S + 45, z, 13, s < 0 ? YELLOW : GREEN);
     }
     // The bridge between them, with battlements.
-    block(k, 2, y + 119 - 4, z, 142, 6, S * 1.7, BEECH, 0.2);
-    for (let i = 0; i < 7; i++) if (i !== 0 && i !== 6) block(k, 2 + (i - 3) * 17, y + 121, z, 9, 9, 9, PAINTS[i % 6], i * 0.13);
+    block(k, 2, y + 122, z, 158, 6, S * 1.7, BEECH, 0.2);
+    for (let i = 0; i < 7; i++) if (i !== 0 && i !== 6) block(k, 2 + (i - 3) * 18, y + 128, z, 9, 9, 9, PAINTS[i % 6], i * 0.13);
   });
   // What did not make it into the castle.
   k.firm(() => { for (const [x, zz, a, t, h] of [[-118, -190, 0.5, RED, 15], [-104, -214, 1.2, BEECH, 15], [112, -214, 0.3, YELLOW, 15], [126, -240, 0.9, GREEN, 15], [96, -196, 0.1, BLUE, 15], [120, -226, 0.4, BEECH, 30], [-92, -330, 0.7, YELLOW, 15], [-110, -318, 0.2, TEAL, 15]]) k.at(x, y, zz, a, () => block(k, 0, 0, 0, S, S, h, t, a)); });

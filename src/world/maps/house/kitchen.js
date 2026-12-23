@@ -32,8 +32,8 @@ function spoon(k, l) { metal(k); k.tube([[0, 0.3, l * 0.5], [0, 0.5, 0], [0, 0.6
 // A loaf somebody has started on, and slices leaning on it.
 function loaf(k) {
   const shape = (s, z, n = 20) => Array.from({ length: n }, (_, i) => { const a = (i / n) * TAU, x = Math.cos(a), y = Math.sin(a), flat = y < 0 ? 0.55 : 1; return [Math.sign(x) * Math.abs(x) ** 0.72 * 7.4 * s, 6.2 + Math.sign(y) * Math.abs(y) ** 0.8 * 6.6 * flat * s, z]; });
-  k.use(M.PAPER, { tint: [0.50, 0.235, 0.07], gloss: 0.4, density: 2 }); k.skin([shape(0.55, -17), shape(0.90, -15.4), shape(1, -11), shape(1.02, 0), shape(1, 7)], { crease: 9, inward: true });
-  const slice = (z, lean, x = 0) => k.within(pose(x, 0, z, 0, lean, 0), () => { k.use(M.RUG, { tint: [0.82, 0.68, 0.45], density: 2 }); const f = shape(0.97, 0), g = shape(0.97, 1.6); k.sheet(f, [], (a, b) => [a, b, 1.6]); k.sheet(g, [], (a, b) => [-a, b, 0]); k.use(M.PAPER, { tint: [0.42, 0.19, 0.055], gloss: 0.3, density: 2 }); k.skin([shape(1, 0), shape(1, 1.6)], { inward: true }); });
+  k.use(M.PAPER, { tint: [0.50, 0.235, 0.07], gloss: 0.4, density: 2 }); k.skin([shape(0.55, -17), shape(0.90, -15.4), shape(1, -11), shape(1.02, 0), shape(1, 7)], { crease: 9 });
+  const slice = (z, lean, x = 0) => k.within(pose(x, 0, z, 0, lean, 0), () => { k.use(M.PAPER, { tint: [0.80, 0.66, 0.42], density: 2 }); const f = shape(0.97, 0), g = shape(0.97, 1.6); k.sheet(f, [], (a, b) => [a, b, 1.6]); k.sheet(g, [], (a, b) => [-a, b, 0]); k.use(M.PAPER, { tint: [0.42, 0.19, 0.055], gloss: 0.3, density: 2 }); k.skin([shape(1, 0), shape(1, 1.6)]); });
   slice(7, 0); slice(10.4, 0.34); slice(14.4, 0.62); k.within(pose(1, -0.2, 26, 0.2, 1.52, 0), () => slice(0, 0));
 }
 function flowers(k) {

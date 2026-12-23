@@ -27,7 +27,7 @@ export function arrow() {
   const tack = new THREE.LatheGeometry([[0.01, 1.5], [0.7, 1.42], [1.15, 1.1], [1.25, 0.72], [0.2, 0.62]].map((p) => new THREE.Vector2(...p)).reverse(), 24).rotateX(Math.PI / 2);
   return {
     meshes: [
-      { kind: 'wayCard', geometry: piece([plate(card, null, 0.55, 0, 0.06)], 0.5) },
+      { kind: 'wayCard', geometry: piece([plate(card, null, 0.55, 0, 0)], 0.5) },
       { kind: 'wayInk', geometry: piece(chevrons(2.5, room).map((c, i) => plate(wobble(c, i), null, 0.05, 0.56, 0.01)), 0.5) },
       { kind: 'gold', geometry: piece([tack], 1.0) },
     ],

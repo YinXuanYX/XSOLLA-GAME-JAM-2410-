@@ -20,21 +20,22 @@ const along = (r, side, x, z) => ({ north: x - r.min[0], south: r.max[0] - x, ea
 
 // One wall with its holes, the reveals inside them, and what runs along its foot and its top.
 function wall(k, r, side, { gaps = [], stuff, skirt = 14, cornice = 10, panel = null, thick = 16, u = 0 }) {
-  const { face, len, put } = WALLS[side](r), y0 = r.min[1], high = tall(r), panes = holesOf(r.name, face).map((w) => { const a = along(r, side, w.at[0], w.at[2]); return { shape: w.kind === 'stained' ? arched(w.w, w.h, a, w.at[1] - w.h / 2 - y0, 22) : rect(w.w, w.h, a, w.at[1] - w.h / 2 - y0), sill: true }; });
+  const { face, len, put } = WALLS[side](r), y0 = r.min[1], high = tall(r), panes = holesOf(r.name, face).map((w) => { const a = along(r, side, w.at[0], w.at[2]); return { shape: rect(w.w, w.h, a, w.at[1] - w.h / 2 - y0), a, w: w.w, from: w.at[1] - w.h / 2 - y0, to: w.at[1] + w.h / 2 - y0, sill: true }; });
   const doors = gaps.map(({ x, z, w, h }) => ({ shape: rect(w, h, along(r, side, x, z), 0), a: along(r, side, x, z), w, h })), holes = [...panes, ...doors], at = ([a, y], deep = 0) => { const p = put(a, y0 + y); return [p[0] + face[0] * deep, p[1], p[2] + face[2] * deep]; };
   // Doorways reach the floor, so they are notches in the outline and not holes.
   const foot = doors.sort((p, q) => p.a - q.a).flatMap(({ a, w, h }) => [[a - w / 2, 0], [a - w / 2, h], [a + w / 2, h], [a + w / 2, 0]]), base = panel?.high ?? 0;
   stuff(k);
   k.shutter([[-20, -20], ...foot.map(([a, h]) => [a, h || -20]), [len + 20, -20], [len + 20, high + 20], [-20, high + 20]], panes.map((h) => h.shape), (a, y) => at([a, y], 3));
-  const cutAt = (y, up) => (up ? [[0, y], ...foot.map(([a, h]) => [a, Math.max(h, y)]), [len, y], [len, high], [0, high]] : [[0, 0], ...foot.map(([a, h]) => [a, Math.min(h, y)]), [len, 0], [len, y], [0, y]]);
+  // A window that reaches down past the rail is a notch in the wall above it and in the panels below.
+  const over = panes.filter((p) => p.from < base), above = panes.filter((p) => p.from >= base), notch = (list, h) => list.sort((p, q) => p.a - q.a).flatMap((p) => [[p.a - p.w / 2, base], [p.a - p.w / 2, h(p)], [p.a + p.w / 2, h(p)], [p.a + p.w / 2, base]]);
+  const upper = [[0, base], ...notch([...over.map((p) => ({ ...p, top: p.to })), ...doors.map((d) => ({ ...d, top: d.h }))], (p) => p.top), [len, base], [len, high], [0, high]];
   k.firm(() => {
-    if (!base) k.sheet(cutAt(0, true), panes.map((h) => h.shape), (a, y) => at([a, y]), { u });
-    else {
-      k.sheet(cutAt(base, true), panes.map((h) => h.shape), (a, y) => at([a, y]), { u });
+    k.sheet(upper, above.map((h) => h.shape), (a, y) => at([a, y]), { u });
+    if (base) {
       panel.stuff(k);
       // Below the rail the wall falls into pieces between the doorways.
       let from = 0;
-      for (const { a, w } of [...doors, { a: len + 1, w: 2 }]) { const to = Math.min(len, a - w / 2); if (to > from + 1) k.sheet([[from, 0], [to, 0], [to, base], [from, base]], [], (p, y) => at([p, y]), { u }); from = a + w / 2; }
+      for (const { a, w } of [...doors, { a: len + 1, w: 2 }]) { const to = Math.min(len, a - w / 2); if (to > from + 1) k.sheet([[from, 0], [to, 0], [to, base], ...notch(over.filter((p) => p.a > from && p.a < to), (p) => p.from).reverse(), [from, base]], [], (p, y) => at([p, y]), { u }); from = a + w / 2; }
     }
     for (const { shape, sill } of holes) {
       k.use(M.PAINT, { tint: WHITE, gloss: 0.35 });
@@ -48,8 +49,10 @@ function wall(k, r, side, { gaps = [], stuff, skirt = 14, cornice = 10, panel = 
   const back = face.map((c) => -c), run = (outline, y, a, b) => k.mould(outline, at([a, y]), at([b, y]), back);
   k.use(M.PAINT, { tint: WHITE, gloss: 0.45, density: 4 });
   if (skirt) for (const [a, b] of spans) if (b > a + 1) run([[0, 0], [2.0, 0], [2.0, skirt * 0.72], [1.5, skirt * 0.80], [1.3, skirt * 0.92], [0.5, skirt], [0, skirt]], 0, a, b);
-  if (base) for (const [a, b] of spans) if (b > a + 1) run([[0, 0], [1.2, 0.4], [2.4, 1.6], [2.4, 2.6], [1.0, 3.6], [0, 3.8]], base - 1.6, a, b);
+  const rails = spans.flatMap(([a, b]) => { const out = []; let s = a; for (const p of over.filter((q) => q.a > a && q.a < b).sort((p, q) => p.a - q.a)) { out.push([s, p.a - p.w / 2 - 9]); s = p.a + p.w / 2 + 9; } out.push([s, b]); return out; });
+  if (base) for (const [a, b] of rails) if (b > a + 1) run([[0, 0], [1.2, 0.4], [2.4, 1.6], [2.4, 2.6], [1.0, 3.6], [0, 3.8]], base - 1.6, a, b);
   if (cornice) run([[0, 0], [1.0, 0], [1.4, 1.2], [3.4, 3.2], [6.2, 6.0], [7.4, 8.4], [9, 8.8], [9, 10]], high - 10, 0, len);
+  for (const { a, w, from: low, to: up } of panes) for (const [x, y, p, q, d] of [[a - w / 2 - 4.4, low, 8.8, up - low, 1.8], [a + w / 2 + 4.4, low, 8.8, up - low, 1.8], [a, up, w + 17.6, 8.8, 1.8], [a, low - 4.6, w + 22, 4.6, 7]]) { const c = at([x, y]); k.at(c[0] + back[0] * d / 2, c[1], c[2] + back[2] * d / 2, Math.atan2(back[0], back[2]), () => k.box(0, 0, 0, p, q, d, { bevel: 0.5, skip: 'b' })); }
   for (const { a, w, h } of doors) for (const [p, q] of [[[a - w / 2 - 4.4, 0], [a - w / 2 - 4.4, h + 4.4]], [[a + w / 2 + 4.4, 0], [a + w / 2 + 4.4, h + 4.4]], [[a - w / 2 - 8.8, h + 4.4], [a + w / 2 + 8.8, h + 4.4]]]) {
     const across = p[1] === q[1], c = at([(p[0] + q[0]) / 2, across ? h : 0]), size = across ? [w + 17.6, 8.8] : [8.8, h];
     k.at(c[0] + back[0] * 0.9, c[1], c[2] + back[2] * 0.9, Math.atan2(back[0], back[2]), () => { k.box(0, 0, 0, size[0], size[1], 1.8, { bevel: 0.5, skip: 'b' }); k.trim(() => k.box(0, across ? size[1] - 1.8 : 0, 0.9, across ? size[0] : 1.8, across ? 1.8 : h, 2.6, { bevel: 0.5, skip: 'b' })); });
