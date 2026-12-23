@@ -88,6 +88,14 @@ Flight constants stay frozen. Everything above works through Flow, wind, boosts 
 - When a second tab takes the seat over, the first one gets `gone: replaced` and then a new `welcome`. It stays connected as somebody new.
 - After `error: version`, and after `error: busy` in answer to `hello`, the server hangs up.
 
+### Looks
+
+- A look is `{ skin, crest, scarf, duo }`. `src/net/looks.js` has the ids and `cleanLook`, which turns anything into a good look. Unknown ids become the first of their list, so an old page and a new one can meet.
+- The server cleans what `hello` and `profile` bring and passes on the three ids. `duo` stays behind: it chooses between red and blue and the racer's own colour when flying alone, and in a race everyone wears their own colour.
+- That colour goes on the accents and the scarf of every skin, and a little of it on the pale parts (`wash` in `src/actors/skins.js`).
+- Someone who changes their look during a race is seen in it from the next race on, because bodies are dressed when a race loads.
+- Bots get a random look when they sit down and keep it.
+
 ### Chat
 
 - Everyone in the room reads every line, latecomers and people who watch too. Bots say nothing.
@@ -113,11 +121,11 @@ Flight constants stay frozen. Everything above works through Flow, wind, boosts 
 
 | `type` | Fields |
 | --- | --- |
-| `hello` | `v`, `token?`, `name`, `color`. Always first |
+| `hello` | `v`, `token?`, `name`, `color`, `look`. Always first |
 | `ping` | `t` (any number, sent back) |
 | `quick`, `create`, `join` | `join` has `code` |
 | `leave` | |
-| `profile` | `name`, `color` |
+| `profile` | `name`, `color`, `look` |
 | `vote` | `map` (a map id or `RANDOM_MAP`) or `null` |
 | `ready` | `on` |
 | `option` | `bots`, one of `BOT_LEVELS`. Host only |
@@ -158,8 +166,9 @@ room = {
   endsAt: 1766400000000 | null,          // server time the phase ends, null when untimed
   cup: { race: 2, of: 4, over: false }, bots: 'mixed',
   maps: [5, 6, 7, 1, 2, 3],              // playable map ids that can be voted for (clients also show RANDOM_MAP)
-  players: [{ id, name, color, bot, ready, vote, points, wins, online, racing }], // vote: null, a map id, or RANDOM_MAP. racing: has a place in this race, set from `draw` on.
+  players: [{ id, name, color, look, bot, ready, vote, points, wins, online, racing }], // vote: null, a map id, or RANDOM_MAP. racing: has a place in this race, set from `draw` on.
                                          // ready: in `load` it means the map is built. Bots are always ready
+                                         // look: { skin, crest, scarf }, always three known ids
   map: 5 | null, tied: [5, 6] | null,    // from `draw` on. Always real map ids. tied lists what the lot was drawn from
   startAt: 1766400000000 | null, grid: [4, 2, 7],  // startAt: from `grid` on. grid: ids in slot order, from `load` on, [] before
   results: [{ id, place, time: 61.2 | null, gained: 10 }],  // gained includes awards
@@ -183,6 +192,21 @@ export function attachRace(httpServer, { path = PATH, log } = {})  // -> { hub, 
 ### `src/race/Racer.js`
 
 A `Run` for races. `begin()` is the signal, `rivals` is a list its owner keeps up to date, `give(kind)`, `strike(kind, from)`, `input.item`. Extra events: `launch`, `tow`, `slingshot`, `draft`, `relic { index }`, `item { kind }`, `use { kind }`, `struck { kind, from }`, `blocked { kind, from }`.
+
+### Couriers, `src/actors/`
+
+```js
+avatar.wear(look, color)   // look: from cleanLook. color: an index into COLORS, worn on accents and scarf by a look without `duo`
+avatar.setTeam(hex)        // one colour for a race, over any look. null goes back to what `wear` put on
+courierGeometry(crest, cell)      // one mesh for all who have that crest. cell: drops what is smaller, in metres
+face({ look, color })             // src/ui/face.js: the helmet from the front as an SVG string without ids. look may be null
+```
+
+- `paint.js` lists the parts of a courier: shell, suit, trim, boots, metal, visor, core, left and right. Every vertex carries its part in `aPart`. A skin in `skins.js` dyes the parts and can change their finish, and the shader keeps the lighter and darker paint within a part apart.
+- `crests.js` builds what goes on the helmet. The body and its shading are made once, about 0.2 s. A crest adds its own triangles behind those of the body and shades only what is near it, 20 to 50 ms.
+- Scarf patterns are drawn in the cloth shader, `WEAVES` in `materials.js`, numbered as in `SCARVES`. Low leaves them out.
+- Skins, crests and patterns are uniforms and geometry, never new shaders, and the courier stays one draw. On Low all rivals share one mesh that has the crests of everyone in the race.
+- `dev/avatar.html` shows any look in any pose and light, and contact sheets over all of them. The options are at the top of `dev/avatar.js`.
 
 ### `src/ui/RaceUI.js`, reached as `ui.race`
 
