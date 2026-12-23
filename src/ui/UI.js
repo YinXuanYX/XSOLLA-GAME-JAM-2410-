@@ -89,7 +89,7 @@ export class UI {
     });
 
     this.root = document.createElement('div');
-    this.root.className = 'ah-ui';
+    this.root.className = 'soar-ui';
     this.race = new RaceUI(this.#raceHost());
     this.root.innerHTML = `
       <section class="screen menu" data-view="title">

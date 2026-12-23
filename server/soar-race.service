@@ -1,9 +1,9 @@
 [Unit]
-Description=AERO-HOOK race server
+Description=Soar race server
 After=network.target
 
 [Service]
-WorkingDirectory=/opt/aero-race
+WorkingDirectory=/opt/soar-race
 Environment=NODE_ENV=production HOST=127.0.0.1 PORT=8787
 # Needed only when the page is on another host than /race:
 # Environment=RACE_ORIGINS=https://play.example.com

@@ -362,7 +362,7 @@ export class RaceUI {
   async #invite() {
     const url = this.#context.invite, say = (text) => { this.lobby.set.invite(text); setTimeout(() => this.lobby.set.invite(this.#inviteLabel), 2200); };
     if (this.#inviteLabel === 'Share link') {
-      try { await navigator.share({ title: 'AERO-HOOK', text: `Race me. Room ${this.#room?.code}`, url }); } catch { /* the player closed the sheet */ }
+      try { await navigator.share({ title: 'Soar', text: `Race me. Room ${this.#room?.code}`, url }); } catch { /* the player closed the sheet */ }
       return;
     }
     try { await navigator.clipboard.writeText(url); say('Link copied'); } catch { say(copyByHand(url) ? 'Link copied' : url); }

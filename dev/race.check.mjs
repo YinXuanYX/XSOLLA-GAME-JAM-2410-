@@ -34,7 +34,7 @@ const reports = (action) => page.evaluate((a) => preview.log.filter(([name]) => 
 const focused = () => page.evaluate(() => { const n = document.activeElement; return { act: n.dataset.act ?? n.name, map: n.dataset.map, shown: n.checkVisibility({ visibilityProperty: true }), marked: Boolean(n.closest('.is-focus')) }; });
 const text = (selector) => page.evaluate((s) => document.querySelector(s)?.innerText.trim(), selector);
 const seen = (selector) => page.evaluate((s) => Boolean(document.querySelector(s)?.checkVisibility({ visibilityProperty: true, opacityProperty: true })), selector);
-const screen = () => page.evaluate(() => document.querySelector('.ah-ui').dataset.screen);
+const screen = () => page.evaluate(() => document.querySelector('.soar-ui').dataset.screen);
 const typed = () => page.evaluate(() => document.querySelector('.chat input').value);
 const typing = () => page.evaluate(() => document.activeElement === document.querySelector('.chat input'));
 // The chat lines on screen, each as `name: text`.
@@ -112,7 +112,7 @@ async function keys() {
   check('a wrong code says so in words', /no room ZZZZ/.test(await text('.find-error')), await text('.find-error'));
   await page.evaluate(() => {
     const input = document.querySelector('[name="code"]'), data = new DataTransfer();
-    data.setData('text', 'https://aero.example/?room=KITE');
+    data.setData('text', 'https://soar.example/?room=KITE');
     input.value = '';
     input.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
   });
@@ -264,7 +264,7 @@ async function keys() {
 
 // Every visible word sits inside the safe area and clear of all others, and every button takes a finger.
 const audit = (insets, touch) => page.evaluate(({ left = 0, right = 0, top = 0, bottom = 0 }, touch) => {
-  const bad = [], leaves = [], root = document.querySelector('.ah-ui'), shown = (n) => n.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  const bad = [], leaves = [], root = document.querySelector('.soar-ui'), shown = (n) => n.checkVisibility({ visibilityProperty: true, opacityProperty: true });
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) {
     const text = walk.currentNode.textContent.trim(), node = walk.currentNode.parentElement;

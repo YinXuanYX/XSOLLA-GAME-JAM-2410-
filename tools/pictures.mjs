@@ -15,7 +15,7 @@ const browser = await puppeteer.launch({
 });
 try {
   const page = await browser.newPage();
-  await page.evaluateOnNewDocument(() => localStorage.setItem('aerohook.v5', JSON.stringify({ settings: { quality: 'ultra' } })));
+  await page.evaluateOnNewDocument(() => localStorage.setItem('soar.v5', JSON.stringify({ settings: { quality: 'ultra' } })));
   await page.goto('http://localhost:3105/?fixed', { waitUntil: 'load' });
   await page.waitForFunction(() => window.game?.state.run && !document.getElementById('boot'), { timeout: 60000 });
   for (const id of ids.length ? ids : Object.keys(SHOTS)) {

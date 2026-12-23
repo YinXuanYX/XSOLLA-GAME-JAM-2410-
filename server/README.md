@@ -49,20 +49,20 @@ The game moved from `aero.yinxuan.work` to `soar.yinxuan.work` in December 2026.
 ## Install it once
 
 ```bash
-sudo cp server/aero-race.service /etc/systemd/system/
+sudo cp server/soar-race.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable aero-race
+sudo systemctl enable soar-race
 ```
 
-The unit expects Node in `/usr/bin/node`. It runs as a throwaway user, reads only `/opt/aero-race` and is stopped at 400 MB.
+The unit expects Node in `/usr/bin/node`. It runs as a throwaway user, reads only `/opt/soar-race` and is stopped at 400 MB.
 
 Then deploy with `RACE_DIR` set. The script copies the server, installs what it needs, swaps it in, restarts it and waits until it answers. Without `RACE_DIR` it only copies the static files, as before.
 
 ```bash
-DEPLOY_HOST=user@host DEPLOY_DIR=/var/www/site RACE_DIR=/opt/aero-race tools/deploy.sh
+DEPLOY_HOST=user@host DEPLOY_DIR=/var/www/site RACE_DIR=/opt/soar-race tools/deploy.sh
 ```
 
-A restart ends the races that are on. Logs are in `journalctl -u aero-race`, one line for each problem.
+A restart ends the races that are on. Logs are in `journalctl -u soar-race`, one line for each problem.
 
 ## What it costs
 

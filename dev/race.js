@@ -67,7 +67,7 @@ const room = {
 };
 const log = [];
 const player = (id) => people.find((p) => p.id === id);
-const send = () => ui.race.room(structuredClone(room), { me, now, courses: COURSES, invite: 'https://aero.example/#KITE' });
+const send = () => ui.race.room(structuredClone(room), { me, now, courses: COURSES, invite: 'https://soar.example/#KITE' });
 
 const LINES = [[1, 'hey! first time on this one?'], [3, 'yep, go easy on us'], [me, 'Neon is the best map, trust me'], [2, 'gg'], [4, 'who took my relic'],
   [3, 'that was me, sorry, not sorry. I will do it again as soon as I get the chance'], [1, 'one more?'], [5, 'WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW']];

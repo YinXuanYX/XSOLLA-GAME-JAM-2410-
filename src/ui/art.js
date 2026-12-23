@@ -6,7 +6,7 @@ import { touchIcon } from './touch-art.js';
 export const logo = () => `
 <svg class="logo-art" viewBox="-12 -8 316 116" role="img" aria-label="Soar">
   <defs>
-    <clipPath id="ah-slice"><path d="M-40-20H400V47.5H-40zM-40 62.5H400V120H-40z"/></clipPath>
+    <clipPath id="soar-slice"><path d="M-40-20H400V47.5H-40zM-40 62.5H400V120H-40z"/></clipPath>
   </defs>
   <g transform="translate(11.7) skewX(-12)">
     <g class="logo-line logo-red">
@@ -16,7 +16,7 @@ export const logo = () => `
       <path d="M130 51.5H237v7H130z"/>
     </g>
     <g class="logo-type" fill-rule="evenodd">
-      <g clip-path="url(#ah-slice)">
+      <g clip-path="url(#soar-slice)">
         <path d="M62 31V27A27 27 0 0 0 35 0H27A27 27 0 0 0 0 27V37.5A25 25 0 0 0 25 62.5H34A10 10 0 0 1 44 72.5V73A10 10 0 0 1 34 83H28A10 10 0 0 1 18 73V69H0V73A27 27 0 0 0 27 100H35A27 27 0 0 0 62 73V72.5A25 25 0 0 0 37 47.5H28A10 10 0 0 1 18 37.5V27A10 10 0 0 1 28 17H34A10 10 0 0 1 44 27V31z"/>
         <path d="M146 100 173 0h22l27 100h-19L184 28 165 100z"/>
       </g>

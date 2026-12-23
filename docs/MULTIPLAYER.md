@@ -244,7 +244,7 @@ ui.showPause({ race: true })             // Resume, Settings, Edit controls, Lea
 - While the field has the focus every key belongs to the text and none reaches the game. Only up and down lead out of it, outside a race. Enter sends. In a race sending, or Enter on an empty line, closes the chat, elsewhere it stays open. Esc leaves the field and keeps the draft, and only another Esc is about leaving the lobby.
 - On a wide screen, someone who is writing keeps the field through `draw` and `load`. Entering the race (`grid` or `race`, and on the `GO` signal) closes the chat so flight keys work at once, and a covering chat sheet on a small screen also closes on `draw` or `load`. Any draft stays in the field.
 - The chat also says who joined, who left and who the new host of a private lobby is. News about the same person replaces the line right before it.
-- `ui.showGame(course)` still shows the normal HUD. The race HUD sits on top of it. `data-race` on `.ah-ui` is set from `start` to `close`.
+- `ui.showGame(course)` still shows the normal HUD. The race HUD sits on top of it. `data-race` on `.soar-ui` is set from `start` to `close`.
 - Map pictures are `maps/<id>.webp`, 640 by 360, in `public/maps`. A card without one still looks finished.
 - Touch gets one more control, `item`, shown only in a race. `onPress('item')`. The key is C. Emotes are keys 1 to 6. On touch the Restart button becomes the emote button in a race and opens a tray, which also has the chat, so `onPress('restart')` never fires there. While watching, only Pause and emotes are left.
 - `node dev/race.check.mjs` plays every screen in a browser. Name groups to run only those: `keys`, `chat`, `touch`, `hud`, `tidy`, or one size such as `tidy:portrait`, so that several can run at once. `dev/race.html` shows each screen on its own, with a fake chat: `&chat=0..8` lines, `&talk` to open it.
@@ -292,4 +292,4 @@ Static files as before, plus one Node process behind nginx at `/race`. `server/R
 - `npm run dev` and `npm run preview` carry the race server on their own port. `npm run race` runs it alone, and only there does `GET /race/health` answer.
 - `attachRace` also takes `origins` (default `RACE_ORIGINS`), and `levels`, `now`, `phases` and `limits` for tests.
 - The server flies its bots over its own copy of every map in `RACE_LIST`, built once when it starts, or in dev when the first room opens. A map that fails to build is left out of `maps`. Restart it after changing a course.
-- `VERSION` must match on both sides, so deploy the server and the page together: `RACE_DIR=/opt/aero-race` makes `tools/deploy.sh` do both.
+- `VERSION` must match on both sides, so deploy the server and the page together: `RACE_DIR=/opt/soar-race` makes `tools/deploy.sh` do both.

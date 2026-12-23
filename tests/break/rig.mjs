@@ -34,7 +34,7 @@ export async function rig({ phases = {}, delay = 0, jitter = 0 } = {}) {
     const page = (await browser.pages())[0];
     await page.setViewport({ width: 640, height: 360 });
     page.on('pageerror', (e) => errors.push((e.stack || e.message).slice(0, 300)));
-    await page.evaluateOnNewDocument(() => localStorage.getItem('aerohook.v5') ?? localStorage.setItem('aerohook.v5', JSON.stringify({ settings: { quality: 'ultraLow' } })));
+    await page.evaluateOnNewDocument(() => localStorage.getItem('soar.v5') ?? localStorage.setItem('soar.v5', JSON.stringify({ settings: { quality: 'ultraLow' } })));
     await page.goto(`${SITE}?fixed&server=${encodeURIComponent(url)}${auto ? `&auto=${auto}` : ''}${query}`);
     await page.waitForFunction(() => window.game?.state.run && !document.getElementById('boot'), { timeout: 60000 });
     return page;

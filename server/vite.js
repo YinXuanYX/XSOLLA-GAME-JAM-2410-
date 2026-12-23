@@ -13,5 +13,5 @@ export default function race() {
       }
     });
   }
-  return { name: 'aero-race', configureServer: listen, configurePreviewServer: listen };
+  return { name: 'soar-race', configureServer: listen, configurePreviewServer: listen };
 }
