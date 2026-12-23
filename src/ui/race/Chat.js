@@ -26,7 +26,7 @@ export class Chat {
     this.el.className = 'chat';
     this.el.setAttribute('aria-label', 'Chat');
     this.el.innerHTML = `
-      <button class="chat-open" data-act="chat-open" aria-label="Open chat">${speech()}<b class="chat-unread"></b></button>
+      <button class="chat-open" data-act="chat-open" aria-label="Open chat">${speech()}<span class="chat-last"></span><b class="chat-unread"></b></button>
       <div class="chat-box">
         <header class="chat-head"><h3>Chat</h3><button class="link chat-close" data-act="chat-close"><span>Close</span></button></header>
         <ol class="chat-log" role="log" aria-live="polite"></ol>
@@ -44,6 +44,7 @@ export class Chat {
     this.$input = $('input');
     this.$note = $('.chat-note');
     this.$unread = $('.chat-unread');
+    this.$latest = $('.chat-last');
 
     this.$input.addEventListener('keydown', (e) => this.#key(e));
     this.$input.addEventListener('input', () => { this.$note.textContent = ''; });
@@ -58,6 +59,9 @@ export class Chat {
       for (const node of this.$log.children) node.classList.toggle('is-picked', node === line && !node.matches('.is-picked'));
     });
     roomy.addEventListener('change', () => this.#paint());
+    // A phone's keyboard lies over the page, so the open chat ends where the keyboard begins.
+    const view = window.visualViewport;
+    view?.addEventListener('resize', () => { this.el.style.setProperty('--keys', `${Math.max(0, innerHeight - view.height - view.offsetTop)}px`); this.#toEnd(); });
     this.reset();
   }
 
@@ -74,6 +78,7 @@ export class Chat {
     this.#sent.length = 0;
     this.#muted.clear();
     this.$log.textContent = this.$input.value = this.$note.textContent = '';
+    this.$latest.textContent = 'Chat';
     this.#open = false;
     this.#paint();
   }
@@ -161,6 +166,7 @@ export class Chat {
 
   #line({ id, name, color, text }, me, old) {
     const node = document.createElement('li'), who = document.createElement('b');
+    this.$latest.textContent = `${name}: ${text}`;
     node.dataset.from = id;
     node.classList.toggle('is-me', id === me);
     who.textContent = name;

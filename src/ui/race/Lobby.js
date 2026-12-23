@@ -13,7 +13,6 @@ const cardHtml = (id, course) => `<button class="map" data-act="race-vote" data-
     <span class="map-top"><span class="map-count"><small></small><b></b></span></span>
     <span class="map-votes"></span>
     <span class="map-name">${escapeHtml(course?.name ?? `Map ${id}`)}</span>
-    <span class="map-line">${escapeHtml(course?.tagline ?? '')}</span>
   </span>
   <span class="map-mine">${tick()}Your vote</span></button>`;
 

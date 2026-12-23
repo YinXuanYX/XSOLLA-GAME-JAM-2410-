@@ -21,14 +21,14 @@ export class Home {
         <h2>Custom lobby</h2>
         <p class="find-line">Race up to eight people. Bots fill the empty seats.</p>
         <div class="doors">
-          <button class="door door-create" data-act="race-create"><b>Create</b><span>Open a lobby and share its code with friends.</span></button>
-          <div class="door door-join"><b>Join</b>
-            <label class="field code"><span class="field-label">Type a friend's code</span>
+          <button class="door door-create" data-act="race-create"><b>Create</b><span>Get a code to share with friends.</span></button>
+          <div class="door door-join"><b>Join with a code</b>
+            <label class="field code"><span class="field-label">Four letters from a friend</span>
               <input type="text" name="code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="Lobby code, four letters">
               <span class="code-boxes" aria-hidden="true">${'<i></i>'.repeat(CODE_LENGTH)}</span></label>
             <button class="link" data-act="race-join"><span>Join</span></button>
           </div>
-          <button class="door door-quick" data-act="race-quick"><b>Quick join</b><span>No code? Race whoever is online right now.</span></button>
+          <button class="door door-quick" data-act="race-quick"><b>Quick join</b><span>No code? Race whoever is online.</span></button>
         </div>
         <p class="find-error" role="alert"></p>
       </section>

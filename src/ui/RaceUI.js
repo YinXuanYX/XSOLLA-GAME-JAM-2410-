@@ -1,4 +1,6 @@
 import './race.css';
+import './lobby.css';
+import './chat.css';
 import { EMOTES } from '../net/protocol.js';
 import { Chat } from './race/Chat.js';
 import { Home } from './race/Home.js';
@@ -40,7 +42,10 @@ export class RaceUI {
     this.hud = new RaceHud();
     this.chat = new Chat({
       send: (text) => emit('chat', { text }),
-      leave: () => { if (host.screen !== 'game') host.focus(host.current ?? this.first ?? host.items()[0], true); },
+      leave: () => {
+        const { current } = host;
+        if (host.screen !== 'game') host.focus(current && !this.chat.el.contains(current) ? current : this.first ?? host.items()[0], true);
+      },
     });
     this.lost = Object.assign(document.createElement('p'), { className: 'race-lost', textContent: 'Connection lost. Trying again' });
     this.lost.setAttribute('role', 'status');
@@ -68,7 +73,7 @@ export class RaceUI {
     this.#room = room;
     Object.assign(this.#context, context);
     if (was && was.code !== room.code) this.chat.reset();
-    this.#host.root.dataset.room = '';
+    this.#host.root.dataset.room = room.phase;
     this.#news(was?.code === room.code ? was : null, room);
     for (const p of room.players) this.#known.set(p.id, p);
     this.finder.rest();

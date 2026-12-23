@@ -1,0 +1,132 @@
+/* The chat. One panel on the right of every screen, or only the newest lines while you fly.
+   Chat.js sets data-view: `panel` is the whole chat, `feed` the lines or the button that stand for it. */
+
+.ah-ui .chat { --plate: rgb(var(--ink) / .62); position: absolute; right: var(--edge-r); width: var(--talk); display: none; }
+.ah-ui[data-room] .chat { display: block; }
+.ah-ui:is(.sheet-open, .editing) .chat { visibility: hidden; }
+.ah-ui .chat-box { display: flex; flex-direction: column; height: 100%; }
+.ah-ui .chat-head { display: flex; align-items: baseline; justify-content: space-between; flex: none; height: 2.6rem; }
+.ah-ui .chat-close { display: none; }
+.ah-ui .chat-log { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .4) transparent; pointer-events: auto; touch-action: pan-y; padding: .7rem .9rem; background: rgb(var(--ink) / .42); border-top: 1px solid rgb(255 255 255 / .4); font-size: 1.04rem; line-height: 1.38; text-shadow: none; }
+.ah-ui .chat-log li { position: relative; padding: .16rem 0; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.ah-ui .chat-log li > b { margin-right: .3em; color: color-mix(in srgb, var(--c) 82%, #fff); font: 700 1.1em/1 var(--face); }
+.ah-ui .chat-log li > b::before { content: ""; display: inline-block; width: .28em; height: .8em; margin-right: .4em; background: var(--c); transform: skewX(var(--slant)); }
+.ah-ui .chat-news { font-size: .95em; opacity: .85; }
+.ah-ui .chat-log button { font: 600 1.05rem/1 var(--face); text-decoration: underline; text-underline-offset: .2em; }
+.ah-ui .chat-log [data-act="chat-mute"] { position: absolute; right: -.4rem; top: 0; padding: .4rem .6rem; background: rgb(var(--ink)); opacity: 0; }
+.ah-ui .chat-log :is(li:hover, .is-picked) [data-act="chat-mute"], .ah-ui .chat-log [data-act="chat-mute"]:focus-visible { opacity: 1; }
+.ah-ui .chat-empty { display: none; position: absolute; left: .9rem; right: .9rem; top: 3.5rem; font-size: 1.04rem; opacity: .8; }
+.ah-ui .chat-log:empty + .chat-empty { display: block; }
+
+.ah-ui .emotes button { position: relative; flex: 1; display: grid; place-items: center; height: 2.7rem; font-size: 1.5rem; line-height: 1; text-shadow: none; transition: transform .2s var(--out); }
+.ah-ui .emotes button::before { content: ""; position: absolute; inset: 0 .12rem; background: rgb(255 255 255 / .1); transform: skewX(var(--slant)); transition: background .12s; }
+.ah-ui .emotes button > * { position: relative; }
+.ah-ui .emotes button.is-focus::before { background: rgb(255 255 255 / .34); }
+.ah-ui .emotes button:active span { transform: scale(.8); }
+.ah-ui .emotes small { position: absolute; right: .35rem; bottom: .22rem; font: 600 .8rem/1 var(--face); opacity: .8; }
+.ah-ui .chat .emotes { display: flex; flex: none; margin: .5rem 0 0; }
+
+.ah-ui .chat-say { flex: none; display: flex; align-items: center; gap: 1rem; margin-top: .5rem; padding: 0 .9rem; background: rgb(255 255 255 / .14); box-shadow: inset 0 -.14rem rgb(255 255 255 / .6); transition: background .15s, box-shadow .15s; }
+.ah-ui .chat-say:focus-within { background: rgb(var(--ink) / .7); box-shadow: inset 0 -.2rem #fff, inset 0 0 0 1px #fff; }
+.ah-ui .chat-say .field { flex: 1; min-width: 0; }
+.ah-ui .chat-say input { width: 100%; height: 3rem; padding: 0; font: 500 1.08rem/1 Barlow, sans-serif; }
+.ah-ui .chat-say input::placeholder { color: #fff; opacity: .75; }
+.ah-ui .chat-say .link { font-size: 1.3rem; }
+.ah-ui .chat-note { position: absolute; left: 0; right: 0; bottom: calc(100% - 2.2rem); text-align: right; font: 600 1.05rem/1.2 var(--face); color: var(--gold); }
+.ah-ui .chat-tip { display: none; }
+
+/* The button that stands for the chat where there is no room for it: the last line, and how many you have not read. */
+.ah-ui .chat-open { display: none; position: absolute; inset: 0; align-items: center; gap: .8rem; padding: 0 1rem; font: 600 1.15rem/1.2 var(--face); isolation: isolate; }
+.ah-ui .chat-open::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgb(var(--ink) / .62); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .4); }
+.ah-ui .chat-open.is-focus::before { box-shadow: inset 0 0 0 .14rem #fff; }
+.ah-ui .mark-speech { flex: none; width: 1.5rem; height: 1.5rem; stroke-width: 2.4; }
+.ah-ui .chat-last { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ah-ui .chat-unread { min-width: 1.6em; padding: .25em .35em; background: var(--gold); color: rgb(var(--night)); font: 700 1.05rem/1 var(--face); text-align: center; text-shadow: none; transform: skewX(var(--slant)); }
+.ah-ui .chat-unread:empty { display: none; }
+
+/* ---- where it sits ---- */
+
+.ah-ui[data-screen="lobby"] .chat { top: calc(var(--safe-t) + var(--lobby-top)); bottom: calc(var(--safe-b) + var(--lobby-low)); }
+.ah-ui[data-screen="stage"] .chat { top: calc(var(--safe-t) + 5.4rem); height: 16.4rem; }
+.ah-ui[data-screen="table"] .chat { top: calc(var(--safe-t) + 2rem); height: 13.6rem; }
+.ah-ui[data-screen="table"] .chat .emotes { display: none; }
+.ah-ui[data-screen="pause"] .chat { top: calc(var(--safe-t) + 8rem); height: 27rem; }
+
+/* Flying: the newest lines above the speed, each on its own plate, and gone again after a while. */
+.ah-ui[data-screen="game"] .chat { right: 4rem; bottom: calc(var(--safe-b) + 13rem); height: 17rem; pointer-events: none; }
+.ah-ui[data-screen="game"] .chat :is(.chat-head, .chat-empty, .emotes, .chat-say .link) { display: none; }
+.ah-ui[data-screen="game"] .chat-box { justify-content: flex-end; }
+.ah-ui[data-screen="game"] .chat-log { flex: 0 1 auto; padding: 0; background: none; border: 0; font-size: 1.1rem; pointer-events: none; scrollbar-width: none; }
+.ah-ui[data-screen="game"] .chat-log li { width: fit-content; max-width: 100%; margin: .22rem 0 0 auto; padding: .24rem .7rem; background: var(--plate); }
+.ah-ui[data-screen="game"] .chat-log button { display: none; }
+.ah-ui[data-screen="game"] .chat[data-view="feed"] :is(.chat-log li:not(.is-fresh), .chat-log li:nth-last-child(n + 5), .chat-say) { display: none; }
+.ah-ui[data-screen="game"] .chat[data-view="panel"] .chat-log li:nth-last-child(n + 8) { display: none; }
+.ah-ui[data-screen="game"] .chat-say { background: rgb(var(--ink) / .82); }
+.ah-ui[data-screen="game"] .chat-tip { position: absolute; right: 0; top: calc(100% + .5rem); align-items: center; gap: .5em; font: 600 1.1rem/1 var(--face); text-shadow: var(--loose-shadow); }
+.ah-ui[data-screen="game"][data-input="mouse"]:is([data-room="grid"], .is-watching) .chat[data-view="feed"] .chat-tip,
+.ah-ui[data-screen="game"][data-input="mouse"] .chat[data-view="feed"]:has(.is-fresh) .chat-tip { display: flex; }
+
+/* ---- small screens: a button in each screen, and the panel on top of it ---- */
+
+@media (orientation: portrait), (max-width: 999px), (max-height: 500px) {
+  .ah-ui:not([data-screen="game"]) .chat[data-view="feed"] { height: 44px; }
+  .ah-ui:not([data-screen="game"]) .chat[data-view="feed"] .chat-open { display: flex; }
+  .ah-ui:not([data-screen="game"]) .chat[data-view="feed"] .chat-box { display: none; }
+
+  .ah-ui:not([data-screen="game"]) .chat.is-over { z-index: 2; inset: 0 0 0 auto; width: min(100%, 27rem + var(--safe-r)); height: auto; padding: calc(var(--safe-t) + .6rem) calc(var(--safe-r) + 1.2rem) max(var(--safe-b) + .6rem, var(--keys, 0px) + .6rem) 1.2rem; background: rgb(var(--ink)); box-shadow: -1px 0 rgb(255 255 255 / .5); pointer-events: auto; animation: race-right .25s var(--out); }
+  .ah-ui .chat.is-over .chat-head { height: 44px; align-items: center; }
+  .ah-ui .chat.is-over .chat-close { display: inline-flex; }
+  .ah-ui .chat.is-over .chat-say input { height: 44px; font-size: 16px; }
+  .ah-ui .chat.is-over .chat-empty { top: calc(var(--safe-t) + 5.4rem); left: 2rem; right: 2rem; }
+  .ah-ui .chat.is-over .chat-note { bottom: auto; top: calc(var(--safe-t) + 1.6rem); right: 7rem; }
+  .ah-ui .chat.is-over .emotes { display: flex; }
+}
+@media (orientation: portrait) {
+  .ah-ui .chat { --edge: 1.4rem; }
+  .ah-ui:not([data-screen="game"]) .chat[data-view="feed"] { left: var(--edge-l); right: var(--edge-r); width: auto; }
+  .ah-ui[data-screen="lobby"] .chat[data-view="feed"] { top: auto; bottom: var(--chat-row); }
+  .ah-ui[data-screen="stage"] .chat[data-view="feed"] { top: calc(var(--safe-t) + 5.8rem); }
+  .ah-ui :is(.table-race, .table-cup) { bottom: calc(var(--safe-b) + 8.7rem); }
+  .ah-ui[data-screen="table"] .chat[data-view="feed"] { top: auto; bottom: calc(var(--safe-b) + 4.7rem); }
+  .ah-ui[data-screen="pause"] .chat[data-view="feed"] { top: auto; bottom: calc(var(--safe-b) + 1.4rem); }
+  .ah-ui:not([data-screen="game"]) .chat.is-over { inset: 32% 0 0; width: auto; padding-top: .4rem; box-shadow: 0 -1px rgb(255 255 255 / .5); }
+  .ah-ui .chat.is-over .chat-empty { top: 5rem; }
+  .ah-ui .chat.is-over .chat-note { top: 1.2rem; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .ah-ui[data-screen="lobby"] .chat[data-view="feed"] { top: auto; bottom: calc(var(--safe-b) + .7rem); left: calc(var(--edge-l) + 5.4rem); width: 17rem; }
+  .ah-ui[data-screen="stage"] .chat[data-view="feed"] { top: calc(var(--safe-t) + .6rem); left: var(--edge-l); width: 24rem; }
+  .ah-ui :is(.table-race, .table-cup) { bottom: calc(var(--safe-b) + 4.3rem); }
+  .ah-ui[data-screen="table"] .chat[data-view="feed"] { top: auto; bottom: calc(var(--safe-b) + .1rem); left: calc(var(--edge-l) + 5rem); width: 19rem; }
+  .ah-ui[data-screen="pause"] .chat[data-view="feed"] { top: auto; bottom: calc(var(--safe-b) + 1rem); width: 21rem; }
+}
+
+/* ---- touch, in a race: beside the controls, and at the top once the keyboard is up ---- */
+
+.ah-ui[data-input="touch"] {
+  & .emotes button { min-height: 44px; }
+  & .chat .link { min-height: 44px; }
+  & .chat-log button { min-height: 44px; min-width: 60px; }
+  &[data-screen="game"] .chat { right: calc(var(--safe-r) + 14px); top: calc(var(--safe-t) + 172px); bottom: auto; width: 196px; height: auto; }
+  &[data-screen="game"] .chat-log { font-size: 13px; }
+  &[data-screen="game"] .chat-log li { margin-top: 2px; padding: 2px 7px; }
+  &[data-screen="game"] .chat[data-view="feed"] .chat-log li:nth-last-child(n + 3) { display: none; }
+  &[data-screen="game"] .chat[data-view="feed"] .chat-log li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  &[data-screen="game"] .chat[data-view="panel"] { z-index: 2; inset: 0 0 auto; width: auto; padding: calc(var(--safe-t) + 6px) calc(var(--safe-r) + 14px) 8px calc(var(--safe-l) + 14px); background: rgb(var(--ink)); pointer-events: auto; }
+  &[data-screen="game"] .chat[data-view="panel"] .chat-box { flex-direction: column-reverse; }
+  &[data-screen="game"] .chat[data-view="panel"] .chat-log li:nth-last-child(n + 4) { display: none; }
+  &[data-screen="game"] .chat[data-view="panel"] .chat-log li { margin-left: 0; background: none; }
+  &[data-screen="game"] .chat[data-view="panel"] .chat-say { margin: 0; background: rgb(255 255 255 / .14); }
+  &[data-screen="game"] .chat-say input { height: 44px; font-size: 16px; }
+  &[data-screen="game"] .chat-say .link { display: inline-flex; }
+  & .tray .mark-speech { width: 24px; height: 24px; }
+}
+/* On its side a phone has one line to spare, between the standings and the buttons. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .ah-ui[data-input="touch"][data-screen="game"] .chat[data-view="feed"] { top: calc(var(--safe-t) + 141px); }
+  .ah-ui[data-input="touch"][data-screen="game"] .chat[data-view="feed"] .chat-log li:not(:last-child) { display: none; }
+}
+@media (orientation: landscape) and (max-height: 345px) {
+  .ah-ui[data-input="touch"][data-screen="game"] .chat[data-view="feed"] { top: calc(var(--safe-t) + 114px); }
+  .ah-ui[data-input="touch"][data-screen="game"] .chat[data-view="feed"] .chat-log li { margin: 0 0 0 auto; padding: 0 6px; font-size: 12px; }
+}

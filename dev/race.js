@@ -215,7 +215,7 @@ const results = () => {
 };
 const flying = () => { room.map = number('map', 5); setUp(); };
 const open = {
-  title: () => ui.showMenu({ courses: Object.values(COURSES), records: {} }),
+  title: () => { ui.showMenu({ courses: Object.values(COURSES), records: {} }); ui.flying(COURSES[1]); },
   home: () => {
     open.title();
     home = { ...home, link: params.get('link') || 'online', error: has('error') ? 'That room is full' : null, code: params.get('code') };
