@@ -10,7 +10,11 @@ const swing = (name, speed, fast = speed) => { const c = circles[name]; return {
 const { planet1, planet2, sun, saturn, moon1, moon2 } = circles;
 
 // The axle is on the right all the way up, so blue hangs close to it and red far out by the wall.
-const climb = (from, to, start) => beat(from, to, 62, { start, u: 13 }).map((l) => ({ ...l, r: l.side === 'right' ? 11 : 17 }));
+// You come in level and fast and have to turn upward at once, so the first one of a climb hangs early, high and near
+// the axle. tools/pilot.mjs flies into the wall without that.
+const climb = (from, to, start, first) => beat(from, to, 62, { start, u: 13 }).map((l, i) => ({ ...l, r: l.side === 'right' ? 12 : 13, ...(i ? {} : { ...first, s: from - 22 }) }));
+const lap = beat(S.out + 72, S.in - 30, 62, { start: 'right', inward: true, r: 9, u: 15 });
+Object.assign(lap.at(-1), { inward: false, r: 3, u: 24 });
 
 // Seven rings down the hourglass, wound round its axis. The wind alone is slow. Each ring you thread throws you on.
 const rings = Array.from({ length: 7 }, (_, i) => {
@@ -20,7 +24,7 @@ const rings = Array.from({ length: 7 }, (_, i) => {
 
 // The way home parts here. High: a swing round the Earth. Low: a second dial, small and far off the line, that skips it.
 const FORK = S.face + 300;
-export const BELL = { from: moon2.to + 40, at: 78, every: 5.2, speed: 112 };
+export const BELL = { from: moon2.to + 206, at: 80, every: 5.2, speed: 112 };
 
 let all = null;
 export default {
@@ -32,12 +36,12 @@ export default {
     ...beat(62, 342, 70),
     // Morning. Around.
     swing('planet1', 82), { s: planet1.to + 62, side: 'left', r: 6 }, swing('planet2', 84), { s: planet2.to + 64, side: 'right', r: 5 }, swing('sun', 82, 94),
-    { s: sun.to + 66, side: 'left', r: 6 }, { s: sun.to + 132, side: 'right', r: 6 }, { s: S.door - 6, side: 'left', r: 6 },
+    { s: sun.to + 62, side: 'right', r: 6 }, { s: sun.to + 134, side: 'left', r: 4, u: 17 },
     // Noon. Up, out, round and in again.
-    ...climb(S.door + 52, S.out + 10, 'right'), ...beat(S.out + 72, S.in - 30, 62, { start: 'right', inward: true, r: 9, u: 15 }), ...climb(S.in + 30, S.roof + 24, 'right'),
+    ...climb(S.door + 52, S.out + 10, 'right', { r: 22, u: 24 }), ...lap, ...climb(S.in + 30, S.roof + 24, 'right', { r: 4, u: 24 }),
     // Dusk. Over.
     ...beat(S.roof + 88, saturn.s - 92, 68, { start: 'right', r: 9 }), swing('saturn', 86),
-    ...beat(saturn.to + 64, S.under - 10, 67, { start: 'left', r: 9 }),
+    ...beat(saturn.to + 64, saturn.to + 200, 67, { start: 'left', r: 9 }), ...beat(saturn.to + 262, saturn.to + 440, 58, { start: 'right', inward: true, r: 9, u: 15 }), ...beat(saturn.to + 500, S.under - 10, 67, { start: 'right', r: 9 }),
     // The next dawn. Home.
     ...beat(S.face + 74, moon1.s - 90, 70, { start: 'left', r: 9 }), swing('moon1', 84),
     { s: S.face + 196, side: 'right', r: -40, u: -8, low: true }, { s: FORK + 46, side: 'left', r: 56, u: -46, low: true },
@@ -47,11 +51,11 @@ export default {
   gates: [
     { s: 190 }, { s: planet1.s - 110 }, { s: planet1.to + 24, radius: 18 }, { s: planet2.to + 24, radius: 18 }, { s: at(sun.s + (sun.to - sun.s) * 0.45), radius: 22 }, { s: sun.to + 24, radius: 18 }, { s: S.door - 24, radius: 18 },
     { s: S.door + 130, radius: 17 }, { s: S.out, radius: 17 }, { s: S.out + 200, radius: 21 }, { s: S.out + 420, radius: 21 }, { s: S.in, radius: 18 }, { s: S.in + 125, radius: 17 }, { s: S.roof + 50, radius: 24 },
-    { s: S.over + 140, radius: 18 }, { s: saturn.to + 24, radius: 19 }, { s: saturn.to + 215, radius: 18 }, { s: saturn.to + 420, radius: 18 }, { s: S.glass + 24, radius: 30 }, { s: S.floor - 40, radius: 30 },
+    { s: S.over + 140, radius: 18 }, { s: saturn.to + 24, radius: 19 }, { s: saturn.to + 215, radius: 18 }, { s: saturn.to + 420, radius: 24 }, { s: S.glass + 24, radius: 30 }, { s: S.floor - 40, radius: 30 },
     { s: S.face + 60, radius: 24 }, { s: S.face + 250, radius: 26 }, { s: moon1.to + 66, radius: 19 }, { s: S.flip + 150, radius: 17 }, { s: moon2.to + 24, radius: 19 }, { s: moon2.to + 260, radius: 17 }, { s: -14, finish: true, radius: 21 },
   ],
   turnovers: [{ from: S.over, to: S.under }, { from: S.flip, to: S.flop }],
-  currents: [{ from: S.under + 12, to: S.floor + 1, radius: 80, show: 0, speed: 80, drawn: true, hold: 0.7 }],
+  currents: [{ from: S.under - 70, to: S.floor + 1, radius: 80, show: 0, speed: 80, drawn: true, hold: 0.7 }],
   dials: [{ s: FORK, r: -58, u: -57, radius: 10, to: moon1.to + 30 }],
   pads: rings,
   waves: [{ from: BELL.from, to: track.length + 40, speed: BELL.speed, at: BELL.at, every: BELL.every, length: 46, high: 900, push: 26, over: 20, toll: true }],

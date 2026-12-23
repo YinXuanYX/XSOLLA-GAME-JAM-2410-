@@ -140,8 +140,8 @@ export function dome(k, detail = 2) {
 }
 
 // The gate you fly in by: two round towers and an arch over the road. `gap` is the road's width.
-export function gate(k, detail = 2, gap = 50) {
-  const o = { solid: true }, n = detail > 1 ? 18 : 10, H = 62, spring = 40;
+export function gate(k, detail = 2, gap = 62) {
+  const o = { solid: true }, n = detail > 1 ? 18 : 10, H = 66, spring = 38;
   const arch = lancet(gap, 0, spring, { n: detail > 1 ? 9 : 5, sharp: 0.62 }), top = apexOf(gap, spring, 0.62) + 7;
   for (const [z, flip] of [[4, false], [-4, true]]) { stone(k, LIME, { w: 2.4, h: 1.1 }); k.sheet([[-gap / 2 - 6, 0], [gap / 2 + 6, 0], [gap / 2 + 6, top], [-gap / 2 - 6, top]], [arch], (x, y) => [x, y, z], { flip }); }
   stone(k, PALE, { w: 1.6, h: 1.1 }); k.reveal(arch, arch, -4, 4, o); k.brick(0, top + 0.4, 0, gap + 6, 1.2, 9.6, o);

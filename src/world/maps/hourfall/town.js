@@ -9,7 +9,7 @@ import { S, circles, track } from './route.js';
 // height of the pavement and `wide` how far the town reaches to either side.
 const ZONES = [
   { from: S.over + 8, to: S.under + 4, ground: 868, wide: 168, rows: [35, 60, 86, 112, 138], road: 28 },
-  { from: S.flip + 4, to: S.flop - 4, ground: 314, wide: 76, rows: [35, 59], road: 27 },
+  { from: S.flip + 4, to: S.flop - 4, ground: 296, wide: 76, rows: [35, 59], road: 27 },
 ];
 const every = 9, samples = ZONES.map(({ from, to }) => Array.from({ length: Math.ceil((to - from) / every) + 1 }, (_, i) => { const p = track.at(Math.min(to, from + i * every)); return [p.x, p.z]; }));
 const reach = (zone, x, z) => { let best = Infinity; for (const [a, b] of samples[zone]) best = Math.min(best, (a - x) ** 2 + (b - z) ** 2); return Math.sqrt(best); };

@@ -7,7 +7,7 @@ import { FACE, S, SHAFT, TOWER, track } from './route.js';
 // The clock tower: twelve sides, eleven storeys of tall windows on six arches that stand in the clouds. You come in
 // between two of the arches, climb round the axle, leave through a wall that has fallen out because the clockwork fills
 // the shaft, fly round the outside past the great dial and come back in through another hole.
-export const SIDES = 12, STOREY = 49, COUNT = 11, FOOT = 232, IN = SHAFT.radius, OUT = SHAFT.radius + SHAFT.wall;
+export const SIDES = 12, STOREY = 47.4, COUNT = 11, FOOT = 250, IN = SHAFT.radius, OUT = SHAFT.radius + SHAFT.wall;
 const STEP = TAU / SIDES, HALF = STEP / 2, WIN = 2 * IN * Math.tan(HALF), WOUT = 2 * OUT * Math.tan(HALF), CORNER = OUT / Math.cos(HALF);
 export const TOP = FOOT + STOREY * COUNT;
 
@@ -34,11 +34,11 @@ const bayFrame = (b, i) => frame(PHASE + HALF + b * STEP, FOOT + i * STOREY, IN)
 const cornerFrame = (c, i) => frame(PHASE + c * STEP, FOOT + i * STOREY, CORNER);
 
 // ---- one bay, one storey: x along the wall, z out through it ----
-const W = 15.5, SILL = 7, SPRING = 27;
+const W = 17, SILL = 7, SPRING = 27;
 const DEPTH = SHAFT.wall;
 export function bay(k, detail = 2) {
   const n = detail > 1 ? 7 : detail ? 4 : 2, inner = lancet(W, SILL, SPRING, { n }), outer = lancet(W + 3.6, SILL - 1.2, SPRING, { n, sharp: 0.96 });
-  const half = WIN / 2, wide = WOUT / 2, niches = detail > 1 ? Array.from({ length: 7 }, (_, i) => lancet(2.9, 42.2, 45.0, { n: 3, x: (i - 3) * 4.1 })) : [];
+  const half = WIN / 2, wide = WOUT / 2, niches = detail > 1 ? Array.from({ length: 7 }, (_, i) => lancet(2.9, 40.9, 43.2, { n: 3, x: (i - 3) * 4.1 })) : [];
   stone(k, LIME);
   k.sheet([[-half, 0], [half, 0], [half, STOREY], [-half, STOREY]], [inner], (x, y) => [x, y, 0], { flip: true });
   k.sheet([[-wide, 0], [wide, 0], [wide, STOREY], [-wide, STOREY]], [outer, ...niches], (x, y) => [x, y, DEPTH]);
@@ -47,7 +47,7 @@ export function bay(k, detail = 2) {
   const middle = lancet(W + 0.9, SILL - 0.3, SPRING, { n, sharp: 0.99 });
   stone(k, PALE, { w: 1.7, h: 1.15 });
   k.reveal(middle, outer, 5.0, DEPTH, { solid: true }).reveal(inner, middle, 0, 5.0, { solid: true });
-  k.brick(0, 0.7, DEPTH + 0.55, WOUT + 0.3, 1.4, 1.1).brick(0, 40.4, DEPTH + 0.32, WOUT, 0.7, 0.64).brick(0, STOREY - 1.0, DEPTH + 0.75, WOUT + 0.4, 1.1, 1.5);
+  k.brick(0, 0.7, DEPTH + 0.55, WOUT + 0.3, 1.4, 1.1).brick(0, 40.2, DEPTH + 0.32, WOUT, 0.7, 0.64).brick(0, STOREY - 1.0, DEPTH + 0.75, WOUT + 0.4, 1.1, 1.5);
   if (detail > 1) {
     for (const hole of niches) { stone(k, SOOT); k.sheet(hole, [], (x, y) => [x, y, DEPTH - 0.9], { solid: false }); stone(k, PALE); k.reveal(hole, hole, DEPTH - 0.9, DEPTH); }
     k.row(15, -wide + 1.4, wide - 1.4, (q, x) => q.brick(x, STOREY - 2.1, DEPTH + 0.5, 1.0, 1.1, 1.0, { skip: 'bt' }));
@@ -139,7 +139,7 @@ export function torn(k) {
 
 // Six piers in the clouds and the arches between them.
 export function feet(k, detail = 2) {
-  const spring = 176, crown = FOOT - 5, n = detail ? 10 : 4;
+  const spring = 178, crown = FOOT - 5, n = detail ? 10 : 4;
   for (let b = 0; b < SIDES; b++) k.within(frame(PHASE + HALF + b * STEP, 0, IN), (q) => {
     // Odd corners carry a pier, so every bay is half an arch and the next one its mirror.
     const pier = b % 2 ? -1 : 1, curve = Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return [t, spring + (crown - spring) * Math.sqrt(1 - (1 - t) ** 2.1)]; });
@@ -204,7 +204,7 @@ export const HANDS = [track.at(S.door).y + 58, track.at(S.door).y + 112, ...[44,
 // The axle you climb round, and the bearings that hold it. A bearing's arms leave the way you fly free.
 export const HOLD = [crossings[1].y + 34, crossings[2].y - 34];
 export function axle(k, hubs) {
-  const from = FOOT + 14, to = TOP + 4;
+  const from = FOOT + 22, to = TOP + 4;
   k.within(new Matrix4().makeTranslation(TOWER.x, 0, TOWER.z), (q) => {
     brass(q, [0.80, 0.54, 0.24]);
     q.turned([[0.05, from - 6], [1.6, from - 4], [2.4, from], [2.4, to], [1.4, to + 3], [0.05, to + 9]], 20, { solid: true });
@@ -222,10 +222,10 @@ export function works(k) {
     for (const y of [lo, hi]) {
       iron(q, [0.085, 0.080, 0.078], 0.4);
       for (let i = 0; i < beams; i++) { const a = (i / beams) * TAU; q.truss([Math.sin(a) * 6, y, Math.cos(a) * 6], [Math.sin(a) * (IN + 1), y, Math.cos(a) * (IN + 1)], 3.2); }
-      q.within(new Matrix4().makeTranslation(0, y, 0).multiply(new Matrix4().makeRotationX(Math.PI / 2)), (p) => { p.hoop(20, 0.7, 3.2, { n: 40 }).hoop(38, 0.7, 3.2, { n: 56 }); });
+      q.within(new Matrix4().makeTranslation(0, y, 0).multiply(new Matrix4().makeRotationX(Math.PI / 2)), (p) => { p.hoop(20, 0.7, 3.2, { n: 40 }).hoop(38, 0.7, 3.2, { n: 56 }).hoop(54, 0.7, 3.2, { n: 72 }); });
       wood(q, [0.20, 0.12, 0.07]);
       // Planks, with gaps to see through.
-      for (let i = 0; i < beams; i++) { const a = ((i + 0.5) / beams) * TAU; q.at(0, y + 1.7, 0, a, (p) => { for (const z of [12, 16, 24, 29, 34, 42, 46]) p.brick(0, 0, z, z * 0.72, 0.25, 3.2, { skip: '' }); }); }
+      for (let i = 0; i < beams; i++) { const a = ((i + 0.5) / beams) * TAU; q.at(0, y + 1.7, 0, a, (p) => { for (const z of [12, 16, 24, 29, 34, 42, 47, 53, 58]) p.brick(0, 0, z, z * 0.72, 0.25, 3.2, { skip: '' }); }); }
       q.ghost((p) => p.cap(ngon(IN + 1, 20), y - 1.6, { up: false }).cap(ngon(IN + 1, 20), y + 1.8));
     }
     iron(q, [0.085, 0.080, 0.078], 0.4);
@@ -235,9 +235,9 @@ export function works(k) {
 }
 // Wheels of the works: where, how big, which way up and how fast. `lie` 0 is flat.
 export const WHEELS = (() => {
-  const [lo, hi] = HOLD, mid = (lo + hi) / 2, out = [[0, lo + 14, 0, 29, 60, 3.0, 0, 0, 0.10], [0, mid + 6, 0, 18, 38, 2.6, 0, 0, -0.22], [0, hi - 16, 0, 25, 52, 2.8, 0, 0, 0.13]];
-  for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.5; out.push([Math.sin(a) * 38, lo + 14, Math.cos(a) * 38, 9.6, 20, 2.6, 0, 0, -0.10 * (60 / 20)], [Math.sin(a + 0.8) * 34, mid + 6, Math.cos(a + 0.8) * 34, 16.4, 34, 2.4, 0, 0, 0.22 * (38 / 34)]); }
-  for (let i = 0; i < 3; i++) { const a = i * 2.09 + 1.3; out.push([Math.sin(a) * 41, mid + (i - 1) * 24, Math.cos(a) * 41, 13, 28, 2.2, Math.PI / 2, a, 0.3 * (i % 2 ? -1 : 1)]); }
+  const [lo, hi] = HOLD, mid = (lo + hi) / 2, out = [[0, lo + 14, 0, 34, 70, 3.2, 0, 0, 0.10], [0, mid + 6, 0, 18, 38, 2.6, 0, 0, -0.22], [0, hi - 16, 0, 31, 64, 3.0, 0, 0, 0.13]];
+  for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.5; out.push([Math.sin(a) * 43.6, lo + 14, Math.cos(a) * 43.6, 10.2, 21, 2.6, 0, 0, -0.10 * (70 / 21)], [Math.sin(a + 0.8) * 34, mid + 6, Math.cos(a + 0.8) * 34, 16.4, 34, 2.4, 0, 0, 0.22 * (38 / 34)]); }
+  for (let i = 0; i < 3; i++) { const a = i * 2.09 + 1.3; out.push([Math.sin(a) * 50, mid + (i - 1) * 24, Math.cos(a) * 50, 13, 28, 2.2, Math.PI / 2, a, 0.3 * (i % 2 ? -1 : 1)]); }
   return out.map(([x, y, z, R, teeth, thick, lie, yaw, speed]) => ({ at: new Vector3(TOWER.x + x, y, TOWER.z + z), R, teeth, thick, lie, yaw, speed }));
 })();
 

@@ -102,7 +102,7 @@ export function hourglass(k, detail = 2) {
 export function glassSolid(k) { return k.within(new Matrix4().makeTranslation(GLASS.x, 0, GLASS.z), (q) => q.ghost((p) => p.turned(Array.from({ length: 25 }, (_, i) => [bulb(i / 24), GLASS.floor + TALL * (i / 24)]), 40, { solid: true }))); }
 
 // ---- the bell ----
-export const BELL_AT = (() => { const s = circles.moon2.to + 92, { p, yaw } = facing(s); return { s, p, yaw, high: 44 }; })();
+export const BELL_AT = (() => { const s = circles.moon2.to + 204, { p, yaw } = facing(s); return { s, p, yaw, high: 44 }; })();
 // Two pylons out of the clouds and an arch between them that carries the bell over your head.
 export function belfry(k, detail = 2) {
   const { p, yaw, high } = BELL_AT, gap = 58, H = high + 26;

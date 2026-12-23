@@ -95,7 +95,7 @@ t.round(1, 50, 130, 6, { name: 'planet1' }).go(170, 6);
 t.round(-1, 58, 220, 12, { name: 'planet2' }).go(180, 10);
 t.round(1, 80, 400, 92, { end: 56, name: 'sun' }).go(210, 20).mark('door');
 // XII, noon. Up: inside the tower, out through its broken wall for a lap in the open, and back in.
-export const SHAFT = { radius: 54, wall: 8, helix: 23, lap: 108 };
+export const SHAFT = { radius: 64, wall: 8, helix: 28, lap: 126 };
 {
   const h = t.heading * RAD, cx = t.x + Math.cos(h) * SHAFT.helix, cz = t.z - Math.sin(h) * SHAFT.helix;
   t.wind(cx, cz, [{ turns: 0.95, r: SHAFT.helix, rise: 165 }]).mark('out')
@@ -113,7 +113,7 @@ export const GLASS = { x: t.x, z: t.z, top: t.marks.glass.at[1] - 6, floor: t.y 
 // And out of the face of the clock. Home, with everything at once.
 export const FACE = { y: 430, out: SHAFT.radius + 24 };
 t.leap(TOWER.x + Math.sin(20 * RAD) * FACE.out, FACE.y, TOWER.z + Math.cos(20 * RAD) * FACE.out, 200);
-t.mark('face').go(360, -140).round(-1, 60, 150, -16, { name: 'moon1' }).go(150, -20).mark('flip').go(280, 18, { sway: 20 }).mark('flop').go(130, -30);
+t.mark('face').go(360, -140).round(-1, 60, 150, -16, { name: 'moon1' }).go(150, -20).mark('flip').go(280, 0, { sway: 20 }).mark('flop').go(130, -14);
 t.round(1, 64, 163, -20, { name: 'moon2' }).go(560, -46).mark('finish');
 
 export const path = t.points, marks = t.marks;
