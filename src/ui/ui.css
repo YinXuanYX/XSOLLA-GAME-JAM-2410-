@@ -54,6 +54,7 @@ html {
 .ah-ui[data-biome="tide"] { --ink: 5 44 66; }
 .ah-ui[data-biome="cosmos"] { --ink: 12 12 42; }
 .ah-ui[data-biome="gorge"] { --ink: 48 18 14; }
+.ah-ui[data-biome="atlantis"] { --ink: 3 24 49; }
 
 .ah-ui *, .ah-ui *::before, .ah-ui *::after { box-sizing: border-box; }
 .ah-ui :is(h1, h2, h3, p, ul, ol, dl, dd) { margin: 0; padding: 0; font-weight: inherit; }
@@ -594,6 +595,7 @@ html {
 .ah-ui[data-biome="tide"] .veil { color: #dff5ee; }
 .ah-ui[data-biome="cosmos"] .veil { color: #453a86; }
 .ah-ui[data-biome="gorge"] .veil { color: #c8703f; }
+.ah-ui[data-biome="atlantis"] .veil { color: #28aeb7; }
 .ah-ui .veil svg { display: block; width: 100%; height: 100%; filter: blur(1.6rem); }
 
 /* ---- entrances ---- */
@@ -647,6 +649,18 @@ html {
 .ah-ui .results.on .earned .medal-disc { animation: ah-disc .34s .45s cubic-bezier(.5, 0, .3, 1) both; }
 .ah-ui .results.on .earned .medal-feather { animation: ah-wing .55s calc(.76s + var(--i) * .1s) cubic-bezier(.2, 1.3, .4, 1) both; }
 .ah-ui .results.on .earned .medal-star { animation: ah-pop .5s 1.15s var(--out) both; }
+
+/* Keep ten courses in two rows, with room for the longer names to grow on focus. */
+@media (orientation: landscape) {
+  .ah-ui .courses:has(.course:nth-child(10)) {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    column-gap: 1.8vw;
+    & .course { container-type: inline-size; }
+    & .course-name { font-size: min(3rem, 15.5cqi); }
+    & .course.is-focus .course-name { transform: scale(1.08); }
+    & .course-best { flex-wrap: wrap; column-gap: .3rem; }
+  }
+}
 
 /* ---- portrait ---- */
 

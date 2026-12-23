@@ -70,6 +70,7 @@
 .ah-ui .pic[data-biome="ember"] { background: linear-gradient(#321426, #8a2f3a 45%, #f0823f 75%, #ffc36b); }
 .ah-ui .pic[data-biome="tide"] { background: linear-gradient(#2aa7d6, #8fdcea 55%, #e6fbf0 80%); }
 .ah-ui .pic[data-biome="gorge"] { background: linear-gradient(#6fa9cf, #f3d3a0 38%, #d9713a 62%, #7a2a1c); }
+.ah-ui .pic[data-biome="atlantis"] { background: radial-gradient(ellipse at 54% -15%, #c3fff2, #209faa 36%, #095278 67%, #061734); }
 .ah-ui .pic[data-biome="cosmos"] { background: linear-gradient(205deg, #0b0d2e, #1b4a72 34%, #4a2a7c 60%, #a03f86 82%, #1a1440); }
 
 /* ---- the clock of a phase, and leaving ---- */

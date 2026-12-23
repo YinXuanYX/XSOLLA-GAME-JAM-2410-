@@ -1,14 +1,15 @@
 import { Vector3 } from 'three';
 import { FLIGHT as F } from './constants.js';
-import { clamp } from './noise.js';
+import { clamp, lerp, smoothstep } from './noise.js';
 
 const _d = new Vector3(), _acc = new Vector3(), _wish = new Vector3();
 
 // The player as a point mass with two winches. Everything here runs at a fixed step,
 // so it feels the same on a 60 Hz and a 165 Hz screen.
 export class Flight {
-  constructor(solids) {
+  constructor(solids, waterline = -Infinity) {
     this.solids = solids;
+    this.waterline = waterline;
     this.position = new Vector3();
     this.previous = new Vector3();
     this.velocity = new Vector3();
@@ -83,7 +84,10 @@ export class Flight {
       v.z *= k;
     }
 
-    v.addScaledVector(_acc, dt).multiplyScalar(Math.pow(1 - F.DRAG, dt));
+    // Ease back to air drag over the last metre of a breach, keeping momentum on exit.
+    const depth = this.waterline - p.y;
+    const drag = depth > 0 ? lerp(F.DRAG, F.WATER_DRAG, smoothstep(0, F.RADIUS, depth)) : F.DRAG;
+    v.addScaledVector(_acc, dt).multiplyScalar(Math.pow(1 - drag, dt));
 
     const cap = F.CAP + this.overdrive;
     const speed = v.length();

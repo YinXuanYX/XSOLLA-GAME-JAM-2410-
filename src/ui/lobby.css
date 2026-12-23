@@ -173,7 +173,7 @@
 .ah-ui .lobby.on .lobby-head { animation: ah-slide .45s var(--out) both; }
 .ah-ui .lobby.on .lobby-who { animation: ah-slide .5s .05s var(--out) both; }
 .ah-ui .lobby.on .map { animation: race-card .5s calc(.08s + var(--i, 0) * .04s) var(--out) both; }
-.ah-ui .map:nth-child(2) { --i: 1; } .ah-ui .map:nth-child(3) { --i: 1; } .ah-ui .map:nth-child(4) { --i: 2; } .ah-ui .map:nth-child(5) { --i: 2; } .ah-ui .map:nth-child(6) { --i: 3; } .ah-ui .map:nth-child(7) { --i: 3; } .ah-ui .map:nth-child(8) { --i: 4; }
+.ah-ui .map:nth-child(2) { --i: 1; } .ah-ui .map:nth-child(3) { --i: 1; } .ah-ui .map:nth-child(4) { --i: 2; } .ah-ui .map:nth-child(5) { --i: 2; } .ah-ui .map:nth-child(6) { --i: 3; } .ah-ui .map:nth-child(7) { --i: 3; } .ah-ui .map:nth-child(8), .ah-ui .map:nth-child(9) { --i: 4; }
 @keyframes race-card { from { opacity: 0; transform: translateX(-3rem); } }
 
 /* Four rows of two. The chips stand beside the tick, and gold is enough to show who leads. */
@@ -362,4 +362,23 @@
   .ah-ui .door b { font-size: 1.9rem; }
   .ah-ui .code-boxes i { width: 2.1rem; }
   .ah-ui .you { bottom: calc(var(--safe-b) + 3.9rem); }
+}
+
+/* Nine votes fit a square wall. A short card keeps the count and tick above its name. */
+.ah-ui .maps:has(.map:nth-child(9)) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  & .map:nth-child(n) { grid-column: auto; container-type: size; }
+  & .map-in { padding: .5rem 7cqw; justify-content: flex-end; }
+  & .map-top { top: .5rem; right: 7cqw; }
+  & .map-count small { display: block; }
+  & .map-count b { font-size: 2rem; }
+  & .map-name { white-space: normal; text-wrap: balance; font-size: min(1.75rem, 18cqw, 24cqh); }
+  & .map-votes { margin: 0 0 .25rem; }
+  & .map-votes .chip { font-size: min(.84rem, 6cqw); }
+  & .is-mine .map-votes { padding-left: 0; }
+  @container (height < 7.5rem) or (width < 8.5rem) {
+    & .map-votes, & .map-count small { display: none; }
+    & .map-count b { font-size: 1.55rem; }
+    & .map-in { padding-block: .3rem; }
+  }
 }

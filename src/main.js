@@ -165,7 +165,7 @@ function load(id) {
   if (!levels.has(id)) levels.set(id, new Level(COURSES[id], baked[id]));
   const level = levels.get(id);
   setBiome(level.course.biome);
-  const view = new LevelView(level);
+  const view = new LevelView(level, atmosphere);
   view.setQuality(pipeline.quality);
   scene.add(view.root);
   pipeline.fx.add(view.fx);
