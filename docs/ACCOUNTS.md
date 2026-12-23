@@ -32,9 +32,7 @@ Google only. There are no passwords, so there are none to leak or reset. The ser
 | `popup` | `/signed-in.html` | `/signed-in.html?no` |
 | a place | `/?open=<place>` | `/?open=<place>&signin=no` |
 
-The browser opens these two addresses itself, so they never answer with an error from the table below. Whatever goes wrong, too many tries included, leads to the last column.
-
-`/signed-in.html` says `signed-in` or `not-signed-in` on the `BroadcastChannel` named `soar`, because Google's pages cut the link between the window and the game. Then it closes.
+The game does not hear from the small window itself, because Google's pages cut the link between the two. `/signed-in.html` says `signed-in` or `not-signed-in` on a BroadcastChannel named `soar`, and every open tab of the game asks who is here now. Tabs say `turned` there when they give the browser to somebody else.
 
 The cookie is `__Host-soar`: `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`. On plain http, which is only the dev server, it is `soar` without `Secure`. A session lasts 180 days from the last visit.
 
@@ -42,7 +40,7 @@ The cookie is `__Host-soar`: `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`. On 
 
 Everything is JSON with `cache-control: no-store`. An error is a status and `{ "error": "<code>" }`. Anything but a GET needs `content-type: application/json` when it has a body, and an `Origin` header that is this site.
 
-The page also sends `soar-player` with the id of the player it speaks for. If the session is someone else's by then, because another tab let them in, the answer is 401 and nothing changes. Left out, it is not checked.
+The page sends `soar-player: <id>` with everything but `GET /api/me`: the player it speaks for. Another tab may have let somebody else in since, and then the cookie is theirs. When the two differ the answer is 401 `guest` and nothing happens.
 
 | Request | Body | Answer |
 | --- | --- | --- |
@@ -70,6 +68,8 @@ The page also sends `soar-player` with the id of the player it speaks for. If th
 | 422 | `flight` | The referee does not believe the run, or one this good was taken off the board by hand |
 | 429 | `often` | Too many requests. `retry-after` has the seconds |
 | 500 | `oops` | Our fault. The log has a line, the answer says nothing |
+
+The two addresses under `/api/auth/` are opened by the browser itself, so they never answer with one of these. Whatever goes wrong there, too many tries included, leads to the last column of the table under Signing in.
 
 ## Merging
 
