@@ -218,8 +218,9 @@ export function registerSurface(kind, recipe) { SURFACES[kind] = recipe; }
 
 // A material shared by instanced and plain meshes makes three re-resolve its program on every
 // switch, so each use gets its own copy.
+// `held` is for a thing that moves with the eye: its texture sticks to it and not to the world.
 export function surface(kind, instanced = false) {
-  const key = instanced ? `${kind}*` : kind;
+  const held = instanced === 'held', key = held ? `${kind}~` : instanced ? `${kind}*` : kind;
   if (cache.has(key)) return cache.get(key);
   const recipe = SURFACES[kind];
   if (!recipe) throw new Error(`Unknown surface "${kind}"`);
@@ -230,9 +231,9 @@ export function surface(kind, instanced = false) {
   const own = m.userData.own = recipe.uniforms?.(), pars = own ? 'varying vec2 vS;\n' : '';
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, U, ATMOS, own);
-    shader.vertexShader = VERT_PARS + pars + shader.vertexShader.replace('#include <project_vertex>', VERT_BODY + (own ? '\nvS = uv;' : ''));
+    shader.vertexShader = VERT_PARS + pars + shader.vertexShader.replace('#include <project_vertex>', VERT_BODY + (own ? '\nvS = uv;' : '') + (held ? '\nvW = transformed;' : ''));
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON}${recipe.body?.includes('slope') ? SLOPE : ''}${pars}${recipe.pars ?? ''}`)
+      .replace('#include <common>', `#include <common>\n${held ? '#define cameraPosition vec3(0.0, 0.0, 24.0)\n' : ''}${COMMON}${recipe.body?.includes('slope') ? SLOPE : ''}${pars}${recipe.pars ?? ''}`)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', /* glsl */ `
         vec4 diffuseColor = vec4(1.0);
         vec3 n = normalize(vWN), col = vec3(0.5), glow = vec3(0.0); vec3 slope = vec3(0.0); float rough = 0.9, metal = 0.0, bump = 0.0; ${recipe.shade ? 'vec3 shade = n;' : ''}
@@ -275,7 +276,7 @@ export function surface(kind, instanced = false) {
         }
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `surface-${kind}`;
+  m.customProgramCacheKey = () => `surface-${held ? key : kind}`;
   cache.set(key, m);
   return m;
 }

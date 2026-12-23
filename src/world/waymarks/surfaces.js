@@ -1,0 +1,152 @@
+import * as THREE from 'three';
+import { ATMOS, LIGHT_AIR_GLSL } from '../../render/atmosphere.js';
+import { registerLight } from '../../render/light.js';
+import { registerSurface, surfaceUniforms } from '../../render/surfaces.js';
+import { LAVA, LIT_GLSL } from '../maps/caldera/lava.js';
+import { CHEVRONS, MADE, SLOPE } from './kit.js';
+
+// `vS` is the place on the arrow in metres, so every material knows its chevrons. Light runs through them toward
+// the tip, once every PACE seconds, on every map.
+const PACE = 1.5, GAP = CHEVRONS[1] - CHEVRONS[0];
+const WAY = /* glsl */ `
+float alongWay(vec2 m) { return (m.x + ${SLOPE.toFixed(4)} * abs(m.y) - ${CHEVRONS[0].toFixed(2)}) / ${GAP.toFixed(2)}; }
+// 0.25 at rest and 1 as the light comes through.
+float pulseAt(float lane, float t) { float x = fract(t / ${PACE.toFixed(2)} - lane / 5.0); return 0.25 + 0.75 * smoothstep(0.0, 0.05, x) * exp(-x * 3.4); }
+// Distance in metres to the middle of the closest chevron.
+float chevronGap(vec2 m) { return abs(alongWay(m) - clamp(floor(alongWay(m) + 0.5), 0.0, 4.0)) * ${(GAP / Math.hypot(1, SLOPE)).toFixed(3)}; }
+// The clock is declared further down in some shaders, so it is named where these are used.
+#define pulse(lane) pulseAt(lane, uClock.x)
+#define chevronPulse(m) pulse(clamp(floor(alongWay(m) + 0.5), 0.0, 4.0))
+`;
+const own = (body, extra = {}) => ({ flat: 0, uniforms: () => ({}), pars: WAY, body, ...extra });
+
+const RECIPES = {
+  // Gold leaf worn to a warm shine, with chevrons chased into it that catch a running light.
+  wayGold: own(/* glsl */ `
+    vec4 b = tri(vW, n, 0.17), d = tri(vW, n, 0.9), f = tri(vW, n, 3.1);
+    float rub = smoothstep(0.42, 0.74, b.r * 0.6 + d.r * 0.4), cut = smoothstep(0.56, 0.48, chevronGap(vS));
+    float gem = step(0.55, abs(n.z)) * smoothstep(13.4, 12.6, abs(vS.x)) * step(abs(vS.y), 3.2 + 6.0 * step(1.0, vS.x)); cut *= gem;
+    // The chevrons are cells of blue enamel between gold walls.
+    vec3 enamel = mix(vec3(0.004, 0.018, 0.120), vec3(0.012, 0.060, 0.300), b.r);
+    col = mix(mix(vec3(1.0, 0.62, 0.20), vec3(0.72, 0.38, 0.11), rub * 0.55) * (0.90 + 0.2 * d.b), enamel, cut);
+    metal = 1.0 - cut; rough = mix(0.24 + rub * 0.20 + (f.b - 0.5) * 0.10, 0.12, cut); bump = d.r * 0.010 + f.b * 0.003 - cut * 0.05;
+    float bead = smoothstep(0.62, 0.50, chevronGap(vS)) * (1.0 - cut) * gem;
+    glow = vec3(1.0, 0.50, 0.11) * (0.12 + 0.62 * gem * (1.0 - cut) + 1.6 * bead * (chevronPulse(vS) - 0.25)) + vec3(0.010, 0.085, 0.60) * cut * (chevronPulse(vS) - 0.2);`),
+  // Polished lapis: deep blue with paler clouds and flecks of pyrite.
+  wayLapis: own(/* glsl */ `
+    vec4 a = tri(vW, n, 0.10), b = tri(vW, n, 0.37), f = tri(vW, n, 1.6);
+    col = mix(vec3(0.008, 0.030, 0.170), vec3(0.030, 0.105, 0.420), smoothstep(0.32, 0.70, a.r * 0.6 + b.r * 0.4));
+    col = mix(col, vec3(0.30, 0.38, 0.54), smoothstep(0.62, 0.78, a.a * 0.55 + b.a * 0.45) * 0.45);
+    float fleck = smoothstep(0.76, 0.82, f.b) * smoothstep(0.45, 0.62, b.r);
+    col = mix(col, vec3(0.95, 0.62, 0.22), fleck); metal = fleck; rough = 0.13 + fleck * 0.15; bump = b.r * 0.004;`),
+  // A thicket of crystal. Light wells up from the root of each point.
+  wayCrystal: own(/* glsl */ `
+    vec4 b = tri(vW, n, 0.23), d = tri(vW, n, 0.95);
+    vec3 v = normalize(cameraPosition - vW); float rim = pow(1.0 - abs(dot(v, n)), 2.6), hue = smoothstep(-6.0, 10.0, vS.x + b.r * 5.0);
+    vec3 tint = mix(vec3(0.30, 0.24, 1.0), vec3(0.03, 0.72, 1.0), hue), light = tint * tint + 0.02;
+    float power = chevronPulse(vS) * smoothstep(1.05, 0.45, chevronGap(vS));
+    col = tint * mix(0.07, 0.34, smoothstep(1.3, 0.5, chevronGap(vS))) + 0.02; rough = 0.07 + d.b * 0.10; metal = 0.0; bump = b.g * 0.03;
+    glow = light * (0.03 + rim * 0.30 + smoothstep(0.6, 0.8, b.r) * 0.10) + mix(light, vec3(0.45, 0.86, 1.0), 0.30) * power * (1.05 + 2.1 * rim + 0.45 * b.r);`),
+  // The floor the crystals grow on.
+  wayVein: own(/* glsl */ `
+    vec4 b = tri(vW, n, 0.21); float power = chevronPulse(vS) * smoothstep(1.3, 0.3, chevronGap(vS));
+    col = vec3(0.012, 0.022, 0.060); rough = 0.5; glow = vec3(0.02, 0.36, 0.85) * (0.02 + 0.10 * b.r + 1.1 * power);`),
+  // Enamelled steel out in the rain: wet, scuffed at the edges, streaked under every screw.
+  wayCabinet: own(/* glsl */ `
+    vec4 a = tri(vW, n, 0.07), b = tri(vW, n, 0.31), d = tri(vW, n, 1.2);
+    float run = texture2D(tDetail, vec2((abs(n.x) > abs(n.z) ? vW.z : vW.x) * 0.42, vW.y * 0.03 + uClock.x * 0.012)).r * (1.0 - abs(n.y)), wet = smoothstep(0.42, 0.62, run * 0.7 + a.r * 0.35);
+    float chip = smoothstep(0.66, 0.70, b.r * 0.5 + d.r * 0.4 + a.a * 0.16);
+    col = mix(vec3(0.030, 0.034, 0.045), vec3(0.060, 0.066, 0.082), b.r) * (0.8 + 0.4 * d.b); col = mix(col, vec3(0.20, 0.19, 0.185), chip * 0.8);
+    metal = mix(0.35, 0.85, chip); rough = mix(0.46, 0.10, wet) + chip * 0.15; bump = d.r * 0.006 * (1.0 - wet) + chip * -0.01;
+    glow = vec3(1.0, 0.42, 0.07) * 0.10 * chevronPulse(vS) * smoothstep(-0.6, 0.6, n.z) * smoothstep(16.0, 6.0, length(vS)) * smoothstep(5.0, 1.0, abs(vS.y) - 5.0) * 0.6;`),
+  // Glass tube full of lit gas, hottest along its core, seen through wet glass.
+  wayTube: own(/* glsl */ `
+    vec3 v = normalize(cameraPosition - vW); float f = clamp(abs(dot(v, n)), 0.0, 1.0), power = pulse(clamp(floor(alongWay(vS) + 0.5), 0.0, 4.0));
+    float hum = 0.96 + 0.04 * sin(uClock.x * 61.0 + floor(alongWay(vS) + 0.5) * 2.0);
+    col = vec3(0.10, 0.05, 0.02); rough = 0.05; metal = 0.0;
+    glow = mix(vec3(1.0, 0.27, 0.015), vec3(1.0, 0.74, 0.34), pow(f, 3.0)) * mix(0.34, 1.0, f) * (power * 1.28 - 0.16) * hum * 4.4;`),
+  wayEdge: own(/* glsl */ `
+    vec3 v = normalize(cameraPosition - vW); float f = clamp(abs(dot(v, n)), 0.0, 1.0);
+    col = vec3(0.02, 0.06, 0.08); rough = 0.06; glow = mix(vec3(0.0, 0.34, 0.62), vec3(0.34, 0.95, 1.0), pow(f, 2.5)) * mix(0.35, 1.0, f) * 1.9;`),
+  // A wall of LEDs behind the tubes. The dots only part when you come close.
+  wayLed: own(/* glsl */ `
+    float spot = max(length(dFdx(vS)), length(dFdy(vS))), near = smoothstep(0.16, 0.05, spot);
+    vec2 g = vS / 0.30, c = fract(g) - 0.5, id = floor(g) + 0.5; vec2 at = mix(vS, id * 0.30, near);
+    float dot1 = mix(0.42, smoothstep(0.40, 0.22, length(c)), near), lane = alongWay(at), wave = fract(uClock.x / ${PACE.toFixed(2)} - lane / 5.0);
+    float dead = step(0.985, fract(sin(dot(id, vec2(12.98, 78.23))) * 43758.5)) * near, spill = smoothstep(2.0, 0.2, chevronGap(vS)) * chevronPulse(vS);
+    vec4 b = tri(vW, n, 0.4); col = vec3(0.010, 0.011, 0.014) + 0.012 * b.r; rough = 0.22; metal = 0.1;
+    glow = vec3(1.0, 0.36, 0.03) * (dot1 * (0.10 + 0.55 * exp(-wave * 5.0)) * (1.0 - dead) + spill * 0.42);`),
+  // Molten metal under a broken skin, running down the arrow.
+  wayLava: { flat: 0, uniforms: () => LAVA, pars: LIT_GLSL + WAY, body: /* glsl */ `
+    float t = uClock.x, lane = alongWay(vS); vec2 q = vec2(vS.y * 0.050, lane * 0.23 - t * 0.055);
+    float a = texture2D(tDetail, q).a, b = texture2D(tDetail, q * vec2(2.3, 1.9) + a * 0.13 - vec2(0.0, t * 0.05)).r, c = texture2D(tDetail, vS * 0.31 + a * 0.2).g;
+    float skin = smoothstep(0.50, 0.66, a * 0.55 + b * 0.5) * smoothstep(0.03, 0.16, c);
+    col = vec3(0.02); rough = 0.75; glow = ember(mix(0.80, 0.34, skin) + 0.34 * (chevronPulse(vS) - 0.25)) * 1.12;` },
+  // Boat paint: thick, chalky from the sun, gone where the grain stands up.
+  wayPlank: own(/* glsl */ `
+    float row = floor(vS.y / 1.32 + 0.5), id = fract(sin(row * 91.7) * 437.5), spot = max(length(dFdx(vW)), length(dFdy(vW))), near = 1.0 - smoothstep(0.015, 0.07, spot);
+    vec4 a = tri(vW, n, 0.085), d = tri(vW, n, 0.5), grain = texture2D(tDetail, vec2(vS.x * 0.075 + id * 7.0, vS.y * 0.30 + id)), hair = texture2D(tDetail, vec2(vS.x * 0.30 + id, vS.y * 1.10 + id * 3.0));
+    vec3 wood = mix(vec3(0.20, 0.155, 0.11), vec3(0.40, 0.34, 0.265), grain.a) * (0.75 + 0.5 * hair.a), paint = mix(vec3(0.80, 0.150, 0.022), vec3(0.86, 0.245, 0.055), id) * (0.84 + 0.30 * d.r);
+    paint = mix(paint, vec3(0.88, 0.46, 0.26), smoothstep(0.50, 0.75, a.r) * 0.35);
+    float worn = smoothstep(0.565, 0.62, grain.a * 0.40 + a.r * 0.34 + hair.a * 0.26 + abs(n.y) * 0.14) * mix(1.0, 0.25, smoothstep(0.10, 0.30, spot));
+    col = mix(paint, wood, worn);
+    vec2 nail = vec2(fract(vS.x / 3.4 + 0.5 + id * 0.1) - 0.5, abs(fract(vS.y / 1.32 + 0.5) - 0.5) - 0.24) * vec2(3.4, 1.32);
+    float head = smoothstep(0.085, 0.06, length(nail)) * near, rust = smoothstep(0.20, 0.0, abs(nail.x)) * smoothstep(-0.55, 0.0, nail.y) * step(nail.y, 0.05) * near;
+    col = mix(col, vec3(0.22, 0.085, 0.035), rust * 0.45); col = mix(col, vec3(0.05, 0.04, 0.036), head);
+    bump = (1.0 - worn) * 0.022 + grain.a * 0.020 * near + hair.a * 0.008 * near; rough = mix(0.62, 0.92, worn); glow = col * mix(0.34, 0.08, worn);`),
+  wayTrim: own(/* glsl */ `
+    vec4 a = tri(vW, n, 0.11), d = tri(vW, n, 0.55); vec4 grain = texture2D(tDetail, vec2(vS.x * 0.10, vS.y * 0.36));
+    float worn = smoothstep(0.60, 0.66, grain.a * 0.45 + a.r * 0.35 + d.a * 0.28) * mix(1.0, 0.25, smoothstep(0.10, 0.30, max(length(dFdx(vW)), length(dFdy(vW)))));
+    col = mix(vec3(0.86, 0.80, 0.66) * (0.82 + 0.30 * d.r), vec3(0.34, 0.27, 0.19) * (0.7 + 0.5 * grain.a), worn);
+    bump = (1.0 - worn) * 0.02 + grain.a * 0.015; rough = 0.72; glow = col * (0.30 + 0.60 * (chevronPulse(vS) - 0.25)) * (1.0 - worn * 0.7);`),
+  wayEnamel: own(/* glsl */ `
+    vec4 b = tri(vW, n, 0.13), d = tri(vW, n, 0.55); 
+    col = mix(vec3(0.88, 0.33, 0.030), vec3(0.42, 0.15, 0.03), smoothstep(0.45, 0.75, b.r)) * (0.75 + 0.4 * d.r); rough = 0.3; metal = 0.0;
+    glow = col * vec3(1.0, 0.60, 0.25) * chevronPulse(vS) * 0.6;`),
+  wayBulb: own(/* glsl */ `
+    vec3 v = normalize(cameraPosition - vW); float f = clamp(abs(dot(v, n)), 0.0, 1.0);
+    col = vec3(0.3, 0.12, 0.02); rough = 0.08; glow = mix(vec3(1.0, 0.33, 0.04), vec3(1.0, 0.74, 0.38), f * f) * pulse(alongWay(vS)) * 4.6;`),
+  // Only drawn on Low and Ultra Low, by the material below.
+  wayPlain: own('col = vec3(0.3);'),
+};
+
+// Low: one colour for each corner, one draw for a whole arrow.
+const PAINT = {
+  stone: [0.72, 0.66, 0.56], blue: [0.020, 0.075, 0.36], gold: [1.0, 0.60, 0.17], rock: [0.20, 0.25, 0.36], crystal: [0.05, 0.42, 0.85], cabinet: [0.055, 0.060, 0.080], tube: [1.0, 0.50, 0.10], iron: [0.050, 0.046, 0.050],
+  lava: [1.4, 0.52, 0.07], paint: [0.88, 0.235, 0.045], wood: [0.36, 0.29, 0.21], rope: [0.36, 0.29, 0.18], steel: [0.20, 0.19, 0.19], earth: [0.11, 0.10, 0.12], cyan: [0.08, 0.85, 1.15], cream: [0.95, 0.89, 0.74],
+};
+// How much of the colour is its own light at rest, and how much more the running light adds.
+const SHINE = { gold: [0.12, 0.8], crystal: [0.5, 1.7], tube: [0.45, 1.7], lava: [0.9, 0.7], cyan: [1, 0], cream: [0.05, 0.5] };
+const names = Object.entries(MADE).sort((a, b) => a[1] - b[1]).map(([name]) => name);
+const list = (of) => names.map(of).join(', ');
+let low = null;
+const plainMaterial = () => (low ??= new THREE.ShaderMaterial({
+  uniforms: { ...ATMOS, ...surfaceUniforms },
+  vertexShader: /* glsl */ `
+    uniform vec3 uSunCol, uRange, uFogParams, uFillSky, uFillGround;
+    ${LIGHT_AIR_GLSL}${WAY}
+    const vec3 PAINT[${names.length}] = vec3[](${list((k) => `vec3(${PAINT[k].map((v) => v.toFixed(3))})`)});
+    const vec2 SHINE[${names.length}] = vec2[](${list((k) => `vec2(${(SHINE[k] ?? [0, 0]).map((v) => v.toFixed(2))})`)});
+    varying vec4 vC, vAir;
+    void main() {
+      vec4 p = vec4(position, 1.0); vec3 n = normal;
+      #ifdef USE_INSTANCING
+        p = instanceMatrix * p; n = mat3(instanceMatrix) * n;
+      #endif
+      p = modelMatrix * p; n = normalize(mat3(modelMatrix) * n);
+      int made = int(uv.x / 64.0); vec2 m = vec2(mod(uv.x, 64.0) - 32.0, uv.y);
+      vec3 c = PAINT[made], light = mix(uFillGround, uFillSky, n.y * 0.5 + 0.5) + max(0.0, dot(n, uSunDir)) * uSunCol * 0.31 + uClock.y;
+      c *= 0.86 + 0.22 * sin(p.x * 0.9 + p.y * 1.7 + p.z * 0.6);
+      float run = pulse(floor(clamp(alongWay(m), 0.0, 4.0) + 0.5));
+      vec3 ray = p.xyz - cameraPosition; float d = length(ray), haze = mix(min(0.75, d * uFogParams.x * 0.78), 1.0, smoothstep(uRange.x, uRange.y, d));
+      vAir = vec4(lightAir(ray / d) * haze, 1.0 - haze);
+      vC = vec4(c * min(light, vec3(2.2)) + PAINT[made] * (SHINE[made].x + SHINE[made].y * (run - 0.25)), 1.0);
+      gl_Position = projectionMatrix * viewMatrix * p;
+    }`,
+  fragmentShader: 'varying vec4 vC, vAir; void main() { gl_FragColor = vec4(vC.rgb * vAir.a + vAir.rgb, 1.0); }',
+}));
+
+for (const [kind, recipe] of Object.entries(RECIPES)) {
+  registerSurface(kind, recipe);
+  registerLight(kind, 'vec3(1.0)', { make: plainMaterial });
+}

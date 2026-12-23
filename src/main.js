@@ -643,6 +643,7 @@ function frame(dt) {
   effects.update(step, { muzzle: (side, out) => avatar.getMuzzle(side, out), hooks: flight.hooks, velocity: state.mode === 'menu' ? _zero : flight.velocity });
   PLAYER_UNIFORM.value.set([drawn.x, drawn.y - 1, drawn.z]);
   atmosphere.update(dt, state.time, camera, _v.copy(camera.position).addScaledVector(camera.getWorldDirection(_dir).setY(0).normalize(), atmosphere.shadowRadius * 0.62).setY(drawn.y - 8));
+  view.guiding = state.mode === 'playing' && !state.overlay && (!race.active || race.flying);
   view.update(step, state.time, run, camera, pipeline);
   if (level.endless) drift(run.s);
   race.draw(step);
@@ -689,7 +690,8 @@ function loop(now) {
     if (now < state.deadline - 0.5) return;
     state.deadline = Math.max(now - step * 0.5, state.deadline) + step;
   }
-  const ms = now - last;
+  // After a slow load the first frame can carry a time from before `last`, and time must never run backwards.
+  const ms = Math.max(0, now - last);
   last = now;
   if (state.frozen) return;
   // Android stops drawing seconds before it reports the page hidden, so a long gap in flight means the player left.

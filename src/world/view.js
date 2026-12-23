@@ -11,6 +11,8 @@ import { SignLights } from './bulbs.js';
 import { Drift, Mist, StormWall, waterfall } from './scenery.js';
 import { createBirds, createWhale } from './setpieces.js';
 import { LOOKS } from './maps/looks.js';
+import { Pointer } from './waymarks/pointer.js';
+import './waymarks/surfaces.js';
 
 let distantShip;
 export function shipSilhouette(ship) {
@@ -47,7 +49,8 @@ export class LevelView {
     this.gates = new Gates(level, detailTexture());
     this.motes = new Motes(level);
     this.signs = new SignLights(level);
-    this.root.add(this.lanterns.group, this.gates.group, this.signs.group);
+    this.pointer = new Pointer(level);
+    this.root.add(this.lanterns.group, this.gates.group, this.signs.group, this.pointer.root);
     this.fx.add(this.signs.glow, this.lanterns.halos, this.lanterns.beam, this.gates.membrane, this.motes.group);
     this.tunnels = level.currents.filter((c) => c.show !== 0).map(c => windTunnel(level, c, detailTexture()));
     for (const mesh of this.tunnels) this.fx.add(mesh);
@@ -175,6 +178,7 @@ export class LevelView {
   reset() {
     this.gates.reset();
     this.motes.reset();
+    this.pointer.reset();
   }
 
   // Blends to another palette, used when the endless course changes biome.
@@ -196,6 +200,7 @@ export class LevelView {
     this.gates.update(dt, time, run, camera, q);
     this.motes.update(dt, time, run);
     this.signs.update(dt, time, run, camera, q);
+    this.pointer.update(dt, run, camera, q, this.guiding);
     const sun = pipeline.sun;
     if (q.shadow) {
       this.shadow ??= sun.shadow.clone();

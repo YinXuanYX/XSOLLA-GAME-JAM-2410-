@@ -30,6 +30,7 @@ On Android the game goes full screen when you start a course. iPhone browsers do
 
 ## How it plays
 
+- Big arrow signs show the way at every bend, built from what each place is made of. Look the wrong way and a small one appears over your head.
 - Hooks reel you straight in. Let go and you keep all your speed.
 - Red and blue lanterns mark the line. Any solid surface also works.
 - Hooking a lantern with the matching colour is a Sync. Syncs, gates, motes and near misses build Flow. Flow earns Burst charges.
@@ -88,6 +89,7 @@ Courses are data in `src/world/courses.js`. After changing one, run:
 
 ```bash
 npm run bake     # a bot flies the empty course, then the level is built around that line
+npm run signs    # stands the arrow signs beside that line, in clear view
 npm run pilot    # four skill levels fly every course and report falls, missed gates and times
 npm test
 ```

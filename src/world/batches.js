@@ -110,6 +110,7 @@ export class SceneryBatches {
       const s = level.course.props[i]?.[1] ?? level.track.project(p.position, 0, 0, level.track.length);
       this.add(p, s, palette);
     });
+    for (const w of level.waymarks) this.add(w, w.s, palette);
     for (const batch of this.batches.values()) batch.build();
   }
 

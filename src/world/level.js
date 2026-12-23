@@ -9,6 +9,7 @@ import { prefab, registerPrefab } from './prefabs.js';
 import { rockArch, tunnel } from './shapes.js';
 import { endlessCourse } from './endless.js';
 import { raiseSigns } from './signs.js';
+import { raiseWaymarks } from './waymarks/index.js';
 
 registerPrefab('archStorm', () => {
   const geometry = rockArch({ seed: 9, span: 60, rise: 42, thick: 9 });
@@ -22,7 +23,7 @@ const matrixOf = (position, yaw = 0, tilt = 0, scale = 1, pitch = 0) => new Matr
 
 // Turns course data into solids, lanterns, gates and motes. No rendering in here.
 export class Level {
-  constructor(course, baked = null, { props = true } = {}) {
+  constructor(course, baked = null, { props = true, waymarks = props } = {}) {
     this.course = course.endless ? { ...course, ...endlessCourse() } : course;
     this.endless = course.endless;
     this.track = new Track(this.course.path);
@@ -42,6 +43,8 @@ export class Level {
     this.#lanterns();
     if (props) for (const p of this.course.props) this.#prop(p);
     this.signs = props ? raiseSigns(this) : [];
+    // Kept apart from the placements, because maps with their own renderer read those.
+    this.waymarks = waymarks ? raiseWaymarks(this) : [];
     if (baked) this.#sowMotes();
     this.relics = this.#relics();
     // What makes a race map its own: things to be thrown by, to hitch a ride on, and to skim.
@@ -177,13 +180,17 @@ export class Level {
     }
   }
 
-  place(name, position, yaw = 0, tilt = 0, scale = 1, options = {}) {
+  place(...piece) {
+    const placement = this.piece(...piece);
+    this.placements.push(placement);
+    return placement;
+  }
+
+  piece(name, position, yaw = 0, tilt = 0, scale = 1, options = {}) {
     const p = prefab(name);
     const matrix = matrixOf(position, yaw, tilt, scale, options.pitch);
     const item = this.solids.add(p, matrix);
-    const placement = { name, prefab: p, matrix, scale, options, item, position: position.clone(), yaw };
-    this.placements.push(placement);
-    return placement;
+    return { name, prefab: p, matrix, scale, options, item, position: position.clone(), yaw };
   }
 
   // Motes sit on the flown line, so they always point the right way.
