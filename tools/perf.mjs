@@ -42,7 +42,7 @@ async function benchmark() {
     await page.evaluateOnNewDocument((quality) => {
       let seed = 5;
       Math.random = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
-      localStorage.setItem('aerohook.v5', JSON.stringify({ settings: { quality } }));
+      localStorage.setItem('soar.v5', JSON.stringify({ settings: { quality } }));
     }, preset === 'baseline' ? 'high' : preset);
     await page.goto(url + '?fixed&auto=1&course=1');
     await page.waitForFunction(() => window.game?.state.run && !document.getElementById('boot'), { timeout: 90000 });
@@ -59,7 +59,7 @@ async function benchmark() {
       camera.fov = 44;
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
-      document.querySelector('.ah-ui').style.display = 'none';
+      document.querySelector('.soar-ui').style.display = 'none';
       for (let i = 0; i < 32; i++) {
         const { flight } = state.run;
         avatar.update(1 / 60, { position: p, velocity: flight.velocity, yaw: state.level.spawnYaw, pitch: 0, hooks: flight.hooks, grounded: true, flow: 0, burst: 0 });
@@ -70,7 +70,7 @@ async function benchmark() {
       }
     });
     await page.screenshot({ path: join(dir, preset + '-hero.png') });
-    await page.evaluate(() => { document.querySelector('.ah-ui').style.display = ''; game.camera.fov = 68; });
+    await page.evaluate(() => { document.querySelector('.soar-ui').style.display = ''; game.camera.fov = 68; });
     const results = [];
     for (const [id, distance] of [[1, 330], [2, 900], [3, 1100], [4, 1600]]) {
       const stats = await page.evaluate(measure, id, distance, Boolean(process.env.DRAWS));
@@ -250,7 +250,7 @@ async function compareLow(browser, dir, urls, rounds, cpu) {
       page.on('console', m => { if (m.type() === 'error') fail(m.text()); });
       const quality = build === 'before' ? 'low' : build;
       if (process.env.SMALL) await page.setViewport({ width: 1366, height: 768 });
-      await page.evaluateOnNewDocument(quality => localStorage.setItem('aerohook.v5', JSON.stringify({ settings: { quality } })), quality);
+      await page.evaluateOnNewDocument(quality => localStorage.setItem('soar.v5', JSON.stringify({ settings: { quality } })), quality);
       await page.goto(url + '?fixed&auto=1&course=1');
       await page.waitForFunction(() => window.game?.state.run && !document.getElementById('boot'), { timeout: 90000 });
       const row = { build, points: [] };

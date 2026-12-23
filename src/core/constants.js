@@ -6,6 +6,7 @@ export const FLIGHT = Object.freeze({
   RADIUS: 1.0,
   GRAVITY: 24.0,
   DRAG: 0.08,
+  WATER_DRAG: 0.32,
   PULL_SINGLE: 159.5,
   PULL_DUAL: 103.7,
   SLACK: 23.4,

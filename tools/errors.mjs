@@ -10,7 +10,7 @@ try {
     const ctx = await browser.createBrowserContext(), page = await ctx.newPage(); let at = 'boot';
     page.on('pageerror', (e) => { bad++; console.log(quality, at, '[pageerror]', e.message); });
     page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/favicon|GPU stall|404/.test(m.text()) && (bad++, console.log(quality, at, m.text().slice(0, 350))));
-    await page.evaluateOnNewDocument((q) => localStorage.setItem('aerohook.v5', JSON.stringify({ settings: { quality: q } })), quality);
+    await page.evaluateOnNewDocument((q) => localStorage.setItem('soar.v5', JSON.stringify({ settings: { quality: q } })), quality);
     await page.goto(`http://localhost:${port}/?fixed`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.game?.state.run && !document.getElementById('boot'), { timeout: 60000 });
     for (const id of ids.split(',').map(Number)) { at = `map ${id}`; for (const s of [30, 900, 1900]) await page.evaluate((id, s) => { game.seek(id, s); game.pipeline.render(game.state.time); }, id, s); }

@@ -28,8 +28,8 @@ async function person(i) {
   page.on('pageerror', (e) => problems.push(`page ${i}: ${(e.stack || e.message).slice(0, 500)}`));
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/favicon|404/.test(m.text()) && problems.push(`page ${i} console: ${m.text().slice(0, 400)}`));
   await page.evaluateOnNewDocument((quality, name, color) => {
-    localStorage.setItem('aerohook.v5', JSON.stringify({ settings: { quality } }));
-    localStorage.setItem('aerohook.racer', JSON.stringify({ name, color }));
+    localStorage.setItem('soar.v5', JSON.stringify({ settings: { quality } }));
+    localStorage.setItem('soar.racer', JSON.stringify({ name, color }));
   }, lead ? opt('quality', 'high') : 'ultraLow', ['Ana', 'Ben', 'Caro', 'Dev', 'Eli', 'Fay', 'Gus', 'Hope'][i], i);
   await page.goto(`${url}?auto=${(0.95 - i * 0.12).toFixed(2)}&fixed`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.game?.state.run && !document.getElementById('boot'), { timeout: 60000 });

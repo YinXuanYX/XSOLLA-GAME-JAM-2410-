@@ -20,6 +20,9 @@ const PAD_REST = 1.6;
 const SKIM = { speed: 45, flow: 0.35, over: 6 };
 const TOSS = { over: 1.6, keep: 0.86, up: 27 };
 const WAVE = { flow: 0.2, high: 30, warn: 150, crest: 13, lift: 62 };
+// A ride down the flood: `reach` metres above the water it catches you, and `hover` above it you are held.
+// `rise` and `fade` follow the crest the river's shader draws behind each front.
+const RAPID = { reach: 5, least: 42, hover: 2.5, climb: 6, most: 20, ahead: 40, turn: 7, lean: 0.75, rise: 10, fade: 44, pop: 18, vault: 30, kick: 12 };
 
 // Whether something that works on a beat is on at `time`: { every, on, phase }, all in seconds.
 // `then: { from, every, on, phase }` is another beat it changes to later in the race.
@@ -73,6 +76,8 @@ export class Racer extends Run {
     this.padAt = new Float32Array(this.level.pads.length).fill(-9);
     this.skim = 0;
     this.batted = -9;
+    this.rapid = 0;      // seconds left of a ride down the flood
+    this.ridden = false; // one ride, then it takes a new hook to earn another
     // Each racer keeps their own copy, because the server's rooms share one level.
     this.rides = this.level.rides.map((plan, i) => ({ id: `ride${i}`, plan, position: new Vector3(), velocity: new Vector3(), s: 0, out: true }));
     this.waves = this.level.waves.map((plan) => ({ plan, s: 0, out: true, on: 0, ahead: Infinity }));
@@ -97,12 +102,26 @@ export class Racer extends Run {
     }
   }
 
-  // A wave with a `depth` leaves the water that much higher behind its crest, which may run `lead` metres ahead of the
-  // part that carries you. How high the water stands here, or -Infinity.
+  // How many metres a flood's crest is past us, or 0 where it has not been. It may run `lead` metres ahead of the part that carries you.
+  #behind({ depth, from, to, at, speed, lead = 0 }) {
+    return depth && this.s > from && this.s < to && this.time > at ? Math.max(0, from + (this.time - at) * speed + lead - this.s) : 0;
+  }
+
+  // A wave with a `depth` leaves the water that much higher behind its crest. How high the water stands here, or -Infinity.
   get water() {
     let y = -Infinity;
-    for (const { plan } of this.waves) if (plan.depth && this.s > plan.from && this.time > plan.at && this.s < Math.min(plan.to, plan.from + (this.time - plan.at) * plan.speed + (plan.lead ?? 0))) y = Math.max(y, (plan.y ?? 0) + plan.depth);
+    for (const { plan } of this.waves) if (this.#behind(plan) > 0) y = Math.max(y, (plan.y ?? 0) + plan.depth);
     return y;
+  }
+
+  // The same with the crest on top, which stands well above the water that settles behind it.
+  #surface() {
+    let rise = 0;
+    for (const { plan } of this.waves) {
+      const gone = this.#behind(plan);
+      if (gone > 0) rise = Math.max(rise, RAPID.rise * Math.exp(-gone / RAPID.fade));
+    }
+    return this.water + rise;
   }
 
   // The start signal. A hook pressed right on it is a perfect start.
@@ -131,11 +150,12 @@ export class Racer extends Run {
       const low = tow.rival.plan?.floor !== undefined && this.flight.position.y < tow.rival.plan.floor && this.flight.velocity.y < 0;
       if (!h.active || low || tow.rival.out || h.time > (tow.rival.plan ? tow.rival.plan.seconds ?? RIDE.seconds : TOW_SECONDS) || h.anchor.distanceTo(this.flight.position) < FLIGHT.LANTERN_PASS) this.#letGo(side, h.active);
     }
-    const jammed = this.jam > 0, { chain } = this;
+    const jammed = this.jam > 0, { chain, burstCooldown } = this;
     super.step(dt, jammed ? Object.assign(_jammed, input, { left: false, right: false, burst: false }) : input);
     this.#claim(chain);
     this.#surge();
-    if (this.state !== 'running') return;
+    if (this.state !== 'running') { this.rapid = 0; return; }
+    if (this.burstCooldown > burstCooldown) this.rapid = 0;   // a Burst goes where you point it, so it ends the ride
     this.#blow(dt);
     this.#help(dt);
     this.#draft(dt);
@@ -144,6 +164,7 @@ export class Racer extends Run {
     this.#bat();
     this.#skimmed(dt);
     this.#surf(dt);
+    this.#rapids(dt, input);
     this.#toss();
     const { turn } = this.level.course;
     if (turn && this.time >= turn.at && this.time - dt < turn.at) this.emit('turn', turn);
@@ -173,7 +194,7 @@ export class Racer extends Run {
     flight.step(dt, _still, ease(this));
   }
 
-  // Reads the hooks fired in this step: tows, and the perfect start.
+  // Reads the hooks fired in this step: tows, the vault off the flood, and the perfect start.
   #claim(chain) {
     for (const e of this.events) {
       if (e.type !== 'hook' || e.seen) continue;
@@ -186,6 +207,8 @@ export class Racer extends Run {
         this.gain(FLOW.SYNC);
         this.emit('tow', { rival: t.rival.id });
       }
+      this.ridden = false;
+      if (this.rapid > 0 && this.state === 'running') this.#vault();
       if (!this.launched) {
         this.launched = true;
         if (this.primed || this.sinceGo < START.late) {
@@ -366,10 +389,50 @@ export class Racer extends Run {
     }
   }
 
+  // Letting go low and fast over the flood catches its surface for a moment. It carries you round the bends, and where
+  // you look and strafe picks your side of the river. Hook before it is over to vault out.
+  #rapids(dt, { yaw, moveX }) {
+    const zone = this.level.course.rapids;
+    if (!zone) return;
+    const { flight, level: { track } } = this, { position: p, velocity: v, hooks } = flight;
+    const surface = this.s > zone.from && this.s < zone.to ? this.#surface() : -Infinity;
+    if (!(this.rapid > 0)) {
+      if (this.ridden || v.y >= 0 || p.y > surface + RAPID.reach || hooks.left.active || hooks.right.active) return;
+      const aside = _to.subVectors(p, track.at(this.s, _dir)).dot(track.right(this.s, _dir));
+      if (Math.abs(aside) > zone.width || v.dot(track.tangent(this.s, _dir).setY(0).normalize()) < RAPID.least) return;
+      this.rapid = zone.seconds;
+      this.ridden = true;
+      this.emit('rapid');
+    }
+    this.rapid = Math.max(0, this.rapid - dt);
+    if (this.rapid === 0 || surface === -Infinity) {
+      this.rapid = 0;
+      v.y = RAPID.pop;
+      return;
+    }
+    const ahead = this.s + RAPID.ahead, sin = Math.sin(yaw), cos = Math.cos(yaw);
+    track.right(ahead, _dir);
+    const lean = clamp(_dir.x * (cos * moveX - sin) - _dir.z * (sin * moveX + cos), -1, 1);
+    track.place(ahead, lean * zone.width * RAPID.lean, 0, _to).sub(p).setY(0).normalize().multiplyScalar(zone.speed);
+    v.lerp(_to, 1 - Math.exp(-RAPID.turn * dt));
+    v.y = clamp((surface + RAPID.hover - p.y) * RAPID.climb, -RAPID.most, RAPID.most);
+    flight.overdrive = FLIGHT.HARD_CAP - FLIGHT.CAP;
+  }
+
+  // The new hook stays on and pulls from the first moment.
+  #vault() {
+    const { flight } = this, { velocity: v } = flight;
+    this.rapid = 0;
+    flight.boost(_dir.copy(v).setY(0).normalize(), RAPID.kick, FLIGHT.HARD_CAP - FLIGHT.CAP);
+    v.y = RAPID.vault;
+    this.gain(FLOW.SYNC);
+    this.emit('vault');
+  }
+
   // Water that a wave has stirred up does not swallow anyone. It throws them back out, slower and out of rhythm.
   #toss() {
     const { flight } = this, { position: p, velocity: v } = flight, top = this.water + TOSS.over;
-    if (p.y > top || v.y > 0) return;
+    if (this.rapid > 0 || p.y > top || v.y > 0) return;
     p.y = top;
     v.multiplyScalar(TOSS.keep).setY(TOSS.up);
     this.flow *= 0.5;
@@ -421,6 +484,8 @@ export class Racer extends Run {
 
   respawn() {
     super.respawn();
+    this.rapid = 0;
+    this.ridden = false;
     if (this.checkpoint < 0) this.flight.reset(this.grid);
   }
 }

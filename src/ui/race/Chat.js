@@ -4,12 +4,10 @@ import { keycap } from '../art.js';
 import { colourOf, emoteRow, speech } from './art.js';
 
 const FRESH_MS = 9000;   // how long a new line stays over the race
-const WRITING_MS = 2000; // after the last key someone still counts as writing
 const SLOW = 'One moment. You are sending lines too fast.';
 // Screens with room to keep the chat open next to everything else.
 const roomy = matchMedia('(orientation: landscape) and (min-width: 1000px) and (min-height: 501px)');
 
-// One chat for the whole visit to a room. It sits above the screens, so a line being typed lives through every change of phase.
 // It has two views. `panel` is the whole chat. `feed` is only the newest lines, over a race or on a small screen.
 export class Chat {
   #host;
@@ -19,7 +17,6 @@ export class Chat {
   #unread = 0;
   #sent = [];
   #muted = new Set();
-  #typedAt = -Infinity;
   #opener = null;
 
   // host: { send(text), leave() } where leave gives the focus back to the screen underneath.
@@ -86,13 +83,10 @@ export class Chat {
     this.#paint();
   }
 
-  // The screen underneath has changed. A line being written goes on, also into a race, or its next letters would fly.
-  // A field that was only left open closes there, and so does a phone's keyboard, which covers the race.
   show(screen) {
     if (screen === this.#screen) return;
     this.#screen = screen;
-    const writing = this.typing && performance.now() - this.#typedAt < WRITING_MS && matchMedia('(pointer: fine)').matches;
-    if (this.#flying && !writing) this.close();
+    if (this.#flying || (screen === 'stage' && this.covers)) this.close();
     this.#paint();
     this.#toEnd();
   }
@@ -180,7 +174,6 @@ export class Chat {
     if (composing(e)) return;
     if (e.repeat && e.code === this.#opener) return e.preventDefault();
     this.#opener = null;
-    this.#typedAt = performance.now();
     if (['Enter', 'NumpadEnter'].includes(e.code)) { e.preventDefault(); if (!e.repeat) this.send(); }
     else if (e.code === 'Escape') { e.preventDefault(); this.close(); }
     else if (e.code === 'Tab' && this.#flying) e.preventDefault();

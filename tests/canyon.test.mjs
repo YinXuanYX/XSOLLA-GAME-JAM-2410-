@@ -90,3 +90,93 @@ test('the line stays well above the flood', () => {
   const top = Math.max(...level.waves.map((w) => w.y + w.depth));
   for (let s = 1600; s < track.length; s += 10) assert.ok(level.flown(s, new Vector3()).y > top + 12, `only ${(level.flown(s, new Vector3()).y - top).toFixed(0)} m of air at ${s}`);
 });
+
+// Lets go over the river and, `hookAfter` seconds into the ride, takes hold of the next lantern in reach.
+const drop = ({ s = 2900, y = 13, time = 60, speed = 85, aside = 0, down = -20, hookAfter = Infinity, held = false, seconds = 3 } = {}) => {
+  const run = racerAt(s, y, time), { flight } = run, input = still(), seen = [];
+  flight.position.addScaledVector(track.right(s, new Vector3()), aside);
+  flight.velocity.copy(track.tangent(s, new Vector3()).setY(0).normalize().multiplyScalar(speed)).setY(down);
+  run.drain();
+  let ride = 0;
+  for (let t = 0; t < seconds; t += FLIGHT.STEP) {
+    input.yaw = track.yaw(run.s + 20);
+    if (held) { input.left = run.held.left = true; flight.attach('left', track.place(run.s + 60, 0, -14, new Vector3())); }
+    if (run.rapid > 0) ride += FLIGHT.STEP;
+    const l = ride > hookAfter && level.lanterns.find((l) => l.s > run.s + 25);
+    if (l) { input.eye.copy(flight.position); input.aim.subVectors(l.home, flight.position).normalize(); input.left = true; }
+    run.step(FLIGHT.STEP, input);
+    for (const e of run.drain()) seen.push({ type: e.type, y: flight.position.y, up: flight.velocity.y, pace: Math.hypot(flight.velocity.x, flight.velocity.z), ride });
+  }
+  return { run, ride, seen, types: seen.map((e) => e.type), first: (type) => seen.find((e) => e.type === type) };
+};
+
+test('letting go over the flood is a ride, and it takes speed, free hooks and high water', () => {
+  const { rapids } = level.course, { ride, types, run } = drop();
+  assert.ok(types.includes('rapid') && !types.includes('toss') && !types.includes('die'), `a clean dive gave ${types}`);
+  assert.ok(Math.abs(ride - rapids.seconds) < 0.05, `the ride took ${ride.toFixed(2)} s`);
+  assert.equal(types.filter((t) => t === 'rapid').length, 1, 'one dive gave more than one ride');
+  assert.equal(run.rapid, 0);
+  assert.ok(!drop({ time: 10 }).types.includes('rapid'), 'rode a river that has not flooded');
+  assert.ok(!drop({ held: true, seconds: 0.4 }).types.includes('rapid'), 'rode with a hook on');
+  assert.ok(drop({ speed: 25, y: 9 }).types.includes('toss'), 'a slow fall should be thrown back up');
+  assert.ok(!drop({ s: 1000, y: 13 }).types.includes('rapid'), 'rode where there is no river');
+});
+
+test('the river carries a rider round the bend and keeps them on the water', () => {
+  for (const s of [2200, 2300, 2450, 2600, 2950, 3100]) for (const aside of [-18, 0, 18]) {
+    const { run, ride, types } = drop({ s, aside, seconds: 1.55 }), off = run.flight.position.clone().sub(track.at(run.s)).dot(track.right(run.s, new Vector3()));
+    assert.ok(ride > 1.25 && !types.includes('crash') && !types.includes('die'), `from ${s}, ${aside} m aside: ${ride.toFixed(2)} s, ${types}`);
+    assert.ok(Math.abs(off) < level.course.rapids.width, `drifted ${off.toFixed(0)} m off the river from ${s}`);
+    assert.ok(run.s - s > 105, `only ${(run.s - s).toFixed(0)} m from ${s}`);
+  }
+});
+
+test('a hook during the ride vaults out, faster and higher than waiting for it to end', () => {
+  const out = drop({ hookAfter: 0.5, seconds: 1.6 }), waited = drop(), vault = out.first('vault');
+  assert.ok(vault && vault.up > 25 && vault.pace > 95, `the vault gave ${vault?.up.toFixed(0)} up and ${vault?.pace.toFixed(0)} m/s`);
+  assert.ok(out.run.flow > 0.12, 'the vault earned no Flow');
+  assert.ok(!waited.types.includes('vault') && !waited.types.includes('toss'), `waiting it out gave ${waited.types}`);
+  assert.equal(out.run.rapid, 0);
+});
+
+test('a low ring stands on the water under the high one and opens the same checkpoint', () => {
+  const split = level.gates.filter((g) => g.also.length), top = Math.max(...level.waves.map((w) => w.y + w.depth));
+  assert.deepEqual(split.map((g) => g.s), [2360, 3046]);
+  for (const g of split) {
+    const [low] = g.also, index = level.gates.indexOf(g);
+    assert.ok(low.position.y - low.radius < top && low.position.y > top + 5, `the low ring at ${g.s} hangs at ${low.position.y.toFixed(0)}`);
+    assert.equal(level.solids.nearest(low.position, low.radius), Infinity, `something stands in the low ring at ${g.s}`);
+    assert.ok(g.position.y - g.radius - (low.position.y + low.radius) < 6, `a vault can slip between the rings at ${g.s}`);
+    for (const ring of [g, low]) {
+      const run = racerAt(g.s, 24, 60);
+      run.nextGate = index;
+      run.flight.reset(ring.position.clone().addScaledVector(g.normal, -3), g.normal.clone().multiplyScalar(80));
+      let gate = null;
+      for (let i = 0; i < 20 && !gate; i++) { run.step(FLIGHT.STEP, still()); gate = run.drain().find((e) => e.type === 'gate'); }
+      assert.ok(gate?.hit && gate.index === index && run.checkpoint === index, `a ring at ${g.s} did not count`);
+    }
+  }
+});
+
+test('bots fly both routes clean, and the low one is the faster', () => {
+  const fly = (skill, seed) => {
+    const run = new Racer(level, { slot: seed % 8 }), pilot = new Pilot(run, { skill, seed }), rings = [];
+    let vaults = 0;
+    for (let i = 0; i < 120; i++) run.step(FLIGHT.STEP, pilot.step(FLIGHT.STEP));
+    run.begin();
+    while (run.time < 150 && run.state !== 'finished') {
+      run.step(FLIGHT.STEP, pilot.step(FLIGHT.STEP));
+      for (const e of run.drain()) {
+        if (e.type === 'vault') vaults++;
+        if (e.type === 'gate' && e.gate.also.length) rings.push(!e.hit ? 'missed' : run.flight.position.distanceTo(e.gate.also[0].position) < e.gate.also[0].radius + 1 ? 'low' : 'high');
+      }
+    }
+    return { rings, vaults, time: run.time };
+  };
+  for (const skill of [1, 0.7, 0.4]) {
+    const low = [5, 199, 393].map((seed) => fly(skill, seed)), high = [102, 296, 490].map((seed) => fly(skill, seed)), mean = (a) => a.reduce((sum, r) => sum + r.time, 0) / a.length;
+    for (const r of low) assert.deepEqual(r.rings, ['low', 'low'], `skill ${skill} dived and got ${r.rings}`);
+    for (const r of high) assert.deepEqual([r.rings, r.vaults], [['high', 'high'], 0], `skill ${skill} stayed high and got ${r.rings}`);
+    if (skill >= 0.7) assert.ok(mean(low) < mean(high) - 0.3, `skill ${skill}: low ${mean(low).toFixed(1)} s, high ${mean(high).toFixed(1)} s`);
+  }
+});

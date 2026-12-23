@@ -1,13 +1,13 @@
 // Flies courses alone the way a player gets there: hover the card, start it, finish, retry, back to the menu.
 // npx vite --port 3105 --strictPort
-// node tools/solo.mjs [ids, default 5 6 7 8 9] [--port 3105] [--shots folder]
+// node tools/solo.mjs [ids, default 5 6 7 8 9 10] [--port 3105] [--shots folder]
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';
 import { existsSync, mkdirSync } from 'node:fs';
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(`--${name}`); return i < 0 ? fallback : args.splice(i, 2)[1]; };
-const port = opt('port', 3105), shots = opt('shots', null), ids = args.length ? args.map(Number) : [5, 6, 7, 8, 9];
+const port = opt('port', 3105), shots = opt('shots', null), ids = args.length ? args.map(Number) : [5, 6, 7, 8, 9, 10];
 if (shots) mkdirSync(shots, { recursive: true });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -23,7 +23,7 @@ async function fly(id) {
     // Changing the song stops the download of the last one, which is no fault. A missing file still shows as a console error.
     page.on('requestfailed', (r) => { const why = r.failure()?.errorText; if (why !== 'net::ERR_ABORTED' || !r.url().includes('/audio/music/')) faults.push(`${why} ${r.url()}`); });
     page.on('console', (m) => m.type() === 'error' && faults.push(m.text().slice(0, 300)));
-    await page.evaluateOnNewDocument(() => { if (!localStorage.getItem('aerohook.v5')) localStorage.setItem('aerohook.v5', JSON.stringify({ settings: { quality: 'low' } })); });
+    await page.evaluateOnNewDocument(() => { if (!localStorage.getItem('soar.v5')) localStorage.setItem('soar.v5', JSON.stringify({ settings: { quality: 'low' } })); });
     const open = async () => {
       await page.goto(`http://localhost:${port}/?auto=1`, { waitUntil: 'load' });
       await page.waitForFunction(() => window.game?.state.run && !document.getElementById('boot'), { timeout: 60000 });

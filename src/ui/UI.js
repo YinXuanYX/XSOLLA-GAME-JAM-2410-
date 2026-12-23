@@ -89,7 +89,7 @@ export class UI {
     });
 
     this.root = document.createElement('div');
-    this.root.className = 'ah-ui';
+    this.root.className = 'soar-ui';
     this.race = new RaceUI(this.#raceHost());
     this.root.innerHTML = `
       <section class="screen menu" data-view="title">
@@ -193,8 +193,8 @@ export class UI {
     this.#courseId = course.id;
     this.root.dataset.biome = course.biome;
     if (!resumed) this.hud.start(course);
-    if (!this.race.chat.typing) document.activeElement?.blur?.();
     this.#go('game');
+    document.activeElement?.blur?.();
   }
 
   showPause({ race = false } = {}) {
@@ -478,9 +478,9 @@ export class UI {
         return false;
       }
       if (sheet) return false;
-      const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1];
-      if (digit && inTitle) { this.#focus(this.$(`[data-main="${digit - 1}"]`), true); return press(`[data-main="${digit - 1}"]`); }
-      if (digit && inCourses) return press(`.course[data-id="${digit}"]`);
+      const digit = /^(?:Digit|Numpad)([0-9])$/.exec(e.code)?.[1];
+      if (inCourses && digit) return press(`.course[data-id="${digit === '0' ? 10 : digit}"]`);
+      if (inTitle && digit > 0) { this.#focus(this.$(`[data-main="${digit - 1}"]`), true); return press(`[data-main="${digit - 1}"]`); }
       if (this.#screen === 'pause' && this.race.chatKey(e)) return true;
       if (e.code === 'KeyR' && this.#screen === 'results') return press('.actions [data-act="restart"]');
       return false;

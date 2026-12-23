@@ -78,7 +78,21 @@ function stars(count, tone) {
 }
 const disc = (x, y, r, tone, halo) => `<circle cx="${x}" cy="${y}" r="${r * 1.7}" fill="${tone}" opacity="${halo}"/><circle cx="${x}" cy="${y}" r="${r}" fill="${tone}"/>`;
 
+function atlantis() {
+  const spires = [[70, 105], [155, 166], [230, 125], [320, 56], [410, 125], [485, 166], [570, 105]];
+  return `<path fill="#c4fff7" opacity=".24" d="M210 0h42L112 290H10zM275 0h12l-80 236h-37zM370 0h54l114 300H410zM438 0h18l156 266h-52z"/>`
+    + teeth(10, 320, 50, 170, '#0c6281')
+    + spires.map(([x, y]) => `<g transform="translate(${x} ${y})">
+      <path fill="#073456" d="M-40 330l19-246-11-19 19-7L0 0l13 58 19 7-11 19 19 246z"/>
+      <path fill="#ecb76b" d="M-32 65 0 47l32 18-32-7zM-22 81h44l-3 5h-38z"/>
+      <path fill="#72fcf0" d="M0 95q14 4 0 65-14-61 0-65"/>${disc(0, 25, 5, '#fff3be', .3)}</g>`).join('')
+    + `<path fill="#061d3e" d="M0 270Q205 252 320 140q115 112 320 130v90H382V254q0-42-62-73-62 31-62 73v106H0z"/>
+      <path fill="none" stroke="#ffd78d" stroke-width="5" d="M0 270Q205 252 320 140q115 112 320 130M246 360V254q0-51 74-86 74 35 74 86v106"/>`
+    + shards(14, 368, 90, '#40cbc9', '#177598') + stars(40, '#bbfff0');
+}
+
 const PLACES = {
+  atlantis,
   dawn: () => disc(440, 170, 34, '#fff3cf', 0.35) + islands([[130, 150, 62], [330, 120, 30], [560, 210, 74]], '#79a86a', '#7a5a63') + islands([[240, 262, 96], [470, 330, 120]], '#5b8f5a', '#53405a'),
   storm: () => `<path fill="#4a3a74" d="M0 250Q160 190 320 230T640 200V360H0z"/><path fill="#241b45" d="M292 360l16-250 14-34 14 34 18 250z"/><path fill="#171030" d="M270 220h100l-12 16h-76zM278 150h84l-10 13h-64z"/><path fill="none" stroke="#efe4ff" stroke-width="4" d="M470 0l-26 74 30 6-44 92"/><path fill="#171030" d="M0 320Q180 270 330 316T640 290V360H0z"/>`,
   night: () => disc(470, 96, 40, '#e8f4ff', 0.18) + shards(9, 330, 200, '#4d86b8', '#24507f') + shards(7, 372, 170, '#9fd0ec', '#3b76a6'),
@@ -89,6 +103,15 @@ const PLACES = {
   cosmos: () => stars(90, '#e9efff') + `<g transform="rotate(-14 176 128)"><ellipse cx="176" cy="128" rx="190" ry="34" fill="none" stroke="#e6cfae" stroke-width="16" opacity=".75"/><circle cx="176" cy="128" r="92" fill="#d79f73"/><path fill="#9c5a41" d="M88 104q88 22 176 0l5 14q-93 24-186 0zM84 146q92 22 184 0l-8 18q-84 18-168 0z"/><path fill="none" stroke="#f3e2c8" stroke-width="16" d="M-14 128A190 34 0 0 0 366 128"/></g>`
     + `<path fill="#10132f" d="M276 214l70-26 40-44 12 40 118 0 12-40 38 44 60 26-22 74-60 30H366l-62-30z"/><path fill="#1d2450" d="M236 210h64v44h-64zM610 210h64v44h-64z"/><path fill="#ffb94f" d="M396 214h112l26 22v44l-26 20H396l-26-20v-44z"/><path fill="#5b2a18" d="M406 226h92l22 18v30l-22 16h-92l-22-16v-30z"/><path fill="#ffdf9c" d="M446 290l6-34 6 34zM430 290l10-26 4 26zM460 290l4-26 10 26z"/><path stroke="#52e0ff" stroke-width="3" d="M386 146l12 38M528 146l-12 38M276 216l70-26M638 216l-70-26" fill="none"/>`
     + '<path fill="#2b2536" d="M38 300l40-34 58 8 26 34-34 36-66-6zM566 78l22-20 34 8 10 24-26 18-34-8z"/><path fill="#463d4c" d="M38 300l40-34 58 8-44 30zM566 78l22-20 34 8-24 18z"/>',
+  random: () => `<path fill="#1b6d80" d="M-40 0h190L74 360H-116z"/><path fill="#3b206e" d="M150 0h165L239 360H74z"/><path fill="#8e3534" d="M315 0h165L404 360H239z"/><path fill="#173868" d="M480 0h220L624 360H404z"/>`
+    + `<path fill="#5fe3ff" opacity=".2" d="M126 0h24L74 360H50zM530 0h18L472 360h-18z"/><path fill="#ff7ac0" opacity=".24" d="M292 0h23L239 360h-23z"/><path fill="#ffc36b" opacity=".24" d="M458 0h22L404 360h-22z"/>`
+    + `<path fill="#fff" opacity=".16" d="M148 0h4L76 360h-4zM313 0h4L241 360h-4zM478 0h4L406 360h-4z"/>`
+    + `<g transform="translate(365 180) skewX(-12)">`
+    + `<path fill="none" stroke="#0e1030" stroke-width="17" stroke-linecap="square" opacity=".45" d="M-15-16c0-11 7-17 17-17 10 0 17 6 17 15 0 8-5 12-11 16-5 3-8 6-8 12v3"/>`
+    + `<rect x="-8" y="21" width="16" height="16" fill="#0e1030" opacity=".45"/>`
+    + `<path fill="none" stroke="#fff" stroke-width="11" stroke-linecap="square" opacity=".92" d="M-15-16c0-11 7-17 17-17 10 0 17 6 17 15 0 8-5 12-11 16-5 3-8 6-8 12v3"/>`
+    + `<rect x="-6" y="23" width="12" height="12" fill="#ffc66b"/>`
+    + `</g>`,
 };
 const drawn = new Map();
 function place(biome) {
@@ -101,6 +124,7 @@ function place(biome) {
 
 const FILES = import.meta.env?.BASE_URL ?? './';
 export const mapPicture = (course) => `<span class="pic" data-biome="${escapeHtml(course?.biome ?? 'dawn')}">${place(course?.biome)}${course ? `<img alt="" decoding="async" src="${FILES}maps/${Number(course.id)}.webp">` : ''}</span>`;
+export const randomPicture = () => `<span class="pic" data-biome="random">${place('random')}</span>`;
 
 // The picture shows once it has loaded and leaves for good when there is none.
 export function watchPictures(root) {

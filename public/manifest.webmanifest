@@ -1,6 +1,6 @@
 {
-  "name": "AERO-HOOK",
-  "short_name": "AERO-HOOK",
+  "name": "Soar",
+  "short_name": "Soar",
   "description": "Sling yourself through the sky with two grappling hooks.",
   "start_url": "./",
   "scope": "./",

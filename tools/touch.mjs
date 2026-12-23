@@ -57,7 +57,7 @@ async function open(name, { settings = {}, query = '' } = {}) {
   page.on('pageerror', (e) => check(name, 'no page errors', false, e.message));
   // Seeds storage once per page, so reload() still sees what the game saved
   await page.goto(target, { waitUntil: 'domcontentloaded' });
-  await page.evaluate((s) => localStorage.setItem('aerohook.v5', JSON.stringify({ settings: s })), { ...(android ? {} : { quality: 'ultraLow' }), master: 0, ...settings });
+  await page.evaluate((s) => localStorage.setItem('soar.v5', JSON.stringify({ settings: s })), { ...(android ? {} : { quality: 'ultraLow' }), master: 0, ...settings });
   await reload(page);
   page.where = android ? 'android' : name;
   return page;
@@ -113,7 +113,7 @@ async function start(page, course = 1) {
     await wait(400);
   }
   await tap(page, `.course[data-id="${course}"]`);
-  check(page.where, 'tapping a course starts it', await until(page, () => game.state.mode === 'playing' && document.querySelector('.ah-ui').dataset.screen === 'game'));
+  check(page.where, 'tapping a course starts it', await until(page, () => game.state.mode === 'playing' && document.querySelector('.soar-ui').dataset.screen === 'game'));
   await until(page, () => document.querySelector('.hud').checkVisibility({ opacityProperty: true, visibilityProperty: true }) && getComputedStyle(document.querySelector('.hud')).opacity === '1');
   await wait(android ? 1500 : 300);
 }
@@ -121,7 +121,7 @@ async function start(page, course = 1) {
 // Every visible piece of text must sit inside the safe area and clear of all other text.
 const audit = (page, insets = {}) => page.evaluate(({ left = 0, right = 0, top = 0, bottom = 0 }) => {
   const bad = [], leaves = [];
-  const root = document.querySelector('.ah-ui');
+  const root = document.querySelector('.soar-ui');
   const shown = (n) => n.checkVisibility({ visibilityProperty: true, opacityProperty: true });
   const scroller = (n) => { for (let p = n; p && p !== root; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1) return p; };
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);

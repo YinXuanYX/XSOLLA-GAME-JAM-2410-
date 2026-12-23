@@ -19,6 +19,7 @@ export class Pilot {
   constructor(run, { skill = 0.7, seed = 1 } = {}) {
     this.run = run;
     this.random = rng(seed);
+    this.dives = Boolean(run.level.course.rapids && seed % 2);   // half of them take the low rings
     this.reaction = 0.30 - 0.22 * skill;
     this.turn = 4.5 + 7 * skill;
     this.error = 0.055 * (1 - skill);
@@ -36,10 +37,10 @@ export class Pilot {
     this.aimPoint = new Vector3();
   }
 
-  #next() {
+  #next(from) {
     const { run } = this, { level, flight } = run;
     for (const l of level.lanterns) {
-      if (l.until < run.s + 9 || run.clock - (run.used.get(l) ?? -9) < 1.4) continue;
+      if (l.until < from || run.clock - (run.used.get(l) ?? -9) < 1.4) continue;
       if (l.swing && (flight.hooks.left.lantern === l || flight.hooks.right.lantern === l)) continue;
       const d = level.lanternAt(l, run.clock).distanceTo(flight.position);
       return { l, d };
@@ -62,7 +63,10 @@ export class Pilot {
     if (run.state !== 'running') this.far = -Infinity;
     else if (run.s > this.far + 3) { this.far = run.s; this.idle = 0; } else this.idle += dt;
     if (this.stuck > 3 || this.idle > 6) { this.stuck = this.idle = 0; run.reset(); }
-    const next = this.#next();
+    // They let go once the split ring is the next one, and hook again just before it.
+    const gate = level.gates[run.nextGate], low = this.dives && gate?.also.length && gate.s > run.s && Number.isFinite(run.water) ? gate : null;
+    const dive = low && low.s - run.s > 50 && flight.speed > 44;
+    const next = this.#next(low ? low.s : run.s + 9);
     const cur = this.side && flight.hooks[this.side];
 
     this.wobbleTimer -= dt;
@@ -73,7 +77,8 @@ export class Pilot {
     }
 
     const inWind = Boolean(run.inCurrent);
-    if (next && !(inWind && next.l.s - run.s > 130)) this.aimPoint.copy(next.l.position);
+    if (dive && !run.rapid) this.aimPoint.copy(low.also[0].position);
+    else if (next && !(inWind && next.l.s - run.s > 130)) this.aimPoint.copy(next.l.position);
     else level.track.at(run.s + 50, this.aimPoint);
     eyeFor(p, this.yaw, this.pitch, input.eye, input.aim, up);
     const d = _d.subVectors(this.aimPoint, input.eye);
@@ -86,7 +91,11 @@ export class Pilot {
     input.pitch = this.pitch;
     eyeFor(p, this.yaw, this.pitch, input.eye, input.aim, up);
 
-    if (this.side) {
+    if (dive) {
+      input.left = input.right = false;
+      this.side = null;
+      this.wait = 0;
+    } else if (this.side) {
       const l = this.goal;
       const gone = !cur.active && this.held > 0.3;
       this.held += dt;
@@ -113,9 +122,9 @@ export class Pilot {
     const drift = flight.velocity.x * Math.cos(this.yaw) - flight.velocity.z * Math.sin(this.yaw);
     const err = lateral - drift * 0.35;
     input.moveX = Math.abs(err) > 2 ? Math.sign(err) : 0;
-    input.moveZ = 1;
+    input.moveZ = dive ? 0 : 1;   // strafing only bites at this speed when you are not also flying forward
 
-    const sinking = (level.track.at(run.s, _a).y - p.y) * up > 24 && flight.velocity.y * up < -8 && !inWind;
+    const sinking = (level.track.at(run.s, _a).y - p.y) * up > 24 && flight.velocity.y * up < -8 && !inWind && !dive;
     if ((sinking && !this.side && run.charges > 0) || (flight.grounded && !this.side && run.state === 'running')) {
       if (input.aim.y * up > 0.05 || flight.grounded) input.burst = true;
     }

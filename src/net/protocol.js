@@ -2,7 +2,7 @@
 // Control messages are JSON with a `type`. Motion is binary. Every clock is server time in milliseconds.
 
 // Goes up whenever an open page could no longer keep up: a new message, a new rule or a new map.
-export const VERSION = 3;
+export const VERSION = 5;
 export const PATH = '/race';
 export const SEATS = 8;
 export const TICK_HZ = 20;
@@ -37,6 +37,16 @@ export const CUP_RACES = 4;
 // One extra point each, for things that are not about coming first.
 export const AWARDS = { hits: 'Sharpshooter', climb: 'Comeback', photo: 'Photo finish' };
 export const BOT_LEVELS = ['off', 'easy', 'mixed', 'hard'];
+export const RANDOM_MAP = 'random';
+
+export function drawMap(leaders, maps, last, pick) {
+  const fresh = maps.filter((id) => id !== last), pool = fresh.length ? fresh : maps;
+  if (!leaders.length) return { map: pick(pool), tied: null };
+  if (!leaders.includes(RANDOM_MAP)) return { map: pick(leaders), tied: leaders.length > 1 ? leaders : null };
+  const chosen = pick(leaders);
+  const reel = [...new Set([...leaders.filter((id) => id !== RANDOM_MAP), ...pool])];
+  return { map: chosen === RANDOM_MAP ? pick(pool) : chosen, tied: reel.length > 1 ? reel : null };
+}
 
 // Relics hold one of these. `weight` is the odds by standing, from first place to last.
 export const ITEMS = {

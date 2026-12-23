@@ -38,23 +38,31 @@ location /race {
 
 `Host` lets the server tell its own site from others. `X-Forwarded-For` lets it count connections for each visitor, and is only believed when it comes from this machine.
 
+## The old address
+
+The game moved from `aero.yinxuan.work` to `soar.yinxuan.work` in December 2026. Browsers keep saves per address, so on the first visit `src/game/moved.js` opens `saves.html` at the old address in a hidden frame and takes the player's records, settings and name from it.
+
+- The old address serves only `saves.html`, `saves.js` and `/race`, and redirects the rest.
+- `saves.html` needs `frame-ancestors https://soar.yinxuan.work`, and the new address needs `frame-src https://aero.yinxuan.work`.
+- Keep the old address and its certificate for as long as returning players should get their records.
+
 ## Install it once
 
 ```bash
-sudo cp server/aero-race.service /etc/systemd/system/
+sudo cp server/soar-race.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable aero-race
+sudo systemctl enable soar-race
 ```
 
-The unit expects Node in `/usr/bin/node`. It runs as a throwaway user, reads only `/opt/aero-race` and is stopped at 400 MB.
+The unit expects Node in `/usr/bin/node`. It runs as a throwaway user, reads only `/opt/soar-race` and is stopped at 400 MB.
 
 Then deploy with `RACE_DIR` set. The script copies the server, installs what it needs, swaps it in, restarts it and waits until it answers. Without `RACE_DIR` it only copies the static files, as before.
 
 ```bash
-DEPLOY_HOST=user@host DEPLOY_DIR=/var/www/site RACE_DIR=/opt/aero-race tools/deploy.sh
+DEPLOY_HOST=user@host DEPLOY_DIR=/var/www/site RACE_DIR=/opt/soar-race tools/deploy.sh
 ```
 
-A restart ends the races that are on. Logs are in `journalctl -u aero-race`, one line for each problem.
+A restart ends the races that are on. Logs are in `journalctl -u soar-race`, one line for each problem.
 
 ## What it costs
 

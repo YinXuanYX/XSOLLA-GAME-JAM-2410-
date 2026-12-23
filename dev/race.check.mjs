@@ -34,7 +34,7 @@ const reports = (action) => page.evaluate((a) => preview.log.filter(([name]) => 
 const focused = () => page.evaluate(() => { const n = document.activeElement; return { act: n.dataset.act ?? n.name, map: n.dataset.map, shown: n.checkVisibility({ visibilityProperty: true }), marked: Boolean(n.closest('.is-focus')) }; });
 const text = (selector) => page.evaluate((s) => document.querySelector(s)?.innerText.trim(), selector);
 const seen = (selector) => page.evaluate((s) => Boolean(document.querySelector(s)?.checkVisibility({ visibilityProperty: true, opacityProperty: true })), selector);
-const screen = () => page.evaluate(() => document.querySelector('.ah-ui').dataset.screen);
+const screen = () => page.evaluate(() => document.querySelector('.soar-ui').dataset.screen);
 const typed = () => page.evaluate(() => document.querySelector('.chat input').value);
 const typing = () => page.evaluate(() => document.activeElement === document.querySelector('.chat input'));
 // The chat lines on screen, each as `name: text`.
@@ -112,7 +112,7 @@ async function keys() {
   check('a wrong code says so in words', /no room ZZZZ/.test(await text('.find-error')), await text('.find-error'));
   await page.evaluate(() => {
     const input = document.querySelector('[name="code"]'), data = new DataTransfer();
-    data.setData('text', 'https://aero.example/?room=KITE');
+    data.setData('text', 'https://soar.example/?room=KITE');
     input.value = '';
     input.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
   });
@@ -130,7 +130,7 @@ async function keys() {
 
   await open('screen=lobby&fresh&solo&private');
   check('the first map has the focus', (await focused()).map === '5');
-  const wall = await page.evaluate(() => [...document.querySelectorAll('.map')].map((n) => { const r = n.getBoundingClientRect(); return { map: n.dataset.map, x: r.x, y: r.y }; })), beside = wall[1], under = wall.slice(2).find((m) => Math.abs(m.x - beside.x) < beside.x - wall[0].x);
+  const wall = await page.evaluate(() => [...document.querySelectorAll('.map')].map((n) => { const r = n.getBoundingClientRect(); return { map: n.dataset.map, x: r.x, y: r.y }; })), beside = wall[1], under = wall.find((m) => m.y > beside.y + 1 && Math.abs(m.x - beside.x) < beside.x - wall[0].x);
   await press('ArrowRight');
   check('right goes to the map beside it', (await focused()).map === beside.map, await focused());
   await press('ArrowDown');
@@ -143,6 +143,20 @@ async function keys() {
   await page.evaluate(() => { preview.people[0].vote = 5; preview.send(); });
   check('a level vote is called a tie', (await text('.map[data-map="5"]')).includes('Tied'));
   check('new votes do not move the focus', (await focused()).map === '2');
+  await page.evaluate(() => { preview.people[0].vote = null; preview.send(); });
+  await page.focus('.map[data-map="random"]');
+  await press('Enter');
+  check('Enter on Random votes random and shows chip, Your vote, and Leading',
+    (await reports('vote')).at(-1)?.map === 'random'
+    && await seen('.map[data-map="random"] .map-votes .chip')
+    && (await text('.map[data-map="random"]')).includes('Your vote')
+    && (await text('.map[data-map="random"]')).includes('Leading'),
+    { vote: (await reports('vote')).at(-1), text: await text('.map[data-map="random"]') });
+  await press('Enter');
+  check('a second Enter on Random takes the vote back',
+    (await reports('vote')).at(-1)?.map === null
+    && !(await seen('.map[data-map="random"] .map-votes .chip')),
+    (await reports('vote')).at(-1));
   const lobby = () => page.evaluate(() => {
     const go = [...document.querySelectorAll('.lobby button')].filter((n) => n.checkVisibility({ visibilityProperty: true }) && /^(ready|start)/i.test(n.querySelector('span')?.textContent ?? ''));
     return { buttons: go.map((n) => n.querySelector('span').textContent), on: go[0]?.getAttribute('aria-pressed') === 'true', says: document.querySelector('.when-text').textContent };
@@ -202,6 +216,33 @@ async function keys() {
     const frame = document.querySelector('.reel-frame').getBoundingClientRect(), card = document.querySelector('.reel-card.on').getBoundingClientRect();
     return Math.abs(frame.x + frame.width / 2 - card.x - card.width / 2) < 3 && card.width > 100 && document.querySelector('.reel-card.on .pic').dataset.biome === 'ember';
   }));
+  await open('screen=lobby&fresh&solo&private');
+  await page.evaluate(() => {
+    preview.people.forEach((p) => { p.vote = 'random'; });
+    preview.room.map = 7;
+    preview.room.tied = [5, 6, 7, 8, 9, 1, 2, 3];
+    preview.go('draw', 0);
+  });
+  await wait(120);
+  check('a random win says Random map draw and spins the reel', await text('.stage-why') === 'Random map draw' && await seen('.reel'), await text('.stage-why'));
+  await page.evaluate(() => {
+    preview.people.forEach((p, i) => { p.vote = i === 0 ? 5 : i === 1 ? 'random' : null; });
+    preview.room.round++;
+    preview.room.map = 5;
+    preview.room.tied = [5, 6, 7, 8, 9, 1, 2, 3];
+    preview.go('draw', 0);
+  });
+  await wait(120);
+  check('a tie with random names the map and Random', await text('.stage-why') === 'A tie between Neon Meridian and Random', await text('.stage-why'));
+  await page.evaluate(() => {
+    preview.people.forEach((p, i) => { p.vote = i === 0 ? 5 : i === 1 ? 6 : i === 2 ? 'random' : null; });
+    preview.room.round++;
+    preview.room.map = 6;
+    preview.room.tied = [5, 6, 7, 8, 9, 1, 2, 3];
+    preview.go('draw', 0);
+  });
+  await wait(120);
+  check('a three-way tie with random says picks', await text('.stage-why') === 'A tie between 3 picks', await text('.stage-why'));
 
   await open('screen=results&at=0');
   await wait(1900);
@@ -223,7 +264,7 @@ async function keys() {
 
 // Every visible word sits inside the safe area and clear of all others, and every button takes a finger.
 const audit = (insets, touch) => page.evaluate(({ left = 0, right = 0, top = 0, bottom = 0 }, touch) => {
-  const bad = [], leaves = [], root = document.querySelector('.ah-ui'), shown = (n) => n.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  const bad = [], leaves = [], root = document.querySelector('.soar-ui'), shown = (n) => n.checkVisibility({ visibilityProperty: true, opacityProperty: true });
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) {
     const text = walk.currentNode.textContent.trim(), node = walk.currentNode.parentElement;
@@ -363,7 +404,7 @@ async function chat() {
   await press('Enter');
   check('and can be finished there', (await reports('chat'))[0]?.text === 'good luck' && (await lines()).at(-1) === 'Swift Heron: good luck');
 
-  for (const [name, pause, stays] of [['a line being written goes on into the race', 0, true], ['a field left open closes when the race starts', 2200, false]]) {
+  for (const [name, pause] of [['a line being written closes when the race starts', 0], ['a field left open closes when the race starts', 2200]]) {
     await open('screen=load&chat=0');
     await listen();
     await press('KeyT');
@@ -371,11 +412,29 @@ async function chat() {
     await wait(pause);
     await page.evaluate(() => preview.go('grid'));
     await wait(80);
-    check(name, await screen() === 'game' && await typing() === stays && await seen('.chat input') === stays, { typing: await typing(), screen: await screen() });
+    check(name, await screen() === 'game' && !(await typing()) && !(await seen('.chat input')), { typing: await typing(), screen: await screen() });
     await reached('');
     await page.keyboard.type('w');
     const flown = await reached('keydown');
-    check(`${name}, and the keys go to the right place`, flown.join() === (stays ? '' : 'KeyW') && await typed() === (stays ? 'wait fw' : 'wait f'), { flown, typed: await typed() });
+    check(`${name}, and keys go to the game while keeping the draft`, flown.join() === 'KeyW' && await typed() === 'wait f', { flown, typed: await typed() });
+  }
+
+  for (const [name, trigger] of [
+    ['chat opened during the countdown closes on GO', () => preview.ui.race.count(0)],
+    ['chat opened during the countdown closes when race phase starts', () => preview.go('race')],
+  ]) {
+    await open('screen=grid&hold&chat=0');
+    await listen();
+    await press('KeyT');
+    await page.keyboard.type('glhf');
+    check(`${name}: open in grid`, await typing() && await seen('.chat input') && await typed() === 'glhf');
+    await page.evaluate(trigger);
+    await wait(80);
+    check(name, await screen() === 'game' && !(await typing()) && !(await seen('.chat input')) && await typed() === 'glhf', { typing: await typing(), typed: await typed() });
+    await reached('');
+    await page.keyboard.type('w');
+    const flown = await reached('keydown');
+    check(`${name}, and flight keys reach the game`, flown.join() === 'KeyW' && await typed() === 'glhf', { flown, typed: await typed() });
   }
 
   await open('screen=race&at=30&chat=0');
@@ -500,6 +559,15 @@ async function chat() {
   await tap('.chat-close');
   check('Close gives the lobby back', !(await seen('.chat input')) && await seen('.lobby .slab') && await screen() === 'lobby' && !(await text('.chat-unread')));
 
+  await open('screen=lobby&private&solo&chat=0', PHONES.portrait, true);
+  await tap('.chat-open');
+  await tap('.chat input');
+  await page.keyboard.type('pick canyon');
+  check('a covering chat sheet is open in lobby on a phone', await seen('.chat input') && await typing() && await typed() === 'pick canyon');
+  await page.evaluate(() => preview.go('draw'));
+  await wait(80);
+  check('entering the draw closes a covering chat sheet and keeps the draft', await screen() === 'stage' && !(await seen('.chat input')) && !(await typing()) && await typed() === 'pick canyon', { screen: await screen(), input: await seen('.chat input'), typing: await typing(), typed: await typed() });
+
   await open('screen=race&at=30&chat=0', PHONES.landscape, true);
   await tap('.touch [data-control="restart"]');
   await tap('.tray [data-act="chat-open"]');
@@ -515,7 +583,7 @@ async function hud() {
   await press('Digit6', 'KeyD');
   check('6 sends the last emote, D is left to the game', (await reports('emote'))[0]?.index === 5 && (await reports('watch')).length === 0);
   await page.evaluate(() => { preview.still = { ...preview.still, watching: 3, finished: true }; });
-  await wait(80);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   await press('ArrowLeft', 'KeyD');
   check('arrows change who you watch', JSON.stringify((await reports('watch')).map((d) => d.step)) === '[-1,1]');
   check('the bar says who', (await text('.watching p')).endsWith('Juno'));

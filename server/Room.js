@@ -1,4 +1,4 @@
-import { BOT_LEVELS, CHAT, COLORS, CUP_RACES, MOTION, PHASES, SEATS, mayChat, packMotion, unpackMotion } from '../src/net/protocol.js';
+import { BOT_LEVELS, CHAT, COLORS, CUP_RACES, MOTION, PHASES, RANDOM_MAP, SEATS, drawMap, mayChat, packMotion, unpackMotion } from '../src/net/protocol.js';
 import { BOT_NAMES, castBots } from './bots.js';
 import { Race } from './Race.js';
 
@@ -36,10 +36,9 @@ const PHASE = {
     next: 'load',
     enter(room) {
       room.round++;
-      const { leaders } = room.tally(), maps = room.levels.maps, fresh = maps.filter((id) => id !== room.last);
-      const from = leaders.length ? leaders : fresh.length ? fresh : maps;
-      room.tied = leaders.length > 1 ? leaders : null;
-      room.map = room.last = room.pick(from);
+      const { map, tied } = drawMap(room.tally().leaders, room.levels.maps, room.last, (list) => room.pick(list));
+      room.map = room.last = map;
+      room.tied = tied;
       for (const p of room.players.values()) p.racing = true;
     },
     ends: (room) => room.since + room.phases.draw.ms,
@@ -108,7 +107,7 @@ const RACING = ['grid', 'race'];
 // What a player may say, and in which phases it means anything. Everything else is ignored.
 const HEARD = {
   profile: { run(room, p, { name, color }) { p.name = name || p.name; room.tint(p, color); } },
-  vote: { in: ['lobby'], run(room, p, { map }) { if (map === null || room.levels.maps.includes(map)) p.vote = map; } },
+  vote: { in: ['lobby'], run(room, p, { map }) { if (map === null || map === RANDOM_MAP || room.levels.maps.includes(map)) p.vote = map; } },
   ready: { in: ['lobby', 'results'], run(room, p, { on }) { p.ready = on; } },
   option: { run(room, p, { bots }) { if (p === room.host && BOT_LEVELS.includes(bots)) { room.bots = bots; room.crew(); } } },
   start: { in: ['lobby'], run(room, p, _, now) { if (p === room.host && !room.open) room.go('draw', now); } },

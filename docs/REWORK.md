@@ -1,4 +1,4 @@
-# AERO-HOOK rework
+# Soar rework
 
 Goal: keep the flying, replace everything around it. The levels, gameplay and graphics must be good enough that a stranger keeps playing.
 

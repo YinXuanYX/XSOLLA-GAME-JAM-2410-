@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { ATMOS } from '../render/atmosphere.js';
 import { COLORS } from '../core/constants.js';
-import { surface, surfaceUniforms } from '../render/surfaces.js';
+import { surface } from '../render/surfaces.js';
 import { join, crease } from './shapes.js';
 import { damp } from '../core/noise.js';
 
 const RED = new THREE.Color(COLORS.LEFT), BLUE = new THREE.Color(COLORS.RIGHT), GOLD = new THREE.Color(COLORS.GOLD);
 export const sideColor = (side) => (side === 'left' ? RED : side === 'both' ? GOLD : BLUE);
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
+const _m = new THREE.Matrix4(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
 
 const BILLBOARD = /* glsl */ `
 attribute vec3 aPos; attribute vec4 aTint; attribute vec2 aSize; varying vec2 vQ; varying vec4 vTint;
@@ -35,113 +35,6 @@ export function billboards(count, fragment, extra = {}) {
   }));
   mesh.frustumCulled = false;
   return mesh;
-}
-
-const HALO = `void main() {
-  float r = length(vQ), edge = 0.65 * fwidth(r) + 1e-4;
-  if (r > 1.0) discard;
-  float opacity = (1.0 - smoothstep(0.43 - edge, 0.43 + edge, r)) * min(1.0, vTint.a * 1.7);
-  float fill = 1.0 - smoothstep(0.35 - edge, 0.35 + edge, r);
-  vec3 color = mix(vec3(0.004, 0.009, 0.021) + vTint.rgb * 0.036, vTint.rgb * 1.35, fill);
-  vec3 glow = vTint.rgb * (0.55 * pow(1.0 - r, 2.6) + 0.8 * exp(-r * r * 26.0)) * vTint.a;
-  gl_FragColor = vec4(mix(glow, color, opacity), opacity);
-}`;
-
-function lanternFrame(simple = false) {
-  const parts = [];
-  const ring = (R, r, rx, ry) => { const g = new THREE.TorusGeometry(R, r, simple ? 4 : 8, simple ? 22 : 40); g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, 0))); parts.push(g); };
-  ring(1.75, 0.075, 0, 0);
-  ring(1.75, 0.075, 0, Math.PI / 2);
-  ring(1.42, 0.11, Math.PI / 2, 0);
-  for (const s of [-1, 1]) {
-    parts.push(new THREE.CylinderGeometry(s > 0 ? 0.12 : 0.5, s > 0 ? 0.5 : 0.12, 0.42, 12).translate(0, s * 1.82, 0));
-    parts.push(new THREE.ConeGeometry(0.13, s > 0 ? 1.0 : 1.7, 10).rotateX(s > 0 ? 0 : Math.PI).translate(0, s * (s > 0 ? 2.5 : 2.85), 0));
-    parts.push(new THREE.SphereGeometry(0.2, simple ? 6 : 12, simple ? 4 : 8).translate(0, s * 2.05, 0));
-  }
-  return crease(join(parts), 0.8);
-}
-
-export class Lanterns {
-  constructor(level) {
-    this.level = level;
-    const n = level.lanterns.length;
-    this.group = new THREE.Group();
-    this.full = lanternFrame();
-    this.simple = lanternFrame(true);
-    this.frames = new THREE.InstancedMesh(this.full, surface('gold', true), n);
-    this.frames.castShadow = true;
-    this.cores = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.98, 3), new THREE.MeshBasicMaterial({ fog: false }), n);
-    this.cores.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
-    this.halos = billboards(n, HALO, { blending: THREE.NormalBlending, premultipliedAlpha: true });
-    this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 16, 1, true), new THREE.ShaderMaterial({
-      uniforms: { ...ATMOS, uColor: { value: new THREE.Color() }, uPower: { value: 0 } },
-      vertexShader: 'varying vec2 vUv; varying float vF; void main(){ vUv = uv; vec3 nn = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.0); vF = abs(dot(nn, normalize(-mv.xyz))); gl_Position = projectionMatrix * mv; }',
-      fragmentShader: 'varying vec2 vUv; varying float vF; uniform vec3 uColor, uClock; uniform float uPower; void main(){ float fall = pow(1.0 - abs(vUv.y - 0.5) * 2.0, 2.0); float run = 0.75 + 0.25 * sin(vUv.y * 60.0 - uClock.x * 7.0); gl_FragColor = vec4(uColor * fall * run * pow(vF, 2.0) * uPower, 1.0); }',
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    }));
-    this.beam.scale.set(1.5, 110, 1.5);
-    for (const m of [this.frames, this.cores]) m.frustumCulled = false;
-    this.group.add(this.frames, this.cores);
-    this.heat = new Float32Array(n);
-  }
-
-  flare(lantern) { this.heat[lantern.index] = 1; }
-
-  update(dt, time, run, camera, quality) {
-    const { level, heat } = this, { aPos, aTint, aSize } = this.halos.geometry.attributes;
-    let next = null, count = 0, lamp = 0;
-    const lamps = surfaceUniforms.uLamps.value;
-    if (quality.detail) lamps.fill(0);
-    const reachLimit = Math.min(900, quality.distance, level.sight), fade = reachLimit > 350 ? Math.min(400, reachLimit - 350) : 70;
-    for (const l of level.lanterns) {
-      const ahead = l.s - run.s;
-      if (ahead > level.sight || l.to - run.s < -level.sight) continue;
-      if (Math.abs(ahead) > reachLimit && l.home.distanceToSquared(camera.position) > 380 ** 2) continue;
-      const i = count++, p = level.lanternAt(l, run.clock);
-      const used = run.clock - (run.used.get(l) ?? -99) < 1.4;
-      if (!next && !used && ahead > 6) next = l;
-      const isNext = next === l, distance = p.distanceTo(camera.position);
-      heat[l.index] *= Math.exp(-dt * 3.2);
-      const flare = heat[l.index];
-      // A signed intensity carries the hook colour without adding lights to the scene.
-      if (quality.detail && lamp < lamps.length && distance < 120) {
-        p.toArray(lamps, lamp);
-        const near = 1 - THREE.MathUtils.smoothstep(distance, 78, 120);
-        lamps[lamp + 3] = (l.side === 'left' ? -1 : 1) * near * (1 + flare);
-        lamp += 4;
-      }
-      const reach = Math.min(1, Math.max(0, (reachLimit - Math.abs(ahead)) / fade));
-      const size = (l.swing ? 2.4 : 1) * (1 + flare * 0.55) * (isNext ? 1.12 + 0.06 * Math.sin(time * 6) : 1) * (level.sight < Infinity ? reach : 1);
-      _q.setFromEuler(_e.set(Math.sin(time * 0.7 + l.index) * 0.12, time * (isNext ? 1.5 : 0.5) + l.index, Math.cos(time * 0.6 + l.index) * 0.12));
-      _m.compose(_v.set(p.x, p.y + Math.sin(time * 1.1 + l.index) * 0.25, p.z), _q, _s.setScalar(size));
-      this.frames.setMatrixAt(i, _m);
-      this.cores.setMatrixAt(i, _m);
-      const color = sideColor(l.side), dim = ahead < 0 ? 0.45 : 1, power = (isNext ? 1.9 : 1.35) * dim + flare * 4;
-      this.cores.instanceColor.setXYZ(i, color.r * power + flare, color.g * power + flare, color.b * power + flare);
-
-      const pass = l.swing ? 1 : THREE.MathUtils.smoothstep(ahead, -18, 6);
-      const visibility = reach * pass * THREE.MathUtils.smoothstep(distance, 9, 22) * (1 - THREE.MathUtils.smoothstep(distance, 175, 310));
-      if (!visibility) { aSize.setXY(i, 0, 0); continue; }
-      const angular = THREE.MathUtils.lerp(isNext ? 0.068 : 0.058, isNext ? 0.034 : 0.026, THREE.MathUtils.smoothstep(distance, 95, 225));
-      aPos.setXYZ(i, _v.x, _v.y, _v.z);
-      aTint.setXYZW(i, color.r, color.g, color.b, ((isNext ? 1 : 0.62) + flare) * visibility);
-      aSize.setXY(i, 6.2 + flare * 2.2, angular * pass);
-    }
-    this.frames.geometry = quality.lod < Infinity ? this.simple : this.full;
-    this.frames.count = this.cores.count = this.halos.geometry.instanceCount = count;
-    this.frames.castShadow = quality.shadow > 1024;
-    this.frames.instanceMatrix.needsUpdate = this.cores.instanceMatrix.needsUpdate = this.cores.instanceColor.needsUpdate = true;
-    aPos.needsUpdate = aTint.needsUpdate = aSize.needsUpdate = true;
-    this.beam.visible = Boolean(next);
-    if (next) {
-      const u = this.beam.material.uniforms;
-      this.beam.position.copy(next.position);
-      u.uColor.value.copy(sideColor(next.side));
-      u.uPower.value += (0.55 - u.uPower.value) * damp(4, dt);
-      if (this.last !== next) u.uPower.value = 0;
-      this.last = next;
-    }
-  }
 }
 
 function gateFrame(simple = false) {

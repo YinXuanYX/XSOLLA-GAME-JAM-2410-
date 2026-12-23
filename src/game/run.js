@@ -20,7 +20,7 @@ const restOf = (l) => (l.swing ? SWING.rest : 1.4);
 export class Run {
   constructor(level) {
     this.level = level;
-    this.flight = new Flight(level.solids);
+    this.flight = new Flight(level.solids, level.course.waterline);
     this.events = [];
     this.targets = { left: makeTarget(), right: makeTarget() };
     this.field = new Vector3();
@@ -359,6 +359,7 @@ export class Run {
       const g = level.gates[this.nextGate];
       const now = _to.subVectors(flight.position, g.position).dot(g.normal);
       if (now < 0 || this.s < g.s - 60) return;
+      if (g.finish && level.course.waterline != null && flight.position.y <= level.course.waterline) return this.#die('fall');
       const before = _dir.subVectors(flight.previous, g.position).dot(g.normal);
       const t = before < 0 ? before / (before - now) : 1;
       _dir.lerpVectors(flight.previous, flight.position, t);
