@@ -27,7 +27,7 @@ export function stand() {
   for (let i = 0; i < 24; i++) bronze.push(move(box(i % 6 ? 0.16 : 0.34, i % 6 ? 0.8 : 1.5, 0.3), ...[0, 0, -2.5], 0, 0, 0).applyMatrix4(new THREE.Matrix4().makeTranslation(0, ring - 0.55, 0)).applyMatrix4(new THREE.Matrix4().makeRotationZ((i / 24) * TAU)));
   for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + TAU / 8; bronze.push(rod(V(Math.cos(a) * 1.4, Math.sin(a) * 1.4, -2.4), V(Math.cos(a) * ring, Math.sin(a) * ring, -2.5), 0.22)); }
   bronze.push(new THREE.CylinderGeometry(1.5, 1.7, 2.2, 24).rotateX(Math.PI / 2).translate(0, 0, -2.7), new THREE.TorusGeometry(2.05, 0.3, 8, 32).rotateX(Math.PI / 2).translate(0, -1.6, -5.2), new THREE.TorusGeometry(2.05, 0.3, 8, 32).rotateX(Math.PI / 2).translate(0, 1.6, -5.2), block(1.6, 3.6, 2.2, 0.2).translate(0, 0, -3.6));
-  // A small armillary sphere crowns the column, like the ones on the lanterns.
+  // A small armillary sphere crowns the column.
   const top = HEAD + 2.5;
   bronze.push(new THREE.SphereGeometry(0.62, 18, 12).translate(0, top, -5.2), new THREE.CylinderGeometry(0.16, 0.5, 1.2, 12).translate(0, HEAD + 0.6, -5.2));
   for (const [rx, ry] of [[0, 0], [0, Math.PI / 2], [Math.PI / 2, 0.4]]) bronze.push(move(new THREE.TorusGeometry(1.7, 0.09, 6, 36), 0, top, -5.2, rx, ry));
