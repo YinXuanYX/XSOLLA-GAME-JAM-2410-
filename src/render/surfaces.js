@@ -43,8 +43,27 @@ export function applyPalette(p, other = p, t = 0) {
   U.uSnow.value = p.snow + (other.snow - p.snow) * t;
 }
 
+// Fragment shaders only, for the derivatives.
+const SLOPE = /* glsl */ `
+uniform sampler2D tSlope;
+// The slope of \`red\` times the red channel plus \`blue\` times the blue one, seen the way tri() sees them. Gone past \`far\` metres.
+// Most of a wall faces one way, so a side that hardly shows is not read, and nor is anything far.
+vec3 triSlope(vec3 p, vec3 n, float s, float red, float blue, float far) {
+  vec3 w = pow(abs(n), vec3(5.0)); w = max(w / (w.x + w.y + w.z) - 0.07, 0.0); w /= w.x + w.y + w.z;
+  vec3 q = p * s, dx = dFdx(q), dy = dFdy(q);
+  float k = 1.0 - smoothstep(far * 0.55, far, distance(cameraPosition, vW));
+  vec3 g = vec3(0.0); vec4 t;
+  if (k > 0.0) {
+    if (w.x > 0.0) { t = textureGrad(tSlope, q.zy, dx.zy, dy.zy); g.zy += (t.xy * red + t.zw * blue) * w.x; }
+    if (w.y > 0.0) { t = textureGrad(tSlope, q.xz + 0.37, dx.xz, dy.xz); g.xz += (t.xy * red + t.zw * blue) * w.y; }
+    if (w.z > 0.0) { t = textureGrad(tSlope, q.xy + 0.71, dx.xy, dy.xy); g.xy += (t.xy * red + t.zw * blue) * w.z; }
+  }
+  return g * (s * k);
+}
+`;
+
 const COMMON = /* glsl */ `
-uniform sampler2D tDetail, tSlope;
+uniform sampler2D tDetail;
 uniform vec3 uGrassA, uGrassB, uRockA, uRockB, uRockC, uDirt, uMarble, uMarbleDark, uLeafA, uLeafB, uGlowCol;
 uniform float uSnow, uDetail, uBlades;
 uniform vec4 uLamps[4];
@@ -52,13 +71,6 @@ varying vec3 vW, vWN;
 vec4 tri(vec3 p, vec3 n, float s) {
   vec3 w = pow(abs(n), vec3(5.0)); w /= w.x + w.y + w.z;
   return texture2D(tDetail, p.zy * s) * w.x + texture2D(tDetail, p.xz * s + 0.37) * w.y + texture2D(tDetail, p.xy * s + 0.71) * w.z;
-}
-// The slope of \`red\` times the red channel plus \`blue\` times the blue one, seen the way tri() sees them.
-vec3 triSlope(vec3 p, vec3 n, float s, float red, float blue) {
-  vec3 w = pow(abs(n), vec3(5.0)); w /= w.x + w.y + w.z;
-  vec4 x = texture2D(tSlope, p.zy * s), y = texture2D(tSlope, p.xz * s + 0.37), z = texture2D(tSlope, p.xy * s + 0.71);
-  vec2 a = (x.xy * red + x.zw * blue) * w.x, b = (y.xy * red + y.zw * blue) * w.y, c = (z.xy * red + z.zw * blue) * w.z;
-  return s * vec3(b.x + c.x, a.y + c.y, a.x + b.y);
 }
 vec3 grassTone(vec4 a, float fine) {
   vec3 g = mix(uGrassA, uGrassB, smoothstep(0.30, 0.72, a.r));
@@ -90,7 +102,7 @@ const ROCK = /* glsl */ `
   rock = mix(rock, uRockC, smoothstep(0.55, 0.78, b.r) * 0.55);
   rock *= mix(0.62, 1.0, crack) * mix(0.80, 1.18, d.b) * mix(0.78, 1.14, d.r) * mix(0.88, 1.06, b.r);
   rock *= mix(0.50, 1.0, smoothstep(-0.95, 0.15, n.y));
-  slope = triSlope(warped * vec3(1.0, 0.5, 1.0), n, 0.050, 1.5, 0.0) * vec3(1.0, 0.5, 1.0) + triSlope(vW, n, 0.23, 0.42, 0.10);
+  slope = triSlope(warped * vec3(1.0, 0.5, 1.0), n, 0.050, 1.5, 0.0, 320.0) * vec3(1.0, 0.5, 1.0) + triSlope(vW, n, 0.23, 0.42, 0.10, 150.0);
   bump = crack * 0.40;
   if (uDetail > 0.5) {
     vec4 grain = tri(warped + vec3(b.a, a.r, d.g) * 0.18, n, 0.74);
@@ -220,7 +232,7 @@ export function surface(kind, instanced = false) {
     Object.assign(shader.uniforms, U, ATMOS, own);
     shader.vertexShader = VERT_PARS + pars + shader.vertexShader.replace('#include <project_vertex>', VERT_BODY + (own ? '\nvS = uv;' : ''));
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON}${pars}${recipe.pars ?? ''}`)
+      .replace('#include <common>', `#include <common>\n${COMMON}${recipe.body?.includes('slope') ? SLOPE : ''}${pars}${recipe.pars ?? ''}`)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', /* glsl */ `
         vec4 diffuseColor = vec4(1.0);
         vec3 n = normalize(vWN), col = vec3(0.5), glow = vec3(0.0); vec3 slope = vec3(0.0); float rough = 0.9, metal = 0.0, bump = 0.0; ${recipe.shade ? 'vec3 shade = n;' : ''}
