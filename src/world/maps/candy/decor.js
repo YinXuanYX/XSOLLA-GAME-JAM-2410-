@@ -10,6 +10,7 @@ import { Rides } from './rides.js';
 import { track } from './route.js';
 import { Sky } from './sky.js';
 import { candy } from './surfaces.js';
+import { made } from '../../../core/made.js';
 
 // How finely the far copy of a piece is cut, and from how far away it is drawn, for each metre of the piece's size.
 const FAR = 0.42, AWAY = { least: 150, per: 3.2 };
@@ -20,13 +21,13 @@ class Full {
     this.root = new THREE.Group();
     this.fx = new THREE.Group();
     candy('candy', true);
-    const made = new Map(), lamps = [], at = new THREE.Vector3();
+    const kinds = new Map(), lamps = [], at = new THREE.Vector3();
     const visual = (name) => {
-      if (!made.has(name)) {
-        const near = build(name, { q: 1 }), geometry = near.geometry();
-        made.set(name, { name, meshes: [{ kind: 'candy', geometry }], far: [build(name, { q: FAR }).geometry()], lod: Math.max(AWAY.least, geometry.boundingSphere.radius * AWAY.per), lamps: near.lamps });
+      if (!kinds.has(name)) {
+        const { geometry, far, lamps: own } = made(`candy ${name}`, () => { const near = build(name, { q: 1 }); return { geometry: near.geometry(), far: build(name, { q: FAR }).geometry(), lamps: near.lamps }; });
+        kinds.set(name, { name, meshes: [{ kind: 'candy', geometry }], far: [far], lod: Math.max(AWAY.least, geometry.boundingSphere.radius * AWAY.per), lamps: own });
       }
-      return made.get(name);
+      return kinds.get(name);
     };
     const placements = level.placements.filter(({ name }) => PIECES[name.slice(3)]).map(({ name, matrix, scale }) => {
       const prefab = visual(name.slice(3));
@@ -37,19 +38,17 @@ class Full {
     this.fx.add(this.glows.mesh);
     // The court, springs and castle are visible together from the village. Draw each
     // in one call, using the same distant geometry as the individual pieces up close.
-    this.stretches = [...DISTANT, undefined].map((section) => {
+    this.stretches = [...DISTANT, undefined].map((section, i) => {
       const group = placements.filter(({ prefab }) => DISTANT.find((s) => s.PIECES[prefab.name]) === section);
       const props = group.map((p) => [null, track.project(p.item.sphere.center, 0, 0, track.length)]);
       const batches = new SceneryBatches({ placements: group, waymarks: [], track, course: { props } }, level.palette);
       this.root.add(batches.root);
       if (!section) return { batches };
-      const parts = group.map(({ prefab, matrix }) => prefab.far[0].clone().applyMatrix4(matrix));
-      const distant = new THREE.Mesh(mergeGeometries(parts), candy());
-      for (const g of parts) g.dispose();
+      const distant = new THREE.Mesh(made(`candy distant ${i}`, () => mergeGeometries(group.map(({ prefab, matrix }) => prefab.far[0].clone().applyMatrix4(matrix)))), candy());
       this.root.add(distant);
       return { group, batches, distant };
     });
-    this.made = made;
+    this.kinds = kinds;
   }
 
   setQuality(q) { this.glows.setQuality(q); }
@@ -83,7 +82,7 @@ class Full {
 
   dispose() {
     for (const { batches, distant } of this.stretches) { batches.dispose(); distant?.geometry.dispose(); }
-    for (const { meshes, far } of this.made.values()) for (const g of [...meshes.map((m) => m.geometry), ...far]) g.dispose();
+    for (const { meshes, far } of this.kinds.values()) for (const g of [...meshes.map((m) => m.geometry), ...far]) g.dispose();
     this.glows.dispose();
   }
 }

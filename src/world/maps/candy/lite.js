@@ -6,6 +6,7 @@ import { M } from './kit.js';
 import { PIECES, build } from './pieces.js';
 import { track } from './route.js';
 import { PATTERNS, TILE, tiles } from './surfaces.js';
+import { made } from '../../../core/made.js';
 
 // Low and Ultra Low. Light and haze are worked out per corner, a pixel costs one look at the same tiles the big presets
 // use, and the whole map is a handful of meshes, one for each stretch of the course. The mirror is a sky of four colours.
@@ -79,56 +80,63 @@ export const liteMaterial = ({ uniforms = {}, pars = '', more = '', parts = '', 
 // How finely pieces are cut here, how many metres of the course share one mesh, and how deep the clouds hide everything.
 const CUT = 0.3, STRETCH = 430, SUNK = -53;
 
+function paint(level) {
+  const pieces = new Map(), acts = new Map(), lamps = [], at = new THREE.Vector3(), normal = new THREE.Matrix3();
+  for (const { name: full, matrix, scale } of level.placements) {
+    const name = full.slice(3);
+    if (!PIECES[name]) continue;
+    if (!pieces.has(name)) { const k = build(name, { q: CUT }); pieces.set(name, { g: k.geometry(), lamps: k.lamps }); }
+    const { g, lamps: own } = pieces.get(name), key = Math.floor(track.project(at.copy(g.boundingSphere.center).applyMatrix4(matrix), 0, 0, track.length) / STRETCH);
+    if (!acts.has(key)) acts.set(key, { parts: [], points: 0, corners: 0 });
+    const act = acts.get(key);
+    act.parts.push([g, matrix]); act.points += g.attributes.position.count; act.corners += g.index.count;
+    for (const [x, y, z, size, ...look] of own) lamps.push(...at.set(x, y, z).applyMatrix4(matrix).toArray(), size * scale, ...look);
+  }
+  const stretches = [...acts.values()].map(({ parts, points, corners }) => {
+    const pos = new Float32Array(points * 3), nor = new Int8Array(points * 4), uv = new Float32Array(points * 2), col = new Uint8Array(points * 4), idx = new Uint32Array(corners);
+    let base = 0, used = 0;
+    for (const [{ attributes: a, index }, matrix] of parts) {
+      const e = matrix.elements, m = normal.getNormalMatrix(matrix).elements, p = a.position.array, n = a.normal.array, count = a.position.count, flip = matrix.determinant() < 0;
+      for (let i = 0; i < count; i++) {
+        const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], u = n[i * 4], v = n[i * 4 + 1], w = n[i * 4 + 2], o = (base + i) * 3, q = (base + i) * 4;
+        pos[o] = e[0] * x + e[4] * y + e[8] * z + e[12]; pos[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; pos[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+        const r = m[0] * u + m[3] * v + m[6] * w, s = m[1] * u + m[4] * v + m[7] * w, t = m[2] * u + m[5] * v + m[8] * w, l = 127 / (Math.hypot(r, s, t) || 1);
+        nor[q] = r * l; nor[q + 1] = s * l; nor[q + 2] = t * l;
+      }
+      uv.set(a.uv.array, base * 2); col.set(a.color.array, base * 4);
+      // Left out: what the clouds cover for good, and slivers without a face.
+      const ix = index.array;
+      for (let i = 0; i < ix.length; i += 3) {
+        const j = base + ix[i], k = base + ix[i + (flip ? 2 : 1)], o = base + ix[i + (flip ? 1 : 2)];
+        if (pos[j * 3 + 1] < SUNK && pos[k * 3 + 1] < SUNK && pos[o * 3 + 1] < SUNK) continue;
+        const x1 = pos[k * 3] - pos[j * 3], y1 = pos[k * 3 + 1] - pos[j * 3 + 1], z1 = pos[k * 3 + 2] - pos[j * 3 + 2], x2 = pos[o * 3] - pos[j * 3], y2 = pos[o * 3 + 1] - pos[j * 3 + 1], z2 = pos[o * 3 + 2] - pos[j * 3 + 2];
+        if (Math.abs(y1 * z2 - z1 * y2) + Math.abs(z1 * x2 - x1 * z2) + Math.abs(x1 * y2 - y1 * x2) < 0.004) continue;
+        idx[used++] = j; idx[used++] = k; idx[used++] = o;
+      }
+      base += count;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 4, true));
+    g.setIndex(new THREE.BufferAttribute(idx.slice(0, used), 1));
+    g.computeBoundingSphere();
+    return g;
+  });
+  return { stretches, lamps: Float32Array.from(lamps) };
+}
+
 export class Lite {
   constructor(level) {
     this.root = new THREE.Group();
     this.fx = new THREE.Group();
     this.material = liteMaterial();
-    const made = new Map(), acts = new Map(), lamps = [], at = new THREE.Vector3(), normal = new THREE.Matrix3();
-    for (const { name: full, matrix, scale } of level.placements) {
-      const name = full.slice(3);
-      if (!PIECES[name]) continue;
-      if (!made.has(name)) { const k = build(name, { q: CUT }); made.set(name, { g: k.geometry(), lamps: k.lamps }); }
-      const { g, lamps: own } = made.get(name), key = Math.floor(track.project(at.copy(g.boundingSphere.center).applyMatrix4(matrix), 0, 0, track.length) / STRETCH);
-      if (!acts.has(key)) acts.set(key, { parts: [], points: 0, corners: 0 });
-      const act = acts.get(key);
-      act.parts.push([g, matrix]); act.points += g.attributes.position.count; act.corners += g.index.count;
-      for (const [x, y, z, size, ...look] of own) lamps.push(...at.set(x, y, z).applyMatrix4(matrix).toArray(), size * scale, ...look);
-    }
-    this.meshes = [...acts.values()].map(({ parts, points, corners }) => {
-      const pos = new Float32Array(points * 3), nor = new Int8Array(points * 4), uv = new Float32Array(points * 2), col = new Uint8Array(points * 4), idx = new Uint32Array(corners);
-      let base = 0, used = 0;
-      for (const [{ attributes: a, index }, matrix] of parts) {
-        const e = matrix.elements, m = normal.getNormalMatrix(matrix).elements, p = a.position.array, n = a.normal.array, count = a.position.count, flip = matrix.determinant() < 0;
-        for (let i = 0; i < count; i++) {
-          const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], u = n[i * 4], v = n[i * 4 + 1], w = n[i * 4 + 2], o = (base + i) * 3, q = (base + i) * 4;
-          pos[o] = e[0] * x + e[4] * y + e[8] * z + e[12]; pos[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; pos[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
-          const r = m[0] * u + m[3] * v + m[6] * w, s = m[1] * u + m[4] * v + m[7] * w, t = m[2] * u + m[5] * v + m[8] * w, l = 127 / (Math.hypot(r, s, t) || 1);
-          nor[q] = r * l; nor[q + 1] = s * l; nor[q + 2] = t * l;
-        }
-        uv.set(a.uv.array, base * 2); col.set(a.color.array, base * 4);
-        // Left out: what the clouds cover for good, and slivers without a face.
-        const ix = index.array;
-        for (let i = 0; i < ix.length; i += 3) {
-          const j = base + ix[i], k = base + ix[i + (flip ? 2 : 1)], o = base + ix[i + (flip ? 1 : 2)];
-          if (pos[j * 3 + 1] < SUNK && pos[k * 3 + 1] < SUNK && pos[o * 3 + 1] < SUNK) continue;
-          const x1 = pos[k * 3] - pos[j * 3], y1 = pos[k * 3 + 1] - pos[j * 3 + 1], z1 = pos[k * 3 + 2] - pos[j * 3 + 2], x2 = pos[o * 3] - pos[j * 3], y2 = pos[o * 3 + 1] - pos[j * 3 + 1], z2 = pos[o * 3 + 2] - pos[j * 3 + 2];
-          if (Math.abs(y1 * z2 - z1 * y2) + Math.abs(z1 * x2 - x1 * z2) + Math.abs(x1 * y2 - y1 * x2) < 0.004) continue;
-          idx[used++] = j; idx[used++] = k; idx[used++] = o;
-        }
-        base += count;
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 4, true));
-      g.setIndex(new THREE.BufferAttribute(idx.slice(0, used), 1));
-      g.computeBoundingSphere();
+    const { stretches, lamps } = made('candy lite', () => paint(level));
+    this.meshes = stretches.map((g) => {
       const mesh = new THREE.Mesh(g, this.material);
       mesh.matrixAutoUpdate = false;
       this.root.add(mesh);
       return mesh;
     });
-    for (const { g } of made.values()) g.dispose();
-    this.glows = new Glows(Float32Array.from(lamps));
+    this.glows = new Glows(lamps);
     this.fx.add(this.glows.mesh);
   }
 
