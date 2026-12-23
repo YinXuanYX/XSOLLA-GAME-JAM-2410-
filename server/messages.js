@@ -1,3 +1,4 @@
+import { cleanLook } from '../src/net/looks.js';
 import { BOT_LEVELS, COLORS, EMOTES, ITEMS, RANDOM_MAP, cleanChat, cleanCode, cleanName } from '../src/net/protocol.js';
 
 // Each field turns raw JSON into a value the server trusts, or undefined to refuse the message.
@@ -11,11 +12,11 @@ const color = (v) => whole(0, COLORS.length - 1)(v) ?? 0;
 const kind = oneOf(Object.keys(ITEMS));
 
 const FIELDS = new Map(Object.entries({
-  hello: { v: (v) => v ?? 0, token: (v) => text(v), name, color },
+  hello: { v: (v) => v ?? 0, token: (v) => text(v), name, color, look: cleanLook },
   ping: { t: (v) => (Number.isFinite(v) ? v : undefined) },
   quick: {}, create: {}, leave: {}, start: {},
   join: { code: (v) => cleanCode(text(v)) },
-  profile: { name, color },
+  profile: { name, color, look: cleanLook },
   vote: { map: (v) => (v === null || v === RANDOM_MAP ? v : whole(0, 1e6)(v)) },
   ready: { on: flag },
   option: { bots: oneOf(BOT_LEVELS) },
