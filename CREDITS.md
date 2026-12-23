@@ -14,6 +14,7 @@ All music is by [Scott Buckley](https://www.scottbuckley.com.au), released under
 - [Race The Sun](https://www.scottbuckley.com.au/library/race-the-sun/)
 - [Ride The Wind](https://www.scottbuckley.com.au/library/ride-the-wind/)
 - [Simulacra](https://www.scottbuckley.com.au/library/simulacra/)
+- [Starfire](https://www.scottbuckley.com.au/library/starfire/)
 - [The Miracle of Flight](https://www.scottbuckley.com.au/library/the-miracle-of-flight/)
 - [Victor Lux](https://www.scottbuckley.com.au/library/victor-lux/)
 - [Where Stars Fall](https://www.scottbuckley.com.au/library/where-stars-fall/)
@@ -32,6 +33,7 @@ From [Freesound](https://freesound.org) by way of the [FSD50K](https://zenodo.or
 - [Chain pulley 750kg - Pulled down](https://freesound.org/s/386173/) by ldezem
 - [Chain pulley 750kg - Pulled up](https://freesound.org/s/386172/) by ldezem
 - [CompoundBow_CloseTarget](https://freesound.org/s/249160/) by MHockett
+- [Compressors #2](https://freesound.org/s/253628/) by KingBowser
 - [Concrete and Glass breaking in dumpster](https://freesound.org/s/321143/) by rodincoil
 - [Crowd Cheer](https://freesound.org/s/397434/) by FoolBoyMedia
 - [Fireplace](https://freesound.org/s/394754/) by jovanovich
@@ -48,6 +50,7 @@ From [Freesound](https://freesound.org) by way of the [FSD50K](https://zenodo.or
 - [Pattaya Beach - Far 02](https://freesound.org/s/372020/) by kijjaz
 - [Rain knocking on the window sill - downpour](https://freesound.org/s/427549/) by crazyadamos
 - [rain01](https://freesound.org/s/395937/) by BlindRainGames
+- [Rotor done](https://freesound.org/s/332438/) by cabled_mess
 - [single firework](https://freesound.org/s/422079/) by johnnyguitar01
 - [Soft Wind Blowing](https://freesound.org/s/180328/) by Aeonemi
 - [Steel - Chain drop](https://freesound.org/s/386213/) by ldezem

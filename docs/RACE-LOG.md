@@ -25,6 +25,13 @@ Everything is merged into `multiplayer`: `race/fast`, `polish/skyline`, `polish/
 - A small arrow over the player while the way on is out of view or they are stuck (`pointer.js`).
 - Maps 5, 6 and 7 in the solo menu. `tools/solo.mjs` flies them from the menu and back.
 
+### Nebula Reach, on `laiow/space-map`
+
+- Map 8, `src/world/maps/cosmos/`: an asteroid belt, a dreadnought a kilometre long that you fly through, her fleet and a citadel. A course may now set `gravity`, see `docs/MULTIPLAYER.md`.
+- The ship is built round the drawn line, so moving `path` in `route.js` moves her halls too. Then bake, place the signs and run `tests/cosmos.test.mjs`, which measures the bore, the fleet, the rides and the Low budget.
+- Low is the whole map in ten meshes (`lite.js`) under a sky baked into one cube (`sky.js`): 42 calls and 122k triangles at worst, 0.83 to 0.98x course 1. High 0.59 to 0.82x. Measured in turns on an Intel HD 530.
+- Boot on a slow graphics card can log `isReady` of undefined. `warmUp()` stops waiting after 9 s and throws its materials away while three still asks for them. Nothing breaks, and it was there before.
+
 ### Never tested
 
 The user's real phone, sound by ear, a deploy with nginx and systemd, Medium and Ultra pictures of the three new maps, memory after `dispose()` on the new decor.
@@ -54,6 +61,7 @@ Maps must also be fun, each with its own special mechanic:
 | Neon Meridian | Hook the maglev on its timetable, chain boost rings off the safe line |
 | Cinder Maw | Geysers on a beat throw you onto a faster upper line, skimming the lava fills Flow |
 | Azure Teeth | Skim the water for Flow, blowholes, leaping animals you can hook |
+| Nebula Reach | Everything falls slowly, ships to hook, and a breech that fires you out of the dreadnought |
 
 ## Plan
 

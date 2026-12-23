@@ -71,6 +71,11 @@ function shards(count, base, high, light, dark) {
   }
   return `<path fill="${light}" d="${a}"/><path fill="${dark}" d="${b}"/>`;
 }
+function stars(count, tone) {
+  let d = '';
+  for (let i = 0; i < count; i++) { const r = 0.7 + 1.7 * rand() ** 4, x = rand() * 640, y = rand() * 360; d += `M${(x - r).toFixed(1)} ${y.toFixed(1)}a${r.toFixed(1)} ${r.toFixed(1)} 0 1 0 ${(r * 2).toFixed(1)} 0 ${r.toFixed(1)} ${r.toFixed(1)} 0 1 0 ${(-r * 2).toFixed(1)} 0z`; }
+  return `<path fill="${tone}" d="${d}"/>`;
+}
 const disc = (x, y, r, tone, halo) => `<circle cx="${x}" cy="${y}" r="${r * 1.7}" fill="${tone}" opacity="${halo}"/><circle cx="${x}" cy="${y}" r="${r}" fill="${tone}"/>`;
 
 const PLACES = {
@@ -81,6 +86,9 @@ const PLACES = {
   ember: () => `<path fill="#7b2f2c" d="M0 260 150 190 250 96q70 26 140 0l110 104 140 50V360H0z"/><path fill="#ffb347" d="M250 96q70 26 140 0l-24 22-14 60-18-44-16 96-22-104-20 22z"/><path fill="#3a1722" d="M0 300l120-46 90 40 120-30 130 36 180-50V360H0z"/><path fill="#ff6a2b" d="M0 344l170-12 130 10 150-14 190 10v22H0z"/>`,
   gorge: () => disc(330, 118, 40, '#fff0c4', 0.3) + `<path fill="#d98a55" d="M0 214h70l10-74h62l12 74h330l14-96h40l8 40h36l10 56h50V360H0z"/><path fill="#1f8a7c" d="M262 214h120l70 146H170z"/><path fill="#fff0c4" opacity=".5" d="M312 226h40l16 134h-76z"/><path fill="#b4472a" d="M0 130l120 12 46 40 40 6 26 60-22 34-50 78H0zM640 96l-136 22-30 50-50 14-20 60 30 30 60 88h146z"/><path fill="#7d2a1c" d="M0 236l90 10 50 44 20 70H0zM640 220l-100 22-46 50-10 68h156z"/>`,
   tide: () => teeth(9, 260, 40, 110, '#7cc4c0') + teeth(6, 300, 80, 190, '#3f8f86') + `<path fill="#25b3b0" d="M0 292H640V360H0z"/><path fill="#8ff0dc" opacity=".6" d="M40 312h180l-30 5H20zM330 330h210l-30 5H310z"/>` + teeth(3, 350, 90, 230, '#1c5b58'),
+  cosmos: () => stars(90, '#e9efff') + `<g transform="rotate(-14 176 128)"><ellipse cx="176" cy="128" rx="190" ry="34" fill="none" stroke="#e6cfae" stroke-width="16" opacity=".75"/><circle cx="176" cy="128" r="92" fill="#d79f73"/><path fill="#9c5a41" d="M88 104q88 22 176 0l5 14q-93 24-186 0zM84 146q92 22 184 0l-8 18q-84 18-168 0z"/><path fill="none" stroke="#f3e2c8" stroke-width="16" d="M-14 128A190 34 0 0 0 366 128"/></g>`
+    + `<path fill="#10132f" d="M276 214l70-26 40-44 12 40 118 0 12-40 38 44 60 26-22 74-60 30H366l-62-30z"/><path fill="#1d2450" d="M236 210h64v44h-64zM610 210h64v44h-64z"/><path fill="#ffb94f" d="M396 214h112l26 22v44l-26 20H396l-26-20v-44z"/><path fill="#5b2a18" d="M406 226h92l22 18v30l-22 16h-92l-22-16v-30z"/><path fill="#ffdf9c" d="M446 290l6-34 6 34zM430 290l10-26 4 26zM460 290l4-26 10 26z"/><path stroke="#52e0ff" stroke-width="3" d="M386 146l12 38M528 146l-12 38M276 216l70-26M638 216l-70-26" fill="none"/>`
+    + '<path fill="#2b2536" d="M38 300l40-34 58 8 26 34-34 36-66-6zM566 78l22-20 34 8 10 24-26 18-34-8z"/><path fill="#463d4c" d="M38 300l40-34 58 8-44 30zM566 78l22-20 34 8-24 18z"/>',
 };
 const drawn = new Map();
 function place(biome) {

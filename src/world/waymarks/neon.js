@@ -53,4 +53,5 @@ export function stand() {
   };
 }
 
-export default { biome: 'neon', arrow, stand, slim: 0, back: -8 };
+// `air` is the room its carrier needs all round.
+export default { biome: 'neon', arrow, stand, slim: 0, back: -8, air: 17 };

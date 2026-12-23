@@ -45,7 +45,7 @@ const button = (parent, text, action) => {
   el.onclick = () => { engine.unlock(); action(); };
   $(parent).append(el);
 };
-for (const mood of ['menu', 'dawn', 'storm', 'night', 'neon', 'ember', 'tide', 'gorge']) button('moods', mood, () => engine.setMood(mood));
+for (const mood of ['menu', 'dawn', 'storm', 'night', 'neon', 'ember', 'tide', 'cosmos', 'gorge']) button('moods', mood, () => engine.setMood(mood));
 for (const name of ['menu', 'ready', 'running', 'paused', 'dead', 'finished']) button('states', name, () => { state = name; });
 const effects = {
   'fire L': () => engine.hookFire('left'), 'fire R': () => engine.hookFire('right'),
@@ -212,7 +212,7 @@ const EFFECT = { volumes: { music: 0 }, seconds: 3, flight: { state: 'ready' } }
 const FULL = { speed: 74, flow: 0.9 };
 window.SCENARIOS = [
   { ...MUSIC, name: 'music menu', mood: 'menu', seconds: 30, from: 2, flight: { state: 'menu' } },
-  ...['dawn', 'storm', 'night', 'neon', 'ember', 'tide', 'gorge'].flatMap((mood) => [
+  ...['dawn', 'storm', 'night', 'neon', 'ember', 'tide', 'cosmos', 'gorge'].flatMap((mood) => [
     { ...MUSIC, name: `music ${mood} low`, mood, seconds: 20, from: 2, flight: { speed: 5 } },
     { ...MUSIC, name: `music ${mood} mid`, mood, seconds: 20, from: 2, flight: { speed: 45, flow: 0.28 } },
     { ...MUSIC, name: `music ${mood} high`, mood, seconds: 20, from: 2, flight: { ...FULL } },

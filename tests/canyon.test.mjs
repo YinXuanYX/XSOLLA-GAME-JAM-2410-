@@ -8,7 +8,7 @@ import { COURSES } from '../src/world/courses.js';
 import { Level } from '../src/world/level.js';
 import { readBakes } from '../tools/bakes.mjs';
 
-const level = new Level(COURSES[8], readBakes()[8]), { track } = level;
+const level = new Level(COURSES[9], readBakes()[9]), { track } = level;
 const down = new Vector3(0, -1, 0), hit = { point: new Vector3(), normal: new Vector3() };
 
 test('eight racers fit on the overlook with nothing near them', () => {

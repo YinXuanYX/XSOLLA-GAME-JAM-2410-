@@ -231,8 +231,10 @@ export class Run {
     this.emit('burst');
   }
 
+  // Extra pull for this step. Flight always falls at the usual rate, so a course with its own `gravity` (1 is usual)
+  // gets the difference back here, on every fixed step like the wind.
   #wind() {
-    const { level, flight } = this;
+    const { level, flight } = this, g = level.course.gravity ?? 1;
     this.inCurrent = null;
     for (const c of level.currents) {
       if (this.s < c.from || this.s > c.to) continue;
@@ -242,11 +244,11 @@ export class Run {
       level.track.tangent(this.s, _dir);
       const along = flight.velocity.dot(_dir);
       this.field.copy(_dir).multiplyScalar(clamp(c.speed - along, 0, 30) * 2.4).addScaledVector(off, 1.3);
-      this.field.y += FLIGHT.GRAVITY * 0.55;
+      this.field.y += FLIGHT.GRAVITY * (1 - g) + FLIGHT.GRAVITY * g * 0.55;
       flight.overdrive = Math.max(flight.overdrive, Math.min(c.speed - FLIGHT.CAP, FLIGHT.HARD_CAP - FLIGHT.CAP));
       return this.field;
     }
-    return null;
+    return g === 1 ? null : this.field.set(0, FLIGHT.GRAVITY * (1 - g), 0);
   }
 
   gain(amount) {
@@ -368,7 +370,8 @@ export class Run {
       const s = g.s + 4;
       level.flown(s, _to);
       _dir.subVectors(level.flown(s + 24, _u), _to).normalize().multiplyScalar(46);
-      _dir.y = Math.max(_dir.y, 11);
+      // The hop back into the air is as high under any gravity.
+      _dir.y = Math.max(_dir.y, 11 * Math.sqrt(level.course.gravity ?? 1));
       flight.reset(_to, _dir);
       this.s = s;
       this.yaw = level.track.yaw(s + 30);

@@ -24,7 +24,7 @@ export function piece(parts, angle = 0.6) {
 
 // The plain copy for Low and for the pointer over the player: one mesh, with what each corner is made of packed
 // into uv.x together with its place on the arrow.
-export const MADE = { stone: 0, blue: 1, gold: 2, rock: 3, crystal: 4, cabinet: 5, tube: 6, iron: 7, lava: 8, paint: 9, wood: 10, rope: 11, steel: 12, earth: 13, cyan: 14, cream: 15, teal: 16 };
+export const MADE = { stone: 0, blue: 1, gold: 2, rock: 3, crystal: 4, cabinet: 5, tube: 6, iron: 7, lava: 8, paint: 9, wood: 10, rope: 11, steel: 12, earth: 13, cyan: 14, cream: 15, ion: 16, alloy: 17, teal: 18 };
 export function plain(layers) {
   return mergeGeometries(Object.entries(layers).flatMap(([made, parts]) => parts.map((part) => {
     const g = part.index ? part.toNonIndexed() : part.clone(), p = g.attributes.position, uv = new Float32Array(p.count * 2);

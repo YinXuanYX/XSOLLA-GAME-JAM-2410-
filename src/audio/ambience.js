@@ -1,8 +1,10 @@
 import { glide } from './mixer.js';
 
 // What you hear standing still. The menu hangs over the first island.
-const PLACES = { menu: 'placeDawn', dawn: 'placeDawn', storm: 'placeStorm', night: 'placeNight', neon: 'placeNeon', ember: 'placeEmber', tide: 'placeTide', gorge: 'placeNight' };
-const PLACE_LEVEL = { placeDawn: 0.1, placeStorm: 0.17, placeNight: 0.2, placeNeon: 0.15, placeEmber: 0.2, placeTide: 0.18 };
+const PLACES = { menu: 'placeDawn', dawn: 'placeDawn', storm: 'placeStorm', night: 'placeNight', neon: 'placeNeon', ember: 'placeEmber', tide: 'placeTide', cosmos: 'placeCosmos', gorge: 'placeNight' };
+const PLACE_LEVEL = { placeDawn: 0.1, placeStorm: 0.17, placeNight: 0.2, placeNeon: 0.15, placeEmber: 0.2, placeTide: 0.18, placeCosmos: 0.2 };
+// How much of the wind there is. In open space it is only what your own speed suggests.
+const AIR = { cosmos: 0.45 };
 
 // Everything that sounds all the time. The nodes are built once and only their parameters move.
 export class Ambience {
@@ -15,6 +17,7 @@ export class Ambience {
     this.wind = this.loop('wind', { spread: 0.7, hz: 400 });
     this.rush = this.loop('rush', { spread: 0.8, hz: 1500 });
     this.places = {};
+    this.air = 1;
   }
 
   // A mono recording heard twice, at two points far apart, is as wide as the sky it was made under.
@@ -45,6 +48,7 @@ export class Ambience {
 
   setPlace(mood) {
     this.place = PLACES[mood];
+    this.air = AIR[mood] ?? 1;
     this.places[this.place] ??= this.loop(this.place, { spread: 0.75 });
     const now = this.mixer.context.currentTime;
     for (const [name, { amp }] of Object.entries(this.places)) glide(amp, name === this.place ? PLACE_LEVEL[name] : 0, 0.8, now);
@@ -54,9 +58,9 @@ export class Ambience {
     const now = this.mixer.context.currentTime;
     const s = moving ? Math.min(1.2, speed / 75) : 0;
     const near = Math.exp(-Math.max(0, altitude) / 45);
-    glide(this.wind.amp, 0.03 + 0.5 * s ** 1.6 + 0.08 * near * s, 0.08, now);
+    glide(this.wind.amp, this.air * (0.03 + 0.5 * s ** 1.6 + 0.08 * near * s), 0.08, now);
     glide(this.wind.hz, 500 + 2600 * s, 0.12, now);
-    glide(this.rush.amp, 0.56 * s ** 2.2, 0.08, now);
+    glide(this.rush.amp, this.air * 0.56 * s ** 2.2, 0.08, now);
     glide(this.rush.hz, 1200 + 9000 * s ** 1.5, 0.12, now);
     for (const rate of this.rush.rates) glide(rate, 0.85 + 0.3 * s, 0.2, now);
     this.reel(this.reels.left, left, s, dt, now);

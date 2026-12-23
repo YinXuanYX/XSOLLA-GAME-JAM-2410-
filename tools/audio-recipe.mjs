@@ -58,6 +58,8 @@ export const SOURCES = {
   ...freesound(400409, 'Flame in night in woods', 'speedyrce'),
   ...freesound(372020, 'Pattaya Beach - Far 02', 'kijjaz'),
   ...freesound(180328, 'Soft Wind Blowing', 'Aeonemi'),
+  ...freesound(332438, 'Rotor done', 'cabled_mess'),
+  ...freesound(253628, 'Compressors #2', 'KingBowser'),
 
   ...instrument('VCSL', 'Idiophones/Struck Idiophones/Hand Chimes', 'sus_C4_r01_main', 'sus_E4_r01_main', 'sus_G#4_r01_main', 'sus_C5_r01_main', 'sus_E5_r01_main', 'sus_G#5_r01_main', 'sus_C6_r01_main'),
   ...instrument('VCSL', 'Idiophones/Struck Idiophones/Glockenspiel', 'glock_medium_G5_01', 'glock_medium_C6_01', 'glock_medium_G6_01'),
@@ -78,6 +80,7 @@ export const SOURCES = {
   ...buckley('Simulacra', 'simulacra', 'library/wp-content/uploads/2025/03/Simulacra.mp3'),
   ...buckley('Ignis', 'ignis', 'library/wp-content/uploads/2024/01/Ignis.mp3'),
   ...buckley('Ride The Wind', 'ride-the-wind', 'library/wp-content/uploads/2025/01/RideTheWind.mp3'),
+  ...buckley('Starfire', 'starfire', 'library/wp-content/uploads/2026/01/Starfire.mp3'),
   ...buckley('Race The Sun', 'race-the-sun', 'library/wp-content/uploads/2022/04/sb_racethesun.mp3'),
   ...buckley('Victor Lux', 'victor-lux', 'library/wp-content/uploads/2023/05/VictorLux.mp3'),
   ...buckley('Jubilee', 'jubilee', 'wp-content/audio/sb_jubilee.mp3'),
@@ -167,6 +170,8 @@ export const SOUNDS = {
   placeNeon: { loop: 9, cross: 1.2, loud: -20, takes: [[[395937, 3.5, 10.3, { hp: 120 }]]] },
   placeEmber: { loop: 8, cross: 1.2, loud: -20, takes: [[[394754, 15.8, 9.3, { hp: 40 }], [400409, 1.8, 9.3, { gain: -2, hp: 300 }]]] },
   placeTide: { loop: 8, cross: 1.4, loud: -20, takes: [[[372020, 18, 9.5, { hp: 80 }]]] },
+  // A rotor close to the microphone and the upper hum of a cooling plant: the engines of a very big ship.
+  placeCosmos: { loop: 9, cross: 1.2, loud: -20, takes: [[[332438, 0.8, 10.3], [253628, 6, 10.3, { gain: 12, hp: 230 }]]] },
 };
 
 // By mood. A track with `then` hands over to that one when it ends, the others start again.
@@ -178,6 +183,8 @@ export const MUSIC = {
   neon: { source: 'Simulacra', from: 0, to: 233.8 },
   ember: { source: 'Ignis', from: 0.2, to: 191.5 },
   tide: { source: 'Ride The Wind', from: 43.5, to: 269.8, fadeIn: 0.5 },
+  // Two bars before the theme comes in, to the end of its last return. It opens at full strength, so it sits lower.
+  cosmos: { source: 'Starfire', from: 90.9, to: 288.9, fadeIn: 0.3, loud: -18.5 },
   gorge: { source: 'Race The Sun', from: 40.1, to: 272, fadeIn: 0.3 },
   // The closing bars of three pieces and the quiet end of a fourth, for how well it went.
   triumph: { source: 'Victor Lux', from: 189.36, to: 202, then: 'menu' },

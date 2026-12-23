@@ -1,8 +1,8 @@
 # Vermilion Rush
 
-Race map 8, slug `canyon`, biome `gorge`. The dam will not hold.
+Race map 9, slug `canyon`, biome `gorge`. The dam will not hold.
 
-Goal: a map that feels like a real place, plays unlike the other six, and has one moment everybody talks about afterwards.
+Goal: a map that feels like a real place, plays unlike the others, and has one moment everybody talks about afterwards.
 
 ## Why this place
 

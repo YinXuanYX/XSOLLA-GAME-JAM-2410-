@@ -20,7 +20,7 @@ const wreck = (at, what, ahead, r, y = 13) => ({ kind: 'wreck', what, from: 1600
 const surge = (at) => ({ from: 1590, to: 3460, speed: 93, at, y: 0, high: 46, length: 90, push: 30, over: 17, depth: 3.5 });
 
 export default {
-  id: 8, name: 'Vermilion Rush', biome: 'gorge', endless: false, race: true, whale: false, birds: 2, mist: false,
+  id: 9, name: 'Vermilion Rush', biome: 'gorge', endless: false, race: true, whale: false, birds: 2, mist: false,
   tagline: 'The dam will not hold.', deathY: 1.7, sight: 430,
   path,
   lanterns: [

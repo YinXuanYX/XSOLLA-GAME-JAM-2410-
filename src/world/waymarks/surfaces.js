@@ -107,6 +107,28 @@ const RECIPES = {
   wayBulb: own(/* glsl */ `
     vec3 v = normalize(cameraPosition - vW); float f = clamp(abs(dot(v, n)), 0.0, 1.0);
     col = vec3(0.3, 0.12, 0.02); rough = 0.08; glow = mix(vec3(1.0, 0.33, 0.04), vec3(1.0, 0.74, 0.38), f * f) * pulse(alongWay(vS)) * 4.6;`),
+  // Dark alloy that has seen some space: hexagonal plates, fine scratches, and a cold rim so that its shape holds
+  // against the black.
+  wayAlloy: own(/* glsl */ `
+    vec4 a = tri(vW, n, 0.10), d = tri(vW, n, 0.62); vec2 q = vS / 1.7, r = vec2(1.0, 1.732), e = mod(q, r) - r * 0.5, h = mod(q - r * 0.5, r) - r * 0.5, c = dot(e, e) < dot(h, h) ? e : h;
+    float near = 1.0 - smoothstep(0.02, 0.10, max(length(dFdx(vS)), length(dFdy(vS)))), cell = max(abs(c.x), dot(abs(c), vec2(0.5, 0.866))), seam = smoothstep(0.455, 0.485, cell) * near * step(0.6, abs(n.z)), chip = smoothstep(0.62, 0.70, a.r * 0.55 + d.r * 0.5);
+    col = mix(vec3(0.050, 0.058, 0.080), vec3(0.105, 0.118, 0.150), a.r) * (0.75 + 0.5 * d.b) * (1.0 - seam * 0.7); col = mix(col, vec3(0.34, 0.36, 0.40), chip * 0.6);
+    metal = 0.75; rough = 0.34 + 0.25 * d.r - chip * 0.1; bump = -seam * 0.03 + d.r * 0.004;
+    vec3 v = normalize(cameraPosition - vW); float rim = pow(1.0 - clamp(abs(dot(v, n)), 0.0, 1.0), 3.0);
+    glow = vec3(0.05, 0.30, 0.44) * (rim * 0.55 + 0.012) + vec3(0.05, 0.55, 0.75) * 0.05 * chevronPulse(vS) * smoothstep(-0.2, 0.8, n.z) * smoothstep(16.0, 9.0, length(vS));`),
+  // Bars of held light, cool at the tail and hot at the tip. Bright lines crawl through them and their edges burn.
+  wayHolo: own(/* glsl */ `
+    float lane = clamp(floor(alongWay(vS) + 0.5), 0.0, 4.0), power = pulse(lane), heat = smoothstep(0.6, 2.6, lane + vS.x * 0.02), spot = length(fwidth(vS));
+    vec3 tint = mix(vec3(0.02, 0.62, 0.95), vec3(1.0, 0.44, 0.06), heat), core = mix(vec3(0.55, 0.95, 1.0), vec3(1.0, 0.82, 0.50), heat);
+    float lines = mix(0.72 + 0.42 * smoothstep(0.25, 0.5, abs(fract(vS.y * 1.9 - uClock.x * 0.8) - 0.5)), 0.93, clamp(spot * 3.0, 0.0, 1.0)), edge = smoothstep(0.55, 1.10, chevronGap(vS));
+    vec3 v = normalize(cameraPosition - vW); float side = 1.0 - clamp(abs(dot(v, n)), 0.0, 1.0);
+    col = tint * 0.10; rough = 0.2; metal = 0.0;
+    glow = mix(tint, core, clamp(power * 0.75 - edge * 0.45, 0.0, 1.0)) * (0.62 + 2.7 * power) * lines * (1.0 + 0.5 * side);`),
+  // The field behind the bars: a faint net of light in dark glass.
+  wayField: own(/* glsl */ `
+    float spot = max(length(dFdx(vS)), length(dFdy(vS))), near = 1.0 - smoothstep(0.04, 0.16, spot); vec2 g = abs(fract(vS / 1.1) - 0.5); float net = smoothstep(0.455, 0.49, max(g.x, g.y)) * near;
+    float spill = smoothstep(2.4, 0.4, chevronGap(vS)) * chevronPulse(vS), heat = smoothstep(-2.0, 6.0, vS.x);
+    col = vec3(0.006, 0.010, 0.018); rough = 0.12; metal = 0.0; glow = vec3(0.01, 0.10, 0.16) * (0.10 + net * 0.9) + mix(vec3(0.01, 0.22, 0.36), vec3(0.42, 0.15, 0.02), heat) * spill * 0.55;`),
   // Only drawn on Low and Ultra Low, by the material below.
   wayPlain: own('col = vec3(0.3);'),
 };
@@ -114,10 +136,11 @@ const RECIPES = {
 // Low: one colour for each corner, one draw for a whole arrow.
 const PAINT = {
   stone: [0.72, 0.66, 0.56], blue: [0.020, 0.075, 0.36], gold: [1.0, 0.60, 0.17], rock: [0.20, 0.25, 0.36], crystal: [0.05, 0.42, 0.85], cabinet: [0.055, 0.060, 0.080], tube: [1.0, 0.50, 0.10], iron: [0.050, 0.046, 0.050],
-  lava: [1.4, 0.52, 0.07], paint: [0.88, 0.235, 0.045], wood: [0.36, 0.29, 0.21], rope: [0.36, 0.29, 0.18], steel: [0.20, 0.19, 0.19], earth: [0.11, 0.10, 0.12], cyan: [0.08, 0.85, 1.15], cream: [0.95, 0.89, 0.74], teal: [0.015, 0.190, 0.200],
+  lava: [1.4, 0.52, 0.07], paint: [0.88, 0.235, 0.045], wood: [0.36, 0.29, 0.21], rope: [0.36, 0.29, 0.18], steel: [0.20, 0.19, 0.19], earth: [0.11, 0.10, 0.12], cyan: [0.08, 0.85, 1.15], cream: [0.95, 0.89, 0.74],
+  ion: [0.06, 0.74, 1.10], alloy: [0.070, 0.080, 0.110], teal: [0.015, 0.190, 0.200],
 };
 // How much of the colour is its own light at rest, and how much more the running light adds.
-const SHINE = { gold: [0.12, 0.8], crystal: [0.5, 1.7], tube: [0.45, 1.7], lava: [0.9, 0.7], cyan: [1, 0], cream: [0.05, 0.5] };
+const SHINE = { gold: [0.12, 0.8], crystal: [0.5, 1.7], tube: [0.45, 1.7], lava: [0.9, 0.7], cyan: [1, 0], cream: [0.05, 0.5], ion: [0.45, 1.7] };
 const names = Object.entries(MADE).sort((a, b) => a[1] - b[1]).map(([name]) => name);
 const list = (of) => names.map(of).join(', ');
 let low = null;

@@ -256,7 +256,7 @@ count(n)            // 3, 2, 1 and 0 for go
 launch()  tow()  slingshot()  relic()  item(kind)  useItem(kind, near)   // near 0..1: how close the user is
 struck(kind)  blocked()  place(better)   // better: true gained a place, false lost one
 lastCall()  drawTick(progress)  podium(place)
-// moods 'neon', 'ember' and 'tide', one for each new map
+// moods 'neon', 'ember', 'tide', 'cosmos' and 'gorge', one for each new map
 ```
 
 ### Race maps, `src/world/maps/<slug>/`
@@ -266,7 +266,8 @@ lastCall()  drawTick(progress)  podium(place)
 | Neon Meridian | `skyline` | 5 | `neon` | A megacity at night in the rain, above its own smog |
 | Cinder Maw | `caldera` | 6 | `ember` | A volcano's crater at dusk, over a live lava lake |
 | Azure Teeth | `lagoon` | 7 | `tide` | Limestone karsts in a clear tropical bay, late morning |
-| Vermilion Rush | `canyon` | 8 | `gorge` | Red mesas, a slot canyon and a dammed gorge in late sun. `docs/VERMILION.md` has the design |
+| Nebula Reach | `cosmos` | 8 | `cosmos` | An asteroid belt off a ringed giant, and through a dreadnought a kilometre long |
+| Vermilion Rush | `canyon` | 9 | `gorge` | Red mesas, a slot canyon and a dammed gorge in late sun. `docs/VERMILION.md` has the design |
 
 - `course.js` is the default export of a course, the same shape as in `src/world/courses.js`, plus `race: true`, `relics: [s, ...]`, `deathY`, `birds: 0..3`, `whale: false`, `mist: false`. It registers its own prefabs with `registerPrefab`. The server imports it in Node, so no DOM and no WebGL.
 - Prefab extras: `coarse` (metres, builds a simple version for far away), `clearance` (metres the flown line keeps from it), `green`, `lethal`, `hookable`, `light` (one plain mesh, `{ kind, geometry }`, that stands in for all of a prefab's meshes on Low). Prop option `frame: true` centres something you fly through on the flown line.
@@ -275,11 +276,12 @@ lastCall()  drawTick(progress)  podium(place)
 - Every race map has a signature: something you can only do there, that changes how you race it. The rules live in `Racer`, a map only lists them in its course and draws them in its decor. They run on race time, so everyone sees the same thing at the same moment.
   - `rides: [{ from, to, r, u, speed, every, phase }]` something that travels along the course at `speed` from `from` to `to`, again every `every` seconds. Hook it and it slings you forward harder than a rival does. Draw it at `run.rides[i].position` while `run.rides[i].out` is false.
   - `pads: [{ s, r, u, radius, kick, lift, column, beat }]` a place that throws you: `kick` m/s along the course, or along `way: [x, y, z]` where the course bends off, `lift` m/s up. `column` makes it that many metres tall. `beat: { every, on, phase }` makes it fire only part of the time. `onBeat(beat, run.time)` from `src/race/Racer.js` says when. Positions are in `level.pads`. The racer emits `pad { index, pad }`.
-  - A ride may have `floor`: below that height it lets go of you, so it never drags anyone into the water.
+  - A ride may have a fixed height `y`, for what floats. A ride may have `floor`: below that height it lets go of you, so it never drags anyone into the water.
   - A beat may change once: `beat: { every, on, phase, then: { from: 32, every, on, phase } }`, for an eruption late in the race.
   - `turn: { at, title, line }` tells everyone at race time `at` that the race has changed, to go with a beat's `then`. The racer emits `turn`.
-  - `waves: [{ from, to, speed, at, every, y, high, length, push, over }]` a front that rolls down the course from race time `at`. Whoever is on its face, up to `length` metres in front of it and lower than `high`, is carried along. The face holds up whoever sinks into it. With a `depth` the water stays that much higher behind it, and falling into it counts as a fall (`run.floor`). `run.waves[i]` has `s`, `out` and `on`. The racer emits `swell` when one is 150 m behind and `surf` when it has you.
+  - `waves: [{ from, to, speed, at, every, y, high, length, push, over }]` a front that rolls down the course from race time `at`. Whoever is on its face, up to `length` metres in front of it and lower than `high`, is carried along. The face holds up whoever sinks into it. With a `depth` the water stays that much higher behind it, and it throws back out whoever falls in, slower and out of rhythm (`run.water`, and the event `toss`). `run.waves[i]` has `s`, `out` and `on`. The racer emits `swell` when one is 150 m behind and `surf` when it has you.
   - A gate may have `r`, `u` and `radius`, and `also: [{ r, u, radius }]` for more rings at the same distance where the route parts. Any of them counts.
+  - `gravity: 0.45` makes everything on the map fall at that share of the usual pull, for people, bots and the hop after a respawn alike. `Run` adds the difference to the wind it hands to `Flight`, so the flight model itself stays as it is. Left out, it is 1. Bots have no special case for it, so fly a light map with `npm run pilot` at every skill.
   - `skim: { y, high }` flying fast below `high` metres over `y` fills Flow and lifts top speed by 6 m/s. `run.skim` is 0..1 for spray and glow.
 - `baked.json` comes from `node tools/pilot.mjs <id> --bake`.
 
