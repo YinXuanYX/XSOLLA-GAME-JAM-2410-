@@ -26,6 +26,8 @@ import { ChaseCamera, Director, fovFor } from './game/camera.js';
 import { Effects } from './game/effects.js';
 import { Ghost, Recorder, Save, medalFor, nextMedal, slotOf } from './game/save.js';
 import { moveIn } from './game/moved.js';
+import { Profile } from './game/profile.js';
+import { Account } from './game/account.js';
 import { Avatar } from './actors/Avatar.js';
 import { AudioEngine } from './audio/AudioEngine.js';
 import { UI } from './ui/UI.js';
@@ -58,6 +60,7 @@ const ghostAvatar = new Avatar({ ghost: true });
 const audio = new AudioEngine();
 const save = new Save();
 await moveIn(save, COURSE_LIST);
+const profile = new Profile();
 const recorder = new Recorder();
 const lightning = new Lightning();
 scene.add(effects.root, avatar.object3D, avatar.scarf.mesh);
@@ -85,7 +88,7 @@ const ui = new UI({
   onRestart: () => restart(),
   onResume: () => resume(),
   onMenu: () => menu(),
-  onSettings: (s) => { save.settings = { ...s }; save.write(); applySettings(); },
+  onSettings: (s) => save.change(s),
   onHover: (id) => { audio.uiMove(); if (state.mode === 'menu' && Number.isFinite(id)) queuePreview(id); },
   onSelect: () => { audio.unlock(); audio.uiSelect(); },
   onLook: (dx, dy) => {
@@ -97,6 +100,12 @@ const ui = new UI({
   onRace: (action, data) => race.act(action, data),
 });
 ui.setInput(handheld ? 'touch' : 'mouse');
+const account = new Account({ save, profile, courses: COURSE_LIST, mouse: () => ui.input === 'mouse' });
+// Settings and records change here, in another tab or on another device.
+save.listen((what) => {
+  if (what === 'settings') applySettings();
+  else if (state.mode === 'menu' && !state.loading && ['title', 'courses'].includes(ui.$('.menu').dataset.view) && !ui.root.matches('.sheet-open, .editing')) showMenu();
+});
 
 const PRESS = { burst: () => { mouse.burst = true; }, item: () => { mouse.item = true; }, restart, gate: () => state.run.reset(), pause };
 const KEYS = { Space: 'burst', KeyR: 'restart', KeyF: 'gate', Escape: 'pause', KeyP: 'pause', KeyC: 'item' };
@@ -305,8 +314,10 @@ function menu() {
   if (state.level?.endless || !state.level) load(1);
   attract();
   audio.setMood('menu');
-  ui.showMenu({ courses: COURSE_LIST, records: save.records, settings: save.settings });
+  showMenu();
 }
+
+function showMenu() { ui.showMenu({ courses: COURSE_LIST, records: save.records, settings: save.settings }); }
 
 async function play(id) {
   if (state.loading) return;
@@ -405,7 +416,8 @@ function restart() {
   stage();
   recorder.clear();
   const record = save.records[slotOf(level.course)];
-  state.ghost = record?.ghost ? new Ghost(record.ghost) : null;
+  // An Endless run only keeps its ghost for the server to check. Nobody flies against it.
+  state.ghost = record?.ghost && !level.endless ? new Ghost(record.ghost) : null;
   if (state.pilot) state.pilot = new Pilot(run, { skill: Number(params.get('auto')) || 1, seed: 5 });
   ghostAvatar.setVisible(Boolean(state.ghost));
   if (state.ghost) ghostAvatar.reset(drawn, level.spawnYaw);
@@ -584,8 +596,10 @@ function complete(e) {
   const { run, level } = state, { course } = level;
   const value = level.endless ? Math.round(e.distance) : run.time;
   const before = save.records[slotOf(course)];
-  const ghost = level.endless ? null : recorder.data.slice();
-  const { better, medal } = save.submit(course, value, run.splits.slice(), ghost);
+  // The autopilot is no player, so its runs stay out of accounts. Our own browser checks need them there.
+  const auto = Boolean(state.pilot) && !import.meta.env.DEV;
+  const { better, medal, run: flown } = save.submit(course, value, run.splits.slice(), recorder.data.slice(), auto);
+  const placed = account.finish(course, flown);
   const shown = level.endless ? medalFor(course, value) : medal;
   state.mode = 'finishing';
   state.slow = 0.22;
@@ -599,7 +613,7 @@ function complete(e) {
     const next = COURSE_LIST[(COURSE_LIST.findIndex((c) => c.id === course.id) + 1) % COURSE_LIST.length].id;
     ready(next);
     ui.showResults({
-      course, time: run.time, best: before?.best ?? null, isBest: better, medal: shown, nextMedal: nextMedal(course, value),
+      course, placed, time: run.time, best: before?.best ?? null, isBest: better, medal: shown, nextMedal: nextMedal(course, value),
       splits: run.splits.map((time, i) => ({ time, delta: before?.splits?.[i] === undefined ? null : time - before.splits[i] })),
       topSpeed: run.topSpeed, bestFlow: run.bestFlow, falls: run.falls, motes: run.motes, totalMotes: level.motes.length,
       distance: Math.round(run.farthest), nextCourseId: next,
@@ -782,9 +796,7 @@ function loop(now) {
   if (state.adaptive && state.mode === 'playing' && state.run.state === 'running' && document.visibilityState === 'visible') {
     const change = state.auto.sample(ms, state.limit === 'off' ? 0 : 1000 / Number(state.limit));
     if (change?.tier) {
-      save.settings.autoPreset = change.tier;
-      save.settings.autoScale = change.scale;
-      save.write();
+      save.change({ autoPreset: change.tier, autoScale: change.scale });
       applySettings();
     } else if (change) {
       pipeline.dynamic = change.scale;
@@ -943,7 +955,7 @@ function bench(id = 1, from = 200, n = 90) {
 }
 
 const race = new RaceMode({
-  state, ui, audio, chase, effects, avatar, camera, scene, pipeline, drawn, ready, load, stage, takeOver,
+  profile, state, ui, audio, chase, effects, avatar, camera, scene, pipeline, drawn, ready, load, stage, takeOver,
   // `?auto=0.8` lets a bot fly the local racer too. The race tests use it.
   run(run) {
     state.run = run;
@@ -962,7 +974,7 @@ const race = new RaceMode({
   compile: settle,
 });
 
-window.game = { race, bench, strike, lightning, state, play, menu, restart, seek, view, chase, pipeline, atmosphere, renderer, scene, camera, audio, ui, save, avatar, THREE };
+window.game = { race, bench, strike, lightning, state, play, menu, restart, seek, view, chase, pipeline, atmosphere, renderer, scene, camera, audio, ui, save, profile, account, avatar, THREE };
 
 function measureBoot() {
   const gl = renderer.getContext(), pixel = new Uint8Array(4), times = [];
@@ -994,6 +1006,7 @@ if (softwareRenderer(gpu)) {
 const remembered = save.settings.autoGPU === gpu ? save.settings.autoPreset : null;
 save.settings.autoPreset = startingPreset(gpu, 15, remembered, handheld);
 applySettings();
+account.start();
 // Learn the display rate, but never wait on a tab that is in the background.
 const hz = await new Promise((done) => {
   const stamps = [];
@@ -1007,8 +1020,9 @@ const bootMs = !remembered && state.adaptive ? measureBoot() : 15;
 const initial = startingPreset(gpu, bootMs, remembered, handheld);
 const previousScale = remembered === initial ? save.settings.autoScale : 1;
 state.auto = new AutoQuality(initial, hz, [0.84, 0.72].includes(previousScale) ? previousScale : 1);
-Object.assign(save.settings, { autoGPU: gpu, autoPreset: initial, autoScale: state.auto.scale });
-if (state.adaptive) save.write();
+const found = { autoGPU: gpu, autoPreset: initial, autoScale: state.auto.scale };
+Object.assign(save.settings, found);
+if (state.adaptive) save.change(found);
 applySettings();
 if (params.has('course')) await play(Number(params.get('course')));
 else menu();

@@ -1,48 +1,158 @@
-const KEY = 'soar.v5';
+import { normalise } from '../ui/layout.js';
+import { Owned, same } from './owned.js';
+
 export const DEFAULT_SETTINGS = { sensitivity: 1, master: 0.8, music: 0.7, sfx: 0.9, fov: 68, invertY: false, shake: 1, quality: 'auto', fps: false, frameLimit: 'off',
   touchSensitivity: 1, touchOpacity: 0.7, touchAssist: 0.5, haptics: true, orientation: 'landscape', touchLayout: null };
-const RANK = ['none', 'bronze', 'silver', 'gold', 'author'];
+const PARDON = 7 * 86400e3; // a refused run may be offered again after this long, in case the referee was wrong
 
-function read() {
-  try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; }
+const within = (min, max) => (v) => (Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : undefined);
+const flag = (v) => (typeof v === 'boolean' ? v : undefined);
+const oneOf = (...list) => (v) => (list.includes(v) ? v : undefined);
+// `normalise` builds a whole layout from anything, so whatever comes in, the same few numbers come out.
+const layout = (v) => (v === null ? null : typeof v === 'object' && !Array.isArray(v) ? normalise(v) : undefined);
+
+// The settings that belong to the account, each with what it may be. The ranges are those of the sliders in Settings.js.
+// Everything else describes the device: a phone and a PC want different graphics.
+const SHARED = {
+  sensitivity: within(0.2, 3), invertY: flag, fov: within(60, 110), shake: within(0, 1),
+  master: within(0, 1), music: within(0, 1), sfx: within(0, 1),
+  touchSensitivity: within(0.3, 3), touchAssist: within(0, 1), touchOpacity: within(0.2, 1), haptics: flag,
+  orientation: oneOf('auto', 'landscape', 'portrait'), touchLayout: layout,
+};
+export const SHARED_SETTINGS = Object.keys(SHARED);
+
+// Raw JSON in, only known shared settings with sane values out. The server uses it too.
+export function cleanSettings(raw) {
+  const clean = SHARED_SETTINGS.map((key) => [key, Object.hasOwn(raw ?? {}, key) ? SHARED[key](raw[key]) : undefined]);
+  return Object.fromEntries(clean.filter(([, value]) => value !== undefined));
 }
+
+const pick = (settings, wanted) => Object.fromEntries(Object.entries(settings ?? {}).filter(([key]) => wanted(key)));
+const ofDevice = (settings) => pick(settings, (key) => !Object.hasOwn(SHARED, key));
 
 // Where a course keeps its record. A redrawn route gets a new `slot`, so old times and ghosts are never raced on it.
 export const slotOf = (course) => course.slot ?? course.id;
 
 const improves = (course, value, best) => (course.endless ? value > best : value < best);
+// Any flown run counts for more than one of the autopilot, whatever the clock says.
+const beats = (course, run, old) => !old || (Boolean(run.auto) === Boolean(old.auto) ? improves(course, run.best, old.best) : !run.auto);
 
-export class Save {
-  constructor() {
-    const data = read();
-    this.blank = !data.settings;
-    this.settings = { ...DEFAULT_SETTINGS, ...data.settings };
-    this.records = data.records ?? {};
+function pool(ours = {}, theirs = {}, courses) {
+  const all = { ...theirs, ...ours };
+  for (const course of courses) {
+    const slot = slotOf(course);
+    if (theirs[slot] && beats(course, theirs[slot], ours[slot])) all[slot] = theirs[slot];
+  }
+  return all;
+}
+
+// Settings and best runs. A record is { best, medal, splits, ghost }, with `auto` when the autopilot flew it and
+// `refused` with the time the server's referee turned it down.
+export class Save extends Owned {
+  #stored;
+  plain = cleanSettings(DEFAULT_SETTINGS);
+
+  constructor(storage) {
+    super('soar.v5', storage);
+    this.#load(this.read().settings);
+    this.refresh();
   }
 
-  write() {
-    try { localStorage.setItem(KEY, JSON.stringify({ settings: this.settings, records: this.records })); } catch { /* private mode: play on without saving */ }
+  #load(settings) {
+    this.settings = { ...DEFAULT_SETTINGS, ...settings };
+    this.#stored = { ...this.settings };
+  }
+
+  view(all) {
+    const part = this.part(all, this.owner), shared = { ...this.plain, ...this.pick(part) };
+    this.settings = { ...this.settings, ...shared };
+    Object.assign(this.#stored, shared);
+    this.records = part.records ?? {};
+    this.heard = part.heard;
+    return { settings: this.settings, records: Object.entries(this.records).map(([slot, { best, medal }]) => [slot, best, medal]) };
+  }
+
+  // Takes one setting or all of them. Only those that differ from what this tab last stored are written, so a tab that
+  // was open all along does not undo what another one changed.
+  change(settings) {
+    const changed = pick(settings, (key) => !same(settings[key], this.#stored[key]));
+    if (!Object.keys(changed).length) return;
+    this.edit((all) => {
+      const part = this.part(all, this.owner);
+      all.settings = { ...all.settings, ...ofDevice(changed) };
+      part.settings = { ...part.settings, ...cleanSettings(changed) };
+      this.settings = { ...this.settings, ...changed };
+      Object.assign(this.#stored, changed);
+    });
   }
 
   // Takes in a save from somewhere else. Where both have a record, the better one stays.
   adopt(other, courses) {
-    if (this.blank) this.settings = { ...DEFAULT_SETTINGS, ...other.settings };
-    for (const course of courses) {
-      const slot = slotOf(course), theirs = other.records?.[slot], ours = this.records[slot];
-      if (theirs && (!ours || improves(course, theirs.best, ours.best))) this.records[slot] = theirs;
-    }
-    this.write();
+    this.edit((all) => {
+      if (!all.settings) this.#load(all.settings = { ...other.settings });
+      const part = this.part(all, this.owner);
+      part.records = pool(part.records, other.records, courses);
+    });
   }
 
-  // Returns the record before this run plus whether this run beat it.
-  submit(course, value, splits, ghost) {
-    const old = this.records[slotOf(course)];
-    const better = !old || improves(course, value, old.best);
-    const medal = medalFor(course, value);
-    if (better) this.records[slotOf(course)] = { best: value, medal, splits, ghost };
-    else if (RANK.indexOf(medal) > RANK.indexOf(old.medal)) old.medal = medal;
-    this.write();
-    return { old, better, medal };
+  // Returns the record before this run, whether this run beat it, and the run as Account wants it. `auto` marks a run of
+  // the autopilot, which stays on this device.
+  submit(course, value, splits, ghost, auto = false) {
+    const slot = slotOf(course), medal = medalFor(course, value), run = { best: value, medal, splits, ghost, ...(auto && { auto }) };
+    const old = this.edit((all) => {
+      const records = this.part(all, this.owner).records ??= {}, before = records[slot];
+      if (beats(course, run, before)) records[slot] = run;
+      return before;
+    });
+    return { old, better: beats(course, run, old), medal, run };
+  }
+
+  // The best runs the server lacks and can check. It needs the ghost for that.
+  missing(player, courses, now) {
+    const { records = {} } = this.part(this.read(), player.id);
+    return courses.map((course) => ({ course, run: records[slotOf(course)] })).filter(({ course, run }) =>
+      run?.ghost?.length && !run.auto && !(now - run.refused < PARDON) && beats(course, run, player.runs?.[slotOf(course)]));
+  }
+
+  refuse(id, course, { best }, now) {
+    this.edit((all) => {
+      const record = this.part(all, id).records?.[slotOf(course)];
+      if (record?.best === best) record.refused = now;
+    });
+  }
+
+  // ---- how Owned keeps settings and records apart by player ----
+
+  get mine() { return cleanSettings(this.settings); }
+  pick(part) { return cleanSettings(part.settings); }
+  put(part, facts) { part.settings = { ...ofDevice(part.settings), ...facts }; }
+  said(player) { return cleanSettings(player.settings); }
+  // Always the whole set, because the server keeps what it gets.
+  pack(facts, keys, heard) { return { settings: pick(facts, (key) => keys.includes(key) || Object.hasOwn(heard ?? {}, key)) }; }
+  after(mine, id) { return id === null ? mine : {}; }
+
+  hand(all, id, courses) {
+    const from = all.owner ?? null, { records } = all, back = all.away?.[id]?.records;
+    super.hand(all, id);
+    if (from === id) return;
+    if (from !== null) all.away[from].records = records;
+    all.records = pool(back, from === null ? records : {}, courses);
+  }
+
+  join(part, { runs }, courses) {
+    part.records ??= {};
+    for (const course of courses) {
+      const slot = slotOf(course), run = runs?.[slot];
+      if (run && beats(course, run, part.records[slot])) part.records[slot] = { best: run.best, medal: medalFor(course, run.best), splits: run.splits ?? [], ghost: run.ghost ?? null };
+    }
+  }
+
+  empty(part, { runs }, courses) {
+    for (const course of courses) {
+      const slot = slotOf(course), record = part.records?.[slot], run = runs?.[slot];
+      if (record && run && !beats(course, record, run)) delete part.records[slot];
+    }
+    return !Object.keys(part.records ?? {}).length;
   }
 }
 

@@ -10,9 +10,11 @@ Playing never needs an account. A guest keeps everything in the browser, as befo
 | --- | --- | --- |
 | Name, colour, look, flying lessons | `Profile`, `src/game/profile.js` | `soar.racer` |
 | Settings, best runs | `Save`, `src/game/save.js` | `soar.v5` |
-| Who is signed in, what the server has not heard yet | `Account`, `src/game/account.js` | `soar.account` |
+| How things stand with the server, and who is still being signed out | `Account`, `src/game/account.js` | `soar.account` |
 
 `Account` copies between those two and the server. Nothing else on the page talks to `/api/`.
+
+Both keys also say whose they are. `owner` is the player's id, or missing for a guest. `heard` is the server's copy as the page last knew it, and what differs from it is what the server has not heard yet. `away` holds what other players left in this browser. All of it is written in one go, so a page that closes halfway cannot mix two players up. `src/game/owned.js` does this for both.
 
 On the server, `server/accounts.js` answers `/api/`, `server/store.js` keeps the SQLite file, `server/google.js` talks to Google and `server/referee.js` checks flights. They run inside the race server.
 
@@ -32,11 +34,15 @@ Google only. There are no passwords, so there are none to leak or reset. The ser
 | `popup` | `/signed-in.html` | `/signed-in.html?no` |
 | a place | `/?open=<place>` | `/?open=<place>&signin=no` |
 
+The game does not hear from the small window itself, because Google's pages cut the link between the two. `/signed-in.html` says `signed-in` or `not-signed-in` on a BroadcastChannel named `soar`, and every open tab of the game asks who is here now. Tabs say `turned` there when they give the browser to somebody else.
+
 The cookie is `__Host-soar`: `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`. On plain http, which is only the dev server, it is `soar` without `Secure`. A session lasts 180 days from the last visit.
 
 ## The API
 
 Everything is JSON with `cache-control: no-store`. An error is a status and `{ "error": "<code>" }`. Anything but a GET needs `content-type: application/json` when it has a body, and an `Origin` header that is this site.
+
+The page sends `soar-player: <id>` with everything but `GET /api/me`: the player it speaks for. Another tab may have let somebody else in since, and then the cookie is theirs. When the two differ the answer is 401 `guest` and nothing happens.
 
 | Request | Body | Answer |
 | --- | --- | --- |
@@ -69,11 +75,14 @@ Everything is JSON with `cache-control: no-store`. An error is a status and `{ "
 
 What is on the page meets what is on the server each time the page opens, right after signing in, and when the line comes back. The result is the same however often it runs.
 
-- **A save belongs to one player.** Records made as a guest go to whoever signs in first. If the browser holds another player's records, they are put away and nothing of theirs is sent.
-- **Best runs:** the better one stays on both sides. A run the server lacks is sent with its ghost.
-- **Name, colour, look and settings:** the server's copy wins, unless this page changed them and could not say so yet. An account that has none takes the page's.
-- **Graphics stay on the device.** Quality, frame limit, FPS counter and what Auto found out about the graphics card are never sent, because a phone and a PC want different ones.
-- **Signing out** sends what is left, ends the session on the server, and gives the browser back to a new guest. Settings stay. A record the server does not have stays too.
+- **A save belongs to one player.** Records made as a guest go to whoever signs in first. If the browser holds another player's records, they are put away and nothing of theirs is sent or shown until that player is back.
+- **Best runs:** the better one stays on both sides. A run the server lacks is sent with its ghost. An old Endless record without one stays in the browser.
+- **A refused run** stays in the browser and is not sent again for a week. After that the referee may have learned better.
+- **Name, colour, look and settings:** the server's copy wins, unless this page changed them and could not say so yet. This goes for each setting by itself, so two devices can change different ones. What an account does not have yet it takes from the page, but only what somebody chose there: a default is no choice, and would overrule what was set up on another device.
+- **Graphics stay on the device.** Quality, frame limit, FPS counter and what Auto found out about the graphics card are never sent, because a phone and a PC want different ones. `SHARED_SETTINGS` in `save.js` lists what is, and `cleanSettings` is the only way in, on both sides.
+- **Signing out** sends what is left, ends the session on the server, and gives the browser back to a new guest with a new name. Settings stay. Without a connection the page is a guest's at once, and the rest follows when the line is back. What the server does not have by then, like a refused run, is put away for that player and not shown to the next one.
+- **A session that ended elsewhere** makes the page a guest's too, with everything of the player put away.
+- **Deleting the account** leaves name, settings and records in this browser, as a guest's.
 
 ## The leaderboard
 
@@ -90,6 +99,8 @@ The page sends the flight's ghost: the position 12 times a second, in decimetres
 - does not begin at the start,
 - moves faster than anything in the game can, apart from a fall, which goes back to the last gate,
 - misses a gate, passes them out of order, or does not reach the line or the distance it claims.
+
+The autopilot (`?auto=1`) flies well enough to pass, so the page marks its runs with `auto` and never sends them. They stay in the browser until a flown run replaces them, whatever its time. In a dev build they count like any other, because our browser checks fly with it.
 
 This stops typed-in times and edited clocks. Someone who writes a program to draw a believable flight can still cheat, as in any game that runs on the player's own machine.
 
