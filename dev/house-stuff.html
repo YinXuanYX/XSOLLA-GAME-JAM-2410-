@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><title>House materials</title><style>body { margin: 0; background: #222; } canvas { display: block; }</style></head>
+  <body><script type="module">
+    // Every picture of the stack side by side, two tiles by two, to see that they repeat without a seam.
+    import * as THREE from 'three';
+    import { LAYERS, MOST, drawStuff } from '../src/world/maps/house/stuff.js';
+    const n = 8, cell = 240, rows = Math.ceil(LAYERS / n), renderer = new THREE.WebGLRenderer({ preserveDrawingBuffer: true }); renderer.setSize(n * cell, rows * cell); document.body.append(renderer.domElement);
+    const t = performance.now(), stack = drawStuff(renderer, 1024); renderer.getContext().finish(); console.warn(`drawn in ${(performance.now() - t).toFixed(0)} ms`);
+    const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { t: { value: stack.texture } }, vertexShader: 'out vec2 v; void main() { v = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: `precision highp sampler2DArray; uniform sampler2DArray t; in vec2 v; out vec4 o; void main() { vec2 p = vec2(v.x, 1.0 - v.y) * vec2(${n}.0, ${rows}.0); vec2 i = floor(p), f = fract(p); f.y = 1.0 - f.y; float zoom = ${new URLSearchParams(location.search).get('zoom') ?? '2.0'}; vec4 c = texture(t, vec3(f * zoom, i.y * ${n}.0 + i.x)); o = vec4(pow(c.rgb * c.rgb * ${MOST} * 0.62, vec3(1.0 / 2.2)), 1.0); }` });
+    renderer.setRenderTarget(null); renderer.render(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m), new THREE.Camera()); window.ready = true;
+  </script></body>
+</html>
