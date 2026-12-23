@@ -3,8 +3,19 @@
 //   view=game|back|front|side|left|three|top|face|pack|feet   t=seconds simulated before freezing   fps=60
 //   sheet=pose,pose&views=view,view   contact sheet      mood=day|storm|night   ghost=1   flow=0..1
 //   fov=75  yaw=degrees  dist=metres  bg=sky|cloud|grass  turntable=1
+//   skin=midnight  crest=horns  scarf=dots  color=0..7  own (their colour, not red and blue)  team=0..7 (dressed for a race)
+//   over=skin,crest,scarf,team   one tile for each of them   cols=tiles in a row   plain (no names on the tiles)
+//   air=dawn|storm|night|<a map's biome>  the game's own light, sky and picture   quality=ultra|high|medium|low|ultraLow
+//   crowd=metres,metres   seven rivals as a race draws them, that far ahead
 import * as THREE from 'three';
 import { Avatar } from '../src/actors/Avatar.js';
+import { CRESTS, SCARVES, SKINS, cleanLook } from '../src/net/looks.js';
+import { COLORS, packMotion, unpackMotion } from '../src/net/protocol.js';
+import { Rivals } from '../src/race/Rivals.js';
+import { MOODS as AIRS, Atmosphere } from '../src/render/atmosphere.js';
+import { setLightMaterial } from '../src/render/light.js';
+import { Pipeline } from '../src/render/pipeline.js';
+import { resolveQuality } from '../src/render/quality.js';
 
 const params = new URLSearchParams(location.search);
 const num = (k, d) => (params.has(k) ? Number(params.get(k)) : d);
@@ -52,14 +63,61 @@ sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 40 });
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.015;
-scene.add(sun, sun.target, new THREE.HemisphereLight(MOODS.sky, MOODS.ground, MOODS.hemi));
+const air = params.has('air') && AIRS[params.get('air')], quality = resolveQuality({ quality: params.get('quality') || 'high' });
+let atmosphere, pipeline;
+if (air) {
+  sky.removeFromParent();
+  atmosphere = new Atmosphere(scene, renderer);
+  pipeline = new Pipeline(renderer, scene, new THREE.PerspectiveCamera());
+  if (quality.light) atmosphere.setLight(quality);
+  atmosphere.setShadowQuality(quality.shadow, quality.radius);
+  atmosphere.setMood(air);
+  pipeline.setQuality(quality);
+  pipeline.setMood(air);
+} else scene.add(sun, sun.target, new THREE.HemisphereLight(MOODS.sky, MOODS.ground, MOODS.hemi));
 
 const floor = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 0.5, 64), new THREE.MeshStandardMaterial({ color: 0xe6dfd2, roughness: 0.8 }));
 floor.receiveShadow = true;
 scene.add(floor);
 
 const avatar = new Avatar({ ghost: params.has('ghost') });
-scene.add(avatar.object3D, ...avatar.worldObjects);
+avatar.setQuality(quality);
+if (air) avatar.bodyMaterial.userData.uniforms.uDetail.value = quality.detail;
+for (const mesh of [avatar.body, avatar.scarf.mesh]) setLightMaterial(mesh, quality);
+scene.add(avatar.object3D, avatar.scarf.mesh);
+if (avatar.trails) (pipeline?.fx ?? scene).add(avatar.trails.mesh);
+
+const wanted = cleanLook({ skin: params.get('skin'), crest: params.get('crest'), scarf: params.get('scarf'), duo: !params.has('own') });
+function dress({ team, ...look }) {
+  avatar.wear({ ...wanted, ...look }, num('color', 0));
+  avatar.setTeam(team === undefined ? null : new THREE.Color(COLORS[team].hex));
+}
+const race = params.has('team') ? { team: num('team', 0) } : {};
+dress(race);
+
+// Seven rivals, side by side at each distance, with no server behind them.
+const far = params.get('crowd')?.split(',').map(Number);
+let rivals;
+if (far) {
+  const nothing = { reset() {}, feed() {}, spray() {}, ring() {} };
+  rivals = new Rivals({ scene, fx: pipeline?.fx ?? scene, wakes: nothing, effects: nothing });
+  rivals.setQuality(quality);
+  const pick = (list, key, i) => (params.get('over')?.includes(key) ? list[i % list.length].id : wanted[key]);
+  rivals.seat(Array.from({ length: 7 }, (_, i) => ({ id: i + 1, color: i, racing: true, look: { skin: pick(SKINS, 'skin', i), crest: pick(CRESTS, 'crest', i), scarf: pick(SCARVES, 'scarf', i) } })), 0);
+}
+let clock = 0;
+function fly(dt) {
+  clock += dt * 1000;
+  const h = (side) => ({ x: state.hooks[side].anchor.x, y: state.hooks[side].anchor.y, z: state.hooks[side].anchor.z });
+  const flags = (state.hooks.left.active ? 1 : 0) + (state.hooks.right.active ? 2 : 0) + (state.grounded ? 4 : 0);
+  const snaps = Array.from({ length: 7 }, (_, i) => {
+    const d = far[i % far.length], p = state.position;
+    return { id: i + 1, t: clock, flags, position: { x: p.x + ((i % 4) - 1.5) * d * 0.42, y: p.y + (i > 3 ? 1 : -0.4) * d * 0.24, z: p.z - d }, velocity: state.velocity, yaw: state.yaw, s: 0, flow, left: h('left'), right: h('right') };
+  });
+  rivals.push(unpackMotion(packMotion(1, snaps), 1), clock);
+  rivals.move(dt, clock);
+  rivals.draw(dt, camera);
+}
 
 const state = {
   position: new THREE.Vector3(), velocity: new THREE.Vector3(), yaw: 0, pitch: 0, grounded: false, flow, burst: 0,
@@ -115,6 +173,7 @@ const VIEWS = {
 };
 
 const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 900);
+if (pipeline) { pipeline.camera = camera; camera.near = 0.3; camera.far = 6000; }
 const look = new THREE.Vector3();
 const spin = new THREE.Quaternion();
 const up = new THREE.Vector3(0, 1, 0);
@@ -135,6 +194,7 @@ const muzzle = new THREE.Vector3();
 function step(dt) {
   state.position.addScaledVector(state.velocity, dt);
   avatar.update(dt, state);
+  if (rivals) { aimCamera('game', innerWidth / innerHeight); fly(dt); }
   sun.position.copy(state.position).add(sunOffset);
   sun.target.position.copy(state.position);
   sky.position.copy(state.position);
@@ -171,11 +231,45 @@ function settle(pose, seconds) {
   }
 }
 
-function render(x, y, w, h) {
-  renderer.setViewport(x, y, w, h);
-  renderer.setScissor(x, y, w, h);
-  renderer.setScissorTest(true);
-  renderer.render(scene, camera);
+const _at = new THREE.Vector3(), _ahead = new THREE.Vector3();
+function render() {
+  if (!pipeline) return renderer.render(scene, camera);
+  atmosphere.update(0, 0, camera, _at.copy(camera.position).addScaledVector(camera.getWorldDirection(_ahead).setY(0).normalize(), atmosphere.shadowRadius * 0.62).setY(state.position.y - 8));
+  pipeline.tick = 0;
+  pipeline.render(0);
+}
+const resize = (w, h) => (pipeline ? pipeline.resize(w, h) : renderer.setSize(w, h));
+
+// Every look in every pose from every view, each drawn by itself and then put on one sheet.
+function sheet() {
+  const list = (key, d) => (params.get(key) || d).split(','), poses = list('sheet', 'dive'), views = list('views', 'game,back,three,side,front');
+  const over = { skin: SKINS.map(({ id }) => ({ skin: id })), crest: CRESTS.map(({ id }) => ({ crest: id })), scarf: SCARVES.map(({ id }) => ({ scarf: id })), team: COLORS.map(({ id }) => ({ team: id })) };
+  const looks = params.has('over') && !far ? list('over').reduce((all, key) => all.flatMap((a) => over[key].map((b) => ({ ...a, ...b }))), [race]) : [race];
+  const each = poses.length * views.length, tiles = looks.length * each, cols = num('cols', views.length > 1 ? views.length : Math.min(4, tiles)), rows = Math.ceil(tiles / cols);
+  const w = Math.floor(innerWidth / cols), h = Math.floor(innerHeight / rows), page = document.createElement('canvas'), g = page.getContext('2d');
+  page.width = innerWidth;
+  page.height = innerHeight;
+  resize(w, h);
+  let i = 0;
+  for (const look of looks) for (const pose of poses) {
+    dress(look);
+    settle(pose, num('t', 1));
+    for (const view of views) {
+      const x = (i % cols) * w, y = Math.floor(i++ / cols) * h;
+      aimCamera(view, w / h);
+      render();
+      g.drawImage(renderer.domElement, x, y, w, h);
+      if (params.has('plain')) continue;
+      g.font = '600 13px system-ui, sans-serif';
+      g.lineWidth = 3;
+      g.strokeStyle = 'rgb(0 0 0 / 0.6)';
+      g.fillStyle = '#fff';
+      const name = [...Object.entries(look).map(([key, id]) => (key === 'team' ? COLORS[id].name : id)), poses.length > 1 && pose, views.length > 1 && view].filter(Boolean).join('  ');
+      g.strokeText(name, x + 8, y + 18);
+      g.fillText(name, x + 8, y + 18);
+    }
+  }
+  renderer.domElement.replaceWith(page);
 }
 
 function report() {
@@ -199,27 +293,18 @@ function report() {
     triangles: renderer.info.render.triangles,
   };
 }
-report();
+if (!air) report();
+else resize(innerWidth, innerHeight);
 
 if (params.has('sheet')) {
-  const poses = params.get('sheet').split(',');
-  const views = (params.get('views') || 'game,back,three,side,front').split(',');
-  const w = innerWidth / views.length;
-  const h = innerHeight / poses.length;
-  poses.forEach((pose, r) => {
-    settle(pose, num('t', 1));
-    views.forEach((view, c) => {
-      aimCamera(view, w / h);
-      render(c * w, innerHeight - (r + 1) * h, w, h);
-    });
-  });
+  sheet();
   window.__ready = true;
 } else if (params.has('pose')) {
   const pose = params.get('pose');
   settle(pose, num('t', 1));
   const frame = (ms) => {
     aimCamera(params.get('view') || 'game', innerWidth / innerHeight, params.has('turntable') ? ms * 0.0006 : 0);
-    render(0, 0, innerWidth, innerHeight);
+    render();
     window.__ready = true;
     if (params.has('turntable')) requestAnimationFrame(frame);
   };
@@ -268,7 +353,7 @@ function playLoop() {
     state.burst = Math.max(0, state.burst - dt * 1.6);
     step(dt);
     aimCamera(params.get('view') || 'game', innerWidth / innerHeight);
-    render(0, 0, innerWidth, innerHeight);
+    render();
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
