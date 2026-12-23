@@ -14,11 +14,12 @@ export function startingPreset(gpu, ms, saved, handheld = false) {
 }
 
 export class AutoQuality {
-  constructor(tier, hz, scale = 1) {
+  // A handheld that is fast on its first preset is still far too slow for the next one, so it stays where it is.
+  constructor(tier, hz, scale = 1, handheld = false) {
     this.tier = tier;
     this.scale = scale;
     this.target = 1000 / Math.min(120, Math.max(60, hz));
-    this.canRaise = scale === 1;
+    this.canRaise = scale === 1 && !handheld;
     this.reset();
   }
 
@@ -80,7 +81,7 @@ export class AutoQuality {
       this.canRaise = false;
       this.reset();
       this.tier = TIERS[index - 1];
-      return { tier: this.tier, scale: 1 };
+      return { tier: this.tier, scale: 1, later: true };
     }
   }
 }
