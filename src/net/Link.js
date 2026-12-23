@@ -1,6 +1,6 @@
 import { MOTION, PATH, VERSION, packMotion, unpackMotion } from './protocol.js';
 
-const SEAT = 'aerohook.seat';
+const SEAT = 'soar.seat';
 const RETRY = [400, 800, 1500, 2500, 4000, 5000, 5000];
 const PINGS = { burst: 6, every: 150, idle: 1500, keep: 14 };
 const SILENCE = 4500;      // pings are answered three times in this long, so by then the line is dead

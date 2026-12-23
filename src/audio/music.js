@@ -82,7 +82,7 @@ export class Music {
       glide(old.fader.gain, 0, leave / 3, now);
       setTimeout(() => turn === this.turn && old.pause(), leave * 2500);
       // Phones show this beside their own play button.
-      if (globalThis.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: TRACKS[name].title, artist: 'Scott Buckley', album: 'AERO-HOOK' });
+      if (globalThis.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: TRACKS[name].title, artist: 'Scott Buckley', album: 'Soar' });
     }).catch(() => {});
     if (this.awake) this.start();
   }

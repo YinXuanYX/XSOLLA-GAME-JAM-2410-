@@ -9,13 +9,11 @@ import { sunAt } from './daylight.js';
 import { RIVER, land } from './land.js';
 import { DAM_AT, FINISH_AT, gorge, track } from './route.js';
 
-// Seconds between the dam breaking and its flood setting out.
-export const BREAK = 6;
 // Where a front is seen, in race metres. It runs `lead` metres before the part that carries you, so whoever rides the
 // flood has its crest in view. The first one spreads through the basin from the moment the dam goes.
-export function frontOf({ from, at, speed, lead = 0 }, first, time) {
-  const run = from + lead + (time - at) * speed, since = time - at + BREAK;
-  if (first && time < at) return since < 0 ? -1e6 : lerp(1560, from + lead, (since / BREAK) ** 4);
+export function frontOf({ from, at, speed, lead = 0, fill }, time) {
+  const run = from + lead + (time - at) * speed, since = time - at + fill;
+  if (fill && time < at) return since < 0 ? -1e6 : lerp(1560, from + lead, (since / fill) ** 4);
   return run < 1560 ? -1e6 : run;
 }
 
@@ -257,7 +255,7 @@ export class River {
   }
 
   update(run, camera, pipeline, sky) {
-    this.plans.forEach((plan, i) => this.fronts.setComponent(i, frontOf(plan, i === 0, run.time)));
+    this.plans.forEach((plan, i) => this.fronts.setComponent(i, frontOf(plan, run.time)));
     if (this.key === 'low') return;
     const u = this.mesh.material.uniforms, map = pipeline.sun?.shadow.map;
     u.tSky.value = sky; u.tScene.value = pipeline.a.texture; u.tLinear.value = pipeline.linear.texture; u.uScreen.value.set(pipeline.w, pipeline.h);

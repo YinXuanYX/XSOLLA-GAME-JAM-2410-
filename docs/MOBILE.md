@@ -93,7 +93,7 @@ Markup the tests rely on: `.editor [data-control]`, `.is-selected`, `.grip`, `[d
 ### `src/ui/UI.js` additions
 
 ```js
-ui.setInput('touch' | 'mouse')   // sets data-input on .ah-ui, everything else follows in CSS
+ui.setInput('touch' | 'mouse')   // sets data-input on .soar-ui, everything else follows in CSS
 ui.input                         // the current one
 ui.touch  ui.editor
 handlers.onLook(dx, dy)  handlers.onPress(action)

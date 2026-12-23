@@ -19,7 +19,7 @@ const RANK_EVERY = 1 / 15; // seconds between two looks at the order of the fiel
 const ORDINAL = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 const FIRST = ['Swift', 'Salty', 'Lucky', 'Quiet', 'Rowdy', 'Tiny', 'Brave', 'Sleepy', 'Stormy', 'Golden'];
 const LAST = ['Heron', 'Otter', 'Comet', 'Pilot', 'Gecko', 'Falcon', 'Kite', 'Mango', 'Fox', 'Lynx'];
-const PROFILE = 'aerohook.racer';
+const PROFILE = 'soar.racer';
 const GOLD = new THREE.Color(0xffc66b), WHITE = new THREE.Color(1, 0.96, 0.88);
 const _v = new THREE.Vector3(), _eye = new THREE.Vector3(), _q = new THREE.Quaternion(), _look = new THREE.Matrix4(), _up = new THREE.Vector3(0, 1, 0);
 const LINGER = 1.4, NONE = new Uint8Array(256), STILL = new THREE.Vector3();

@@ -21,11 +21,11 @@ try {
   // A page that breaks while it starts never gets ready, so there is nothing to wait for.
   const broken = new Promise((_, reject) => page.on('pageerror', (e) => { console.log('[pageerror]', e.stack ?? e.message); reject(new Error('The page broke while starting.')); }));
   broken.catch(() => {});
-  await page.evaluateOnNewDocument((q) => localStorage.setItem('aerohook.v5', JSON.stringify({ settings: { quality: q } })), quality);
+  await page.evaluateOnNewDocument((q) => localStorage.setItem('soar.v5', JSON.stringify({ settings: { quality: q } })), quality);
   await page.goto(`http://localhost:${opt('port', 3123)}/?course=${id}&fixed`, { waitUntil: 'load' });
   await Promise.race([broken, page.waitForFunction(() => window.game?.state.run && !document.getElementById('boot'), { timeout: 60000 })]);
   const length = await page.evaluate((id) => {
-    document.querySelector('.ah-ui').style.display = 'none';
+    document.querySelector('.soar-ui').style.display = 'none';
     game.view(id, 100);
     return game.state.level.track.length;
   }, Number(id));

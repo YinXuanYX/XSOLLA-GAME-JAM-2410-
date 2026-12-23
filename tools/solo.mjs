@@ -23,7 +23,7 @@ async function fly(id) {
     // Changing the song stops the download of the last one, which is no fault. A missing file still shows as a console error.
     page.on('requestfailed', (r) => { const why = r.failure()?.errorText; if (why !== 'net::ERR_ABORTED' || !r.url().includes('/audio/music/')) faults.push(`${why} ${r.url()}`); });
     page.on('console', (m) => m.type() === 'error' && faults.push(m.text().slice(0, 300)));
-    await page.evaluateOnNewDocument(() => { if (!localStorage.getItem('aerohook.v5')) localStorage.setItem('aerohook.v5', JSON.stringify({ settings: { quality: 'low' } })); });
+    await page.evaluateOnNewDocument(() => { if (!localStorage.getItem('soar.v5')) localStorage.setItem('soar.v5', JSON.stringify({ settings: { quality: 'low' } })); });
     const open = async () => {
       await page.goto(`http://localhost:${port}/?auto=1`, { waitUntil: 'load' });
       await page.waitForFunction(() => window.game?.state.run && !document.getElementById('boot'), { timeout: 60000 });

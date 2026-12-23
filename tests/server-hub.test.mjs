@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { rng } from '../src/core/noise.js';
-import { CHAT, CODE_LENGTH, MOTION, SEATS, VERSION, cleanCode, packMotion } from '../src/net/protocol.js';
+import { CHAT, CODE_LENGTH, MOTION, RANDOM_MAP, SEATS, VERSION, cleanCode, packMotion } from '../src/net/protocol.js';
 import { addressOf, originAllowed } from '../server/attach.js';
 import { Hub } from '../server/Hub.js';
 import { levels } from './server-kit.mjs';
@@ -274,7 +274,10 @@ test('a message with a wrong field is ignored whole', () => {
   a.say('chat', { text: ' \u200B ' });
   a.say('chat', { text: { toString: 'x' } });
   a.say('profile', { name: {}, color: 0 });
+  a.say('vote', { map: 'bogus' });
   assert.equal(a.got.length, before);
+  a.say('vote', { map: RANDOM_MAP });
+  assert.equal(a.last('room').players[0].vote, RANDOM_MAP);
   a.say('ready', { on: true });
   assert.equal(a.last('room').players[0].ready, true);
 });

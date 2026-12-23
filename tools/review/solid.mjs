@@ -6,7 +6,7 @@ const chrome = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Applic
 const b = await puppeteer.launch({ executablePath: chrome, headless: 'new', protocolTimeout: 150000, args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11'], defaultViewport: { width: 640, height: 360 } });
 try {
   const p = await b.newPage();
-  await p.evaluateOnNewDocument(() => localStorage.setItem('aerohook.v5', JSON.stringify({ settings: { quality: 'medium' } })));
+  await p.evaluateOnNewDocument(() => localStorage.setItem('soar.v5', JSON.stringify({ settings: { quality: 'medium' } })));
   await p.goto(`http://localhost:${opt('port', 3124)}/?course=${id}&fixed`, { waitUntil: 'load' });
   await p.waitForFunction(() => window.game?.state.run && !document.getElementById('boot'), { timeout: 60000 });
   const out = await p.evaluate((rays) => {

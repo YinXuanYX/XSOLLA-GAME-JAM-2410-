@@ -41,7 +41,7 @@ test('v5 saves retain records and settings, and default to a hidden FPS counter'
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   t.after(() => previous ? Object.defineProperty(globalThis, 'localStorage', previous) : delete globalThis.localStorage);
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
-    getItem: (key) => key === 'aerohook.v5' ? JSON.stringify(old) : null,
+    getItem: (key) => key === 'soar.v5' ? JSON.stringify(old) : null,
   } });
   const save = new Save();
   assert.deepEqual(save.records, old.records);

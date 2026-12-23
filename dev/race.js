@@ -4,7 +4,8 @@
 //   &chat=0..8 (lines said so far, 5 by default)  &talk (the chat is open)  &at=seconds into the phase  &hold (freeze the clock)  &speed=2 (live mode)
 // window.preview has the ui, the room, a log of everything the UI reported, and `go(phase)`.
 import { UI } from '../src/ui/UI.js';
-import { BOT_LEVELS, LAST_CALL_MS, PHASES, POINTS, rollItem } from '../src/net/protocol.js';
+import { BOT_LEVELS, LAST_CALL_MS, PHASES, POINTS, drawMap, rollItem } from '../src/net/protocol.js';
+import { tally, voteChoices } from '../src/ui/race/logic.js';
 import { COURSES } from '../src/world/courses.js';
 
 const params = new URLSearchParams(location.search), has = (name) => params.has(name);
@@ -66,7 +67,7 @@ const room = {
 };
 const log = [];
 const player = (id) => people.find((p) => p.id === id);
-const send = () => ui.race.room(structuredClone(room), { me, now, courses: COURSES, invite: 'https://aero.example/#KITE' });
+const send = () => ui.race.room(structuredClone(room), { me, now, courses: COURSES, invite: 'https://soar.example/#KITE' });
 
 const LINES = [[1, 'hey! first time on this one?'], [3, 'yep, go easy on us'], [me, 'Neon is the best map, trust me'], [2, 'gg'], [4, 'who took my relic'],
   [3, 'that was me, sorry, not sorry. I will do it again as soon as I get the chance'], [1, 'one more?'], [5, 'WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW']];
@@ -174,12 +175,14 @@ function score() {
   room.results = race.order.map((id, i) => ({ id, place: i + 1, time: race.home[id] ?? null, gained: POINTS[i] }));
   for (const r of room.results) { player(r.id).points += r.gained; if (r.place === 1) player(r.id).wins++; }
 }
+let lastMap = null;
 function advance() {
   const next = { lobby: 'draw', draw: 'load', load: 'grid', grid: 'race', race: 'results', results: 'lobby' }[room.phase];
   if (next === 'draw') {
-    const votes = room.maps.map((id) => people.filter((p) => p.vote === id).length), top = Math.max(...votes), tied = room.maps.filter((_, i) => votes[i] === top);
-    room.map = tied[Math.floor(Math.random() * tied.length)];
-    room.tied = tied.length > 1 ? tied : null;
+    const pick = (list) => list[Math.floor(Math.random() * list.length)];
+    const { map, tied } = drawMap(tally(people, voteChoices(room.maps)).leaders, room.maps, lastMap, pick);
+    room.map = lastMap = map;
+    room.tied = tied;
   }
   if (next === 'results') { score(); room.cup.over = room.cup.race === room.cup.of; }
   if (next === 'lobby') {

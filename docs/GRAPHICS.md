@@ -1,6 +1,6 @@
 # Graphics options and performance
 
-Goal: a strong PC gets the best-looking version of AERO-HOOK, and a weak laptop gets a smooth, readable one. The player can choose, and Auto chooses well for people who never open Settings.
+Goal: a strong PC gets the best-looking version of Soar, and a weak laptop gets a smooth, readable one. The player can choose, and Auto chooses well for people who never open Settings.
 
 ## What is wrong today
 
@@ -42,7 +42,7 @@ Collision, hooks and the bot use `Level.solids`. Rendering changes must not touc
 - Below it, individual rows: Render scale, Shadows, Clouds, Grass and trees, View distance, Effects, Motion blur. Changing one sets Quality to Custom.
 - An optional FPS counter, off by default.
 - Changes apply at once, from the title or from pause, without a reload and without losing the run.
-- Old saves (`aerohook.v5`) keep working.
+- Old saves (`soar.v5`) keep working.
 
 ## Part 4. Auto
 

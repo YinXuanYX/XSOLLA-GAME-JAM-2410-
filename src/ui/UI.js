@@ -89,7 +89,7 @@ export class UI {
     });
 
     this.root = document.createElement('div');
-    this.root.className = 'ah-ui';
+    this.root.className = 'soar-ui';
     this.race = new RaceUI(this.#raceHost());
     this.root.innerHTML = `
       <section class="screen menu" data-view="title">
@@ -193,8 +193,8 @@ export class UI {
     this.#courseId = course.id;
     this.root.dataset.biome = course.biome;
     if (!resumed) this.hud.start(course);
-    if (!this.race.chat.typing) document.activeElement?.blur?.();
     this.#go('game');
+    document.activeElement?.blur?.();
   }
 
   showPause({ race = false } = {}) {

@@ -11,7 +11,7 @@ try {
   for (const url of [oldUrl, newUrl]) {
     const ctx = await browser.createBrowserContext(), page = await ctx.newPage();
     page.on('pageerror', (e) => console.log('[pageerror]', e.message)); page.on('console', (m) => m.type() === 'error' && console.log(m.text().slice(0, 300)));
-    await page.evaluateOnNewDocument((q) => localStorage.setItem('aerohook.v5', JSON.stringify({ settings: { quality: q } })), quality);
+    await page.evaluateOnNewDocument((q) => localStorage.setItem('soar.v5', JSON.stringify({ settings: { quality: q } })), quality);
     await page.goto(`${url}?fixed`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.game?.state.run && !document.getElementById('boot'), { timeout: 60000 });
     pages.push(page);
