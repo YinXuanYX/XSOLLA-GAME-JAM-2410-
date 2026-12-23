@@ -76,13 +76,14 @@ function paint() {
   return tiles;
 }
 
-let material = null;
-export function liteMaterial() {
-  return material ??= new THREE.ShaderMaterial({
+// Copies and single meshes need different programs, and one material would swap between them all frame long.
+const materials = [];
+export function liteMaterial(copies = false) {
+  return materials[Number(copies)] ??= new THREE.ShaderMaterial({
     uniforms: { ...ATMOS, tCity: { value: paint() } },
     vertexShader: /* glsl */ `
       attribute vec4 aCol; uniform vec3 uFogParams, uRange, uHorizon;
-      varying vec2 vUv; varying vec3 vCol, vAir; varying float vKeep; flat varying float vTile;
+      varying vec2 vUv; varying vec3 vCol, vAir; varying float vKeep; varying float vTile;
       void main() {
         vec4 p = vec4(position, 1.0);
         #ifdef USE_INSTANCING
@@ -95,8 +96,8 @@ export function liteMaterial() {
       }`,
     fragmentShader: /* glsl */ `
       precision highp sampler2DArray;
-      uniform sampler2DArray tCity; varying vec2 vUv; varying vec3 vCol, vAir; varying float vKeep; flat varying float vTile;
-      void main() { vec4 t = texture(tCity, vec3(vUv, vTile)); gl_FragColor = vec4((t.rgb + vCol * t.a) * vKeep + vAir, 1.0); }`,
+      uniform sampler2DArray tCity; varying vec2 vUv; varying vec3 vCol, vAir; varying float vKeep; varying float vTile;
+      void main() { vec4 t = texture(tCity, vec3(vUv, floor(vTile + 0.5))); gl_FragColor = vec4((t.rgb + vCol * t.a) * vKeep + vAir, 1.0); }`,
   });
 }
 

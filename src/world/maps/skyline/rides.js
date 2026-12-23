@@ -155,7 +155,7 @@ export class Rides {
     for (const m of [...this.wagons, ...this.rigs]) {
       m.geometry.dispose();
       m.geometry = q.light ? m.build.lite() : m.build.full();
-      m.material = q.light ? liteMaterial() : this.material;
+      m.material = q.light ? liteMaterial(true) : this.material;
     }
   }
 
@@ -215,6 +215,6 @@ export class Rides {
   }
 
   dispose() {
-    for (const m of this.solid) { m.geometry.dispose(); m.dispose(); if (m.material.isShaderMaterial && m.material !== liteMaterial()) m.material.dispose(); }
+    for (const m of this.solid) { m.geometry.dispose(); m.dispose(); if (m.material.isShaderMaterial && m.material !== liteMaterial(true)) m.material.dispose(); }
   }
 }

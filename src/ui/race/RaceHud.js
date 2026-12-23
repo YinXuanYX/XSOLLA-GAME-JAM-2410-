@@ -7,6 +7,7 @@ import { firstShown, gapText, ordinal, plateFade } from './logic.js';
 import { emoteRow } from './Lobby.js';
 
 const GAPS_EVERY = 0.25;
+const RUNNERS_EVERY = 1 / 15;  // on Low. A runner moves about a pixel in that time
 const STATUS = { ward: 'Ward', gale: 'Gale', jam: 'Hooks cut', draft: 'Slipstream' };
 const TONES = ['good', 'bad', 'info'];
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -48,7 +49,8 @@ class Entry {
       state: onChange((kind) => { icon.innerHTML = kind ? itemIcon(kind) : ''; }),
       along: onChange((permille) => { this.marker.style.transform = `translate3d(${permille / 10}%,0,0)`; }),
       tag: onChange((transform) => { this.plate.style.transform = transform; }),
-      fade: onChange((percent) => { this.plate.style.opacity = percent / 100; }),
+      // Hidden plates give their layer back.
+      fade: onChange((percent) => { Object.assign(this.plate.style, { opacity: percent / 100, visibility: percent ? '' : 'hidden' }); }),
       hit: onChange((on) => this.plate.classList.toggle('is-hit', on)),
     };
     this.slot = -1;
@@ -60,6 +62,7 @@ export class RaceHud {
   #me = null;
   #length = 1;
   #clock = 0;
+  #strip = 0;
   #rows = SEATS;
   #seen = 0;
 
@@ -142,6 +145,9 @@ export class RaceHud {
     this.#clock += dt;
     const texts = this.#clock >= GAPS_EVERY;
     if (texts) this.#clock = 0;
+    this.#strip += dt;
+    const runners = !live.light || this.#strip > RUNNERS_EVERY;
+    if (runners) this.#strip = 0;
 
     let mine = 0;
     for (let i = 0; i < standings.length; i++) if (standings[i].id === (live.watching ?? this.#me)) mine = i;
@@ -149,12 +155,15 @@ export class RaceHud {
     for (let i = 0; i < standings.length; i++) {
       const row = standings[i], entry = this.#entries.get(row.id);
       if (!entry) continue;
-      const slot = clamp(i - first, -1, this.#rows), along = clamp(row.s / this.#length, 0, 1);
+      const slot = clamp(i - first, -1, this.#rows);
       entry.set.at(slot);
       entry.set.shown(slot >= 0 && slot < this.#rows);
       entry.set.out(Boolean(row.out));
-      entry.set.along(Math.round(along * 1000));
-      if (row.id === this.#me) set.done(Math.round(along * 1000));
+      if (runners) {
+        const along = Math.round(clamp(row.s / this.#length, 0, 1) * 1000);
+        entry.set.along(along);
+        if (row.id === this.#me) set.done(along);
+      }
       if (texts) entry.set.gap(gapText(row, i === 0));
       entry.set.state(row.id === this.#me ? (live.jam > 0 ? 'jam' : live.ward > 0 ? 'ward' : live.gale > 0 ? 'gale' : ITEMS[live.item] ? live.item : null) : row.state ?? null);
     }
