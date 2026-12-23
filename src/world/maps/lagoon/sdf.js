@@ -132,3 +132,9 @@ export function coarsen(g, box) {
   for (const s of sum) { const l = Math.hypot(s[3], s[4], s[5]) || 1; position.push(s[0] / s[8], s[1] / s[8], s[2] / s[8]); normal.push(s[3] / l, s[4] / l, s[5] / l); shade.push(s[6] / s[8], s[7] / s[8]); }
   return { position, normal, uv: shade, index, where: (x, y, z) => ids.get(cell(x, y, z)) };
 }
+
+export function crude(g, box) {
+  const c = coarsen(g, box);
+  let at = 0;
+  return finish(c.position, c.index, () => [c.uv[at++], c.uv[at++]]);
+}

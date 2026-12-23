@@ -136,8 +136,8 @@ export class Lanterns {
   }
 }
 
-function gateFrame() {
-  const parts = [new THREE.TorusGeometry(1.05, 0.034, 14, 96)];
+function gateFrame(simple = false) {
+  const parts = [new THREE.TorusGeometry(1.05, 0.034, simple ? 5 : 14, simple ? 64 : 96)];
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
     const g = i % 3 === 0 ? new THREE.OctahedronGeometry(0.10, 0).scale(0.75, 1.6, 0.8) : new THREE.BoxGeometry(0.05, 0.085, 0.11);
@@ -146,11 +146,11 @@ function gateFrame() {
   return crease(join(parts), 0.5);
 }
 
-function gateRotor() {
+function gateRotor(simple = false) {
   const parts = [];
   for (let i = 0; i < 4; i++) {
-    const g = new THREE.TorusGeometry(0.955, 0.012, 8, 28, Math.PI * 0.38).rotateZ((i / 4) * Math.PI * 2);
-    parts.push(g, new THREE.SphereGeometry(0.026, 10, 8).translate(0.955, 0, 0).rotateZ((i / 4) * Math.PI * 2));
+    const g = new THREE.TorusGeometry(0.955, 0.012, simple ? 3 : 8, simple ? 14 : 28, Math.PI * 0.38).rotateZ((i / 4) * Math.PI * 2);
+    parts.push(g, new THREE.SphereGeometry(0.026, simple ? 6 : 10, simple ? 4 : 8).translate(0.955, 0, 0).rotateZ((i / 4) * Math.PI * 2));
   }
   return join(parts);
 }
@@ -192,8 +192,9 @@ export class Gates {
     this.group = new THREE.Group();
     const rings = level.gates.flatMap((gate, index) => [gate, ...gate.also].map(({ position, radius }) => ({ gate, index, position, radius })));
     const n = rings.length + 1;
-    this.frames = new THREE.InstancedMesh(gateFrame(), surface('gold', true), n);
-    this.rotors = new THREE.InstancedMesh(gateRotor(), new THREE.MeshBasicMaterial(), n);
+    this.shapes = [false, true].map((simple) => ({ frame: gateFrame(simple), rotor: gateRotor(simple) }));
+    this.frames = new THREE.InstancedMesh(this.shapes[0].frame, surface('gold', true), n);
+    this.rotors = new THREE.InstancedMesh(this.shapes[0].rotor, new THREE.MeshBasicMaterial(), n);
     this.rotors.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
     const disc = new THREE.CircleGeometry(1, 64);
     this.data = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
@@ -220,7 +221,9 @@ export class Gates {
 
   update(dt, time, run, camera, quality) {
     let count = 0, discs = 0;
-    const { sight } = this.level;
+    const { sight } = this.level, shape = this.shapes[quality.light ? 1 : 0];
+    this.frames.geometry = shape.frame;
+    this.rotors.geometry = shape.rotor;
     this.items.forEach((g) => {
       const passed = g.index < run.nextGate, next = g.index === run.nextGate, ahead = g.gate.s - run.s;
       if (sight < Infinity) {

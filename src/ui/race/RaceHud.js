@@ -19,9 +19,12 @@ const pop = [
   { opacity: 1, transform: 'none', offset: 0.86 },
   { opacity: 0, transform: 'translateY(-.4em)' },
 ];
+// Asking a node for its animations makes the browser work out the page's style on the spot, so the last one is kept.
+const playing = new WeakMap();
 const replay = (node, frames, options) => {
-  node.getAnimations().forEach((a) => a.cancel());
-  return node.animate(calm.matches ? frames.map(({ opacity = 1, offset }) => (offset === undefined ? { opacity } : { opacity, offset })) : frames, options);
+  playing.get(node)?.cancel();
+  const next = node.animate(calm.matches ? frames.map(({ opacity = 1, offset }) => (offset === undefined ? { opacity } : { opacity, offset })) : frames, options);
+  playing.set(node, next);
 };
 
 // One racer's row in the list, marker on the course bar and plate in the world.
@@ -247,7 +250,7 @@ export class RaceHud {
   callout({ title, line, tone }) {
     const node = this.$('.callout'), number = this.$count.lastElementChild;
     // Words for the player take over from GO at once.
-    if (number.getAnimations().some((a) => a.playState === 'running')) replay(number, [{ opacity: 1 }, { opacity: 0 }], { duration: 110, fill: 'forwards' });
+    if (playing.get(number)?.playState === 'running') replay(number, [{ opacity: 1 }, { opacity: 0 }], { duration: 110, fill: 'forwards' });
     node.dataset.tone = TONES.includes(tone) ? tone : 'info';
     node.children[0].textContent = title;
     node.children[1].textContent = line ?? '';

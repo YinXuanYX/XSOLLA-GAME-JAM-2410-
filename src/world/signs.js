@@ -12,7 +12,7 @@ const arc = (cx, cy, r, from, to, n) => Array.from({ length: n + 1 }, (_, i) => 
 });
 
 // `spine` runs from the middle of the tail to the base of the head.
-const SHAPES = {
+export const SHAPES = {
   straight: { spine: [[-13.5, 0], [2.2, 0]], tip: [13.5, 0], half: 4.7, wing: 9.6 },
   bend: { spine: [[7.6, -14], [7.6, -3.4], ...arc(0.2, -3.4, 7.4, 0, Math.PI / 2, 10).slice(1), [-3.4, 4]], tip: [-14.6, 4], half: 4.7, wing: 9.8 },
 };
@@ -22,7 +22,7 @@ const unit = ([x, y]) => { const l = Math.hypot(x, y) || 1; return [x / l, y / l
 const span = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 // Closed outline, counter-clockwise, from the tail middle round to the tip and back.
-function outline({ spine, tip, half, wing }) {
+export function outline({ spine, tip, half, wing }) {
   const side = (sign) => {
     const out = spine.map((p, i) => {
       const t = unit(sub(spine[Math.min(spine.length - 1, i + 1)], spine[Math.max(0, i - 1)]));
@@ -35,7 +35,7 @@ function outline({ spine, tip, half, wing }) {
   return { points: [spine[0], ...right, tip, ...left.reverse()], tipAt: right.length + 1 };
 }
 
-function inset(points, d) {
+export function inset(points, d) {
   const n = points.length;
   return points.map((p, i) => {
     const a = unit(sub(p, points[(i - 1 + n) % n])), b = unit(sub(points[(i + 1) % n], p));
@@ -44,7 +44,7 @@ function inset(points, d) {
   });
 }
 
-function inside(points, [x, y]) {
+export function inside(points, [x, y]) {
   let hit = false;
   for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
     const [ax, ay] = points[i], [bx, by] = points[j];
@@ -54,7 +54,7 @@ function inside(points, [x, y]) {
 }
 
 // Even steps between the real corners of a walk, so every corner gets a bulb.
-function walk(points, gap) {
+export function walk(points, gap) {
   const runs = [[points[0]]];
   for (let i = 1; i < points.length; i++) {
     runs.at(-1).push(points[i]);
@@ -100,7 +100,7 @@ const shapeOf = (points, hole = null) => {
   if (hole) s.holes.push(new THREE.Path(hole.map((p) => new THREE.Vector2(...p))));
   return s;
 };
-const plate = (points, hole, depth, z, bevel = 0) => new THREE.ExtrudeGeometry(shapeOf(points, hole), {
+export const plate = (points, hole, depth, z, bevel = 0) => new THREE.ExtrudeGeometry(shapeOf(points, hole), {
   depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelOffset: -bevel, bevelSegments: 2, curveSegments: 1,
 }).translate(0, 0, z);
 
@@ -136,7 +136,7 @@ export function signArrow(name) {
 export const signShapes = Object.keys(SHAPES);
 for (const name of signShapes) registerPrefab(`arrow_${name}`, () => signArrow(name));
 
-function rod(a, b, r = 0.2, sides = 8, r2 = r) {
+export function rod(a, b, r = 0.2, sides = 8, r2 = r) {
   const d = new Vector3().subVectors(b, a), g = new THREE.CylinderGeometry(r2, r, d.length(), sides, 1);
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize()));
   return g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
@@ -144,13 +144,13 @@ function rod(a, b, r = 0.2, sides = 8, r2 = r) {
 const box = (w, h, d, x, y, z) => block(w, h, d, 0.06).translate(x, y, z);
 
 // I-beam lying along X or standing along Y.
-function beam(length, x, y, z, upright = false, w = 0.9, h = 1.0) {
+export function beam(length, x, y, z, upright = false, w = 0.9, h = 1.0) {
   const g = join([block(length, 0.14, w, 0.03).translate(0, h / 2, 0), block(length, 0.14, w, 0.03).translate(0, -h / 2, 0), block(length, h, 0.12, 0.02)]);
   if (upright) g.rotateZ(Math.PI / 2);
   return g.translate(x, y, z);
 }
 
-function cable(a, b, sag, r = 0.07) {
+export function cable(a, b, sag, r = 0.07) {
   const mid = a.clone().add(b).multiplyScalar(0.5);
   mid.y -= sag;
   return new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, mid, b), 14, r, 5);
@@ -175,7 +175,7 @@ function backing(top) {
 }
 
 // Four chords, zigzag bracing on every side. Runs from x = 0 to `length`.
-function lattice(length, w = 3, h = 3, bay = 3.4) {
+export function lattice(length, w = 3, h = 3, bay = 3.4) {
   const parts = [], n = Math.max(2, Math.round(length / bay)), step = length / n;
   const corners = [[h / 2, w / 2], [h / 2, -w / 2], [-h / 2, -w / 2], [-h / 2, w / 2]];
   for (const [y, z] of corners) parts.push(rod(V(0, y, z), V(length, y, z), 0.24, 8));

@@ -33,11 +33,13 @@ const START = { early: -0.18, late: 0.22, boost: 26, over: 16 };
 // Flight itself is untouched. The game and the server's bots both drive this class.
 export class Racer extends Run {
   // rivals: [{ id, position: Vector3, velocity: Vector3, s, out }], kept up to date by the owner.
-  constructor(level, { rivals = [], slot = 0, human = false } = {}) {
+  // `solo` flies the map alone: no grid and no signal, the clock starts with the first hook like on any other course.
+  constructor(level, { rivals = [], slot = 0, human = false, solo = false } = {}) {
     super(level);
     this.rivals = rivals;
     this.slot = slot;
     this.human = human;
+    this.solo = solo;
     this.restart();
   }
 
@@ -45,9 +47,9 @@ export class Racer extends Run {
     super.restart();
     if (this.slot === undefined) return;
     this.held = { left: false, right: false };
-    this.grid = this.level.gridAt(this.slot);
+    this.grid = this.solo ? this.level.spawn : this.level.gridAt(this.slot);
     this.flight.reset(this.grid);
-    this.state = 'grid';
+    this.state = this.solo ? 'ready' : 'grid';
     this.pressed = { left: null, right: null };
     this.sinceGo = 0;
     this.boon = 1;       // how much more Flow the field's order earns us
@@ -56,7 +58,8 @@ export class Racer extends Run {
     this.drafting = false;
     this.tailwind = false;
     this.item = null;
-    this.launched = this.primed = false;
+    this.launched = this.solo;   // a perfect start needs a signal
+    this.primed = false;
     this.jam = this.gale = this.ward = this.draft = 0;
     this.tow = { left: null, right: null };
     this.rested = new Map();
@@ -68,13 +71,14 @@ export class Racer extends Run {
     this.waves = this.level.waves.map((plan) => ({ plan, s: 0, out: true, on: 0 }));
   }
 
+  // `first` and `last` bound the race time at which one may set out, for things that come by once.
   // Rides are a pure function of race time, so every screen and every bot sees the same one in the same place.
   carry() {
     const { track } = this.level;
     for (const ride of this.rides) {
-      const { from, to, r = 0, u = 0, speed, every, phase = 0 } = ride.plan;
-      ride.s = from + ((((this.time + phase) % every) + every) % every) * speed;
-      ride.out = ride.s > to;
+      const { from, to, r = 0, u = 0, speed, every, phase = 0, first = -Infinity, last = Infinity } = ride.plan, since = (((this.time + phase) % every) + every) % every, entered = this.time - since;
+      ride.s = from + since * speed;
+      ride.out = ride.s > to || entered < first - 0.01 || entered > last + 0.01;
       track.place(Math.min(ride.s, to), r, u, ride.position);
       track.tangent(Math.min(ride.s, to), ride.velocity).multiplyScalar(speed);
     }
@@ -98,7 +102,7 @@ export class Racer extends Run {
 
   step(dt, input) {
     if (this.state === 'grid') return this.#wait(dt, input);
-    if (this.state === 'finished') return this.#glide(dt);
+    if (this.state === 'finished') return this.solo ? undefined : this.#glide(dt);
     this.sinceGo += dt;
     this.carry();
     this.jam = Math.max(0, this.jam - dt);
@@ -109,7 +113,7 @@ export class Racer extends Run {
       if (!tow) continue;
       if (h.active) h.anchor.copy(tow.rival.position);
       const low = tow.rival.plan?.floor !== undefined && this.flight.position.y < tow.rival.plan.floor && this.flight.velocity.y < 0;
-      if (!h.active || low || tow.rival.out || h.time > (tow.rival.plan ? RIDE.seconds : TOW_SECONDS) || h.anchor.distanceTo(this.flight.position) < FLIGHT.LANTERN_PASS) this.#letGo(side, h.active);
+      if (!h.active || low || tow.rival.out || h.time > (tow.rival.plan ? tow.rival.plan.seconds ?? RIDE.seconds : TOW_SECONDS) || h.anchor.distanceTo(this.flight.position) < FLIGHT.LANTERN_PASS) this.#letGo(side, h.active);
     }
     const jammed = this.jam > 0, { chain } = this;
     super.step(dt, jammed ? Object.assign(_jammed, input, { left: false, right: false, burst: false }) : input);
@@ -123,6 +127,8 @@ export class Racer extends Run {
     this.#throw();
     this.#skimmed(dt);
     this.#surf(dt);
+    const { turn } = this.level.course;
+    if (turn && this.time >= turn.at && this.time - dt < turn.at) this.emit('turn', turn);
   }
 
   // On the grid only gravity acts. Presses are remembered so an early one counts from the signal.

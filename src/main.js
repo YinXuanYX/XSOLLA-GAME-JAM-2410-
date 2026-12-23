@@ -155,6 +155,9 @@ function setBiome(name) {
   pipeline.setMood(MOODS[name]);
 }
 
+// A race map flown alone keeps the race rules, so its rides and pads work.
+const alone = (level) => (level.course.race ? new Racer(level, { solo: true }) : new Run(level));
+
 const levels = new Map();
 function load(id) {
   if (state.level?.course.id === id) return;
@@ -167,8 +170,7 @@ function load(id) {
   scene.add(view.root);
   pipeline.fx.add(view.fx);
   pipeline.setCourse(level.track);
-  // A race map opened on its own (`?course=5`) still flies by race rules, so its rides and pads work.
-  Object.assign(state, { level, view, run: level.course.race ? new Racer(level) : new Run(level) });
+  Object.assign(state, { level, view, run: alone(level) });
   lightning.life = 0;
   lightning.update(0);
   state.driftKey = null;
@@ -190,12 +192,29 @@ function compile(wait) {
   return Promise.all([renderer[method](scene, camera), renderer[method](loose, camera, scene), pipeline.fx.parent ? null : renderer[method](pipeline.fx, camera)]);
 }
 
-// Builds everything the map will show while the title card is up. The world stands still meanwhile, because
-// drawing with a shader that is not ready would block the page until it is.
+// Readies everything the map will show while it is still covered: first the shaders, with the world standing
+// still because drawing with one that is not ready blocks the page, then one frame that sends every mesh and
+// picture to the graphics card.
 async function settle() {
+  const { view } = state;
   state.frozen = true;
   await Promise.race([compile(true), new Promise((r) => setTimeout(r, 6000))]);
   state.frozen = false;
+  if (state.view !== view) return;
+  view.ready = pipeline.quality;
+  // Some scenery only makes its own render targets in its first update.
+  view.update(0, state.time, state.run, camera, pipeline);
+  const hide = view.reveal(pipeline.quality), undo = [];
+  const show = (o) => {
+    if (!o.isMesh || !o.frustumCulled) return;
+    o.frustumCulled = false;
+    undo.push(o);
+  };
+  scene.traverseVisible(show);
+  pipeline.fx.traverseVisible(show);
+  pipeline.render(state.time);
+  for (const o of undo) o.frustumCulled = true;
+  hide();
 }
 
 // Builds the shaders of every biome behind the boot screen, so no course hitches on first sight.
@@ -230,10 +249,11 @@ function queuePreview(id) {
   clearTimeout(previewTimer);
   if (id === 4 || state.level?.course.id === id) return;
   previewTimer = setTimeout(async () => {
-    if (state.mode !== 'menu') return;
+    if (state.mode !== 'menu' || state.loading) return;
     await ui.veil(true);
-    if (state.mode === 'menu') { load(id); attract(); }
-    ui.veil(false);
+    if (state.mode === 'menu' && !state.loading) { load(id); attract(); }
+    // A course being started has put the veil on too, and takes it off itself.
+    if (!state.veiled) ui.veil(false);
   }, 450);
 }
 
@@ -252,7 +272,7 @@ function attract() {
 function menu() {
   state.mode = 'menu';
   if (document.pointerLockElement) document.exitPointerLock();
-  if (state.level?.endless || state.level?.course.race || !state.level) load(1);
+  if (state.level?.endless || !state.level) load(1);
   attract();
   audio.setMood('menu');
   ui.showMenu({ courses: COURSE_LIST, records: save.records, settings: save.settings });
@@ -269,6 +289,9 @@ async function play(id) {
     await ui.veil(true);
   }
   load(id);
+  // The menu's preview flew this map with a plain run.
+  state.run = alone(state.level);
+  if (state.view.ready !== pipeline.quality) await settle();
   state.loading = false;
   state.mode = 'playing';
   state.pilot = params.has('auto') ? new Pilot(state.run, { skill: Number(params.get('auto')) || 1, seed: 5 }) : null;
@@ -460,6 +483,17 @@ function react(e) {
       effects.spray(p, WHITE, { count: 34, speed: 20, size: 0.14, life: 0.5, gravity: 0 });
       if (live) { audio.burst(); chase.kick = 1; chase.shake(0.45); }
       break;
+    case 'tow': if (live) audio.tow(); break;
+    case 'slingshot': if (live) { audio.slingshot(); chase.kick = 1; chase.shake(0.2 + e.power * 0.3); ui.toast(e.power > 0.8 ? 'Full slingshot' : 'Slingshot', 'near'); } effects.ring(p, WHITE, 9 + e.power * 7, 0.4); break;
+    case 'pad':
+      if (live) { audio.burst(); chase.kick = 1; chase.shake(0.35); }
+      state.burst = 1;
+      effects.ring(p, WHITE, 14, 0.5);
+      effects.spray(p, WHITE, { count: 36, speed: 22, size: 0.18, life: 0.6, gravity: 0, carry: _v.copy(v).multiplyScalar(0.8) });
+      break;
+    case 'skim': if (live) ui.toast('Skimming', 'flow'); break;
+    case 'surf': if (live) { ui.toast('On the wave', 'flow'); chase.kick = 1; } break;
+    case 'turn': if (live) { audio.thunder(0, 200); chase.shake(1); if (!race.active) ui.toast(e.title, 'warn'); } break;
     case 'leap': if (live) audio.hookRelease('left', 50); effects.ring(p, WHITE, 5, 0.35); break;
     case 'empty': if (live) ui.toast('No Burst. Build Flow.', 'warn'); break;
     case 'charge': if (live) ui.toast('Burst ready', 'flow'); break;
@@ -501,7 +535,7 @@ function complete(e) {
       course, time: run.time, best: before?.best ?? null, isBest: better, medal: shown, nextMedal: nextMedal(course, value),
       splits: run.splits.map((time, i) => ({ time, delta: before?.splits?.[i] === undefined ? null : time - before.splits[i] })),
       topSpeed: run.topSpeed, bestFlow: run.bestFlow, falls: run.falls, motes: run.motes, totalMotes: level.motes.length,
-      distance: Math.round(run.farthest), nextCourseId: course.id < 4 ? course.id + 1 : 1,
+      distance: Math.round(run.farthest), nextCourseId: COURSE_LIST[(COURSE_LIST.findIndex((c) => c.id === course.id) + 1) % COURSE_LIST.length].id,
     });
   }, level.endless ? 900 : 1500);
 }
@@ -610,6 +644,7 @@ function frame(dt) {
   effects.update(step, { muzzle: (side, out) => avatar.getMuzzle(side, out), hooks: flight.hooks, velocity: state.mode === 'menu' ? _zero : flight.velocity });
   PLAYER_UNIFORM.value.set([drawn.x, drawn.y - 1, drawn.z]);
   atmosphere.update(dt, state.time, camera, _v.copy(camera.position).addScaledVector(camera.getWorldDirection(_dir).setY(0).normalize(), atmosphere.shadowRadius * 0.62).setY(drawn.y - 8));
+  view.guiding = state.mode === 'playing' && !state.overlay && (!race.active || race.flying);
   view.update(step, state.time, run, camera, pipeline);
   if (level.endless) drift(run.s);
   race.draw(step);
@@ -656,7 +691,8 @@ function loop(now) {
     if (now < state.deadline - 0.5) return;
     state.deadline = Math.max(now - step * 0.5, state.deadline) + step;
   }
-  const ms = now - last;
+  // After a slow load the first frame can carry a time from before `last`, and time must never run backwards.
+  const ms = Math.max(0, now - last);
   last = now;
   if (state.frozen) return;
   // Android stops drawing seconds before it reports the page hidden, so a long gap in flight means the player left.
@@ -839,14 +875,7 @@ const race = new RaceMode({
     state.pilot = params.has('auto') && run === race.racer ? new Pilot(run, { skill: Number(params.get('auto')) || 0.8, seed: Math.floor(Math.random() * 1e6) }) : null;
   },
   attract() { state.mode = 'menu'; state.overlay = false; attract(); },
-  // Back to the title. Leaving a race map builds the first course again, so that happens under the wipe.
-  async home() {
-    state.overlay = false;
-    if (!state.level.course.race) return menu();
-    await ui.veil(true);
-    menu();
-    ui.veil(false);
-  },
+  home() { state.overlay = false; menu(); },
   // `keep` leaves an open pause menu alone.
   release({ keep = false } = {}) {
     if (!keep) state.overlay = false;

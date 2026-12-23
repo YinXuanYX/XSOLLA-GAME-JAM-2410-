@@ -30,6 +30,7 @@ On Android the game goes full screen when you start a course. iPhone browsers do
 
 ## How it plays
 
+- Big arrow signs show the way at every bend, built from what each place is made of. Look the wrong way and a small one appears over your head.
 - Hooks reel you straight in. Let go and you keep all your speed.
 - Red and blue lanterns mark the line. Any solid surface also works.
 - Hooking a lantern with the matching colour is a Sync. Syncs, gates, motes and near misses build Flow. Flow earns Burst charges.
@@ -42,6 +43,8 @@ On Android the game goes full screen when you start a course. iPhone browsers do
 | Stormcrown | Two laps up one giant tower, then the drop. LED arrows show the way |
 | Moonwake | Crystal cave, aurora and a sky whale |
 | Stormchase | Endless. A storm wall hunts you |
+
+The three race maps below can be flown alone too, with medals and a ghost.
 
 ## Race your friends
 
@@ -86,6 +89,7 @@ Courses are data in `src/world/courses.js`. After changing one, run:
 
 ```bash
 npm run bake     # a bot flies the empty course, then the level is built around that line
+npm run signs    # stands the arrow signs beside that line, in clear view
 npm run pilot    # four skill levels fly every course and report falls, missed gates and times
 npm test
 ```
@@ -99,6 +103,14 @@ This opens the game on emulated phones and tablets, taps every control and flies
 ```bash
 npx vite --port 3105 --strictPort
 node tools/touch.mjs
+```
+
+## Checking solo runs
+
+This picks each map from the menu with the keyboard, flies it, and checks the clock, the medal, the ghost and the way back.
+
+```bash
+node tools/solo.mjs --port 3105    # Neon Meridian, Cinder Maw and Azure Teeth, or name the ids
 ```
 
 ## Checking the races

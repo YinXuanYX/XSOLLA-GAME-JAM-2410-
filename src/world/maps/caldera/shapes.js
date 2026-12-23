@@ -30,14 +30,16 @@ const tubeOf = (a, b, h, sides) => new THREE.CylinderGeometry(a, b, h, plain ? M
 
 // Snaps corners to a grid and drops what collapses. Good for rock, which has no straight edges to lose.
 export function coarsen(source, spacing) {
-  const p = source.attributes.position, idx = source.index, n = idx ? idx.count : p.count, cells = new Map(), at = new Int32Array(p.count), sum = [];
+  const was = source.attributes.uv;
+  const p = source.attributes.position, idx = source.index, n = idx ? idx.count : p.count, cells = new Map(), at = new Int32Array(p.count), sum = [], warm = [];
   const key = (v) => Math.round(v / spacing) + 4096;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = (key(x) * 8192 + key(y)) * 8192 + key(z);
     let c = cells.get(k);
-    if (c === undefined) { cells.set(k, c = sum.length / 4); sum.push(0, 0, 0, 0); }
+    if (c === undefined) { cells.set(k, c = sum.length / 4); sum.push(0, 0, 0, 0); if (was) warm.push(0, 0); }
     at[i] = c;
     sum[c * 4] += x; sum[c * 4 + 1] += y; sum[c * 4 + 2] += z; sum[c * 4 + 3]++;
+    if (was) { warm[c * 2] += was.getX(i); warm[c * 2 + 1] += was.getY(i); }
   }
   const position = new Float32Array((sum.length / 4) * 3), index = [], seen = new Set();
   for (let c = 0; c < sum.length / 4; c++) for (let k = 0; k < 3; k++) position[c * 3 + k] = sum[c * 4 + k] / sum[c * 4 + 3];
@@ -51,6 +53,7 @@ export function coarsen(source, spacing) {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  if (was) g.setAttribute('uv', new THREE.Float32BufferAttribute(warm.map((v, i) => v / sum[(i >> 1) * 4 + 3]), 2));
   g.setIndex(index);
   g.computeVertexNormals();
   return g;
@@ -520,9 +523,13 @@ export function blade({ length = 176, width = 13.5, thick = 2.7 }) {
 
 // The hammer that goes with it, head at the origin, haft along +X.
 export function hammer({ size = 1 }) {
-  const parts = [slab(24, 23, 44, 2.6), move(slab(25.5, 24.5, 5, 0.8), 0, 0, 13), move(slab(25.5, 24.5, 5, 0.8), 0, 0, -13)];
-  parts.push(move(slab(21, 20, 5, 2), 0, 0, 24));
-  parts.push(move(new THREE.ConeGeometry(14, 20, 4).rotateY(Math.PI / 4), 0, 0, -31, -Math.PI / 2));
+  // Two flared faces, a narrow waist and a swollen eye where the haft goes through.
+  const n = plain ? 8 : 24, ring = (z, w, h, k = 3.2) => Array.from({ length: n }, (_, i) => {
+    const a = ((i + 0.5) / n) * TAU, c = Math.cos(a), s = Math.sin(a), q = 1 / (Math.abs(c) ** k + Math.abs(s) ** k) ** (1 / k);
+    return [c * q * w, s * q * h, z];
+  });
+  const parts = [loft([ring(-31, 5, 13), ring(-29, 7.5, 14.5), ring(-20, 9, 13), ring(-10, 9.6, 10.5), ring(-6, 12, 12.5), ring(6, 12, 12.5), ring(10, 9.8, 10), ring(17, 11.5, 11.5), ring(20, 14.5, 14.2), ring(27, 14.8, 14.5), ring(28.4, 13.4, 13.2), ring(29, 8, 8)], { capStart: [0, 0, -31.6], capEnd: [0, 0, 29.2] })];
+  for (const [z, s] of [[-20, 1], [18.6, 1.24]]) parts.push(move(torus(10.2 * s, 0.8, 6, 28), 0, 0, z));
   for (let k = 0; k < 7; k++) parts.push(move(tubeOf(3.9 - (k % 2) * 0.35, 3.9 - (k % 2) * 0.35, 13.2, 10), 18 + k * 13, 0, 0, 0, 0, Math.PI / 2));
   parts.push(move(torus(6, 1.4, 8, 24), 112, 0, 0, 0, Math.PI / 2));
   return move(iron(parts), 0, 0, 0, 0, 0, 0, size);
@@ -551,10 +558,12 @@ export function dais({ radius = 27, seed = 3 }) {
   return { stone: stone(stones, [inlay]), iron: iron(metal), rock };
 }
 
-// Hollow lava tube along a line of points: arched roof, flow ledges on the walls, skylights.
-export function tube({ seed = 1, points, radius = 29.5, wall = 14, segs = 60, skylights = [] }) {
-  const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal'), length = curve.getLength(), n = Math.round(length / 4.6), o = seed * 3.7;
-  const inner = [], outer = [], right = V(), up = V(), y = V(0, 1, 0), around = radius * TAU;
+// Hollow lava tube along a line of points. Ribs stand every `beat` metres with hot seams at their feet, the roof
+// vaults between them and is hung with drips. `skylights` are holes: `at` along the tube, `turn` round it.
+// uv.x tells the surface how hot a seam is.
+export function tube({ seed = 1, points, radius = 32, wall = 14, segs = 64, beat = 36, skylights = [] }) {
+  const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal'), length = curve.getLength(), n = Math.round(length / 4.4), o = seed * 3.7;
+  const inner = [], outer = [], heat = [], right = V(), up = V(), y = V(0, 1, 0), around = radius * TAU, step = length / Math.round(length / beat);
   // How far a spot on the wall is from the middle of a skylight, 1 at its rim.
   const gap = (s, a, h) => {
     const dx = s - h.at * length, dy = (Math.atan2(Math.sin(a - h.turn), Math.cos(a - h.turn)) / TAU) * around, b = Math.atan2(dy, dx);
@@ -569,34 +578,51 @@ export function tube({ seed = 1, points, radius = 29.5, wall = 14, segs = 60, sk
     }
     return [s, a];
   };
+  const bent = (s, a) => ((s + 5 * noise3(a * 0.9, Math.floor(s / step), o)) / step + 0.5) % 1 - 0.5; // -0.5..0.5, 0 on a rib
+  const shape = (w, uy, a, s) => {
+    const crag = ridged3(w.x * 0.05 + o, w.y * 0.05, w.z * 0.05, 4) - 0.35, [d1, d2] = worley3(w.x * 0.075 + o, w.y * 0.075, w.z * 0.075);
+    const ledge = Math.abs(((uy * 5.2 + noise3(s * 0.012, Math.sign(Math.cos(a)) * 3, o) * 1.1) % 1 + 1) % 1 - 0.5) * 2;
+    const m = bent(s, a) * step, rib = Math.exp(-((m / 3.6) ** 4)) * (4.4 + 2.2 * noise3(a * 1.6, s * 0.03, o)) * smoothstep(-0.85, -0.3, uy);
+    const vault = 3.2 * smoothstep(0.2, 0.9, uy) * Math.cos((m / step) * TAU * 0.5) ** 2;
+    return -4.2 * (crag * 1.25 + clamp((d2 - d1) * 1.3, 0, 1) * 0.42) - smoothstep(0.62, 1, ledge) * 1.9 * smoothstep(0.75, 0.3, Math.abs(uy)) - rib - vault + 3;
+  };
+  const place = (s, a, base, f) => {
+    const u = clamp(s / length, 0, 1), p = curve.getPointAt(u), t = curve.getTangentAt(u), ux = Math.cos(a), uy = Math.sin(a);
+    right.crossVectors(t, y).normalize(); up.crossVectors(right, t);
+    const w = V().copy(p).addScaledVector(right, ux * base).addScaledVector(up, uy * base), r = base + f(w, uy, a, s);
+    return [p.x + (right.x * ux + up.x * uy) * r, p.y + (right.y * ux + up.y * uy) * r, p.z + (right.z * ux + up.z * uy) * r];
+  };
+  const wide = (s) => radius * (1 + 0.42 * smoothstep(46, 0, Math.min(s, length - s))) + 4;
   for (let k = 0; k <= n; k++) {
-    const mouth = Math.min(k / n, 1 - k / n) * length, flare = 1 + 0.42 * smoothstep(46, 0, mouth);
-    const row = (base, shape) => Array.from({ length: segs }, (_, i) => {
-      const [s, a] = pull(k, i), u = clamp(s / length, 0, 1), p = curve.getPointAt(u), t = curve.getTangentAt(u);
-      right.crossVectors(t, y).normalize();
-      up.crossVectors(right, t);
-      const ux = Math.cos(a), uy = Math.sin(a), w = V().copy(p).addScaledVector(right, ux * base).addScaledVector(up, uy * base);
-      const r = base + shape(w, uy, a, s);
-      return [p.x + (right.x * ux + up.x * uy) * r, p.y + (right.y * ux + up.y * uy) * r, p.z + (right.z * ux + up.z * uy) * r];
-    });
-    inner.push(row(radius * flare + 4, (w, uy, a, s) => {
-      const crag = ridged3(w.x * 0.05 + o, w.y * 0.05, w.z * 0.05, 4) - 0.35, [d1, d2] = worley3(w.x * 0.075 + o, w.y * 0.075, w.z * 0.075);
-      const ledge = Math.abs(((uy * 5.2 + noise3(s * 0.012, Math.sign(Math.cos(a)) * 3, o) * 1.1) % 1 + 1) % 1 - 0.5) * 2;
-      const rib = Math.max(0, noise3(s * 0.055 + o, a * 0.4, 2)) * 3.4;
-      return -4.6 * (crag * 1.25 + clamp((d2 - d1) * 1.3, 0, 1) * 0.42) - smoothstep(0.62, 1, ledge) * 1.9 * smoothstep(0.75, 0.3, Math.abs(uy)) - rib * smoothstep(0.1, 0.8, uy);
-    }));
-    outer.push(row(radius * flare + wall, (w) => 13 * (ridged3(w.x * 0.026 + o, w.y * 0.03, w.z * 0.026, 4) - 0.3) + 4 * clamp((worley3(w.x * 0.05, w.y * 0.05, w.z * 0.05)[1] - 0.6), 0, 1)));
+    const rows = [[], []];
+    for (let i = 0; i < segs; i++) {
+      const [s, a] = pull(k, i), m = Math.abs(bent(s, a) * step);
+      rows[0].push(place(s, a, wide(s), shape));
+      rows[1].push(place(s, a, wide(s) + wall - 4, (w) => 13 * (ridged3(w.x * 0.026 + o, w.y * 0.03, w.z * 0.026, 4) - 0.3) + 4 * clamp((worley3(w.x * 0.05, w.y * 0.05, w.z * 0.05)[1] - 0.6), 0, 1)));
+      heat.push(Math.exp(-(((m - 5.4) / 1.5) ** 2)) * smoothstep(-0.06, 0.16, noise3(a * 1.3 + k * 0.03, Math.round(s / step) * 1.9, o)));
+    }
+    inner.push(rows[0]); outer.push(rows[1]);
   }
   const hole = (k, i) => k >= 0 && k < n && skylights.some((h) => gap(((k + 0.5) / n) * length, ((i + 0.5) / segs) * TAU, h)[0] < 1);
   const pos = [...inner.flat(2), ...outer.flat(2)], idx = [], base = inner.length * segs;
+  // The cut through the roof is broken rock too, so it gets corners of its own.
+  const sides = new Map(), LAYERS = 4, corner = (p, l) => {
+    const key = p * 8 + l;
+    if (!sides.has(key)) {
+      const f = l / LAYERS, at = [0, 1, 2].map((c) => lerp(pos[p * 3 + c], pos[(p + base) * 3 + c], f)), rough = l && l < LAYERS ? 2.6 : 0;
+      sides.set(key, pos.length / 3);
+      pos.push(at[0] + noise3(at[0] * 0.21, at[1] * 0.21, at[2] * 0.21) * rough, at[1] + noise3(at[1] * 0.23, 5, at[2] * 0.2) * rough, at[2] + noise3(at[2] * 0.21, at[0] * 0.21, 9) * rough);
+    }
+    return sides.get(key);
+  };
+  const lip = (p, q) => { for (let l = 0; l < LAYERS; l++) { const a = corner(p, l), b = corner(q, l), c = corner(p, l + 1), d = corner(q, l + 1); idx.push(a, b, c, b, d, c, b, a, c, d, b, c); } };
   for (let k = 0; k < n; k++) for (let i = 0; i < segs; i++) {
     const j = (i + 1) % segs, a = k * segs + i, b = k * segs + j, c = a + segs, d = b + segs;
     if (hole(k, i)) {
-      const lip = (p, q) => idx.push(p, q, p + base, q, q + base, p + base, q, p, p + base, q + base, q, p + base);
       if (!hole(k - 1, i)) lip(a, b);
       if (!hole(k + 1, i)) lip(c, d);
-      if (!hole(k, i - 1)) lip(a, c);
-      if (!hole(k, i + 1)) lip(b, d);
+      if (!hole(k, (i + segs - 1) % segs)) lip(a, c);
+      if (!hole(k, j)) lip(b, d);
       continue;
     }
     idx.push(a, c, b, b, c, d, base + a, base + b, base + c, base + b, base + d, base + c);
@@ -605,12 +631,127 @@ export function tube({ seed = 1, points, radius = 29.5, wall = 14, segs = 60, sk
     const a = k * segs + i, b = k * segs + ((i + 1) % segs);
     k === 0 ? idx.push(a, b, a + base, b, b + base, a + base) : idx.push(b, a, a + base, b + base, b, a + base);
   }
-  const g = new THREE.BufferGeometry();
+  // Drips hang in rows off the ribs and round the holes, longest at the crown.
+  const r = rng(seed * 23);
+  for (let i = 0; i < 150; i++) {
+    const s = clamp((Math.round(r() * (length / step)) + r.range(-0.17, 0.17)) * step, 9, length - 9), a = Math.PI / 2 + r.range(-1, 1) * 0.95;
+    if (skylights.some((h) => gap(s, a, h)[0] < 1.12)) continue;
+    const top = place(s, a, wide(s), shape), long = r.range(1.6, 8.5) * Math.sin(a) ** 2 * (r() < 0.25 ? 1.3 : 0.8), fat = 0.35 + long * 0.13, first = pos.length / 3, lean = r.range(-0.12, 0.12);
+    for (const [f, w] of [[-0.25, 1.5], [0.08, 1], [0.45, 0.52]]) for (let c = 0; c < 5; c++) { const b = (c / 5) * TAU + i; pos.push(top[0] + Math.cos(b) * fat * w + lean * f * long, top[1] - f * long + 0, top[2] + Math.sin(b) * fat * w); }
+    pos.push(top[0] + lean * long, top[1] - long, top[2]);
+    for (let l = 0; l < 2; l++) for (let c = 0; c < 5; c++) { const p = first + l * 5 + c, q = first + l * 5 + ((c + 1) % 5); idx.push(p, q, p + 5, q, q + 5, p + 5); }
+    for (let c = 0; c < 5; c++) idx.push(first + 10 + c, first + 10 + ((c + 1) % 5), first + 15);
+  }
+  const g = new THREE.BufferGeometry(), uv = new Float32Array((pos.length / 3) * 2);
+  for (let i = 0; i < heat.length; i++) uv[i * 2] = heat[i];
+  for (const at of sides.values()) uv[at * 2 + 1] = 1; // the cut is raw rock, dull and dark
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
 }
+
+// A limb: a tapering, slightly lumpy tube along a list of points. `girth(t)` gives [across, along] half widths.
+function limb(points, girth, { sides = 14, steps = 26, lump = 0, seed = 1 } = {}) {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => V(...p))), n = plain ? Math.ceil(steps / 2.5) : steps, m = plain ? 6 : sides, rows = [], t = V(), u = V(), w = V(), p = V();
+  for (let k = 0; k <= n; k++) {
+    const f = k / n, [a, b] = girth(f);
+    curve.getPointAt(f, p); curve.getTangentAt(f, t);
+    u.set(0, 0, 1).addScaledVector(t, -t.z).normalize(); w.crossVectors(t, u);
+    rows.push(Array.from({ length: m }, (_, i) => {
+      const c = Math.cos((i / m) * TAU), s = Math.sin((i / m) * TAU), q = 1 + lump * noise3(p.x * 0.16 + c * 1.4 + seed, p.y * 0.16 + s * 1.4, p.z * 0.1);
+      return [p.x + (u.x * c * b + w.x * s * a) * q, p.y + (u.y * c * b + w.y * s * a) * q, p.z + (u.z * c * b + w.z * s * a) * q];
+    }));
+  }
+  curve.getPointAt(0, p); curve.getPointAt(1, t);
+  return loft(rows, { capStart: p.toArray(), capEnd: t.toArray() });
+}
+
+// What is left of a giant who lay down in the lake: two rows of ribs you can fly between. The line runs along Z at y = 0.
+export function ribcage({ pairs = 7, gap = 23, seed = 2 }) {
+  const r = rng(seed * 47), parts = [];
+  for (let k = 0; k < pairs; k++) for (const s of [-1, 1]) {
+    const z = (k - (pairs - 1) / 2) * gap, big = 0.86 + 0.26 * Math.sin(((k + 0.7) / pairs) * Math.PI), out = 37 * big, top = 40 * big, broken = (k === 1 && s > 0) || (k === 4 && s < 0) ? 0.5 : 1;
+    const line = [[s * out * 0.62, -40, z - 3], [s * out * 0.98, -22, z - 1.5], [s * out * 1.05, -2, z], [s * out * 0.98, top * 0.42, z + 1], [s * out * 0.80, top * 0.74, z + 3], [s * out * 0.52, top * 0.96, z + 6], [s * out * 0.24, top * 1.02, z + 9]].slice(0, broken < 1 ? 5 : 7).map(([x, y, q]) => [x + r.range(-1.2, 1.2), y, q + r.range(-1.6, 1.6)]);
+    parts.push(limb(line, (t) => { const f = broken < 1 ? 1.15 - 0.35 * t : 1 - 0.72 * t ** 1.6; return [3.1 * f * (1 + 0.25 * Math.sin(t * 7)), 4.6 * f]; }, { lump: 0.22, seed: k + s * 3 }));
+  }
+  // The backbone breaks the surface between them, off the line.
+  for (let k = 0; k < pairs + 2; k++) { const z = (k - (pairs + 1) / 2) * gap * 0.92; parts.push(move(slab(12, 9, 12, 2.4, 0.9, k), r.range(-2, 2), -36 + r.range(-1, 1), z, r.range(-0.14, 0.14), r.range(-0.2, 0.2), 0), move(slab(3.6, 11, 7, 1.2, 0.6, k + 20), r.range(-1, 1), -30, z + 2, 0.45)); }
+  return pack(parts);
+}
+
+// A drowned giant's helm. Its face looks along +Z, y = 0 is where the lake cuts it, and it weeps.
+export function helm({ wide = 33, tall = 78 }) {
+  const n = plain ? 18 : 60, ring = (y, x, z, k = 2.3, at = 0) => Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * TAU, c = Math.cos(a), s = Math.sin(a), q = 1 / (Math.abs(c) ** k + Math.abs(s) ** k) ** (1 / k), keel = Math.exp(-((Math.atan2(c, -s) / 0.34) ** 2)) * 0.13 * z;
+    return [c * q * x, y, -s * q * z + (s < 0 ? keel : 0) + at];
+  });
+  const skull = loft([ring(-34, wide * 1.10, wide * 1.12), ring(-6, wide * 1.02, wide * 1.06), ring(14, wide, wide * 1.04), ring(27, wide * 0.99, wide * 1.03), ring(29, wide * 1.05, wide * 1.10), ring(37, wide * 1.05, wide * 1.10), ring(39, wide * 0.97, wide), ring(50, wide * 0.88, wide * 0.9, 2.2, -1), ring(61, wide * 0.68, wide * 0.7, 2.1, -2), ring(70, wide * 0.42, wide * 0.44, 2, -3), ring(tall - 4, wide * 0.16, wide * 0.17, 2, -4)], { capStart: [0, -34, 0], capEnd: [0, tall, -4] });
+  const metal = [skull], glow = [], front = wide * 1.13;
+  // Brow, nose guard and the crest that runs over the top.
+  metal.push(move(slab(wide * 0.17, 40, 7, 0.9, 0.3, 4), 0, 11, front + 1.6), move(slab(wide * 1.36, 5.4, 6, 1.1, 0.3, 5), 0, 30.6, front - 0.4));
+  metal.push(limb([[0, 36, front], [0, 55, wide * 0.92], [0, 73, wide * 0.42], [0, 80, -8], [0, 71, -wide * 0.62], [0, 48, -wide * 0.98]], (t) => [3.2 + 3 * Math.sin(t * Math.PI), 2.0], { steps: 30, sides: 10 }));
+  for (const s of [-1, 1]) {
+    glow.push(move(new THREE.BoxGeometry(wide * 0.44, 5.6, 5), s * wide * 0.36, 23.6, front - 5.6, 0, s * 0.30, s * 0.10));
+    for (let k = 0; k < 5; k++) glow.push(move(new THREE.BoxGeometry(1.7, 10 - k * 1.3, 3), s * (wide * 0.20 + k * 4.1), 4 + k * 0.4, front - 2.6 - k * k * 0.36, 0, s * (0.08 + k * 0.07)));
+    // One horn whole, one snapped.
+    const line = [[s * wide * 0.92, 40, 2], [s * wide * 1.36, 44, 4], [s * wide * 1.72, 57, 4], [s * wide * 1.76, 76, 0], [s * wide * 1.50, 95, -7]];
+    metal.push(limb(s > 0 ? line : line.slice(0, 3), (t) => { const f = s > 0 ? 1 - 0.93 * t : 1 - 0.34 * t; return [7.6 * f, 7.6 * f]; }, { steps: 22, lump: 0.12, seed: 5 + s }), move(torus(8.4, 1.5, 7, 22), s * wide * 1.04, 41, 2.4, 0, Math.PI / 2, 0));
+  }
+  if (!plain) for (let i = 0; i < 40; i++) { const a = Math.PI + (i / 39) * Math.PI, k = 2.3, c = Math.cos(a), q = 1 / (Math.abs(c) ** k + Math.abs(Math.sin(a)) ** k) ** (1 / k); metal.push(move(new THREE.SphereGeometry(1.0, 7, 5), c * q * wide * 1.05, 33, -Math.sin(a) * q * wide * 1.10)); }
+  return { iron: iron(metal), lava: melt(glow) };
+}
+const melt = (parts) => { const g = pack(parts), p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv[i * 2] = p.getX(i); uv[i * 2 + 1] = p.getY(i); } return g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); };
+export const HELM_FALLS = [-1, 1].map((s) => ({ at: [s * 12, 22, 34.5], dir: [s * 0.1, 0, 1], width: 5.2, thick: 1.5, speed: 1.5 }));
+
+// An iron gauntlet reaching out of the lake. The palm faces +X, y = 0 is the wrist.
+export function gauntlet() {
+  const parts = [], n = plain ? 12 : 40, cuff = (y, x, z) => Array.from({ length: n }, (_, i) => { const a = (i / n) * TAU; return [Math.cos(a) * x, y, -Math.sin(a) * z]; });
+  parts.push(loft([cuff(-40, 11, 13), cuff(-9, 13, 16), cuff(-2, 17, 21), cuff(1, 17.6, 21.8), cuff(2, 16, 20), cuff(0, 9.5, 13), cuff(6, 7.5, 13), cuff(12, 7.6, 14.5)], { capStart: [0, -40, 0], capEnd: [0, 12, 0] }));
+  for (const y of [-6, -14, -22]) parts.push(move(torus(1, 0.075, 6, 40), 0, y, 0, Math.PI / 2, 0, 0, [13.8, 17, 14]));
+  parts.push(move(slab(12, 27, 31, 2.6, 0.5, 2), 0, 24, 0, 0, 0, -0.10), move(slab(5, 20, 25, 1.4, 0.4, 3), -5.6, 25, 0, 0, 0, -0.10));
+  // Each finger is three plates over three joints, bent a little more than the last.
+  const finger = (x, y, z, size, bend, side) => {
+    const m = new THREE.Matrix4().makeTranslation(x, y, z).multiply(new THREE.Matrix4().makeRotationX(side)), tip = new THREE.Matrix4();
+    for (const [k, l] of [17, 13, 10].entries()) {
+      const w = size * (1 - k * 0.13);
+      m.multiply(tip.makeRotationZ(-bend * (0.55 + k * 0.35)));
+      parts.push(tubeOf(w * 0.60, w * 0.60, w * 1.12, 16).rotateX(Math.PI / 2).applyMatrix4(m));
+      const plate = slab(w, l * size / 9, w * 1.02, 0.9, 0.22, k + z).translate(0, (l * size) / 18 + 0.6, 0);
+      parts.push(plate.applyMatrix4(m), slab(w * 0.5, l * size / 12, w * 0.7, 0.7, 0.2, k).translate(-w * 0.48, (l * size) / 18 + 0.6, 0).applyMatrix4(m));
+      m.multiply(tip.makeTranslation(0, (l * size) / 9 + 1.6, 0));
+    }
+    parts.push(new THREE.ConeGeometry(size * 0.34, size * 0.9, plain ? 5 : 10).translate(0, size * 0.2, 0).applyMatrix4(m));
+  };
+  finger(1.0, 36, -12.2, 6.9, 0.36, -0.22); finger(1.2, 38, -4.2, 7.4, 0.26, -0.07); finger(1.2, 38, 4.2, 7.2, 0.33, 0.07); finger(1.0, 35.6, 12, 6.3, 0.48, 0.22);
+  finger(3.4, 15, -15, 7.6, 0.34, -0.80);
+  return iron(parts);
+}
+
+// Furnace stack: round brick with iron hoops, a corbelled crown and fire in its throat. Local y = 0 is the crown.
+export function stack({ seed = 1, tall = 190, radius = 13, broken = 0 }) {
+  const n = plain ? 12 : 36, r = rng(seed * 29), rows = [], up = (y) => radius * (1 + ((-y) / tall) * 0.42);
+  const ring = (y, q, ragged = 0) => Array.from({ length: n }, (_, i) => { const a = (i / n) * TAU, rag = ragged * (noise3(Math.cos(a) * 1.7 + seed, 2, Math.sin(a) * 1.7) + 0.4 * noise3(Math.cos(a) * 5, seed, Math.sin(a) * 5)); return [Math.cos(a) * q, y + rag, -Math.sin(a) * q]; });
+  const steps = plain ? 7 : 24;
+  for (let k = 0; k <= steps; k++) rows.push(ring(lerp(-tall, broken ? 0 : -15, k / steps), up(lerp(-tall, -15, k / steps)) * (1 + 0.008 * Math.sin(k * 5.1)), k === steps ? broken : 0));
+  if (!broken) rows.push(ring(-14, radius * 1.10), ring(-10.4, radius * 1.12), ring(-10, radius * 1.24), ring(-6.4, radius * 1.26), ring(-6, radius * 1.38), ring(-0.6, radius * 1.40), ring(0, radius * 1.34), ring(0, radius * 0.92), ring(-9, radius * 0.80));
+  else rows.push(ring(0, radius * 0.80, broken), ring(-14, radius * 0.76));
+  const shell = loft(rows, { capStart: [0, -tall, 0] }), g = shell.index ? shell.toNonIndexed() : shell, p = g.attributes.position, uv = new Float32Array(p.count * 2);
+  // Courses wrap round the shaft. The seam of the wrap is mended face by face.
+  for (let i = 0; i < p.count; i += 3) {
+    const a = [0, 1, 2].map((k) => Math.atan2(p.getZ(i + k), p.getX(i + k)));
+    for (let k = 0; k < 3; k++) { if (a[k] - a[0] > Math.PI) a[k] -= TAU; if (a[k] - a[0] < -Math.PI) a[k] += TAU; uv[(i + k) * 2] = a[k] * radius * 1.15; uv[(i + k) * 2 + 1] = p.getY(i + k); }
+  }
+  if (!plain) g.computeVertexNormals();
+  const brick = bare(g).setAttribute('uv', new THREE.BufferAttribute(uv, 2)), fire = [move(new THREE.CylinderGeometry(radius * 0.78, radius * 0.78, 0.6, n), 0, broken ? -12 : -8, 0)], metal = [];
+  for (let y = -24; y > -tall + 20; y -= r.range(24, 34)) metal.push(move(torus(up(y) + 0.3, 0.9, 6, 40), 0, y, 0, Math.PI / 2, 0, 0, [1, 1, 2.4]));
+  for (const y of [-52, -104]) for (let k = 0; k < 4; k++) fire.push(move(new THREE.BoxGeometry(2.2, 6.5, 1.6), Math.cos(k * 1.57 + seed) * up(y), y, -Math.sin(k * 1.57 + seed) * up(y), 0, k * 1.57 + seed + Math.PI / 2));
+  return { stone: mergeGeometries([brick, ...fire.map(lit)]), iron: iron(metal) };
+}
+
+// The chain that holds the mountain shut. Three times the size of the smiths' own.
+export const greatChain = () => chainAlong([[-250, 176, 26], [-150, 118, 10], [-40, 84, -4], [70, 66, 0], [150, 34, 8], [205, -46, 18]], { length: 50, width: 31, wire: 4.1 });
 
 // The lip a vent builds for itself out of its own spatter.
 export function spatterCone({ radius = 9, height = 6.5 } = {}) {

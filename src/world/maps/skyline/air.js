@@ -126,6 +126,7 @@ export class Air {
     this.mesh.renderOrder = -20;
     // Drawn from inside the frame, once this frame's depth is ready.
     this.mesh.onBeforeRender = (renderer) => {
+      if (!this.half) return; // the frame that readies a map comes before the first update
       const back = renderer.getRenderTarget();
       this.thick.render(renderer, this.half);
       renderer.setRenderTarget(back);

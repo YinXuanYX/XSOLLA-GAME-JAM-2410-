@@ -9,22 +9,32 @@ export function simplify(source, spacing) {
   if (!reduced.has(source)) reduced.set(source, new Map());
   const variants = reduced.get(source);
   if (variants.has(spacing)) return variants.get(spacing);
-  const g = source.clone(), p = g.attributes.position, cells = new Map();
+  const p = source.attributes.position, cells = new Map();
   // Points on different bones stay apart, or a raised arm would drag the chest along.
-  const bone = g.attributes.skinIndex;
+  const bone = source.attributes.skinIndex;
   const remap = new Uint32Array(p.count);
   for (let i = 0; i < p.count; i++) {
     const key = [p.getX(i), p.getY(i), p.getZ(i)].map((n) => Math.round(n / spacing)).join(',') + (bone ? `,${bone.getX(i)}` : '');
     if (!cells.has(key)) cells.set(key, i);
     remap[i] = cells.get(key);
   }
-  const index = [];
-  const at = (i) => remap[g.index ? g.index.getX(i) : i];
-  for (let i = 0; i < (g.index?.count ?? p.count); i += 3) {
+  // Only the points still in use are kept, in the order they are drawn. Most of them fall away.
+  const index = [], order = [], place = new Int32Array(p.count).fill(-1);
+  const at = (i) => remap[source.index ? source.index.getX(i) : i];
+  const keep = (i) => { if (place[i] < 0) { place[i] = order.length; order.push(i); } return place[i]; };
+  for (let i = 0; i < (source.index?.count ?? p.count); i += 3) {
     const a = at(i), b = at(i + 1), c = at(i + 2);
-    if (a !== b && b !== c && a !== c) index.push(a, b, c);
+    if (a !== b && b !== c && a !== c) index.push(keep(a), keep(b), keep(c));
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [name, { array, itemSize, normalized }] of Object.entries(source.attributes)) {
+    const out = new array.constructor(order.length * itemSize);
+    order.forEach((from, to) => { for (let k = 0; k < itemSize; k++) out[to * itemSize + k] = array[from * itemSize + k]; });
+    g.setAttribute(name, new THREE.BufferAttribute(out, itemSize, normalized));
   }
   g.setIndex(index);
+  g.boundingSphere = source.boundingSphere?.clone() ?? null;
+  g.boundingBox = source.boundingBox?.clone() ?? null;
   variants.set(spacing, g);
   return g;
 }
@@ -100,6 +110,7 @@ export class SceneryBatches {
       const s = level.course.props[i]?.[1] ?? level.track.project(p.position, 0, 0, level.track.length);
       this.add(p, s, palette);
     });
+    for (const w of level.waymarks) this.add(w, w.s, palette);
     for (const batch of this.batches.values()) batch.build();
   }
 
@@ -117,12 +128,12 @@ export class SceneryBatches {
     const cell = this.cells.get(key), bounds = item.sphere.clone();
     if (prefab.green) bounds.radius += 12 * scale;
     cell.bounds.union(bounds);
-    const part = { bounds, sphere: item.sphere, items: [], near: prefab.near ?? Infinity };
+    const part = { bounds, sphere: item.sphere, items: [], near: prefab.near ?? Infinity, lod: prefab.lod ?? Infinity };
     cell.parts.push(part);
-    for (const { geometry, kind } of prefab.meshes) {
+    for (const [i, { geometry, kind }] of prefab.meshes.entries()) {
       const material = surface(kind, true);
       const coarse = prefab.coarse ?? (/^(island|stack|basalt|plateau|arch\d)/.test(prefab.name) ? (kind === 'basalt' ? 1.1 : 3.2) : 0);
-      const far = coarse ? this.batch(simplify(geometry, coarse), material, 1) : null;
+      const far = prefab.far || coarse ? this.batch(prefab.far?.[i] ?? simplify(geometry, coarse), material, 1) : null;
       part.items.push({ kind, full: this.batch(geometry, material, 1), far, data: matrix.elements });
     }
     // A prefab can bring one plain mesh for Low, so a whole piece costs a single small draw there.
@@ -168,6 +179,23 @@ export class SceneryBatches {
     }
   }
 
+  // Every mesh that `update` can pick at some distance.
+  used(q) {
+    const out = new Set();
+    for (const { parts } of this.cells.values()) for (const { light, items, grass } of parts) {
+      if (q.light && light) { out.add(light.batch.mesh); continue; }
+      for (const { kind, full, far } of items) {
+        if (kind === 'rocks' && q.grass < 0.5) continue;
+        if (kind !== 'tree' || q.grass >= 0.5) out.add(full.mesh);
+        if (far && (kind === 'tree' ? q.grass < 1 : q.lod < Infinity)) out.add(far.mesh);
+      }
+      if (!grass || !q.blades) continue;
+      grass.geometry = q.grass < 1 ? grass.userData.simple : grass.userData.original;
+      out.add(grass);
+    }
+    return [...out];
+  }
+
   update(camera, shadow, q, reach, trees) {
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -192,7 +220,8 @@ export class SceneryBatches {
             const tree = item.kind === 'tree';
             if (d > (tree ? trees : Math.min(trees, 260))) continue;
             if (!tree && q.grass < 0.5) continue;
-            const count = Math.min(item.instances.length, Math.round(item.total * q.grass));
+            // The extra fifth keeps a lone tree on its pillar down to Low.
+            const count = Math.min(item.instances.length, Math.round(tree ? item.total * q.groves + 0.2 : item.total * q.grass));
             if (tree && q.grass < 1 && (q.grass < 0.5 || d > 85)) batch = item.far;
             const shadows = cast && q.shadow > 1024 && (q.shadow > 2048 || d < 85);
             for (let i = 0; i < count; i++) {
@@ -201,7 +230,8 @@ export class SceneryBatches {
               if (caster || (visible && frustum.intersectsSphere(bounds))) batch.push(data, caster);
             }
           } else {
-            if (item.far && d > q.lod) batch = item.far;
+            // `lod` is for prefabs too heavy to be drawn whole from far off, or just for their shadow, on any preset.
+            if (item.far && (d > Math.min(q.lod, part.lod * (q.detail ? 1.6 : 1)) || (!visible && part.lod < Infinity))) batch = item.far;
             const caster = cast && item.kind !== 'glow';
             if (visible || caster) batch.push(item.data, caster);
           }

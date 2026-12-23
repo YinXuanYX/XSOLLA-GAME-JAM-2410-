@@ -2,6 +2,7 @@ import { beat } from '../beat.js';
 import { SHOALS } from './bay.js';
 import { MOUNTAIN_PARTS } from './karst.js';
 import './kit.js';
+import { SUMMIT } from './ruins.js';
 import { LAP_LONG, LAP_START, locate, path, track } from './route.js';
 
 // Everything stands in the water, so heights here are metres above the sea, not above the line.
@@ -19,10 +20,10 @@ export default {
   tagline: 'Stone teeth, green water, no brakes.', deathY: 1.7, sight: 430,
   path,
   lanterns: [
-    ...beat(62, 200, 69, { start: 'right', r: 9 }), ...beat(264, 456, 64, { start: 'left', u: 18.5, r: 7 }), ...beat(520, 850, 66, { start: 'left', r: 4.5, u: 17 }), ...beat(916, 1102, 62, { start: 'left', u: 16, r: 6 }), { s: 1164, side: 'left', r: 5, u: 17 }, { s: 1226, side: 'right', r: 1, u: 19 },
+    ...beat(62, 200, 69, { start: 'right', r: 9 }), ...beat(264, 456, 64, { start: 'left', u: 18.5, r: 7 }), ...beat(520, 850, 66, { start: 'left', r: 4.5, u: 17 }), ...beat(916, 1102, 62, { start: 'left', u: 12, r: 6 }), { s: 1164, side: 'left', r: 5, u: 17 }, { s: 1226, side: 'right', r: 1, u: 19 },
     ...beat(1284, 1524, 60, { start: 'left', inward: true, r: 9, u: 17 }), { s: 1584, side: 'right', r: 2, u: 15 }, { s: 1645, side: 'left', r: 3, u: 13 },
     { s: 1704, side: 'right', r: 5, u: 12 },
-    ...beat(1990, 2122, 66, { start: 'left', r: 5 }), ...beat(2186, 2842, 65.6, { start: 'right', u: 18.5, r: 6 }), ...beat(2904, 3294, 65, { start: 'left', r: 7, u: 16 }),
+    ...beat(1990, 2122, 66, { start: 'left', r: 5 }), ...beat(2186, 2842, 65.6, { start: 'right', u: 18.5, r: 6 }), ...beat(2904, 3294, 65, { start: 'left', r: 7, u: 13 }),
   ],
   gates: [
     { s: 235 }, { s: 450 }, { s: 655, radius: 15 }, { s: 880 }, { s: 1120 }, { s: 1330, radius: 23 }, { s: 1520, radius: 21 }, { s: 1690, radius: 19 },
@@ -44,12 +45,16 @@ export default {
     jet(3028, -19, { kick: 18, lift: 25, column: 22, radius: 8, beat: { every: 3.6, on: 1.6 } }), jet(3028, 19, { kick: 18, lift: 25, column: 22, radius: 8, beat: { every: 3.6, on: 1.6, phase: 1.8 } }),
   ],
   rides: [
-    { kind: 'kite', from: 205, to: 452, r: -26, u: 4, speed: 46, every: 9, phase: 5.6 },
-    { kind: 'pod', from: 2236, to: 2830, r: 35, u: -1.4, speed: 52, every: 12.5, phase: 5 },
+    { kind: 'kite', from: 245, to: 452, r: -32, u: 20, speed: 66, every: 9, phase: 5.6 },
+    { kind: 'pod', from: 2452, to: 2590, r: 35, u: -1.4, speed: 52, every: 12.5, phase: 5 },
     { kind: 'pod', from: 2570, to: 2830, r: -99, u: -1.2, speed: 44, every: 6.5, phase: 2 },
   ],
+  hints: [
+    { s: 0, text: 'Skim the water to fill Flow. Do not fall in.' }, { s: 215, text: 'The kite <b>pulls</b>. Hook it and it slings you ahead.' },
+    { s: 1230, text: 'Round the pillar and <b>up</b> the wall.' }, { s: 1980, text: 'Blowholes throw you up. Be over one <b>as it blows</b>.' },
+  ],
   props: [
-    fixed('startRock', 0), fixed('startCourt', 0, [0, 18.6, 0]), fixed('galleon', 1985, [18, 11.5, -1592], { yaw: 0.10 }), fixed('temple', 3318, [0, 2.6, -2962]), ...Array.from({ length: MOUNTAIN_PARTS }, (_, i) => fixed(`mountain${i}`, i < 4 ? 880 + i * 62 : lapAt(((i - 3.5) / 8) * Math.PI * 2))),
+    fixed('startRock', 0), fixed('startCourt', 0, [0, 18.6, 0]), fixed('galleon', 1985, [18, 11.5, -1592], { yaw: 0.10 }), fixed('temple', 3318, [0, 2.6, -2962]), fixed('throne', 3325, [0, 0, SUMMIT.z]), fixed('summit', 3325, [0, SUMMIT.y, SUMMIT.z]), ...Array.from({ length: MOUNTAIN_PARTS }, (_, i) => fixed(`mountain${i}`, i < 4 ? 880 + i * 62 : lapAt(((i - 3.5) / 8) * Math.PI * 2))),
     ...SHOALS.map((box, i) => fixed(`shoal${i}`, [330, 690, 980, 1400, 2040, 2350, 2620, 3120, 3300][i])),
 
     // The fishing village, both sides of the line, porches toward the water between.
@@ -67,9 +72,13 @@ export default {
 
     at('tooth3', 1840, -112, 0, { yaw: 3.3 }), at('tooth7', 1870, 105, 0, { yaw: 1.7, scale: 1.1 }), at('tooth4', 1985, -58, 0, { yaw: 1.2, scale: 1.05 }), at('tooth2', 1985, 62, 0, { yaw: 2.9 }),
     at('tooth1', 2075, -60, 0, { yaw: 3.6 }), at('tooth4', 2125, 66, 0, { yaw: 5.7 }), at('tooth3', 2180, 150, 0, { yaw: 1 }), at('tooth2', 2215, -118, 0, { yaw: 2 }),
+    // Flags line the last straight.
+    ...[3190, 3222, 3254, 3286].flatMap((s, i) => [at('banner', s, -30 - i, 0, { yaw: 0.25, fixed: true }), at('banner', s, 30 + i, 0, { yaw: Math.PI - 0.25, fixed: true })]),
+    // The floating market.
+    ...[[2262, -31, 0.4], [2300, 31, 1.6], [2334, -33, 2.4], [2372, 30, 0.9], [2432, 32, 2.0], [2476, -33, 0.2]].map(([s, r, yaw], i) => at(`market${i % 3}`, s, r, 0, { yaw, fixed: true, scale: 1.12 })),
     // Lift nets stand along the reef, and a few boats that came for the race.
-    ...[[2292, -34, 1.5], [2352, 48, -1.4], [2468, -40, 1.9], [2602, 50, -1.2], [2748, -34, 1.3], [2838, 50, -1.7], [3155, -40, 1.2], [3205, 46, -1.3]].map(([s, r, yaw], i) => at('liftnet', s, r, 0, { yaw, fixed: true, scale: 1.15 + 0.2 * Math.sin(i * 2.1) })),
-    ...[[0, 2318, -44, 0.6], [1, 2620, 56, 2.1], [0, 2770, -46, 1.2], [1, 3140, 34, 0.4], [0, 3222, -34, 2.6], [1, 3190, -52, 1.1]].map(([k, s, r, yaw]) => at(`sampan${k}`, s, r, 0, { yaw, fixed: true })),
+    ...[[2220, 40, -1.4], [2540, -40, 1.9], [2748, -34, 1.3], [2838, 50, -1.7]].map(([s, r, yaw], i) => at('liftnet', s, r, 0, { yaw, fixed: true, scale: 1.15 + 0.2 * Math.sin(i * 2.1) })),
+    ...[[0, 2318, -44, 0.6], [1, 2620, 56, 2.1], [0, 2770, -46, 1.2], [1, 3140, 34, 0.4], [1, 3190, -52, 1.1]].map(([k, s, r, yaw]) => at(`sampan${k}`, s, r, 0, { yaw, fixed: true })),
     at('junk', 2300, 96, 0, { yaw: 2.2, fixed: true }), at('junk', 3172, 72, 0, { yaw: -0.4, fixed: true }), at('junk', 3258, -88, 0, { yaw: 0.9, fixed: true, scale: 0.95 }),
     at('tooth6', 2262, -46, 0, { yaw: 2.2 }), at('tooth5', 2330, 72, 0, { yaw: 1.4 }), at('tooth3', 2390, 150, 0, { yaw: 4.4 }), at('tooth2', 2440, -135, 0, { yaw: 3.4 }),
     at('tooth4', 2510, 62, 0, { yaw: 0.9 }), fixed('tooth6', 2540, [-86, 0, -2126], { yaw: 0.4, scale: 1.05 }), fixed('tooth6', 2800, [-72, 0, -2404], { yaw: 2.6, scale: 1.1 }), fixed('ridge', 2680, [-34, 0, -2262], { yaw: 0.10 }), at('tooth7', 2640, 112, 0, { yaw: 0.8 }), at('tooth6', 2715, 52, 0, { yaw: 4.1, scale: 1.2 }),

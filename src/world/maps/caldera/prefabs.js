@@ -38,6 +38,12 @@ const RECIPES = {
   anvil: () => forged(metal(() => S.anvil({}))),
   hammer: () => forged(metal(() => S.hammer({}))),
   blade: () => forged(() => [{ kind: 'hotIron', geometry: S.blade({}) }]),
+  ribcage: () => forged(() => [{ kind: 'oldBone', geometry: S.ribcage({}) }]),
+  helm: () => forged(() => { const { iron, lava } = S.helm({}); return [{ kind: 'forgeIron', geometry: iron }, { kind: 'lavaRun', geometry: lava }]; }, { falls: S.HELM_FALLS }),
+  gauntlet: () => forged(metal(() => S.gauntlet())),
+  furnace1: () => forged(both(() => S.stack({ seed: 1 }))),
+  furnace2: () => forged(both(() => S.stack({ seed: 2, tall: 150, radius: 15, broken: 9 }))),
+  greatChain: () => forged(metal(() => S.greatChain())),
   anvilRock: () => rock('cinderRock', S.mesa({ seed: 5, radius: 104, depth: 66, squash: 0.62, rows: 14, flare: 0.3 }), {}, 2, 9),
   cinderRidge: () => rock('cinderRock', S.mesa({ seed: 7, radius: 112, depth: 74, squash: 0.30, rows: 30, flare: 0.26, step: 3.6, columns: 9, ragged: 1.9 }), ROCK, 2, 7),
   shelf: () => rock('cinderRock', S.mesa({ seed: 2, radius: 46, depth: 74, squash: 0.8 }), ROCK, 2, 5),
@@ -54,10 +60,12 @@ const RECIPES = {
 };
 for (const [name, build] of Object.entries(RECIPES)) registerPrefab(name, build);
 
-// `at` is how far along the tube a skylight opens, `turn` where on the roof. Lava pours through some of them.
+// `at` is how far along the tube a hole opens, `turn` where on the roof. Lava pours through some of them, and
+// two in the side look out over the lake.
 export const SKYLIGHTS = [{ at: 0.26, turn: 1.95, size: 13 }, { at: 0.48, turn: 1.25, size: 17 }, { at: 0.72, turn: 1.8, size: 12 }];
+const WINDOWS = [{ at: 0.375, turn: 3.05, size: 11 }, { at: 0.62, turn: 0.12, size: 12 }];
 export function registerTube(name, points, falls) {
-  registerPrefab(name, () => rock('lavaTube', S.tube({ seed: 3, points, skylights: SKYLIGHTS }), { falls }, 1.6, 7.5));
+  registerPrefab(name, () => rock('lavaTube', S.tube({ seed: 3, points, skylights: [...SKYLIGHTS, ...WINDOWS] }), { falls }, 1.6, 7.5));
 }
 
 // Rock far off to the sides, too far to reach.

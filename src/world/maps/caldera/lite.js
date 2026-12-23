@@ -12,7 +12,7 @@ const SUN = [0.42, 0.57, -0.70];
 const STUFF = {
   cinderRock: { tile: 27, tone: 0.30, pick: 0, hot: 1 }, cinderColumns: { tile: 17, tone: 0.27, pick: 0, hot: 0.35 }, lavaTube: { tile: 34, tone: 0.30, pick: 0, hot: 1.5 },
   craterWall: { tile: 380, tall: 170, tone: 0.42, pick: 0, hot: 0 }, forgeStone: { tile: 18.4, tone: 0.46, pick: 1, hot: 0 }, forgeIron: { tile: 9, tone: 0.24, pick: 2, hot: 0 },
-  lavaRun: { tile: 30, tone: 0.2, pick: 0, melt: 0.95 }, hotIron: { tile: 12, tone: 0.24, pick: 2, hot: 0 },
+  oldBone: { tile: 21, tone: 0.95, pick: 2, hot: 0.2 }, lavaRun: { tile: 30, tone: 0.2, pick: 0, melt: 0.95 }, hotIron: { tile: 12, tone: 0.24, pick: 2, hot: 0 },
 };
 
 const VERTEX = /* glsl */ `
@@ -21,7 +21,7 @@ uniform vec3 uClock, uHorizon; uniform vec4 uBlast[3]; uniform float uRage;
 varying vec4 vA, vB, vC; varying vec3 vT, vAir;
 void main() {
   vec3 p = position, n = aFace.xyz; float code = aFace.w * 127.0, h = max(p.y - ${LAKE.toFixed(1)}, 0.0), up = n.y * 0.5 + 0.5, ao = aLight.x;
-  float stone = step(0.5, code) * step(code, 1.5), iron = step(1.5, code);
+  float bone = step(0.75, aLight.z), stone = step(0.5, code) * step(code, 1.5), iron = step(1.5, code);
   float sun = max(dot(n, vec3(${SUN.join()})) * 0.85 + 0.12, 0.0), ash = smoothstep(0.30, 0.95, n.y) * (1.0 - iron * 0.6) * (0.55 + 0.45 * ao);
   vec3 day = vec3(0.34, 0.40, 0.56) * (0.22 + 0.95 * up * up) + vec3(0.62, 0.76, 1.0) * sun * 1.35;
   day = mix(day, vec3(0.62, 0.30, 0.22) * (0.25 + 0.9 * up), uRage * 0.55) * ao + uClock.y * (0.4 + 0.6 * up);
@@ -31,7 +31,7 @@ void main() {
     warm += b.w * max(dot(n, l) * inversesqrt(d2) * 0.8 + 0.2, 0.0) / (d2 + 260.0);
   }
   float tone = aLight.z * 0.30;
-  vT = mix(vec3(0.98, 0.96, 1.05), vec3(1.30, 0.80, 0.58), iron * 0.55) * tone;
+  vT = mix(vec3(0.98, 0.96, 1.05), vec3(1.30, 0.80, 0.58), iron * 0.55 * (1.0 - bone)) * tone;
   vA = vec4(aUv * 64.0, h, 0.0); vB = vec4(day, ash); vC = vec4(warm, aLight.w * 1.2 * (1.0 + 0.35 * uRage * step(0.02, aLight.w)), stone, iron);
   float d = distance(cameraPosition, p); vA.w = (1.0 - exp(-d * 0.00105)) * FADE;
   vAir = mix(vec3(0.225, 0.100, 0.072), vec3(0.082, 0.082, 0.104), smoothstep(-10.0, 130.0, h)) * (1.0 + 0.35 * uRage);
@@ -107,11 +107,14 @@ class Band {
           if (d2 < 9000) warm += (f.power / 90) * 14 * Math.max(0, ((nx * dx + ny * dy + nz * dz) / Math.sqrt(d2 + 1)) * 0.85 + 0.15) / (d2 + 110) * (1 - d2 / 9000);
         }
         const open = Math.max(0.35, Math.min(1.15, 1 - deep[c] * 1.5));
-        let glow = hot * smoothstep(0.02, 0.34, slow + 0.42 * Math.exp(-h / 22) - 0.10) * Math.exp(-h / 42) * 0.34 + melt;
+        const near = uv && (kind === 'craterWall' || kind === 'lavaTube') ? uv[c * 2] : 0, shade = kind === 'lavaTube' && uv ? 1 - 0.6 * uv[c * 2 + 1] : 1;
+        if (kind === 'lavaTube') warm *= 0.55;
+        warm += near * (kind === 'lavaTube' ? 0.9 : near * 5.0);
+        let glow = hot * smoothstep(0.02, 0.34, slow + 0.42 * Math.exp(-h / 22) - 0.10) * Math.exp(-h / 42) * 0.34 + melt + (kind === 'lavaTube' ? near * 0.55 : 0);
         if (uv && uv[c * 2] > 9000) glow = 0.86;
         if (kind === 'hotIron') glow = 0.9 * Math.exp(-((uv[c * 2] / 34) ** 2));
         this.light[at * 4] = Math.min(1, open * 0.87) * 255; this.light[at * 4 + 1] = Math.min(1, Math.sqrt(warm / 4)) * 255;
-        this.light[at * 4 + 2] = Math.min(1, tone * (1 + blot * 0.55 + slow * 0.4) * (0.75 + 0.35 * open)) * 255; this.light[at * 4 + 3] = Math.min(1, glow / 1.2) * 255;
+        this.light[at * 4 + 2] = Math.min(1, tone * shade * (1 + blot * 0.55 + slow * 0.4) * (0.75 + 0.35 * open)) * 255; this.light[at * 4 + 3] = Math.min(1, glow / 1.2) * 255;
       }
     }
   }
@@ -131,7 +134,7 @@ export class Lite {
   // `pieces`: { kind, geometry, matrix, s } with s the distance along the course, or null for what is always there.
   constructor(pieces, fires) {
     this.root = new THREE.Group();
-    this.uniforms = { ...ATMOS, tStone: LAVA.tStone, uBlast: { value: [0, 1, 2].map(() => new THREE.Vector4()) }, uRage: { value: 0 } };
+    this.uniforms = { ...ATMOS, tStone: LAVA.tStone, uRage: LAVA.uRage, uBlast: { value: [0, 1, 2].map(() => new THREE.Vector4()) } };
     const material = (fade) => new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, defines: { FADE: fade } });
     this.near = material('0.95'); this.far = material('0.62');
     const bands = new Map();

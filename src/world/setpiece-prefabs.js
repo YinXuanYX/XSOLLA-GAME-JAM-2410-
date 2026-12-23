@@ -5,7 +5,7 @@ import { createAirship, createColossus } from './setpieces.js';
 export function mergeSetpieces() {
   registerPrefab('colossus', () => {
     const { geometry, collider } = createColossus();
-    return { meshes: [{ kind: 'statue', geometry }], geometry: collider };
+    return { meshes: [{ kind: 'statue', geometry }], geometry: collider, coarse: 0.75 };
   });
   registerPrefab('airship', () => ({ meshes: [], geometry: createAirship().collider, build: createAirship }));
 }

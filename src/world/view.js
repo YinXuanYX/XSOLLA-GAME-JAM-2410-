@@ -11,6 +11,8 @@ import { SignLights } from './bulbs.js';
 import { Drift, Mist, StormWall, waterfall } from './scenery.js';
 import { createBirds, createWhale } from './setpieces.js';
 import { LOOKS } from './maps/looks.js';
+import { Pointer } from './waymarks/pointer.js';
+import './waymarks/surfaces.js';
 
 let distantShip;
 export function shipSilhouette(ship) {
@@ -47,7 +49,8 @@ export class LevelView {
     this.gates = new Gates(level, detailTexture());
     this.motes = new Motes(level);
     this.signs = new SignLights(level);
-    this.root.add(this.lanterns.group, this.gates.group, this.signs.group);
+    this.pointer = new Pointer(level);
+    this.root.add(this.lanterns.group, this.gates.group, this.signs.group, this.pointer.root);
     this.fx.add(this.signs.glow, this.lanterns.halos, this.lanterns.beam, this.gates.membrane, this.motes.group);
     this.tunnels = level.currents.filter((c) => c.show !== 0).map(c => windTunnel(level, c, detailTexture()));
     for (const mesh of this.tunnels) this.fx.add(mesh);
@@ -144,6 +147,26 @@ export class LevelView {
     this.#dress(q);
   }
 
+  // Puts everything a preset can show into the scene at once and returns the way back.
+  // Scenery comes without copies, so its buffers travel but nothing of it is drawn.
+  reveal(q) {
+    const back = [], show = (mesh) => { if (!mesh.visible) { mesh.visible = true; back.push(mesh); } };
+    const { root } = this.batches, loose = this.batches.used(q).filter((mesh) => !mesh.parent);
+    for (const mesh of loose) { mesh.count = 0; root.add(mesh); show(mesh); }
+    for (const { group } of this.vistas) if (q.vistas > 0) {
+      show(group);
+      if (q.lod < Infinity) for (const m of group.children) m.geometry = simplify(m.userData.original, 1.8);
+    }
+    for (const { mesh } of this.falls) if (!q.flat) show(mesh);
+    for (const { bulbs, glow } of this.signs.items) { show(bulbs); show(glow); }
+    if (this.whale && !q.flat) { show(this.whale.object3D); if (!q.light) show(this.wake); }
+    for (const ship of this.ships) { show(ship.object3D); if (q.lod < Infinity) show(ship.far); }
+    return () => {
+      for (const mesh of back) mesh.visible = false;
+      for (const mesh of loose) mesh.removeFromParent();
+    };
+  }
+
   // Gives every surface the material of a preset.
   #dress(q) {
     const swap = (mesh) => setLightMaterial(mesh, q);
@@ -155,6 +178,7 @@ export class LevelView {
   reset() {
     this.gates.reset();
     this.motes.reset();
+    this.pointer.reset();
   }
 
   // Blends to another palette, used when the endless course changes biome.
@@ -176,6 +200,7 @@ export class LevelView {
     this.gates.update(dt, time, run, camera, q);
     this.motes.update(dt, time, run);
     this.signs.update(dt, time, run, camera, q);
+    this.pointer.update(dt, run, camera, q, this.guiding);
     const sun = pipeline.sun;
     if (q.shadow) {
       this.shadow ??= sun.shadow.clone();
@@ -205,7 +230,12 @@ export class LevelView {
       flock.object3D.visible = !q.light && flock.object3D.position.distanceTo(eye) < q.vistas;
       if (flock.object3D.visible) flock.update(dt, time + i * 17);
     });
-    if (this.whale) this.whale.object3D.children[0].castShadow = q.shadow > 1024;
+    if (this.whale) {
+      const [body] = this.whale.object3D.children;
+      body.userData.original ??= body.geometry;
+      body.geometry = q.light ? simplify(body.userData.original, 1.3) : body.userData.original;
+      body.castShadow = q.shadow > 1024;
+    }
     this.mist.mesh.geometry.instanceCount = Math.round(90 * q.particles);
     this.mist.mesh.visible = !q.light && this.level.course.mist !== false;
     this.mist.uniforms.tDepth.value = pipeline.linear?.texture;
@@ -249,6 +279,8 @@ export class LevelView {
     this.decor?.dispose();
     const { frames, full, simple } = this.lanterns;
     (frames.geometry === full ? simple : full).dispose();
+    for (const { frame, rotor } of this.gates.shapes) { frame.dispose(); rotor.dispose(); }
+    this.whale?.object3D.children[0].userData.original?.dispose();
     // Only these subtrees own geometry. Prefab and foliage buffers live across courses.
     for (const node of [this.fx, this.gates.group, this.lanterns.group, ...(this.whale ? [this.whale.object3D] : []), ...this.flocks.map((f) => f.object3D)]) {
       node.traverse((o) => {

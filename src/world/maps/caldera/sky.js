@@ -3,28 +3,29 @@ import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
 import { cloudVolume, detailTexture } from '../../../render/textures.js';
 import { Pass, target } from '../../../render/pass.js';
 import { worley3 } from '../../../core/noise.js';
-import { EMBER_GLSL } from './lava.js';
+import { EMBER_GLSL, LAVA } from './lava.js';
 
 const FRAG = /* glsl */ `
 precision highp sampler3D;
 varying vec3 vDir; varying vec2 vUv;
 uniform sampler2D tDetail; uniform sampler3D tVolume;
-uniform vec3 uEye, uVent, uHole; uniform vec4 uBolt; uniform float uSteps;
+uniform vec3 uEye, uVent, uHole; uniform vec4 uBolt; uniform float uSteps, uRage;
 ${SKY_GLSL}${EMBER_GLSL}
 const float TALL = 2700.0, WIDE = 2500.0, HIGH = 2500.0;
 vec2 spine(float h) { float k = h / 1000.0; return vec2(95.0, 60.0) * k * k; }
-float girth(float h) { return 118.0 + h * 0.20 + 520.0 * smoothstep(850.0, 2300.0, h) + 40.0 * exp(-h / 130.0); }
+float girth(float h) { return (112.0 + h * 0.24 + 560.0 * smoothstep(750.0, 2300.0, h) + 50.0 * exp(-h / 130.0)) * (1.0 + 0.34 * uRage); }
 
 float puff(vec3 q, float lod) {
   float h = q.y, r = girth(h), t = uClock.x;
   float skin = length(q.xz - spine(h)) - r;
   if (skin > r * 0.9) return -skin;
-  vec3 s = q * 0.00155; s.y -= t * 0.0075;
+  // A few great billows carry the shape. The small ones only roughen them.
+  vec3 s = q * vec3(0.00118, 0.00098, 0.00118); s.y -= t * 0.0062;
   float big = textureLod(tVolume, s, lod).r;
-  float mid = textureLod(tVolume, q * 0.0052 + vec3(0.2, -t * 0.014, 0.6), lod).r;
-  float tiny = textureLod(tVolume, q * 0.0165 + vec3(0.0, -t * 0.030, 0.0), lod).g;
-  float lump = min(r, 330.0);
-  return -skin + (big - 0.58) * lump * 1.5 + (mid - 0.58) * lump * 0.62 + (tiny - 0.58) * lump * 0.15;
+  float mid = textureLod(tVolume, q * 0.0034 + vec3(0.2, -t * 0.012, 0.6), lod).r;
+  float tiny = textureLod(tVolume, q * 0.0130 + vec3(0.0, -t * 0.026, 0.0), lod).g;
+  float lump = min(r, 360.0);
+  return -skin + (big - 0.56) * lump * 2.1 + (mid - 0.58) * lump * 0.42 + (tiny - 0.58) * lump * 0.11;
 }
 float boltAt(float h, float seed) {
   return (texture2D(tDetail, vec2(h * 0.0011 + seed, seed * 3.1)).r - 0.5) * 260.0 + (texture2D(tDetail, vec2(h * 0.0036, seed * 1.7)).r - 0.5) * 70.0 + (texture2D(tDetail, vec2(h * 0.012, seed * 2.9)).b - 0.5) * 9.0;
@@ -53,16 +54,16 @@ void main() {
     vec2 toward = normalize(uHole.xz / (uHole.y + 0.13) - p) * 0.24;
     float lee = texture2D(tDetail, (p + toward) * 0.121 + (n1 - 0.5) * 0.16 + wind * 1.7).r * 0.5 + texture2D(tDetail, (p + toward * 0.4) * 0.33 + (n2 - 0.5) * 0.2 + wind * 3.0).r * 0.3;
     float relief = (n2 * 0.5 + n3 * 0.3) - lee;
-    float cover = 1.0 - smoothstep(0.80, 0.90, gap + (n3 - 0.5) * 0.09);
+    float cover = 1.0 - smoothstep(0.875, 0.965, gap + (n3 - 0.5) * 0.11);
     vec3 ash = mix(vec3(0.016, 0.017, 0.023), vec3(0.082, 0.083, 0.098), smoothstep(0.36, 0.64, body));
     float silver = smoothstep(0.50, 0.86, gap);
-    ash += vec3(0.30, 0.38, 0.52) * (silver * silver * 0.55 + 0.045) * clamp(0.45 + relief * 5.0, 0.0, 1.6);
-    ash += vec3(1.0, 0.22, 0.045) * smoothstep(0.62, 0.36, body) * (exp(-up * 4.6) * (0.16 + 0.75 * pow(side, 3.0)) + 0.028);
+    ash += vec3(0.31, 0.36, 0.46) * (silver * silver * 0.50 + 0.030) * clamp(0.45 + relief * 5.0, 0.0, 1.6);
+    ash += vec3(1.0, 0.22, 0.045) * smoothstep(0.62, 0.36, body) * (exp(-up * 4.6) * (0.20 + 0.75 * pow(side, 3.0)) + 0.034 + uRage * (0.10 + 0.55 * exp(-up * 2.2) * (0.35 + 0.65 * side)));
     ash += uClock.y * vec3(0.55, 0.60, 0.95) * pow(side, 6.0) * (0.3 + body) * exp(-abs(up - 0.35) * 3.0);
     float wisp = smoothstep(0.50, 0.70, n2 * 0.35 + n3 * 0.40 + n4 * 0.25) * (1.0 - cover);
     c = mix(c, vec3(0.15, 0.165, 0.20) + vec3(0.26, 0.31, 0.40) * clamp(0.4 + relief * 5.0, 0.0, 1.2), wisp * 0.75);
     c = mix(c, ash, cover * smoothstep(-0.01, 0.085, d.y + (n2 - 0.5) * 0.05));
-  c += vec3(0.95, 0.24, 0.05) * exp(-abs(d.y) * 13.0) * (0.10 + 0.50 * pow(side, 5.0));
+  c += vec3(0.95, 0.24, 0.05) * exp(-abs(d.y) * 13.0) * (0.10 + 0.50 * pow(side, 5.0)) * (1.0 + 1.4 * uRage);
 
   #ifndef PANORAMA
   // The eruption column.
@@ -86,10 +87,10 @@ void main() {
           if (dn > 0.0) {
             float r = girth(w.y), open = clamp((dn - puff(w + sun * r * 0.34, 1.0)) / (r * 0.34) * 0.9 + 0.35, 0.0, 1.3);
             float under = clamp((dn - puff(w - vec3(0.0, r * 0.30, 0.0), 1.0)) / (r * 0.30) * 0.9 + 0.30, 0.0, 1.2);
-            float near = exp(-w.y / 210.0), k = 1.0 - exp(-dn * 0.055);
-            vec3 lit = vec3(0.024, 0.023, 0.027) + vec3(0.21, 0.245, 0.31) * open * open * 1.05;
-            lit += vec3(1.0, 0.27, 0.055) * under * (near * 2.4 + exp(-w.y / 900.0) * 0.16);
-            lit += ember(0.95 * near * near) * 0.5;
+            float near = exp(-w.y / (230.0 + 330.0 * uRage)), k = 1.0 - exp(-dn * 0.055);
+            vec3 lit = vec3(0.017, 0.016, 0.019) + vec3(0.110, 0.122, 0.150) * open * open;
+            lit += vec3(1.0, 0.27, 0.055) * under * under * (near * 2.6 + exp(-w.y / 900.0) * (0.34 + 0.9 * uRage));
+            lit += ember(0.92 * near * near) * 0.45;
             vec3 z = w - vec3(uBolt.x, uBolt.y, uBolt.z);
             lit += vec3(0.62, 0.60, 1.0) * uBolt.w * (1.1 * exp(-dot(z, z) / 90000.0) + 0.06);
             col += lit * k * (1.0 - alpha); rise += w.y * k * (1.0 - alpha); alpha += k * (1.0 - alpha);
@@ -124,11 +125,12 @@ void main() {
 // Phones look at two pictures of the same sky: a panorama without the eruption, and the eruption on its
 // own card so it still grows as you fly toward it.
 const PLAIN = /* glsl */ `
-varying vec3 vDir; uniform sampler2D tPanorama; uniform vec3 uClock;
+varying vec3 vDir; uniform sampler2D tPanorama; uniform vec3 uClock; uniform float uRage;
 void main() {
   vec3 d = normalize(vDir);
   vec3 c = texture2D(tPanorama, vec2(0.5 + atan(d.x, d.z) * 0.15915494, sqrt(max(d.y, 0.0)))).rgb;
   float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+  c = mix(c, vec3(0.72, 0.120, 0.028) * (0.30 + 2.4 * dot(c, vec3(0.4))), uRage * (0.45 + 0.45 * exp(-max(d.y, 0.0) * 3.0)));
   gl_FragColor = vec4(c + uClock.y * 0.10 + dither * 0.006, 1.0);
 }`;
 
@@ -150,7 +152,7 @@ export class EmberSky {
   constructor(vent, hole) {
     this.uniforms = {
       ...ATMOS, tDetail: { value: detailTexture() }, tVolume: { value: null }, uInvViewProj: { value: new THREE.Matrix4() },
-      uEye: { value: new THREE.Vector3() }, uVent: { value: vent }, uHole: { value: hole }, uBolt: { value: new THREE.Vector4() }, uSteps: { value: 34 },
+      uEye: { value: new THREE.Vector3() }, uVent: { value: vent }, uHole: { value: hole }, uBolt: { value: new THREE.Vector4() }, uSteps: { value: 34 }, uRage: LAVA.uRage,
     };
     const vertexShader = (z) => /* glsl */ `
       uniform mat4 uInvViewProj; uniform vec3 uEye; varying vec3 vDir; varying vec2 vUv;
@@ -162,14 +164,14 @@ export class EmberSky {
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.full);
     this.mesh.frustumCulled = false;
     this.card = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), new THREE.ShaderMaterial({
-      uniforms: { ...ATMOS, ...this.pictures, uVent: { value: vent } }, transparent: true, depthWrite: false, fog: false,
+      uniforms: { ...ATMOS, ...this.pictures, uVent: { value: vent }, uRage: LAVA.uRage }, transparent: true, depthWrite: false, fog: false,
       vertexShader: /* glsl */ `
-        uniform vec3 uVent; varying vec2 vUv;
+        uniform vec3 uVent; uniform float uRage; varying vec2 vUv;
         void main() {
-          vUv = uv; vec2 way = normalize(cameraPosition.xz - uVent.xz);
+          vUv = uv; vec3 position = position * vec3(1.0 + 0.45 * uRage, 1.0 + 0.25 * uRage, 1.0); vec2 way = normalize(cameraPosition.xz - uVent.xz);
           gl_Position = projectionMatrix * viewMatrix * vec4(uVent + vec3(way.y * position.x * 2500.0, position.y * 2500.0 - 60.0, -way.x * position.x * 2500.0), 1.0);
         }`,
-      fragmentShader: 'varying vec2 vUv; uniform sampler2D tPortrait; uniform vec3 uClock; void main() { vec4 c = texture2D(tPortrait, vUv); gl_FragColor = vec4(c.rgb + uClock.y * vec3(0.5, 0.5, 0.8), c.a); }',
+      fragmentShader: 'varying vec2 vUv; uniform sampler2D tPortrait; uniform vec3 uClock; uniform float uRage; void main() { vec4 c = texture2D(tPortrait, vUv); float low = 1.0 - vUv.y; vec3 k = c.rgb / (1.0 + 1.6 * max(c.r - 0.45, 0.0)) * vec3(1.0, 0.92, 0.88); k = mix(k, vec3(1.15, 0.30, 0.055) * (0.10 + 1.7 * k.r * (0.35 + low)), uRage * 0.8); gl_FragColor = vec4(k + uClock.y * vec3(0.5, 0.5, 0.8), c.a); }',
     }));
     this.card.frustumCulled = false;
     this.card.visible = false;

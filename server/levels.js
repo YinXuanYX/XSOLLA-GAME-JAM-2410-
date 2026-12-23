@@ -46,7 +46,7 @@ export class Levels {
         this.log(`race: map ${course.id} is off, ${error.message}`);
       }
     }
-    for (const level of this.#built.values()) for (const { prefab } of level.placements) lighten(prefab);
+    for (const level of this.#built.values()) for (const { prefab } of [...level.placements, ...level.waymarks]) lighten(prefab);
     this.log(`race: ${this.#built.size} maps built in ${Math.round(performance.now() - start)} ms`);
   }
 }
@@ -54,5 +54,8 @@ export class Levels {
 // Only the collision shape matters here. Dropping the rest saves memory and makes rays cheaper.
 function lighten(prefab) {
   prefab.meshes = [];
+  // Some maps build these on first use, so they are taken away and not written over.
+  delete prefab.far;
+  delete prefab.light;
   for (const name of Object.keys(prefab.geometry.attributes)) if (name !== 'position') prefab.geometry.deleteAttribute(name);
 }

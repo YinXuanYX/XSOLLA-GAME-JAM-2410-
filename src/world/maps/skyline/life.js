@@ -157,7 +157,7 @@ class Holograms {
     g.instanceCount = fish.length;
     this.full = fish.length;
     this.big = fish.slice(0, 2);
-    this.uniforms = { ...ATMOS, uCentre: { value: c }, uMast: { value: track.place(1774, 20, 0).clone() }, tDetail: { value: detailTexture() } };
+    this.uniforms = { ...ATMOS, uCentre: { value: c }, uMast: { value: track.place(1774, 30, 0).clone() }, tDetail: { value: detailTexture() } };
     this.fish = new THREE.Mesh(g, new THREE.ShaderMaterial(add({
       uniforms: this.uniforms, side: THREE.DoubleSide,
       vertexShader: /* glsl */ `attribute vec4 aRing, aFish; uniform vec3 uCentre, uMast, uClock; varying vec2 vUv; varying vec3 vN, vW; varying float vHue, vFar;

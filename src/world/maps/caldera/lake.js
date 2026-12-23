@@ -60,7 +60,7 @@ function sheet(n) {
 
 const FRAG = /* glsl */ `
 varying vec3 vP;
-uniform sampler2D tDetail, tLava, tCrust, tShore; uniform vec4 uShore; uniform float uBreath;
+uniform sampler2D tDetail, tLava, tCrust, tShore; uniform vec4 uShore; uniform float uBreath, uRage;
 ${SKY_GLSL}${EMBER_GLSL}${HEAT_GLSL}
 float seam(float d, float w, float f) { return (1.0 - smoothstep(w * 0.35, w + f, d)) * w / (w + f * 0.6); }
 void main() {
@@ -73,7 +73,7 @@ void main() {
   float heat = lakeHeat(p, t);
   // Each breath runs down the lake as a wave of light, in step with the vents.
   float wave = fract(uBreath / 4.4 + p.y / 343.0), breath = smoothstep(0.90, 1.0, wave) + smoothstep(0.24, 0.0, wave);
-  heat += breath * 0.16;
+  heat += breath * 0.16 + uRage * 0.20;
   vec2 warp = vec2(texture2D(tDetail, p * 0.0036 + t * 0.0010).r, texture2D(tDetail, p * 0.0036 + vec2(0.41, 0.77) - t * 0.0008).r) - 0.5;
   vec2 drift = vec2(-0.25, 1.05) * t;
   float px = dist * 0.0011, foot = sqrt(px * px / max(v.y, 0.04));
@@ -146,12 +146,12 @@ void main() {
 // Two reads and no loops. The world map says where it is hot, the picture says where it is cracked.
 const PLAIN = /* glsl */ `
 varying vec3 vP; varying vec2 vUv, vMap; varying vec2 vFar;
-uniform sampler2D tLava, tShore; uniform float uBreath;
+uniform sampler2D tLava, tShore; uniform float uBreath, uRage;
 uniform vec3 uHorizon, uClock;
 void main() {
   vec3 tile = texture2D(tLava, vUv).rgb, map = texture2D(tShore, vMap).rgb;
   float wave = fract(uBreath / 4.4 + vP.z / 343.0), breath = smoothstep(0.88, 1.0, wave) + smoothstep(0.26, 0.0, wave);
-  float heat = map.b + map.g + breath * 0.14, edge = map.r * map.r * map.r;
+  float heat = map.b + map.g + breath * 0.14 + uRage * 0.18, edge = map.r * map.r * map.r;
   float T = tile.g * (0.66 + 0.55 * heat) + max(0.0, heat - 0.44) * tile.b * 1.7 + edge * (0.35 + 0.8 * tile.b);
   T = clamp(max(T, vFar.x * (0.16 + 0.34 * heat)), 0.0, 1.0);
   float T2 = T * T;
@@ -173,7 +173,7 @@ void main() {
 export class Lake {
   constructor(level, hot) {
     this.shore = shoreMap(level, hot);
-    this.uniforms = { ...ATMOS, tDetail: { value: detailTexture() }, tLava: LAVA.tLava, tCrust: LAVA.tCrust, tShore: { value: this.shore.map }, uShore: { value: this.shore.rect }, uBreath: { value: 0 } };
+    this.uniforms = { ...ATMOS, tDetail: { value: detailTexture() }, tLava: LAVA.tLava, tCrust: LAVA.tCrust, tShore: { value: this.shore.map }, uShore: { value: this.shore.rect }, uBreath: { value: 0 }, uRage: LAVA.uRage };
     const material = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
       vertexShader: /* glsl */ `

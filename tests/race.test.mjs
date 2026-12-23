@@ -5,6 +5,7 @@ import { FLIGHT } from '../src/core/constants.js';
 import { Pilot, eyeFor } from '../src/game/pilot.js';
 import { Racer, onBeat } from '../src/race/Racer.js';
 import { registerPrefab } from '../src/world/prefabs.js';
+import { COURSES, COURSE_LIST } from '../src/world/courses.js';
 import { Level } from '../src/world/level.js';
 
 const course = {
@@ -216,4 +217,24 @@ test('two maps cannot use one name for different rocks', () => {
   registerPrefab('test-rock', () => ({ a: 1 }));
   registerPrefab('test-rock', () => ({ a: 1 }));
   assert.throws(() => registerPrefab('test-rock', () => ({ a: 2 })), /test-rock/);
+});
+
+test('alone, a race map waits for the first hook and stands still after the finish', () => {
+  const run = new Racer(level, { solo: true }), input = idle(), pilot = new Pilot(run, { skill: 0.9 });
+  run.begin();
+  steps(run, input, 120);
+  assert.deepEqual([run.state, run.time], ['ready', 0]);
+  assert.ok(run.grid.distanceTo(level.spawn) < 1e-6, 'it starts where every solo run starts');
+  const seen = [];
+  for (let i = 0; i < 120 * 40 && run.state !== 'finished'; i++) { run.step(FLIGHT.STEP, pilot.step(FLIGHT.STEP)); seen.push(...run.drain()); }
+  assert.equal(run.state, 'finished');
+  assert.ok(!seen.some((e) => e.type === 'launch'), 'a perfect start needs a signal');
+  const end = run.flight.position.clone();
+  steps(run, input, 240);
+  assert.ok(run.flight.position.distanceTo(end) < 1e-6);
+});
+
+test('every course can be flown alone and has medals', () => {
+  assert.deepEqual(COURSE_LIST.map((c) => c.id).sort(), Object.keys(COURSES).map(Number).sort());
+  for (const { name, medals } of COURSE_LIST) assert.ok(medals.author && medals.bronze, `${name} has no medals`);
 });

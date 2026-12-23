@@ -50,7 +50,7 @@ class Mason {
     g.setAttribute('position', f(this.pos, 3)); g.setAttribute('normal', f(this.nor, 3)); g.setAttribute('uv', f(this.uv, 2)); g.setIndex(this.idx);
     const solid = new THREE.BufferGeometry();
     solid.setAttribute('position', f(this.hull, 3)); solid.computeVertexNormals();
-    return { meshes: [{ kind, geometry: g }], geometry: solid, clearance: 8, coarse: 0.8 };
+    return { meshes: [{ kind, geometry: g }], geometry: solid, clearance: 8, coarse: 0.8, lod: 170 };
   }
 }
 const CORNERS = [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]];
@@ -115,6 +115,7 @@ export function temple() {
   // Rows of columns, most of them stumps.
   for (const s of [-1, 1]) for (let k = 0; k < 5; k++) { const z = 17 - k * 7.4, whole = r() > 0.55, h = whole ? 6.5 : 1 + 3.4 * r(); m.within(m.at(s * 17, 2.7, z), () => { m.block(0, 0.3, 0, 1.7, 0.6, 1.7, { solid: true }); for (let y = 0.6; y < h; y += 1.05) m.block(0, y + 0.52, 0, 1.05 - y * 0.02, 1.02, 1.05 - y * 0.02, { wear: 0.1, solid: true }); if (whole) m.block(0, h + 0.3, 0, 1.7, 0.5, 1.7); }); }
   // Gate: a passage between towers with a face looking back at the finish.
+  for (const s of [-1, 1]) for (const z of [26, -4]) m.block(s * 22.5, 3.2, z, 1.8, 1.0, 1.8, { hide: 0 });
   m.within(m.at(0, 2.7, -31), () => {
     for (const s of [-1, 1]) { for (let y = 0; y < 13; y += 0.95) { const w = 7.5 - y * 0.12; for (const z of [-3.2, 3.2]) m.row(s > 0 ? 4.2 : -4.2 - w, s > 0 ? 4.2 + w : -4.2, y, z, 0.95, 1.3, 1.8, { gone: y > 9 ? 0.10 : 0.01 }); m.within(m.at(s * (4.2 + w), 0, 0, Math.PI / 2), () => m.row(-3.8, 3.8, y, 0, 0.95, 1.2, 1.8, { gone: y > 9 ? 0.10 : 0 })); m.within(m.at(s * 4.2, 0, 0, Math.PI / 2), () => m.row(-3.8, 3.8, y, 0, 0.95, 1.2, 1.8)); } m.solid(m.frame.clone().multiply(m.at(s * 7.9, 6.5, 0)), 7.5, 13, 7.6); m.block(s * 7.9, 6, 0, 6.4, 12.6, 5.4, { open: 0.04 }); m.within(m.at(s * 9, 13, 0), () => prang(m, 13, 5.2, s > 0 ? 3 : 1)); }
     for (let k = 0; k < 5; k++) m.block(0, 11.2 + k * 1.3, 0, 10.5 - k * 1.5, 1.25, 7.2 - k * 0.7, { solid: k === 0, hide: 0 });
@@ -126,6 +127,23 @@ export function temple() {
   const roots = figRoots();
   built.meshes.push({ kind: 'root', geometry: roots });
   return built;
+}
+
+// The great tower on the rock behind the court: what you fly at down the last straight.
+export const SUMMIT = { z: -3062, y: 35 };
+export function summit() {
+  const m = new Mason(577);
+  for (const [w, y, h] of [[36, -3, 4.2], [31, 1.2, 2.4], [26, 3.6, 2.4]]) {
+    m.solid(m.at(0, y + h / 2, 0), w, h, w);
+    m.block(0, y + h / 2 - 0.1, 0, w - 1.6, h, w - 1.6, { open: 0.8, wear: 0, hide: 8 });
+    for (const s of [0, 1, 2, 3]) m.within(m.at(0, 0, 0, s * Math.PI / 2), () => { for (let k = 0; k < h - 0.3; k += 1.2) m.row(-w / 2, w / 2, y + k, w / 2 - 0.9, 1.2, 1.8, 3.4, { gone: 0.03, hide: 40 }); });
+  }
+  m.within(m.at(0, 6, 0, 0, 0, 0, 3.8), () => { prang(m, 16.5, 5.6, 0); m.within(m.at(0, -1.2, 0), () => face(m)); });
+  for (const [x, z, h, b] of [[-14, 14, 1.25, 0], [14, 14, 1.25, 0], [-14, -13, 1.1, 1], [14, -13, 1.15, 0]]) m.within(m.at(x, 1, z, 0, 0, 0, h), () => prang(m, 13, 4.2, b));
+  for (const s of [-1, 1]) for (const [x, z] of [[15, 21], [19.5, 4]]) m.block(s * x, 2.6, z, 3.2, 1.6, 3.2, { hide: 0 });
+  // Kept clean by the people of the bay: pale stone, hardly any moss. The surface reads that from uv.y above 2.
+  m.uv = m.uv.map((v, i) => (i % 2 ? v + 2 : v));
+  return { ...m.build(), coarse: 2.2, lod: 260 };
 }
 
 // A calm stone face, carved out of the tower by height.

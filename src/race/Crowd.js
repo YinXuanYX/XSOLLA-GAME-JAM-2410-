@@ -9,17 +9,11 @@ const SHAPES = [[14, 0.019], [32, 0.038], [80, 0.07], [Infinity, 0.12]];
 const TEXELS = 3;
 const _vp = new THREE.Matrix4(), _frustum = new THREE.Frustum(), _ball = new THREE.Sphere(), _v = new THREE.Vector3();
 
-// Keeps only the vertices the triangles use.
-function compact(source) {
-  const g = new THREE.InstancedBufferGeometry(), old = source.index, at = new Map(), index = new Uint16Array(old.count);
-  for (let i = 0; i < old.count; i++) { const v = old.getX(i); if (!at.has(v)) at.set(v, at.size); index[i] = at.get(v); }
-  for (const [name, { array, itemSize, normalized }] of Object.entries(source.attributes)) {
-    if (name === 'aSurf') continue;
-    const out = new array.constructor(at.size * itemSize);
-    for (const [from, to] of at) for (let k = 0; k < itemSize; k++) out[to * itemSize + k] = array[from * itemSize + k];
-    g.setAttribute(name, new THREE.BufferAttribute(out, itemSize, normalized));
-  }
-  g.setIndex(new THREE.BufferAttribute(index, 1));
+// The same body again, for as many racers as there are seats.
+function copies(source) {
+  const g = new THREE.InstancedBufferGeometry();
+  for (const [name, { array, itemSize, normalized }] of Object.entries(source.attributes)) if (name !== 'aSurf') g.setAttribute(name, new THREE.BufferAttribute(array, itemSize, normalized));
+  g.setIndex(new THREE.BufferAttribute(source.index.array, 1));
   g.setAttribute('aWho', new THREE.InstancedBufferAttribute(new Float32Array(SEATS), 1).setUsage(THREE.DynamicDrawUsage));
   g.instanceCount = 0;
   return g;
@@ -37,7 +31,7 @@ export class Crowd {
     this.row = rest.length * TEXELS * 4;
     this.bones = new THREE.DataTexture(new Float32Array(this.row * SEATS), rest.length * TEXELS, SEATS, THREE.RGBAFormat, THREE.FloatType);
     const body = crowdMaterial('body', SEATS, { ...shared, tBones: { value: this.bones } });
-    this.bodies = SHAPES.filter(([, cell]) => !flat || cell > 0.02).map(([far, cell]) => ({ far, mesh: new THREE.Mesh(compact(simplify(courierGeometry(), cell)), body) }));
+    this.bodies = SHAPES.filter(([, cell]) => !flat || cell > 0.02).map(([far, cell]) => ({ far, mesh: new THREE.Mesh(copies(simplify(courierGeometry(), cell)), body) }));
     this.cloth = crowdMaterial('cloth', SEATS, shared);
     this.root.add(...this.bodies.map((b) => b.mesh));
     this.seat(avatars);

@@ -100,7 +100,7 @@ const DESIGNS = {
       for (let s = 0; s < 4; s++) k.at(0, 0, 0, (s * Math.PI) / 2, () => {
         for (let y = H * 0.40; y < H - 4; y += 4.2) for (let i = 0; i < 3; i++) {
           if (r() < 0.10) { metal(k, RUST).box(-6.6 + i * 4.8, y + 0.4, 9, 2.4, 1.6, 1.6, { bottom: true }); continue; }
-          const out = r.range(3.2, 6.6), x = -6.6 + i * 4.8 + (s % 2 ? 0.8 : 0), z = 8 + out, box = [[x - 2.2, z], [x + 2.2, z], [x + 2.2, 8], [x - 2.2, 8]];
+          const out = r.range(3.5, 5.3), x = -6.6 + i * 4.8 + (s % 2 ? 0.8 : 0), z = 8 + out, box = [[x - 2.2, z], [x + 2.2, z], [x + 2.2, 8], [x - 2.2, 8]];
           k.use(K.PORT, { w: 4.4, h: 3.8, tint: r() < 0.16 ? RUST : shell, seed: r() }).quad([[x - 2.2, y, z], [x + 2.2, y, z], [x + 2.2, y + 3.8, z], [x - 2.2, y + 3.8, z]], [[0, 0], [4.4, 0], [4.4, 3.8], [0, 3.8]]);
           plain(k, shell).wall(x + 2.2, z, x + 2.2, 8, y, y + 3.8).wall(x - 2.2, 8, x - 2.2, z, y, y + 3.8);
           k.cap(box, y + 3.8, { solid: false }).cap(box, y, { up: false, solid: false });
@@ -110,7 +110,7 @@ const DESIGNS = {
       });
       k.use(K.PORT, { w: 4.4, h: 4.2, tint: shell }).prism(rect(25, 25), 0, H * 0.40); roof(k).cap(rect(25, 25), H * 0.40, { solid: false });
     }
-    solidOnly(k, () => k.prism(rect(26, 26), 0, H - 3).cap(rect(26, 26), H - 3));
+    solidOnly(k, () => k.prism(rect(23.4, 23.4), 0, H - 3).cap(rect(23.4, 23.4), H - 3));
     metal(k, RUST); for (const [x, z] of rect(15, 15)) k.tube([[x, H * 0.3, z], [x, H + 14, z]], 0.7);
     mast(k, 0, H + 4, 0, 26, 0.5); if (k.detail) { tank(k, 4, H + 4, -4, 1.8); railing(k, core, H + 4); } blade(k, 8, H - 40, 14, 0, 32, 4.2, AMBER, 0.24); if (v) blade(k, -8, H - 70, -14, Math.PI, 28, 4, JADE, 0.5);
   } },

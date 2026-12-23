@@ -158,8 +158,8 @@ html {
 /* ---- title and course select ---- */
 
 .ah-ui .scrim-menu {
-  left: 0; right: 0; bottom: 0; height: 58%;
-  background: linear-gradient(to top, rgb(var(--ink) / .74), rgb(var(--ink) / .6) 30%, rgb(var(--ink) / .42) 58%, rgb(var(--ink) / .12) 84%, transparent);
+  left: 0; right: 0; bottom: 0; height: 84%;
+  background: linear-gradient(to top, rgb(var(--ink) / .76), rgb(var(--ink) / .64) 34%, rgb(var(--ink) / .5) 66%, rgb(var(--ink) / .16) 88%, transparent);
   transition: opacity .45s;
 }
 .ah-ui .scrim-top {
@@ -213,8 +213,8 @@ html {
   right: var(--edge-r);
   bottom: calc(var(--safe-b) + 6.4rem);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 2.6rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.8rem 2.6rem;
 }
 .ah-ui .menu .foot, .ah-ui .course { transition: opacity .3s, transform .5s var(--out); }
 .ah-ui .menu:not([data-view="courses"]) :is(.courses, .menu > .foot) { visibility: hidden; }
@@ -238,7 +238,7 @@ html {
 .ah-ui .course-id { font: italic 600 1.5rem/1 "Barlow Condensed", sans-serif; }
 .ah-ui .course .medal { width: 4.4rem; }
 .ah-ui .course-name {
-  font: italic 700 3rem/1 "Barlow Condensed", sans-serif;
+  font: italic 700 min(3rem, 3.8vw)/1 "Barlow Condensed", sans-serif;
   letter-spacing: -.005em;
   white-space: nowrap;
   transform-origin: 0 100%;
@@ -727,9 +727,10 @@ html {
   .ah-ui .ways { bottom: calc(var(--safe-b) + 1.6rem); }
   .ah-ui .to-settings { top: calc(var(--safe-t) + .8rem); }
   .ah-ui .gpu-notice { top: calc(var(--safe-t) + 1.2rem); bottom: auto; }
-  .ah-ui .courses { gap: 2rem; }
-  .ah-ui .course-top { height: 3rem; }
-  .ah-ui .course-name { font-size: 2.7rem; }
+  .ah-ui .courses { gap: .9rem 2rem; }
+  .ah-ui .course-top { height: 2.8rem; }
+  .ah-ui .course-line { display: none; }
+  .ah-ui .course-name { font-size: min(2.7rem, 3.8vw); }
   .ah-ui .course.is-focus .course-name { transform: scale(1.08); }
   .ah-ui .course-best { flex-wrap: wrap; column-gap: .6rem; white-space: nowrap; }
 
