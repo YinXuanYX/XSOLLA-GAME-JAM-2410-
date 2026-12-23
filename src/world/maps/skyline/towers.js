@@ -1,6 +1,6 @@
 import { rng } from '../../../core/noise.js';
 import { AMBER, CYAN, K, Kit, JADE, WARM, chamfer, ngon, rect, scale, shift } from './kit.js';
-import { CONC, DARK, FLOOR, PALE, RUST, SAND, TEAL, blade, crane, dish, dress, dressWall, fan, fins, hash, homes, ledge, lit, mast, metal, neon, offices, plain, railing, roof, rooftop, screen, slabs, solidOnly, tank, tubeRing, wideSign } from './parts.js';
+import { CONC, DARK, FLOOR, PALE, RUST, SAND, TEAL, blade, crane, dish, dress, dressWall, fan, fins, hash, homes, ledge, lit, mast, metal, neon, offices, plain, railing, roof, rooftop, screen, site, slabs, solidOnly, stacked, tank, tubeRing, wideSign } from './parts.js';
 
 const pick = (v, ...list) => list[v % list.length];
 const ringPart = (p, i) => { const [x, z] = p[i], [a, b] = p[(i + 1) % p.length]; return [(x + a) / 2, (z + b) / 2]; };
@@ -12,8 +12,10 @@ const DESIGNS = {
   // Home block: balconies, coolers, pipes, stairs and a wall of signs.
   slab: { size: (v) => [pick(v, 46, 36, 54), pick(v, 24, 20, 22), 300], draw(k, r, H, v, W, D) {
     const low = H * 0.42;
-    homes(k, pick(v, CONC, SAND, TEAL), v, pick(v, 2.3, 2.0, 2.6)).prism(rect(W, D), 0, H, { skip: (i) => i % 2 });
-    plain(k, pick(v, SAND, CONC, PALE)).prism(rect(W, D), 0, H, { skip: (i) => !(i % 2) });
+    stacked(k, rect(W, D), 0, H, v * 7 + 2, (p, y0, y1) => {
+      homes(k, pick(v, CONC, SAND, TEAL), v, pick(v, 2.3, 2.0, 2.6)).prism(p, y0, y1, { skip: (i) => i % 2, solid: false });
+      plain(k, pick(v, SAND, CONC, PALE)).prism(p, y0, y1, { skip: (i) => !(i % 2), solid: false });
+    });
     for (const s of [-1, 1]) {
       const x = s * (W / 2);
       plain(k, DARK).box(x, 0, 0, 5, H + 6, 9, { solid: true });
@@ -128,7 +130,7 @@ const DESIGNS = {
   } },
   // One wall is a screen sixty metres high, the rest is what holds it up.
   screen: { size: (v) => [pick(v, 48, 40, 52), pick(v, 22, 26, 20), 290], draw(k, r, H, v, W, D) {
-    offices(k, pick(v, DARK, TEAL, DARK), 11 + v, 1.6).prism(rect(W, D), 0, H); rooftop(k, r, W, D, H, { masts: 2, water: 0.3 });
+    stacked(k, rect(W, D), 0, H, v * 5 + 1, (p, y0, y1) => offices(k, pick(v, DARK, TEAL, DARK), 11 + v, 1.6).prism(p, y0, y1, { solid: false })); rooftop(k, r, W, D, H, { masts: 2, water: 0.3 });
     slabs(k, rect(W, D), H * 0.4, H - 1, 4, 0.35, 0.4, DARK); fins(k, rect(W, D), H * 0.4, H, pick(v, 3.2, 4.8, 2.4), 0.6, pick(v, DARK, PALE, RUST));
     const h = pick(v, 62, 46, 54); screen(k, 0, H - h - 10, D / 2 + 0.8, 0, W * 0.78, h, 0.02); screen(k, 0, H - 60, -D / 2 - 0.8, Math.PI, W * 0.74, 42, 0.09, CYAN);
     if (v !== 1) { wideSign(k, 0, H + 2.4, D / 2 - 3, 0, W * 0.62, 6, AMBER, 0.77); metal(k); for (const x of [-12, 0, 12]) k.bar([x, H, D / 2 - 6], [x, H + 8, D / 2 - 3], 0.25); }
@@ -138,17 +140,10 @@ const DESIGNS = {
   frame: { size: () => [40, 34, 270], draw(k, r, H, v) {
     const p = rect(38, 32), top = Math.round((H - 62) / 4) * 4, step = FLOOR * 1.6;
     offices(k, TEAL, 13, 1.9).prism(p, 0, top); roof(k).cap(p, top); slabs(k, p, H * 0.4, top, 4, 0.25, 0.4, CONC); fins(k, p, H * 0.4, top, 3.8, 0.3, DARK);
-    for (let y = top, i = 0; y < H; y += step, i++) {
-      plain(k, PALE).box(0, y + step - 0.6, 0, 38, 0.6, 32, { bottom: true, solid: true });
-      for (const x of [-18, -6, 6, 18]) for (const z of [-15, 15]) k.bar([x, y, z], [x, y + step - 0.6, z], 0.5);
-      if (!k.detail) continue;
-      railing(k, rect(37.6, 31.6), y, 1.1, 4); if (i) metal(k, r() < 0.5 ? RUST : SAND).box(r.range(-15, 15), y, r.range(-11, 11), 3, 1.4, 2);
-      if (r() < 0.8) { const x = r.range(-14, 14); lit(k, { tint: [1, 0.72, 0.40], w: 1.5 }).box(x, y + step - 1.1, r.range(-10, 10), 5, 0.2, 0.3, { bottom: true }); if (i % 2) k.lamp(x, y + step - 1.5, 12, 9, WARM, 0.5); }
-    }
+    site(k, r, H, top, step);
     plain(k, DARK).prism(rect(9, 9), top, H + 8); roof(k).cap(rect(9, 9), H + 8); crane(k, -19, H - 20, 10, pick(v, 62, 54, 70), pick(v, 0.7, 2.4, -1.2));
     if (!k.detail) return;
     metal(k, [0.45, 0.24, 0.06]); for (let y = H * 0.5; y < H - 6; y += 4) k.bar([19.8, y, -5], [19.8, y + 4, -2], 0.09).bar([19.8, y, -2], [19.8, y + 4, -5], 0.09); for (const z of [-5, -2]) k.bar([19.9, H * 0.4, z], [19.9, H + 4, z], 0.14); metal(k, PALE).box(20.9, H - 40, -3.5, 1.8, 2.6, 2.6, { bottom: true });
-    metal(k, [0.10, 0.17, 0.12]); for (let y = top + 6; y < H - 8; y += step * 2) k.quad([[-19.2, y, 16.3], [-2, y, 16.3], [-2, y + step * 1.7, 16.3], [-19.2, y + step * 1.7, 16.3]], [[0, 0], [17, 0], [17, 8], [0, 8]]);
   } },
   // Broad hill of a building for the middle distance.
   arco: { size: () => [120, 80, 300], draw(k, r, H) {

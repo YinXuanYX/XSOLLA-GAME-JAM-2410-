@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
 import { detailTexture } from '../../../render/textures.js';
 import { rng } from '../../../core/noise.js';
+import { FISH } from './facade.js';
 import { K, Kit, rect, scale, shift } from './kit.js';
 
 const N = 256, ROADS = 7;
@@ -116,7 +117,7 @@ class Traffic {
 // Carp made of light, swimming round the projector in the square.
 function carp() {
   const pos = [], uv = [], idx = [], S = 40, R = 18;
-  const girth = (t) => Math.sin(Math.min(1, t * 1.06 + 0.02) * Math.PI) ** 0.62 * (1 - 0.72 * t ** 1.7) * 0.112;
+  const girth = (t) => Math.sin(Math.min(1, t * 1.06 + 0.02) * Math.PI) ** 0.62 * (1 - 0.72 * t ** 1.7) * 0.084;
   for (let i = 0; i <= S; i++) for (let j = 0; j <= R; j++) {
     const t = i / S, a = (j / R) * Math.PI * 2, g = girth(t), y = Math.sin(a), belly = y < 0 ? 0.86 : 1;
     pos.push(Math.cos(a) * g * 0.72, y * g * 1.18 * belly + 0.012 * Math.sin(t * 3), t * 0.86); uv.push(t, j / R);
@@ -150,30 +151,32 @@ class Holograms {
     // radius, height, angular speed, start / length, phase, colour, depth of the weave
     const fish = [[50, 24, 0.125, 0.2, 58, 0, 0, 10], [41, 6, -0.15, 2.4, 44, 2, 1, 8]];
     const r = rng(12);
-    for (let i = 0; i < 12; i++) fish.push([15 + r() * 9, -22 + i * 6.4, 0.42 + r() * 0.12, i * 0.55, 8 + r() * 4, r() * 6, i % 3 === 0 ? 1 : 0, 2.5]);
+    for (let i = 0; i < 9; i++) fish.push([15 + r() * 9, -22 + i * 8, 0.42 + r() * 0.12, i * 0.75, 12 + r() * 5, r() * 6, i % 3 === 0 ? 1 : 0, 2.5]);
     g.setAttribute('aRing', new THREE.InstancedBufferAttribute(Float32Array.from(fish.flatMap((f) => f.slice(0, 4))), 4));
     g.setAttribute('aFish', new THREE.InstancedBufferAttribute(Float32Array.from(fish.flatMap((f) => f.slice(4))), 4));
     g.instanceCount = fish.length;
     this.full = fish.length;
+    this.big = fish.slice(0, 2);
     this.uniforms = { ...ATMOS, uCentre: { value: c }, uMast: { value: track.place(1774, 20, 0).clone() }, tDetail: { value: detailTexture() } };
     this.fish = new THREE.Mesh(g, new THREE.ShaderMaterial(add({
       uniforms: this.uniforms, side: THREE.DoubleSide,
       vertexShader: /* glsl */ `attribute vec4 aRing, aFish; uniform vec3 uCentre, uMast, uClock; varying vec2 vUv; varying vec3 vN, vW; varying float vHue, vFar;
         vec3 path(float a) { return (aFish.x > 20.0 ? uCentre : uMast) + vec3(cos(a) * aRing.x, aRing.y + sin(a * 2.0 + aFish.y) * aFish.w, sin(a) * aRing.x); }
         void main() {
-          float t = uClock.x, len = aFish.x, a0 = aRing.w + t * aRing.z, dir = sign(aRing.z), z = position.z;
+          float t = uClock.x, len = aFish.x, a0 = aRing.w + t * aRing.z, dir = sign(aRing.z), z = position.z; float torn = step(0.965, fract(sin(floor(t * 7.0) + aFish.y * 13.0) * 437.5)) * step(0.5, fract(position.y * 9.0 + t * 3.0)) * 0.05;
           float swim = sin(z * 6.5 - t * (2.0 + 30.0 / len) + aFish.y) * 0.085 * smoothstep(0.05, 1.1, z);
           float a = a0 - dir * z * len / aRing.x; vec3 p = path(a), q = path(a - dir * 0.02), f = normalize(p - q), s = normalize(cross(f, vec3(0.0, 1.0, 0.0))), u = cross(s, f);
-          vec3 fine = position; fine.x += swim + (uv.x > 1.05 ? sin(uv.y * 4.0 - t * 2.6 + uv.x * 7.0) * 0.020 * uv.y : 0.0);
+          vec3 fine = position; fine.z += torn; fine.x += swim + (uv.x > 1.05 ? sin(uv.y * 4.0 - t * 2.6 + uv.x * 7.0) * 0.020 * uv.y : 0.0);
           vW = p + (s * fine.x + u * fine.y) * len; vN = normalize(s * normal.x + u * normal.y - f * normal.z); vUv = uv; vHue = aFish.z; vFar = distance(vW, cameraPosition);
           gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
         }`,
       fragmentShader: /* glsl */ `varying vec2 vUv; varying vec3 vN, vW; varying float vHue, vFar; uniform sampler2D tDetail; uniform vec3 uClock, uFogParams;
         void main() {
-          float t = uClock.x; vec3 n = normalize(vN), v = normalize(cameraPosition - vW); float rim = pow(1.0 - abs(dot(n, v)), 2.2);
-          vec3 a = vHue < 0.5 ? vec3(1.0, 0.30, 0.10) : vec3(0.06, 0.78, 0.85), b = vHue < 0.5 ? vec3(1.0, 0.10, 0.42) : vec3(0.25, 0.42, 1.0), c; float k;
+          float t = uClock.x; vec3 n = normalize(vN), v = normalize(cameraPosition - vW); float rim = pow(1.0 - abs(dot(n, v)), 3.0);
+          vec3 a = vHue < 0.5 ? vec3(1.0, 0.26, 0.05) : vec3(0.05, 0.66, 0.85), b = vHue < 0.5 ? vec3(1.0, 0.62, 0.16) : vec3(0.18, 0.95, 0.80), c; float k;
+          // Drawn in light: bright outline, bones of light inside, next to nothing between them.
           if (vUv.x > 1.05) {
-            float ray = 0.5 + 0.5 * cos((vUv.x - 1.1) * 90.0); c = mix(a, b, vUv.y); k = (0.22 + 0.62 * ray * ray) * (1.0 - vUv.y * 0.55) + smoothstep(0.92, 1.0, vUv.y) * 0.45;
+            float ray = 0.5 + 0.5 * cos((vUv.x - 1.1) * 90.0); c = mix(a, b, vUv.y); k = 0.04 + 0.42 * ray * ray * ray * (1.0 - vUv.y * 0.6) + smoothstep(0.90, 1.0, vUv.y) * 1.1;
           } else {
             vec2 q = vec2(vUv.x * 26.0, vUv.y * 24.0); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 e = fract(q) - vec2(0.0, 0.5); float scale = smoothstep(0.62, 0.50, abs(length(e * vec2(1.0, 1.1)) - 0.52) * 4.0 + 0.3);
             #ifdef LIGHT
@@ -181,13 +184,14 @@ class Holograms {
             #else
               float patches = smoothstep(0.50, 0.54, texture2D(tDetail, vec2(vUv.x * 0.36 + vHue * 0.3, abs(vUv.y - 0.25) * 0.50)).r);
             #endif
-            float back = smoothstep(0.75, 0.10, abs(vUv.y - 0.25) * 2.0); c = mix(vec3(0.62, 0.66, 0.78), a * 1.35, patches); k = (0.34 + 0.40 * patches) * (0.45 + 0.55 * back) + 0.10 * scale + rim * 0.75; c = mix(c, b, rim * 0.5);
-            float gill = smoothstep(0.012, 0.0, abs(length(vec2((vUv.x - 0.13) * 1.0, (abs(vUv.y - 0.25) - 0.22) * 0.42)) - 0.085)) * step(0.13, vUv.x); k += gill * 0.7;
-            vec2 eye = vec2((vUv.x - 0.085) * 9.0, (abs(vUv.y - 0.25) - 0.18) * 9.0); float o = length(eye); k = mix(k, 1.4 * smoothstep(0.16, 0.12, o) * smoothstep(0.05, 0.09, o), smoothstep(0.20, 0.18, o));
+            float spine = smoothstep(0.022, 0.0, abs(vUv.y - 0.25)) + smoothstep(0.022, 0.0, abs(vUv.y - 0.75));
+            c = mix(b, a, patches); k = 0.030 + 0.13 * patches + 0.16 * scale + 1.5 * rim + 0.5 * spine;
+            float gill = smoothstep(0.012, 0.0, abs(length(vec2((vUv.x - 0.13) * 1.0, (abs(vUv.y - 0.25) - 0.22) * 0.42)) - 0.085)) * step(0.13, vUv.x); k += gill * 0.9;
+            vec2 eye = vec2((vUv.x - 0.085) * 9.0, (abs(vUv.y - 0.25) - 0.18) * 9.0); float o = length(eye); k = mix(k, 1.8 * smoothstep(0.16, 0.12, o) * smoothstep(0.05, 0.09, o), smoothstep(0.20, 0.18, o));
           }
-          float fw = fwidth(vW.y * 2.2), lines = mix(0.55 + 0.45 * smoothstep(0.2, 0.5, abs(fract(vW.y * 2.2 - t * 0.7) - 0.5) * 1.6), 0.8, clamp(fw * 1.6, 0.0, 1.0));
-          float sweep = 1.0 + 1.1 * smoothstep(0.93, 1.0, fract(vW.y * 0.016 - t * 0.16)), flick = 0.92 + 0.08 * sin(t * 31.0 + vW.y);
-          gl_FragColor = vec4(c * k * lines * sweep * flick * 0.62 * exp(-uFogParams.x * vFar * 0.25) * smoothstep(3.0, 16.0, vFar), 1.0);
+          float fw = fwidth(vW.y * 2.2), lines = mix(0.25 + 0.95 * smoothstep(0.15, 0.45, abs(fract(vW.y * 2.2 - t * 0.7) - 0.5)), 0.75, clamp(fw * 1.6, 0.0, 1.0));
+          float sweep = 1.0 + 1.6 * smoothstep(0.93, 1.0, fract(vW.y * 0.016 - t * 0.16)), beat = fract(sin(floor(t * 11.0) + vHue * 7.0) * 437.5), flick = (0.90 + 0.10 * sin(t * 31.0 + vW.y)) * (beat > 0.93 ? 0.35 : 1.0);
+          gl_FragColor = vec4(c * k * lines * sweep * flick * 1.5 * exp(-uFogParams.x * vFar * 0.25) * smoothstep(12.0, 48.0, vFar), 1.0);
         }`,
     })));
     this.fish.frustumCulled = false;
@@ -221,11 +225,31 @@ class Beams {
         void main() { float t = uClock.x * 0.16 + aTurn.x, lean = aTurn.y * (0.55 + 0.45 * sin(t * 1.3 + aTurn.x)); vec3 u = normalize(vec3(cos(t) * lean, 1.0, sin(t) * lean)), x = normalize(cross(u, vec3(0.0, 0.0, 1.0))), z = cross(x, u);
           float w = 15.0; vec3 p = aBase.xyz + (x * position.x + z * position.z) * w + u * position.y * aBase.w, n = x * normal.x + z * normal.z;
           vY = position.y; vF = abs(dot(n, normalize(cameraPosition - p))); vD = distance(p, cameraPosition); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
-      fragmentShader: 'varying float vY, vF, vD; void main() { gl_FragColor = vec4(vec3(0.60, 0.72, 0.95) * 0.060 * pow(1.0 - vY, 1.6) * vF * vF * smoothstep(8.0, 60.0, vD), 1.0); }',
+      fragmentShader: 'varying float vY, vF, vD; void main() { gl_FragColor = vec4(vec3(0.66, 0.74, 0.92) * 0.085 * pow(1.0 - vY, 1.6) * vF * vF * smoothstep(8.0, 60.0, vD), 1.0); }',
     })));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1;
   }
+}
+
+// Netting over the building sites, thin enough to see the lamps behind it, torn, and moving in the wind.
+export function netting(list) {
+  if (!list.length) return null;
+  const at = [], net = [], v = new THREE.Vector3();
+  for (const [matrix, nets] of list) for (let i = 0; i < nets.length; i += 7) { at.push(...v.set(nets[i], nets[i + 1], nets[i + 2]).applyMatrix4(matrix).toArray()); net.push(nets[i + 3], nets[i + 4], nets[i + 5], nets[i + 6]); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('aNet', new THREE.Float32BufferAttribute(net, 4));
+  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    uniforms: { ...ATMOS, tDetail: { value: detailTexture() } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: /* glsl */ `attribute vec4 aNet; uniform vec3 uClock, uFogParams; varying vec4 vNet; varying float vFar, vFold;
+      void main() { vec3 p = position; float free = 1.0 - aNet.w * aNet.w, w = sin(uClock.x * 2.1 + aNet.x * 0.7 + aNet.z * 30.0) * sin(uClock.x * 1.3 + aNet.y * 0.4); p += vec3(w, 0.25 * w, -w) * 0.55 * free; vNet = aNet; vFold = 0.5 + 0.5 * sin(aNet.x * 2.3 + aNet.z * 20.0 + w); vFar = exp(-uFogParams.x * distance(p, cameraPosition)); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
+    fragmentShader: /* glsl */ `varying vec4 vNet; varying float vFar, vFold; uniform sampler2D tDetail; uniform vec3 uHorizon;
+      void main() { vec4 n = texture2D(tDetail, vNet.xy * 0.045 + vNet.z); float hem = smoothstep(0.0, 0.32, vNet.w + (n.r - 0.5) * 0.7), torn = smoothstep(0.60, 0.565, n.r) * hem;
+        vec2 cell = abs(fract(vNet.xy * 2.6) - 0.5), fw = fwidth(vNet.xy * 2.6); float weave = mix(smoothstep(0.30, 0.44, max(cell.x, cell.y)), 0.42, clamp(max(fw.x, fw.y) * 1.5, 0.0, 1.0));
+        vec3 c = mix(vec3(0.020, 0.070, 0.045), vec3(0.16, 0.20, 0.085), vFold * vFold) + vec3(0.30, 0.15, 0.05) * pow(1.0 - abs(fract(vNet.y * 0.1) - 0.5) * 2.0, 3.0) * 0.5; float a = torn * (0.30 + 0.45 * weave) * (0.65 + 0.35 * vFold); if (a < 0.02) discard; gl_FragColor = vec4(mix(uHorizon, c, vFar), a); }`,
+  }));
+  mesh.matrixAutoUpdate = false;
+  return mesh;
 }
 
 export class Life {
@@ -243,7 +267,12 @@ export class Life {
     this.beams.mesh.visible = !q.light;
   }
 
-  update(eye) { this.holo.fish.visible = this.holo.uniforms.uCentre.value.distanceTo(eye) < 900; }
+  update(eye) {
+    // The two great carp light whatever they swim past.
+    const t = ATMOS.uClock.value[0], { value: c } = this.holo.uniforms.uCentre;
+    this.holo.big.forEach(([r, h, w, from, , phase, , weave], i) => { const a = from + t * w; FISH[i].set(c.x + Math.cos(a) * r, c.y + h + Math.sin(a * 2 + phase) * weave, c.z + Math.sin(a) * r); });
+    this.holo.fish.visible = this.holo.uniforms.uCentre.value.distanceTo(eye) < 900;
+  }
 
   dispose() { this.traffic.dispose(); }
 }

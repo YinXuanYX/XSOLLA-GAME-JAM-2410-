@@ -67,7 +67,7 @@ vec3 markPicture(vec2 p, vec2 dx, vec2 dy, float seed, float t, vec3 a, vec3 b) 
   for (int i = 0; i < 4; i++) { float k = fract(t * 0.10 + float(i) * 0.25); rings += smoothstep(0.018, 0.0, abs(r - k * 0.62)) * (1.0 - k); }
   vec2 g = p * 2.3 + 0.5, s = glyphAt(vec2(floor(t * 0.4), seed * 40.0), g, 0.0, dx * 2.3, dy * 2.3);
   float big = smoothstep(0.44, 0.56, s.g) * step(abs(g.x - 0.5), 0.5) * step(abs(g.y - 0.5), 0.5);
-  return mix(b * 0.10 + b * rings * 1.1, vec3(1.0, 0.85, 0.80) * 1.1, big) + a * 0.5 * smoothstep(0.8, 0.0, r) * (1.0 - big) * 0.4;
+  return mix(b * 0.10 + b * rings * 1.1, vec3(1.0, 0.62, 0.26) * 1.1, big) + a * 0.5 * smoothstep(0.8, 0.0, r) * (1.0 - big) * 0.4;
 }
 vec3 bowlPicture(vec2 p, float t, vec3 a, vec3 b) {
   vec3 warm = vec3(1.0, 0.62, 0.26), c = mix(vec3(0.05, 0.02, 0.04), a * 0.28, smoothstep(0.75, 0.0, length(p + vec2(0.0, 0.05))));
@@ -93,7 +93,7 @@ vec3 carpPicture(vec2 p, float t, vec3 a, vec3 b) {
 vec3 picture(vec2 q, vec2 dx, vec2 dy, vec2 size, float seed, float t) {
   float aspect = size.x / size.y, pick = floor(fract(seed) * 6.0);
   vec2 fit = vec2(aspect, 1.0) * (aspect < 1.0 ? 1.0 / aspect : 1.0), p = (q - 0.5) * fit; dx *= fit; dy *= fit;
-  vec3 a = neon(1.0), b = neon(2.0), c;
+  vec3 a = pick < 1.5 ? vec3(1.0, 0.30, 0.06) : pick < 2.5 ? neon(3.0) : vec3(1.0, 0.36, 0.09), b = vec3(0.03, 0.52, 0.66), c;
   if (pick < 0.5) c = eyePicture(p, seed, t, a, b);
   else if (pick < 1.5) c = sunPicture(p, t, a, b);
   else if (pick < 2.5) c = textPicture(p, dx, dy, seed, t, a, b);
@@ -104,13 +104,13 @@ vec3 picture(vec2 q, vec2 dx, vec2 dy, vec2 size, float seed, float t) {
 }`;
 
 const PARS = /* glsl */ `${SHARED}${STREET}${VOLUME_GLSL}
-vec3 skyBase(vec3 d);
+vec3 skyBase(vec3 d); uniform vec3 uFish[2];
 float ripples(vec2 p, float t) {
   float k = 0.0;
   for (int i = 0; i < 3; i++) {
     vec2 q = p * (0.9 + float(i) * 0.35) + float(i) * 17.3, id = floor(q), f = q - id;
     float h = hash2(id), age = fract(t * 0.9 + h * 7.0), r = length(f - 0.5 - (vec2(h, fract(h * 13.0)) - 0.5) * 0.4);
-    k += sin((r - age * 0.42) * 46.0) * smoothstep(0.09, 0.0, abs(r - age * 0.42)) * (1.0 - age);
+    k += sin((r - age * 0.42) * 46.0) * smoothstep(0.09, 0.0, abs(r - age * 0.42)) * (1.0 - age) + 5.0 * smoothstep(0.07, 0.0, r) * smoothstep(0.16, 0.0, age);
   }
   return k;
 }
@@ -157,16 +157,17 @@ const BODY = /* glsl */ `
   vec4 broad = texture2D(tDetail, vS * 0.017 + seed), fine = vec4(0.5);
   if (dist < 300.0) fine = mix(textureGrad(tDetail, vS * 0.19 + seed, sx * 0.19, sy * 0.19), fine, smoothstep(180.0, 300.0, dist));
   float run = clamp(texture2D(tDetail, vec2(vS.x * 0.23 + seed, vS.y * 0.012)).r * 0.75 + fine.r * 0.25, 0.0, 1.0);
-  float low = exp(-max(vW.y + 66.0, 0.0) / 46.0);
+  float soaked = smoothstep(0.44, 0.60, run) * (1.0 - abs(n.y));
+  float low = exp(-max(vW.y + 92.0, 0.0) / 34.0), shine = min(1.0, vInst.y);
   vec3 bounce = cityTint(vW.xz) * low * (0.75 - 0.6 * n.y);
   float close = 1.0 - smoothstep(70.0, 170.0, dist), age = fract(vInst.x * 7.3);
-  col = vCol.rgb * mix(0.55, 0.95, broad.r) * mix(0.80, 1.10, fine.b) * mix(vec3(0.72, 0.80, 0.92), vec3(1.20, 1.04, 0.88), age);
+  col = vCol.rgb * mix(0.55, 0.95, broad.r) * mix(0.80, 1.10, fine.b) * mix(vec3(0.72, 0.80, 0.92), vec3(1.20, 1.04, 0.88), age) * mix(0.92, 0.42, soaked);
   float film = 0.0;
   if (close > 0.0) film = close * smoothstep(0.50, 0.72, textureGrad(tDetail, vec2(vS.x * 0.61 + seed, vS.y * 0.035 + uClock.x * 0.022), sx * vec2(0.61, 0.035), sy * vec2(0.61, 0.035)).a);
   if (kind == 1 || kind == 2 || kind == 9 || kind == 11) {
     bool pane = kind == 2 || kind == 11;
     vec2 size = vMat.zw, cell = vS / size, fw = px / size, id = floor(cell), f = cell - id, seat = floor(vec2(seed * 251.0, seed * 97.0));
-    float wide = pane ? 3.0 : 1.0, style = fract(vInst.x * 3.7 + vMat.y * 0.61);
+    float wide = pane ? 3.0 : 1.0, style = fract(vInst.x * 3.7 + vMat.y * 0.61 + 0.37 * floor((id.y + floor(fract(vInst.x * 3.7 + vMat.y * 0.61) * 40.0)) / (11.0 + floor(age * 9.0))));
     vec2 group = vec2(cell.x / wide, cell.y), gid = floor(group);
     vec2 per = 1.0 / (size * vec2(wide, 1.0) * 256.0);
     vec4 w = textureGrad(tWin, (gid + 0.5 + seat) / 256.0, sx * per, sy * per);
@@ -178,7 +179,13 @@ const BODY = /* glsl */ `
     if (kind == 9) { vec2 c = (vec2(f.x, f.y) - 0.5) * size, q = (g - 0.5) * size; float R = 0.42 * size.y, e = max(px.y, 0.01); hole *= smoothstep(R + e, R - e, length(c)); h = q / (2.0 * R) + 0.5; }
     vec2 bound = smoothstep(-soft, soft, h) * smoothstep(1.0 + soft, 1.0 - soft, h);
     float glass = kind == 9 ? hole * smoothstep(0.5 + soft.y, 0.5 - soft.y, length(h - 0.5)) : mix(hole, hole * bound.x * bound.y, close);
-    float lit = max((pane ? w.g : w.r) - 0.05, 0.0) * vInst.y, dice = hash2(id + seat + 3.0), blind = max(fract(w.a * 13.0) - 0.55, 0.0) * 1.9;
+    // Every ten to twenty floors comes a floor of machinery, and above it another kind of window and another hour of night.
+    float storey = id.y + floor(fract(vInst.x * 3.7 + vMat.y * 0.61) * 40.0), tall = 11.0 + floor(age * 9.0), part = floor(storey / tall), sharp = 1.0 - smoothstep(0.35, 0.9, fw.y);
+    float belt = kind == 11 ? 0.0 : step(storey - part * tall, pane ? 1.5 : 0.5) * sharp, mood = hash1(part + seed * 31.0);
+    hole *= 1.0 - belt; glass *= 1.0 - belt;
+    float raw = pane ? w.g : w.r, shut = 0.05 + vInst.w * 0.62, lit = mix(max(raw - shut, 0.0) / (1.0 - shut), max(raw - 0.05, 0.0) * (1.0 - vInst.w), clamp(max(fw.x, fw.y) - 0.4, 0.0, 1.0));
+    lit *= vInst.y * mix(0.8, mood < 0.26 ? 0.10 : 0.45 + 0.85 * mood, sharp);
+    float dice = hash2(id + seat + 3.0), blind = max(fract(w.a * 13.0) - 0.55, 0.0) * 1.9;
     vec3 tone = lampTone(w.b);
     float shade = smoothstep(1.0 - blind, 1.0 - blind + 0.04, g.y), level = mix(0.20 + 0.75 * f.y * f.y, 0.42, shade) * (0.70 + 0.6 * dice);
     vec3 inside = tone * lit * mix(level, 0.48, clamp(max(fw.x, fw.y) * 2.0, 0.0, 1.0));
@@ -206,9 +213,12 @@ const BODY = /* glsl */ `
     float clean = glass * (1.0 - bar);
     glow = (inside * (1.0 - fresnel) + mirror * fresnel * mix(1.0, 0.75, run)) * clean + wall * tone * lit * reveal * 1.1;
     col = mix(mix(wall, wall * side, reveal / max(hole, 1e-3)), mix(vec3(0.010, 0.013, 0.018), dice > 0.5 && !pane ? vec3(0.20) : vec3(0.035), bar), glass);
-    rough = mix(mix(0.62, 0.42, run) - 0.32 * film, mix(0.07 + 0.10 * fine.r, 0.35, bar), glass); metal = pane ? 0.35 * (1.0 - glass) : 0.0;
+    rough = mix(mix(0.62, 0.42, run) - 0.32 * film - 0.18 * soaked, mix(0.07 + 0.10 * fine.r, 0.35, bar), glass); metal = pane ? 0.35 * (1.0 - glass) : 0.0;
     col *= 1.0 - (pane ? 0.35 : 0.5) * stripe(cell.y, fw.y, 0.0, pane ? 0.05 : 0.045);
     if (!pane && kind != 9) col *= 1.0 - 0.35 * stripe(cell.x * 0.25, fw.x * 0.25, 0.0, 0.012);
+    float slat = stripe(vS.y / 0.42, px.y / 0.42, 0.0, 0.45);
+    col = mix(col, vCol.rgb * (0.16 + 0.75 * slat) + 0.012, belt); rough = mix(rough, 0.45, belt); metal = mix(metal, 0.4, belt);
+    glow += vec3(1.0, 0.45, 0.14) * belt * (1.0 - slat) * step(0.80, hash1(floor(cell.x / 6.0) + part * 7.0 + seed)) * 0.5 * vInst.y;
     bump = -hole * (pane ? 0.03 : 0.05) * (1.0 - smoothstep(40.0, 110.0, dist)) + (1.0 - hole) * fine.r * 0.02;
     if (kind == 11) {
       float rib = stripe(vS.x / 14.0, px.x / 14.0, 0.0, 0.035), wave = fract(vS.y / 190.0 - uClock.x * 0.42);
@@ -223,7 +233,7 @@ const BODY = /* glsl */ `
     col *= mix(0.75, 0.42, pool); rough = mix(0.55, 0.17, pool); bump = wave * 0.012 * pool + fine.b * 0.006 * (1.0 - pool);
     float seam = max(stripe(vS.x / 6.0, px.x / 6.0, 0.0, 0.012), stripe(vS.y / 6.0, px.y / 6.0, 0.0, 0.012));
     col *= 1.0 - seam * 0.5;
-    glow = mirror * fresnel * mix(0.22, 0.95, pool);
+    glow = mirror * fresnel * mix(0.22, 0.95, pool) + vec3(0.10, 0.12, 0.17) * max(wave - 2.0, 0.0) * 0.35;
     if (kind == 10) {
       float r2 = length(vS), aa = max(px.x, px.y), R = vMat.z;
       float ring = smoothstep(0.42 + aa, 0.42, abs(r2 - R * 0.82)) + smoothstep(0.24 + aa, 0.24, abs(r2 - R * 0.55));
@@ -234,7 +244,7 @@ const BODY = /* glsl */ `
   } else if (kind == 5) {
     float gain = vMat.z, buzz = hash1(floor(seed * 700.0)) > 0.90 ? 0.55 + 0.45 * step(0.12, fract(sin(floor(uClock.x * 13.0) * 12.9) * 437.5)) : 1.0;
     vec3 c = slot > 0.5 ? neon(slot) : vCol.rgb;
-    glow = mix(c, vec3(1.0), pow(face, 3.0) * 0.30) * gain * buzz; col = c * 0.2; rough = 0.3;
+    glow = mix(c, vec3(1.0), pow(face, 3.0) * 0.12) * gain * buzz * shine; col = c * 0.2; rough = 0.3;
   } else if (kind == 6) {
     vec2 id = floor(vS), f = vS - id;
     vec2 g = glyphAt(id, f, floor(seed * 60.0) + floor(uClock.x * 0.11 + hash2(id + 4.0)), sx, sy);
@@ -242,7 +252,7 @@ const BODY = /* glsl */ `
     vec3 c = slot > 0.5 ? neon(slot) : vCol.rgb;
     float buzz = hash2(id + seed * 50.0) > 0.93 ? step(0.25, fract(sin(floor(uClock.x * 9.0) * 78.2) * 437.5)) : 1.0;
     bool solid = fract(seed * 5.0) > 0.62;
-    glow = solid ? mix(c * 0.85, vec3(0.010), s) * vMat.z : (c * (s * 1.25 + g.r * 0.12) + vec3(0.40) * s * s) * vMat.z * buzz + c * 0.012;
+    glow = solid ? mix(c * 0.85, vec3(0.010), s) * vMat.z : (c * (s * 1.25 + g.r * 0.12) + c * 0.5 * s * s) * vMat.z * buzz + c * 0.012; glow *= shine;
     col = vec3(0.02); rough = 0.22;
   } else if (kind == 7) {
     vec2 q = vS / vMat.zw;
@@ -250,10 +260,10 @@ const BODY = /* glsl */ `
     vec3 c = picture(q + vec2(tear, 0.0), sx / vMat.zw, sy / vMat.zw, vMat.zw, vInst.x * 5.3 + vMat.y * 7.1, t);
     float led = stripe(vS.x * dots, px.x * dots, 0.12, 0.88) * stripe(vS.y * dots, px.y * dots, 0.12, 0.88) * 1.7;
     vec2 e = smoothstep(vec2(0.0), vec2(0.02), q) * smoothstep(vec2(0.0), vec2(0.02), 1.0 - q);
-    glow = c * led * e.x * e.y * 0.95; col = vec3(0.015); rough = 0.25;
+    glow = c * led * e.x * e.y * 0.95 * mix(0.25, 1.0, shine); col = vec3(0.015); rough = 0.25;
   } else if (kind == 8) {
     float bars = stripe(vS.x / 1.6, px.x / 1.6, 0.0, 0.92) * stripe(vS.y / 3.5, px.y / 3.5, 0.0, 0.94), high = vMat.w > 3.5 ? 1.0 : bars * (0.35 + 0.85 * fract(vS.y / 3.5) * fract(vS.y / 3.5));
-    glow = (slot > 0.5 ? neon(slot) : vCol.rgb) * vMat.z * high; col = vCol.rgb * 0.2; rough = 0.4;
+    glow = (slot > 0.5 ? neon(slot) : vCol.rgb) * vMat.z * high * shine; col = vCol.rgb * 0.2; rough = 0.4;
   } else if (kind == 4) {
     float rust = smoothstep(0.56, 0.84, broad.r * 0.25 + run * 0.40 + fine.r * 0.35) * 0.6;
     col = mix(col * mix(0.7, 1.1, fine.b), vec3(0.17, 0.070, 0.030) * (0.6 + fine.r), rust * 0.75); rough = mix(0.30 + 0.20 * fine.r, 0.75, rust) - 0.15 * film; metal = 0.55 * (1.0 - rust); bump = fine.r * 0.012 + rust * fine.b * 0.012;
@@ -264,12 +274,22 @@ const BODY = /* glsl */ `
     float hole = close * smoothstep(0.10, 0.06, length(bolt)), leak = smoothstep(0.48, 0.80, run) * smoothstep(0.0, 0.9, 1.0 - f.y);
     col *= (1.0 - 0.60 * max(seam, hole)) * (0.80 + 0.36 * pick) * mix(1.12, 0.70, run);
     col = mix(col, vec3(0.115, 0.060, 0.032), leak * 0.45 * step(0.55, fract(pick * 5.0)));
-    rough = mix(0.66, 0.40, run) - 0.30 * film; bump = -max(seam, hole) * 0.05 + fine.r * 0.03;
+    rough = mix(0.66, 0.40, run) - 0.30 * film - 0.18 * soaked; bump = -max(seam, hole) * 0.05 + fine.r * 0.03;
   }
-  vec3 spill = lightAt(vW + n * 5.0);
-  glow += col * (bounce * 1.45 + spill * 2.0) + spill * (1.0 - rough) * (0.025 + 0.22 * pow(1.0 - face, 4.0));`;
+  // A sign lights the side that faces it and leaves the rest of the tower alone.
+  vec3 spill = lightAt(vW + n * 6.0), behind = lightAt(vW - n * 10.0); float facing = dot(spill, vec3(1.0)), away = dot(behind, vec3(1.0));
+  spill *= smoothstep(0.40, 0.72, facing / (facing + away + 0.02));
+  for (int i = 0; i < 2; i++) { vec3 q = uFish[i] - vW; float d = dot(q, q); if (d < 9000.0) spill += (i == 0 ? vec3(0.9, 0.30, 0.07) : vec3(0.05, 0.52, 0.70)) * max(dot(n, q) / sqrt(d) + 0.15, 0.0) * 1.1 / (1.0 + d * 0.0016) * (1.0 - d / 9000.0); }
+  glow += col * (bounce * 1.15 + spill * 2.6);
+  // Its reflection runs down wet walls in long streaks.
+  if (dist < 340.0) {
+    vec3 r = reflect(v, normalize(n + T * (run - 0.5) * 0.7)); float edge = 0.05 + 0.95 * pow(1.0 - face, 4.0);
+    vec3 far = lightAt(vW + r * 15.0) * 0.6 + lightAt(vW + r * 15.0 + vec3(0.0, 19.0, 0.0)) * 0.4;
+    glow += far * edge * (1.0 - rough) * (0.35 + 1.5 * soaked) * (1.0 - smoothstep(240.0, 340.0, dist)) * (kind == 5 || kind == 6 || kind == 7 ? 0.0 : 0.7);
+  }`;
 
-const own = { tLight: { value: null }, uLightMin: { value: new THREE.Vector3() }, uLightSize: { value: new THREE.Vector3(1, 1, 1) } };
+export const FISH = [new THREE.Vector3(0, -999, 0), new THREE.Vector3(0, -999, 0)];
+const own = { uFish: { value: FISH }, tLight: { value: null }, uLightMin: { value: new THREE.Vector3() }, uLightSize: { value: new THREE.Vector3(1, 1, 1) } };
 // The city's own light, filled in when a level is drawn.
 export const setLightVolume = (volume) => { for (const key in volume) own[key].value = volume[key].value; };
 export function cityRecipe() {

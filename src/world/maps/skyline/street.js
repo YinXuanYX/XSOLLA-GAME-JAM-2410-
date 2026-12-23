@@ -38,14 +38,14 @@ function picture(N) {
     const c = SHOPS[r.int(0, SHOPS.length - 1)], p = 0.5 + r() * 0.9;
     glow(COLUMNS.shops, 124, y + 6, 11, 7, c, p * 1.3); glow(COLUMNS.shops, 132, y + 6, 62, 15, c, p * 0.26);
   }
-  for (let i = 0; i < 9; i++) { const y = i * 57 + 20; glow(COLUMNS.shops, 206, y, 26, 26, TUBES[4], 0.34); glow(COLUMNS.shops, 206, y, 4, 4, TUBES[4], 1.3); }
+  for (let i = 0; i < 9; i++) { const y = i * 57 + 20; glow(COLUMNS.shops, 206, y, 26, 26, TUBES[4], 0.14); glow(COLUMNS.shops, 206, y, 4, 3, TUBES[4], 1.1); }
   for (let y = 0; y < N; y++) for (let x = Math.ceil(120 * k); x < 232 * k; x++) if (noise(x * 5, y * 5, 2) > 0.66 && noise(x, y, 1) > 0.42) for (let c = 0; c < 3; c++) sum[(y * N + x) * 3 + c] *= 0.45;
   // Headlights with their beams on the wet road, tail lights behind. Cars drive towards larger v.
-  for (let lane = 0; lane < 4; lane++) for (let y = r() * 90; y < 512; y += 70 + r() * 170) {
+  for (let lane = 0; lane < 4; lane++) for (let y = r() * 90; y < 512; y += (lane % 3 ? 60 : 110) + r() * 170) {
     const x = 232 + 20 + lane * 40;
     for (const s of [-7, 7]) { glow(COLUMNS.lanes, x + s, y + 11, 4.5, 5, [1, 0.88, 0.70], 1.9); glow(COLUMNS.lanes, x + s * 1.1, y + 25, 9, 20, [1, 0.80, 0.56], 0.42); glow(COLUMNS.lanes, x + s, y - 11, 4.5, 4, [1, 0.17, 0.03], 1.5); glow(COLUMNS.lanes, x + s, y - 24, 6, 18, [1, 0.15, 0.02], 0.30); }
   }
-  for (let y = 0; y < 512; y += 64) { glow(COLUMNS.island, 420, y + 30, 28, 30, TUBES[4], 0.42); glow(COLUMNS.island, 420, y + 30, 5, 5, [1, 0.8, 0.55], 1.8); }
+  for (let y = 0; y < 512; y += 64) { glow(COLUMNS.island, 420, y + 30, 26, 26, TUBES[4], 0.16); glow(COLUMNS.island, 420, y + 30, 5, 3.5, [1, 0.8, 0.55], 1.4); }
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const i = (y * N + x) * 4, at = (y * N + x) * 3;
     for (let c = 0; c < 3; c++) data[i + c] = 255 * Math.sqrt(Math.min(1, sum[at + c] * 0.55));
@@ -86,6 +86,11 @@ export class Street {
       const q = rows[i], end = { ...q, x: q.x + q.rz * 4.4, z: q.z - q.rx * 4.4 };
       const v = [0.002, 0.046];
       for (const [a, b] of [[-16, -2.5], [2.5, 16]]) strip(a, b, zebra, 0, ROAD + 0.25, [{ ...q, s: 0 }, { ...end, s: 1 }], (s) => v[s]);
+    }
+    if (!light) {
+      const at = pos.length / 3;
+      for (const [x, z] of [[-3200, 2400], [3200, 2400], [3200, -5600], [-3200, -5600]]) { pos.push(x, ROAD - 1, z); uv.push(0.02, 0); slide.push(0, 0); }
+      idx.push(at, at + 1, at + 2, at, at + 2, at + 3);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('aSlide', new THREE.Float32BufferAttribute(slide, 2)); g.setIndex(idx);

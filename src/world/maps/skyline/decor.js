@@ -8,7 +8,7 @@ import { buildTower } from './towers.js';
 import { Glows, LightVolume, worldLamps } from './glows.js';
 import { Air, Ceiling, NightDome, SmogSheet } from './air.js';
 import { Street } from './street.js';
-import { Life } from './life.js';
+import { Life, netting } from './life.js';
 import { LiteCity, skyline } from './lite.js';
 import { Rides } from './rides.js';
 
@@ -86,24 +86,27 @@ class FullCity {
     this.root = new THREE.Group();
     this.fx = new THREE.Group();
     this.stocks = [];
-    const lamps = [];
+    const lamps = [], nets = [];
     for (const [name, items] of stock) {
       const kits = PIECES[name] ? [buildPiece(name, level.track, true)] : [buildTower(name, true, true), buildTower(name, true, false)];
       this.stocks.push(new Stock(kits, items, this.root, /launch|hollow|plaza|crown/.test(name)));
       for (const { matrix, near, inst } of items) for (const l of kits[near ? 0 : 1].lamps) lamps.push([matrix, dim(l, inst), inst[2]]);
+      if (kits[0].nets.length) for (const { matrix } of items) nets.push([matrix, kits[0].nets]);
     }
     const world = worldLamps(lamps), volume = new LightVolume(world, level.track.at(level.track.length / 2)).uniforms();
     setLightVolume(volume);
     this.glows = new Glows(world);
     this.air = new Air(volume);
     this.ceiling = new Ceiling();
-    this.root.add(this.ceiling.mesh);
-    this.fx.add(this.air.mesh, this.glows.mesh);
+    this.street = new Street(level.track, false);
+    this.root.add(this.ceiling.mesh, this.street.mesh);
+    this.nets = netting(nets);
+    this.fx.add(this.air.mesh, this.glows.mesh, ...(this.nets ? [this.nets] : []));
   }
 
   setQuality(q) {
     this.reach = q.lod < Infinity ? q.distance : q.detail ? 4000 : 2800;
-    this.lod = q.lod < Infinity ? 210 : q.detail ? 560 : 280;
+    this.lod = q.lod < Infinity ? 170 : q.detail ? 480 : 225;
     this.glows.setQuality(q);
     this.air.setQuality(q);
   }
@@ -120,6 +123,9 @@ class FullCity {
     for (const s of this.stocks) for (const m of s.meshes) { m.geometry.dispose(); m.dispose(); }
     this.air.dispose();
     this.ceiling.dispose();
+    this.street.dispose();
+    this.nets?.geometry.dispose();
+    this.nets?.material.dispose();
     this.glows.dispose();
   }
 }
@@ -128,7 +134,7 @@ class FullCity {
 class PhoneCity {
   constructor(level, stock) {
     this.fx = new THREE.Group();
-    const parts = [], lamps = [], halos = [], { track } = level;
+    const parts = [], lamps = [], halos = [], nets = [], { track } = level;
     for (const [name, items] of stock) {
       const kit = PIECES[name] ? buildPiece(name, track, true, false) : buildTower(name, true, false);
       for (const { matrix, inst, s, off } of items) {
@@ -137,12 +143,14 @@ class PhoneCity {
         if (off > 45) { facing = track.at(s, new THREE.Vector3()).sub(_v.setFromMatrixPosition(matrix)).setY(0).normalize(); facing.y = off > 160 ? 9 : 2.5; }
         parts.push({ kit, matrix, inst, facing, s: s ?? track.project(kitCentre(kit), 0, 0, track.length) });
         for (const l of kit.lamps) lamps.push([matrix, dim(l, inst), inst[2]]);
+        if (kit.nets.length) nets.push([matrix, kit.nets]);
         if (!off) for (const l of kit.lamps) if (l[3] > 11 && !l[6]) halos.push([matrix, dim(l, inst, 0.75), inst[2]]);
       }
     }
     const volume = new LightVolume(worldLamps(lamps), track.at(track.length / 2), 12);
     this.glows = new Glows(worldLamps(halos));
-    this.fx.add(this.glows.mesh);
+    this.nets = netting(nets);
+    this.fx.add(this.glows.mesh, ...(this.nets ? [this.nets] : []));
     this.city = new LiteCity(parts, volume.at);
     this.parts = [new Street(track, true), new SmogSheet(), new NightDome()];
     this.root = this.city.root;
@@ -161,7 +169,7 @@ class PhoneCity {
     this.city.update(camera.position, this.reach);
   }
 
-  dispose() { this.city.dispose(); this.far.geometry.dispose(); this.glows.dispose(); for (const p of this.parts) p.dispose(); }
+  dispose() { this.city.dispose(); this.far.geometry.dispose(); this.glows.dispose(); this.nets?.geometry.dispose(); this.nets?.material.dispose(); for (const p of this.parts) p.dispose(); }
 }
 
 // How awake a building is: [seed, window light, accent, share of windows that are dark]. Every stretch of the
@@ -175,7 +183,7 @@ const tempers = new Map();
 function temper(t) {
   if (!tempers.has(t)) {
     const r = rng(Math.round(Math.abs(t.x * 7 + t.z * 13))), seed = r(), accent = r(), quiet = r() < (t.off ? 0.7 : 0.52);
-    tempers.set(t, heroes.has(t) ? [seed, 1.7, accent, 0] : quiet ? [seed, r.range(0.16, 0.34), accent, r.range(0.4, 0.6)] : [seed, r.range(0.75, 1.15), accent, r.range(0.1, 0.35)]);
+    tempers.set(t, heroes.has(t) ? [seed, 1.7, accent, 0] : t.name.startsWith('frame') ? [seed, 1, accent, 0.4] : quiet ? [seed, r.range(0.16, 0.34), accent, r.range(0.4, 0.6)] : [seed, r.range(0.75, 1.15), accent, r.range(0.1, 0.35)]);
   }
   return tempers.get(t);
 }

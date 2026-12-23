@@ -5,6 +5,7 @@ import { Pass, target } from '../../../render/pass.js';
 import { cloudVolume, detailTexture } from '../../../render/textures.js';
 import { STREET } from './facade.js';
 import { VOLUME_GLSL } from './glows.js';
+import { ROAD } from './street.js';
 
 // Neon caught by the haze and the lit smog that hides the streets, marched at half size.
 const THICK = /* glsl */ `
@@ -12,11 +13,11 @@ precision highp sampler3D;
 varying vec2 vUv;
 uniform sampler2D tDetail, tDepth; uniform sampler3D tVolume; uniform mat4 uInvViewProj; uniform vec3 uEye; uniform float uSteps, uHaze;
 ${SKY_GLSL}${STREET}${VOLUME_GLSL}
-const float TOP = -30.0, FLOOR = -128.0;
+const float TOP = -34.0, FLOOR = ${ROAD.toFixed(1)};
 
 float thick(vec3 p, out float lid) {
   float swell = texture2D(tDetail, p.xz * 0.00115 + uClock.x * 0.0004).r, puff = texture(tVolume, vec3(p.xz * 0.0052 + uClock.x * 0.0009, p.y * 0.0075)).r;
-  lid = -92.0 + swell * 66.0 + (puff - 0.5) * 58.0;
+  lid = mix(-168.0, -62.0, smoothstep(0.47, 0.66, swell)) + (puff - 0.5) * 50.0;
   float curl = texture(tVolume, vec3(p.xz * 0.019 - uClock.x * 0.0012, p.y * 0.021)).g;
   return clamp((lid - p.y - curl * 9.0) / 13.0, 0.0, 1.0);
 }
@@ -27,7 +28,7 @@ void main() {
   float scene = texture2D(tDepth, vUv).r, jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
 
   vec3 haze = vec3(0.0);
-  float reach = min(scene, 380.0), past = 0.0;
+  float reach = min(scene, 300.0), past = 0.0;
   for (int i = 0; i < 14; i++) {
     if (float(i) >= uHaze) break;
     float k = (float(i) + 1.0) / uHaze, next = reach * k * k, t = mix(past, next, jitter);
@@ -36,7 +37,7 @@ void main() {
     haze += lightAt(p) * (next - past) * wisp * exp(-t * 0.0035);
     past = next;
   }
-  haze *= 0.0058;
+  haze *= 0.0030;
 
   float a = (TOP - eye.y) / d.y, b = (FLOOR - eye.y) / d.y, t0 = max(min(a, b), 0.0), t1 = min(max(a, b), min(scene, 3600.0));
   float trans = 1.0; vec3 smog = vec3(0.0);
@@ -48,9 +49,7 @@ void main() {
       float n = thick(p, lid);
       if (n > 0.001) {
         float k = 1.0 - exp(-n * dt * 0.075), depth = clamp((lid - p.y) / 40.0, 0.0, 1.0);
-        vec2 g = p.xz / 74.0 + texture2D(tDetail, p.xz * 0.0011).r * 1.6, e = abs(fract(g) - 0.5);
-        float street = smoothstep(0.30, 0.50, max(e.x, e.y));
-        vec3 up = cityTint(p.xz) * (0.012 + (0.16 + 1.9 * street) * pow(depth, 1.5)) + lightAt(p + vec3(0.0, 9.0, 0.0)) * 0.20;
+        vec3 up = mix(cityTint(p.xz), vec3(0.34, 0.33, 0.40), 0.45) * (0.010 + 0.24 * depth * depth) + lightAt(p + vec3(0.0, 9.0, 0.0)) * 0.10;
         vec3 c = up + mix(uMid, uHorizon, 0.5) * 0.55 * (1.0 - depth);
         sum += trans * k * c; mean += trans * k * t; weight += trans * k; trans *= 1.0 - k;
       }

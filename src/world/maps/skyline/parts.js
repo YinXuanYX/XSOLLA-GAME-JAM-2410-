@@ -241,3 +241,51 @@ export function crane(k, x, y, z, h, yaw) {
     k.lamp(0, h + 4.8, 45.6, 7, AMBER, 1.2, 1.7); k.lamp(0, h + 11, 0, 7, AMBER, 1.2, 1.9);
   });
 }
+
+// A tall wall broken by a floor set back into the dark every so often: machinery, thick columns, one lamp.
+export function stacked(k, pts, y0, y1, seed, wall) {
+  solidOnly(k, () => k.prism(pts, y0, y1));
+  let top = y1;
+  for (let i = 0, y = y1 - 26 - hash(seed) * 26; y > y0 + (y1 - y0) * 0.36; i++, y -= 40 + hash(seed + i * 3.7) * 34) {
+    const low = Math.round(y / FLOOR) * FLOOR, high = low + FLOOR * 1.5, inner = pts.map(([x, z]) => [x - Math.sign(x) * 1.7, z - Math.sign(z) * 1.7]);
+    wall(pts, high, top);
+    plain(k, DARK).cap(pts, high, { up: false, solid: false }); metal(k, [0.05, 0.053, 0.06]).prism(inner, low, high, { solid: false }); roof(k).cap(pts, low, { solid: false });
+    plain(k, CONC); pts.forEach(([x, z], j) => { const [a, b] = pts[(j + 1) % pts.length], n = Math.max(1, Math.round(Math.hypot(a - x, b - z) / 7)); for (let t = 0; t < n; t++) k.box((x + ((a - x) * t) / n) * 0.975, low, (z + ((b - z) * t) / n) * 0.965, 1.1, high - low, 1.1, { top: false }); });
+    const z = pts[0][1]; lit(k, { slot: WARM, w: 1.3 }).box(pts[0][0] * 0.4, high - 0.5, z - 1.2, 5, 0.2, 0.4, { bottom: true, top: false }); k.lamp(pts[0][0] * 0.4, high - 1.4, z + 0.6, 9, WARM, 0.35);
+    top = low;
+  }
+  wall(pts, y0, top);
+}
+
+// The open floors of a house going up: wet slabs, props, scaffolding, work lamps, tarpaulins and torn netting.
+export function site(k, r, H, top, step) {
+  const wood = [0.20, 0.13, 0.07], steel = [0.17, 0.10, 0.07];
+  let i = 0;
+  for (let y = top; y < H; y += step, i++) {
+    const deck = y + step;
+    plain(k, CONC).box(0, deck - 0.6, 0, 38, 0.6, 32, { bottom: true, solid: true, top: false }); roof(k, [0.13, 0.13, 0.135]).cap(rect(38, 32), deck);
+    plain(k, CONC); for (const x of [-18, -6, 6, 18]) for (const z of [-15, 15]) k.bar([x, y, z], [x, deck - 0.6, z], 0.5);
+    // One floodlight on a stand to a floor, turned to the wall, and a string of bulbs under the slab.
+    const fx = r.range(-13, 13), fz = r.range(2, 9), warm = [1, 0.70, 0.36];
+    lit(k, { tint: warm, w: i % 3 === 1 ? 0.6 : 4 }).box(fx, y + 2.1, fz, 1.6, 1.1, 0.18, { bottom: true });
+    if (i % 3 !== 1) { k.lamp(fx, y + 2.4, fz + 1.2, 16, WARM, 0.75); k.lamp(-fx, y + 3, -4, 14, AMBER, 0.5); }
+    if (r() < 0.75) { const w = r.range(3, 6), x = r.range(-13, 13), z = r.range(-9, 11); plain(k, r() < 0.5 ? [0.03, 0.07, 0.14] : [0.20, 0.08, 0.02]).prism(shift(rect(w, 3), x, z), y, y + 1.5, { to: shift(rect(w * 0.7, 1.4), x + 0.3, z), solid: false }).cap(shift(rect(w * 0.7, 1.4), x + 0.3, z), y + 1.5, { solid: false }); }
+    if (!k.detail) continue;
+    metal(k, steel); k.bar([fx, y, fz], [fx, y + 2.1, fz], 0.04); for (const a of [0, 2.1, 4.2]) k.bar([fx, y + 0.9, fz], [fx + Math.cos(a) * 0.7, y, fz + Math.sin(a) * 0.7], 0.03);
+    for (let x = -17; x < 17; x += 4) { metal(k, DARK).bar([x, deck - 0.9, 13.6], [x + 2, deck - 1.25, 13.6], 0.02).bar([x + 2, deck - 1.25, 13.6], [x + 4, deck - 0.9, 13.6], 0.02); k.use(K.NEON, { tint: warm, w: 2.6 }).box(x + 2, deck - 1.5, 13.6, 0.16, 0.22, 0.16, { bottom: true }); if (x % 8 === 3 || x % 8 === -5) k.lamp(x + 2, deck - 1.4, 13.6, 5, WARM, 1.3); }
+    // Steel left sticking out of the slab for the next pour.
+    metal(k, steel); for (let x = -18; x <= 18; x += i % 2 ? 1.5 : 3) k.bar([x, deck - 0.3, 15.8], [x, deck - 0.3 + 0.12 * Math.sin(x * 9), 16.7 + 0.4 * hash(x + i)], 0.03);
+    for (const x of [-18, -6, 6, 18]) for (const s of [-0.3, 0.3]) k.bar([x + s, deck, 15 + s], [x + s * 1.5, deck + 1.5, 15 + s], 0.03);
+    if (i % 3 === 0) { metal(k, PALE); for (let x = -15; x < 16; x += 3) for (const z of [-8, 0, 8]) k.bar([x, y, z], [x, deck - 0.6, z], 0.055); }
+    else { railing(k, rect(37.6, 31.6), y, 1.1, 4); metal(k, wood); for (let j = 0; j < 4; j++) k.box(r.range(-15, 15), y, r.range(-11, 11), r.range(2, 4.5), r.range(0.3, 1.1), 1.4); }
+    metal(k, RUST); for (let j = 0; j < 3; j++) { const p = shift(ngon(0.34, 7), r.range(-16, 16), r.range(4, 13)); k.prism(p, y, y + 0.95, { solid: false, smooth: true }).cap(p, y + 0.95, { solid: false }); }
+    if (r() < 0.5) metal(k, wood).box(r.sign() * r.range(8, 15), y, 14.8, 5, 2.6, 0.08);
+  }
+  // Scaffolding over the right half of the front, netting over the left and across the top.
+  const z0 = 16.3, z1 = 17.9;
+  if (k.detail) {
+    metal(k, PALE); for (let x = 1; x <= 19; x += 3) for (const z of [z0, z1]) k.bar([x, top - 6, z], [x, H - 1, z], 0.055);
+    for (let y = top - 4, j = 0; y < H - 2; y += step / 2, j++) { metal(k, PALE).bar([1, y, z1], [19, y, z1], 0.045).bar([1, y + 1, z1], [19, y + 1, z1], 0.035); if (j % 2) metal(k, wood).box(j % 4 === 1 ? 7 : 13, y - 0.12, (z0 + z1) / 2, 12, 0.1, 1.5, { bottom: true }); else k.bar([1 + (j % 6) * 3, y, z1], [4 + (j % 6) * 3, y + step / 2, z1], 0.04); }
+  }
+  for (let y = H - 3, j = 0; y > top + 8; y -= step * 2, j++) { if (j !== 1) k.net(-19.3, -7 + hash(j) * 4, y - step * (1.5 + 0.6 * hash(j + 4)), y, 16.4, hash(j)); if (j % 2 === 0) k.net(8 + hash(j + 1) * 5, 19.4, y - step * 1.7, y, 18.1, hash(j + 7)); }
+}

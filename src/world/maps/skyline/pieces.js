@@ -27,10 +27,11 @@ export function car(k, x, y, z, yaw, tint) {
 
 
 // People under umbrellas, some of them lit from inside. Nothing else says how big a place is.
-function crowd(k, r, count, spot) {
-  if (!k.detail) return;
+function crowd(k, r, count, spot, far = false) {
+  if (!k.detail && !far) return;
   for (let i = 0; i < count; i++) {
     const [x, y, z] = spot(r), h = r.range(1.75, 2.1), a = shift(ngon(0.72, 8, r()), x, z), glow = r();
+    if (!k.detail) { lit(k, { slot: glow < 0.5 ? WARM : AMBER, w: 0.3 + glow * 0.9 }).box(x, y + 1, z, 0.8, 1, 0.6, { top: false }); continue; }
     metal(k, r() < 0.5 ? DARK : [0.05, 0.05, 0.07]).box(x, y, z, 0.42, 0.85, 0.28).box(x, y + 0.85, z, 0.5, 0.6, 0.3).box(x, y + 1.45, z, 0.22, 0.26, 0.22);
     if (glow < 0.4) lit(k, { slot: glow < 0.2 ? WARM : glow < 0.3 ? JADE : CYAN, w: 0.9 }); else metal(k, [[0.04, 0.05, 0.08], [0.16, 0.03, 0.05], [0.05, 0.10, 0.12]][i % 3]);
     k.prism(a, y + h, y + h + 0.32, { to: shift(ngon(0.05, 8), x, z), solid: false }).cap(a, y + h, { up: false, solid: false });
@@ -184,7 +185,7 @@ export const PIECES = {
       k.at(cx, cy, cz, cyaw, () => {
         const y = -40, disc = ngon(76, 36);
         k.use(K.ROOF, { tint: [0.15, 0.15, 0.17] }).cap(disc, y); plain(k, CONC).prism(disc, y - 5, y); homes(k, CONC, 14, 2.4).prism(ngon(68, 36), DEEP, y - 5);
-        [[74, JADE, 1.8], [58, WARM, 0.9], [42, CYAN, 1.6], [24, JADE, 1.5]].forEach(([q, slot, g]) => tubeRing(k, ngon(q, 48), y + 0.15, slot, g, 0.22, 0));
+        [[74, AMBER, 1.5], [58, WARM, 0.8], [42, CYAN, 1.4], [24, AMBER, 1.3]].forEach(([q, slot, g]) => tubeRing(k, ngon(q, 48), y + 0.15, slot, g, 0.22, 0));
         const r = rng(21);
         railing(k, ngon(75.4, 48), y, 1.2, 3.2); railing(k, ngon(25, 24), y, 1, 3);
         plain(k, PALE); for (const q of [34, 50, 66]) { const p = ngon(q, 48), e = ngon(q + 0.8, 48); if (k.detail) p.forEach((c, i) => { const j = (i + 1) % 48; k.quad([[c[0], y + 0.03, c[1]], [e[i][0], y + 0.03, e[i][1]], [e[j][0], y + 0.03, e[j][1]], [p[j][0], y + 0.03, p[j][1]]], [[0, 0], [1, 0], [1, 4], [0, 4]], { normals: [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]] }); }); }
@@ -207,9 +208,9 @@ export const PIECES = {
           solidOnly(k, () => k.prism(ngon(4.4, 14), 0, 112, { to: ngon(1.4, 14) }));
           plain(k, DARK).prism(ngon(9, 6), 0, 3, { to: ngon(7, 6) }); roof(k).cap(ngon(7, 6), 3);
           metal(k, PALE).prism(ngon(4.6, 6), 3, 62, { to: ngon(2.2, 6), solid: false }).prism(ngon(2.2, 6), 62, 112, { to: ngon(0.5, 6), solid: false });
-          for (let i = 0; i < 3; i++) k.at(0, 0, 0, (i * Math.PI * 2) / 3, () => { metal(k, DARK); const fin = [[3, 3, 0.35], [9, 3, 0.35], [2.6, 84, 0.2], [1.6, 84, 0.2]]; k.quad([[3, 3, 0.35], [9, 3, 0.35], [2.6, 88, 0.2], [1.4, 88, 0.2]], [[0, 0], [6, 0], [1, 85], [0, 85]]); k.quad([[9, 3, -0.35], [3, 3, -0.35], [1.4, 88, -0.2], [2.6, 88, -0.2]], [[0, 0], [6, 0], [1, 85], [0, 85]]); neon(k, CYAN, 1.8).bar([fin[1][0], 3, 0], [2.6, 88, 0], 0.22); });
-          for (const [h, q] of [[16, 9], [30, 7.4], [44, 5.8]]) tubeRing(k, ngon(q, 24), h, JADE, 2, 0.24, 0);
-          mast(k, 0, 112, 0, 16, 0.4); k.lamp(0, 52, 0, 30, JADE, 0.4); k.lamp(0, 34, 0, 24, CYAN, 0.35);
+          for (let i = 0; i < 3; i++) k.at(0, 0, 0, (i * Math.PI * 2) / 3, () => { metal(k, DARK); const fin = [[3, 3, 0.35], [9, 3, 0.35], [2.6, 84, 0.2], [1.6, 84, 0.2]]; k.quad([[3, 3, 0.35], [9, 3, 0.35], [2.6, 88, 0.2], [1.4, 88, 0.2]], [[0, 0], [6, 0], [1, 85], [0, 85]]); k.quad([[9, 3, -0.35], [3, 3, -0.35], [1.4, 88, -0.2], [2.6, 88, -0.2]], [[0, 0], [6, 0], [1, 85], [0, 85]]); neon(k, CYAN, 1.5).bar([fin[1][0], 3, 0], [2.6, 88, 0], 0.14); });
+          for (const [h, q] of [[16, 9], [30, 7.4], [44, 5.8]]) tubeRing(k, ngon(q, 24), h, AMBER, 1.6, 0.24, 0);
+          mast(k, 0, 112, 0, 16, 0.4); k.lamp(0, 52, 0, 30, CYAN, 0.16); k.lamp(0, 34, 0, 24, CYAN, 0.16);
         });
       });
     },
@@ -314,9 +315,9 @@ export const PIECES = {
       k.at(14, 0, -2780, 0, () => { rooftop(k, r, 36, 110, 96.05, { water: 1, masts: 2 }); if (k.detail) flat.forEach(([x, z], i) => { const [a, b] = flat[(i + 1) % flat.length], w = Math.hypot(a - x, b - z); if (w > 24) k.at((x + a) / 2, 0, (z + b) / 2, Math.atan2(-(b - z), a - x), () => dressWall(k, r, w, -34, 90, 0, { balconies: i === 6 || i === 7 ? 5 : 3, coolers: Math.round(w * 2.4), pipes: 5, signs: i === 0 ? 0 : 3, stairs: i === 7 ? 1 : 0 })); }); });
       // The prow: big sign for the fork, lit arrows both ways.
       k.at(-9, 0, -2681.6, 0, () => {
-        screen(k, 0, 30, 0, 0, 26, 40, 0.2, JADE); neon(k, WARM, 2.2);
+        screen(k, 0, 30, 0, 0, 26, 40, 0.2, JADE); neon(k, AMBER, 1.9);
         for (let i = 0; i < 4; i++) k.bar([-4 + i * 5, 14, 1.2], [0 + i * 5, 18, 1.2], 0.32).bar([0 + i * 5, 18, 1.2], [-4 + i * 5, 22, 1.2], 0.32);
-        k.lamp(4, 18, 4, 24, WARM, 0.6);
+        k.lamp(4, 18, 4, 24, AMBER, 0.45);
       });
       // Across the alley, three old blocks shoulder to shoulder.
       k.at(...ALLEY[0], yaw, () => {
@@ -348,14 +349,14 @@ export const PIECES = {
         const a = ring(R, 3), b = ring(R, -3), c = ring(R + 5.5, 4.2), d = ring(R + 5.5, -4.2);
         for (let i = 0; i < n; i++) {
           const j = (i + 1) % n, uv = [[0, i * 4.3], [6, i * 4.3], [6, i * 4.3 + 4.3], [0, i * 4.3 + 4.3]];
-          if (i % 4 < 3) k.use(K.NEON, { slot: i % 8 < 4 ? CYAN : JADE, w: 1.15 }); else metal(k, PALE);
+          if (i % 4 < 3) k.use(K.NEON, { slot: i % 8 < 4 ? CYAN : AMBER, w: 0.9 }); else metal(k, PALE);
           k.quad([a[j], a[i], b[i], b[j]], uv, { solid: true });
           metal(k, i % 4 === 3 ? PALE : DARK);
           k.quad([c[i], c[j], d[j], d[i]], uv, { solid: true }); k.quad([a[i], c[i], c[j], a[j]].reverse(), uv, { solid: true }); k.quad([b[i], b[j], d[j], d[i]].reverse(), uv, { solid: true });
           if (i % 4 === 3) { neon(k, WARM, 1.6); for (const [p, q] of [[a, c], [b, d]]) k.bar(mid(p[i], p[j]), mid(q[i], q[j]), 0.22); }
         }
-        tubeZ(k, R + 0.2, 3.3, n, CYAN); tubeZ(k, R + 5.4, 4.4, n, JADE); tubeZ(k, R + 0.2, -3.3, n, CYAN);
-        for (let i = 0; i < 8; i++) { const p = ring(R, 3)[i * 6]; k.lamp(p[0], p[1], 4, 20, i % 2 ? JADE : CYAN, 0.32); }
+        tubeZ(k, R + 0.2, 3.3, n, CYAN); tubeZ(k, R + 5.4, 4.4, n, AMBER); tubeZ(k, R + 0.2, -3.3, n, CYAN);
+        for (let i = 0; i < 8; i++) { const p = ring(R, 3)[i * 6]; k.lamp(p[0], p[1], 4, 20, i % 2 ? AMBER : CYAN, 0.32); }
         for (const e of [-1, 1]) { plain(k, CONC).prism(shift(rect(9, 12), e * 41, 0), -250, 12, { to: shift(rect(6, 9), e * 39, 0) }); roof(k).cap(shift(rect(6, 9), e * 39, 0), 12); neon(k, CYAN, 1.4).bar([e * 43.6, -90, 6.2], [e * 41, 11, 4.8], 0.18); }
       });
     },
@@ -363,14 +364,14 @@ export const PIECES = {
 
   // The finish: a floodlit landing pad on the crown of the last tower.
   crown: {
-    room: (t) => [[...end(t, 84), 130, 130], [...end(t, 176), 150, 40]],
+    room: (t) => [[...end(t, 84), 130, 130], [...end(t, 176), 180, 40], [...end(t, 620), 210, 860]],
     draw(k, track) {
       const p = track.at(track.length).clone().addScaledVector(track.tangent(track.length).clone().setY(0).normalize(), 84), yaw = track.yaw(track.length);
       k.at(p.x, p.y - 34, p.z, yaw, () => {
         const pad = ngon(50, 16), body = ngon(40, 16);
         k.use(K.DECK, { tint: [0.17, 0.175, 0.19], w: 34 }).cap(pad, 0); metal(k, DARK).prism(pad, -2.6, 0); metal(k, DARK).prism(scale(body, 0.99), -22, -2.6, { to: pad });
         offices(k, DARK, 60, 1.8).prism(body, -250, -22); for (const y of [-60, -100]) { ledge(k, body, y, 5, 0.6, PALE); tubeRing(k, body, y + 5.2, AMBER, 1.5, 0.3, 0.8); }
-        tubeRing(k, pad, 0.3, CYAN, 2.2, 0.28, 0.3); tubeRing(k, pad, -2.7, JADE, 1.7, 0.28, 0.4); tubeRing(k, body, -22, WARM, 1.2, 0.3, 0.6);
+        tubeRing(k, pad, 0.3, AMBER, 2.0, 0.28, 0.3); tubeRing(k, pad, -2.7, CYAN, 1.5, 0.28, 0.4); tubeRing(k, body, -22, WARM, 1.2, 0.3, 0.6);
         // Ribs under the pad, lights round its rim, floodlight masts at the corners.
         for (let i = 0; i < 16; i++) {
           const [a, b] = ngon(50, 16, 0)[i], [c, d] = ngon(40.4, 16, 0)[i];
@@ -386,19 +387,24 @@ export const PIECES = {
         offices(k, DARK, 61, 1.6).prism(back, 0, 9); roof(k).cap(back, 9); lit(k, { slot: WARM, w: 0.9, h: 3 }).box(0, 1, -34.9, 40, 6.4, 0.1);
         screen(k, 0, 12, -40, 0, 40, 20, 0.14, CYAN); metal(k); for (const x of [-18, -6, 6, 18]) k.bar([x, 9, -41], [x, 33, -40.6], 0.35).bar([x, 9, -44], [x, 26, -41], 0.2);
         for (const s of [-1, 1]) { blade(k, s * 23, 2, -36, 0, 30, 5, s > 0 ? JADE : AMBER, 0.31); mast(k, s * 20, 9, -43, 48, 0.6); }
-        // Beyond the pad, two horns hold a ring of letters against the sky.
-        const C = 62, Z = -92, R = 36, ring = (q, z) => Array.from({ length: 60 }, (_, i) => [Math.cos((i / 60) * Math.PI * 2) * q, C + Math.sin((i / 60) * Math.PI * 2) * q, z]);
+        // Chequered light across the pad where you land, and rows of seats down both sides under a wide screen each.
+        for (let i = 0; i < 20; i++) for (let j = 0; j < 3; j++) if ((i + j) % 2) lit(k, { slot: WARM, w: 0.9, h: 4 }).cap(shift(rect(2.6, 2.6), -24.7 + i * 2.6, 17 + j * 2.6), 0.04, { solid: false });
+        for (const [q, slot, g] of [[43, AMBER, 1.6], [30, WARM, 1.1], [15, AMBER, 1.6]]) tubeRing(k, ngon(q, 32), 0.12, slot, g, 0.2, 0);
+        const r = rng(9);
+        for (const s of [-1, 1]) k.at(s * 34, 0, -9, -s * 1.15, () => {
+          for (let i = 0; i < 6; i++) { plain(k, CONC).box(0, 0, -i * 1.5, 34, 0.9 + i * 0.9, 1.5); lit(k, { slot: i % 2 ? AMBER : WARM, w: 0.9 }).box(0, 0.75 + i * 0.9, -i * 1.5 + 0.76, 33, 0.1, 0.05, { top: false }); }
+          crowd(k, r, k.detail ? 80 : 60, (q) => { const row = q.int(0, 5); return [q.range(-16.4, 16.4), 0.9 + row * 0.9, -row * 1.5 + q.range(-0.3, 0.3)]; }, true);
+          screen(k, 0, 9.5, -10, 0, 34, 13, s > 0 ? 0.02 : 0.2, AMBER); metal(k); for (const x of [-15, 0, 15]) k.bar([x, 0, -10.6], [x, 10, -10.4], 0.4);
+          k.lamp(-9, 5, 3, 26, WARM, 0.7); k.lamp(9, 5, 3, 26, WARM, 0.7);
+        });
+        // Two horns stand wide of the pad and leave the sky between them open.
+        const Z = -92;
         for (const s of [-1, 1]) {
-          const legs = [[s * 58, -250], [s * 56, 0], [s * 52, 40], [s * 46, 78], [s * 36, 112], [s * 26, 134]], wide = [15, 13, 10, 7, 4.4, 1.6];
-          for (let i = 0; i < 5; i++) { const p = shift(chamfer(wide[i], wide[i] * 1.5, wide[i] * 0.2), legs[i][0], Z), q = shift(chamfer(wide[i + 1], wide[i + 1] * 1.5, wide[i + 1] * 0.2), legs[i + 1][0], Z); (i ? metal(k, i % 2 ? PALE : DARK) : offices(k, DARK, 63, 1.6)).prism(p, legs[i][1], legs[i + 1][1], { to: q }); neon(k, WARM, 1.6).bar([legs[i][0] - s * wide[i] * 0.52, legs[i][1], Z + wide[i] * 0.5], [legs[i + 1][0] - s * wide[i + 1] * 0.52, legs[i + 1][1], Z + wide[i + 1] * 0.5], 0.2); }
-          k.lamp(s * 46, 60, Z + 6, 22, WARM, 0.4); mast(k, s * 26, 134, Z, 22, 0.4);
-          metal(k, PALE).bar([s * 48, 62, Z], [s * 37, 62, Z], 0.8).bar([s * 42, 88, Z], [s * 32, 80, Z], 0.5).bar([s * 53, 30, Z], [s * 30, 41, Z], 0.5);
+          const legs = [[s * 74, -250], [s * 71, 0], [s * 66, 40], [s * 60, 78], [s * 52, 112], [s * 45, 134]], wide = [15, 13, 10, 7, 4.4, 1.6];
+          for (let i = 0; i < 5; i++) { const p = shift(chamfer(wide[i], wide[i] * 1.5, wide[i] * 0.2), legs[i][0], Z), q = shift(chamfer(wide[i + 1], wide[i + 1] * 1.5, wide[i + 1] * 0.2), legs[i + 1][0], Z); (i ? metal(k, i % 2 ? PALE : DARK) : offices(k, DARK, 63, 1.6)).prism(p, legs[i][1], legs[i + 1][1], { to: q }); neon(k, WARM, 1.6).bar([legs[i][0] - s * wide[i] * 0.52, legs[i][1], Z + wide[i] * 0.5], [legs[i + 1][0] - s * wide[i + 1] * 0.52, legs[i + 1][1], Z + wide[i + 1] * 0.5], 0.24); }
+          k.lamp(s * 60, 60, Z + 6, 26, WARM, 0.5); mast(k, s * 45, 134, Z, 22, 0.4);
         }
-        const [a, b, c, d] = [ring(R, Z + 2.2), ring(R, Z - 2.2), ring(R + 3, Z + 2.2), ring(R + 3, Z - 2.2)];
-        for (let i = 0; i < 60; i++) { const j = (i + 1) % 60, u = [[0, 0], [1, 0], [1, 1], [0, 1]]; k.use(K.SIGN, { slot: CYAN, w: 1.5, seed: 0.1 }).quad([a[j], a[i], c[i], c[j]], [[-i - 1, 0], [-i, 0], [-i, 1], [-i - 1, 1]]); metal(k, DARK).quad([c[i], d[i], d[j], c[j]], u).quad([b[i], a[i], a[j], b[j]], u).quad([b[i], b[j], d[j], d[i]], u); }
-        tubeAt(k, 0, C, Z + 2.4, R, 60, JADE, 0.2); tubeAt(k, 0, C, Z + 2.4, R + 3, 60, WARM, 0.2);
-        for (let i = 0; i < 12; i++) k.lamp(Math.cos((i / 12) * 6.283) * R, C + Math.sin((i / 12) * 6.283) * R, Z + 5, 14, i % 3 ? CYAN : JADE, 0.35);
-        crowd(k, rng(9), 40, (q) => { const t = q() * 6.3, e = q.range(41, 47); return [Math.cos(t) * e, 0, Math.sin(t) * e]; });
+        crowd(k, r, 60, (q) => { const t = q() * 6.3, e = q.range(41, 47); return [Math.cos(t) * e, 0, Math.sin(t) * e]; });
       });
     },
   },
