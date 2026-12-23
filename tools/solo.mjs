@@ -53,7 +53,7 @@ async function fly(id) {
     await wait(1200);
     await shot('results');
     const end = await now(), events = await page.evaluate(() => window.seen), at = await page.evaluate(() => game.state.run.flight.position.y);
-    assert.ok(end.records.includes(String(id)), 'no record was saved');
+    assert.ok(end.records.includes(String(await page.evaluate(() => game.state.level.course.slot ?? game.state.level.course.id))), 'no record was saved');
     const next = await page.evaluate(() => game.ui.result.nextCourseId);
     await wait(1500);
     assert.ok(Math.abs(at - await page.evaluate(() => game.state.run.flight.position.y)) < 0.5, 'the racer drifts behind the results');

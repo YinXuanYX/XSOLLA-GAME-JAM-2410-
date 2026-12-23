@@ -40,7 +40,7 @@ const world = (name, x, y, z, o = {}) => [name, null, 0, 0, { world: [x, y, z], 
 const onSlope = (name, z, r, sink, o = {}) => { const x = chuteAt(z) + r; return world(name, x, ground(x, z, 0) - sink, z, o); };
 
 export default {
-  id: 6, name: 'Cinder Maw', biome: 'ember', endless: false, race: true, whale: false, birds: 0, mist: false,
+  id: 6, slot: '6b', name: 'Cinder Maw', biome: 'ember', endless: false, race: true, whale: false, birds: 0, mist: false,
   tagline: 'In through the mouth. Out through the top.',
   deathY: LAKE + 2, path, bakedByRace: true, sight: 620, signsFrom: 200,
   walled: [mawAt, heartAt],   // rock on every side: no way to get lost, and no room for a sign
