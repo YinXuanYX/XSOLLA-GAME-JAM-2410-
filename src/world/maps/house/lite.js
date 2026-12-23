@@ -35,7 +35,8 @@ export function liteMaterial(flat, shared) {
       float ruled(float x, float step_, float half_, float w) { float d = abs(fract(x / step_ + 0.5) - 0.5) * step_; return smoothstep(half_ + w, max(0.0, half_ - w), d) * min(1.0, half_ * 2.0 / max(w, 1e-4) + 0.25); }
       void main() {
         int kind = int(vKind.x + 0.5); float size = vKind.y; vec4 lit = texture2D(tBaked, vLight); vec3 around = lit.rgb * lit.rgb * ${RANGE.toFixed(1)}; around = around / (1.0 + 0.20 * max(0.0, dot(around, vec3(0.33)) - 2.2)) + vec3(0.110, 0.098, 0.088);
-        if (kind == ${M.GLOW}) { gl_FragColor = vec4(vTint * size * 0.4, 1.0); return; }
+        // Bright, but not so bright that a coloured bulb turns white.
+        if (kind == ${M.GLOW}) { vec3 lit = vTint * size * 0.4; gl_FragColor = vec4(lit * min(1.0, 0.85 / max(lit.r, max(lit.g, lit.b))), 1.0); return; }
         vec3 share = texture(tStuff, vUvw).rgb; share *= share * ${MOST.toFixed(1)}; vec3 col = vTint * share;
         if (kind == ${M.WOOD} && size > 0.5) col = vTint * mix(vec3(1.0), share, 0.28);
         else if (kind == ${M.ART}) { vec2 cell = vec2(mod(size, 4.0), floor(size / 4.0)); col = texture2D(tArt, (cell + clamp(vec2(vS.x, 1.0 - vS.y), 0.006, 0.994)) / 4.0).rgb; col *= col; }
