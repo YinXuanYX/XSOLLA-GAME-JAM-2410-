@@ -63,7 +63,7 @@ export default {
     vec3 push = vec3(0.0);
     vec4 r1 = relief(tCrust, vW, n, 0.045, push, 0.8), r2 = relief(tIron, vW, n, 0.19, push, 0.6 * smoothstep(160.0, 40.0, eye));
     float cavity = r1.b * 0.55 + r2.b * 0.45, char = smoothstep(0.40, 0.66, a.r * 0.55 + b.r * 0.25 + 0.28 * exp(-h / 16.0) + (0.5 - cavity) * 0.5);
-    vec3 rock = mix(vec3(0.36, 0.34, 0.315), vec3(0.055, 0.050, 0.052), char * 0.92) * mix(0.35, 1.2, smoothstep(0.28, 0.66, cavity));
+    vec3 rock = mix(vec3(0.255, 0.245, 0.235), vec3(0.045, 0.042, 0.045), char * 0.92) * mix(0.35, 1.2, smoothstep(0.28, 0.66, cavity));
     float split = smoothstep(0.10, 0.02, cracked(vW * vec3(1.0, 0.45, 1.0), n, 0.030) + (0.5 - cavity) * 0.05);
     rock *= 1.0 - split * 0.75;
     shade = normalize(n + push);
@@ -80,10 +80,10 @@ export default {
     float ledge = smoothstep(0.80, 0.98, sin(vW.y * 1.15 + a.r * 5.0) * 0.5 + 0.5);
     vec3 rock = mix(uRockA, uRockB, smoothstep(0.3, 0.75, b.r * 0.5 + cavity * 0.5)) * mix(0.20, 1.30, smoothstep(0.26, 0.74, cavity));
     rock = mix(rock, uRockC, smoothstep(0.54, 0.72, a.a) * 0.5);
-    float glass = smoothstep(0.46, 0.62, drip.r + (r2.a - 0.5) * 0.3);
-    rock = mix(rock, vec3(0.012, 0.010, 0.011), glass * 0.8) * (1.0 + ledge * 0.5);
+    float glass = smoothstep(0.46, 0.62, drip.r + (r2.a - 0.5) * 0.3) * (1.0 - vS.y);
+    rock = mix(rock, vec3(0.020, 0.018, 0.020), glass * 0.45) * (1.0 + ledge * 0.5) * (1.0 - 0.62 * vS.y);
     shade = normalize(n + push); rough = mix(0.92, 0.55, glass);
-    col = rock; glow = molten(vW, shade, rock * 0.85, 1.05 - rough);
+    col = rock; glow = molten(vW, shade, rock * 0.62, 1.05 - rough);
     ${FISSURES}
     float joint = vS.x * smoothstep(0.62, 0.40, cavity) + max(vS.x - 0.45, 0.0) * 0.5;
     glow += ember(joint * 0.86) + rock * vec3(1.0, 0.32, 0.05) * vS.x * 2.4;` },

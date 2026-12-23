@@ -95,9 +95,9 @@ export class Vents {
           // Torn into tongues with dark gaps, more of them the higher it gets. Only the heart of the core is white.
           float tongue = n * 0.60 + n2 * 0.40 + vJ.y * 0.30, body = smoothstep(0.02, 0.60, face) * smoothstep(mix(0.44, 0.92, vJ.x), mix(0.62, 1.04, vJ.x), tongue) * vJ.w;
           float T = mix(0.58, 0.97, vJ.z * face * face) - vJ.x * mix(0.20, 0.30, vJ.z) + (n - 0.5) * 0.62 + (n2 - 0.5) * 0.62;
-          vec3 col = ember(max(T, 0.16)); body *= smoothstep(4.0, 24.0, distance(cameraPosition, vW));
+          vec3 col = ember(max(T, 0.16)); body *= smoothstep(8.0, 46.0, distance(cameraPosition, vW));
           #ifdef LIGHT
-            col *= vec3(0.62, 0.50, 0.42);
+            col *= vec3(0.62, 0.44, 0.28);
           #endif
           gl_FragColor = vec4(col * body * mix(0.72, 0.95, vJ.z), body * mix(0.78, 0.45, vJ.z));
         }`,

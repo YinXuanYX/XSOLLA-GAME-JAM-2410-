@@ -107,13 +107,14 @@ class Band {
           if (d2 < 9000) warm += (f.power / 90) * 14 * Math.max(0, ((nx * dx + ny * dy + nz * dz) / Math.sqrt(d2 + 1)) * 0.85 + 0.15) / (d2 + 110) * (1 - d2 / 9000);
         }
         const open = Math.max(0.35, Math.min(1.15, 1 - deep[c] * 1.5));
-        const near = uv && (kind === 'craterWall' || kind === 'lavaTube') ? uv[c * 2] : 0;
+        const near = uv && (kind === 'craterWall' || kind === 'lavaTube') ? uv[c * 2] : 0, shade = kind === 'lavaTube' && uv ? 1 - 0.6 * uv[c * 2 + 1] : 1;
+        if (kind === 'lavaTube') warm *= 0.55;
         warm += near * (kind === 'lavaTube' ? 0.9 : near * 5.0);
         let glow = hot * smoothstep(0.02, 0.34, slow + 0.42 * Math.exp(-h / 22) - 0.10) * Math.exp(-h / 42) * 0.34 + melt + (kind === 'lavaTube' ? near * 0.55 : 0);
         if (uv && uv[c * 2] > 9000) glow = 0.86;
         if (kind === 'hotIron') glow = 0.9 * Math.exp(-((uv[c * 2] / 34) ** 2));
         this.light[at * 4] = Math.min(1, open * 0.87) * 255; this.light[at * 4 + 1] = Math.min(1, Math.sqrt(warm / 4)) * 255;
-        this.light[at * 4 + 2] = Math.min(1, tone * (1 + blot * 0.55 + slow * 0.4) * (0.75 + 0.35 * open)) * 255; this.light[at * 4 + 3] = Math.min(1, glow / 1.2) * 255;
+        this.light[at * 4 + 2] = Math.min(1, tone * shade * (1 + blot * 0.55 + slow * 0.4) * (0.75 + 0.35 * open)) * 255; this.light[at * 4 + 3] = Math.min(1, glow / 1.2) * 255;
       }
     }
   }

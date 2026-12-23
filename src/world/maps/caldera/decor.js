@@ -149,7 +149,7 @@ export class Decor {
   // A blast lights the rock round it, and the three nearest vents also throw clots of lava.
   #breathe(time, eye) {
     const { pads, state, size } = this.vents;
-    this.jets.forEach((jet, i) => { const x = state[i].y; jet.power = 5200 * Math.min(1, x * 9) * Math.max(0, 1 - x / 1.9) + state[i].z ** 2 * 900; });
+    this.jets.forEach((jet, i) => { const x = state[i].y; jet.power = 3000 * Math.min(1, x * 9) * Math.max(0, 1 - x / 1.9) + state[i].z ** 2 * 900; });
     for (const slot of JETS) {
       let best = -1, near = 420;
       pads.forEach((p, i) => { const d = p.position.distanceTo(eye); if (d < near && !JETS.some((k) => k < slot && this.held[k] === i)) { near = d; best = i; } });
@@ -188,7 +188,7 @@ export class Decor {
   #flash(eye) {
     this.lite.update(eye);
     const near = this.jets.filter((j) => j.power > 0).sort((a, b) => (a.x - eye.x) ** 2 + (a.z - eye.z) ** 2 - (b.x - eye.x) ** 2 - (b.z - eye.z) ** 2);
-    this.lite.uniforms.uBlast.value.forEach((b, i) => { const j = near[i]; j ? b.set(j.x, j.y1, j.z, j.power * 0.32) : b.set(0, 0, 0, 0); });
+    this.lite.uniforms.uBlast.value.forEach((b, i) => { const j = near[i]; j ? b.set(j.x, j.y1, j.z, j.power * 0.5) : b.set(0, 0, 0, 0); });
   }
 
   dispose() {

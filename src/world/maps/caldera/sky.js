@@ -130,7 +130,7 @@ void main() {
   vec3 d = normalize(vDir);
   vec3 c = texture2D(tPanorama, vec2(0.5 + atan(d.x, d.z) * 0.15915494, sqrt(max(d.y, 0.0)))).rgb;
   float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
-  c = mix(c, vec3(0.50, 0.105, 0.030) * (0.35 + 2.6 * dot(c, vec3(0.4))), uRage * (0.30 + 0.45 * exp(-max(d.y, 0.0) * 3.0)));
+  c = mix(c, vec3(0.72, 0.120, 0.028) * (0.30 + 2.4 * dot(c, vec3(0.4))), uRage * (0.45 + 0.45 * exp(-max(d.y, 0.0) * 3.0)));
   gl_FragColor = vec4(c + uClock.y * 0.10 + dither * 0.006, 1.0);
 }`;
 
@@ -171,7 +171,7 @@ export class EmberSky {
           vUv = uv; vec3 position = position * vec3(1.0 + 0.45 * uRage, 1.0 + 0.25 * uRage, 1.0); vec2 way = normalize(cameraPosition.xz - uVent.xz);
           gl_Position = projectionMatrix * viewMatrix * vec4(uVent + vec3(way.y * position.x * 2500.0, position.y * 2500.0 - 60.0, -way.x * position.x * 2500.0), 1.0);
         }`,
-      fragmentShader: 'varying vec2 vUv; uniform sampler2D tPortrait; uniform vec3 uClock; uniform float uRage; void main() { vec4 c = texture2D(tPortrait, vUv); float low = 1.0 - vUv.y; gl_FragColor = vec4(c.rgb * (1.0 + 1.2 * uRage * low) + vec3(0.55, 0.13, 0.02) * uRage * low * low * c.r * 3.0 + uClock.y * vec3(0.5, 0.5, 0.8), c.a); }',
+      fragmentShader: 'varying vec2 vUv; uniform sampler2D tPortrait; uniform vec3 uClock; uniform float uRage; void main() { vec4 c = texture2D(tPortrait, vUv); float low = 1.0 - vUv.y; vec3 k = c.rgb / (1.0 + 1.6 * max(c.r - 0.45, 0.0)) * vec3(1.0, 0.92, 0.88); k = mix(k, vec3(1.15, 0.30, 0.055) * (0.10 + 1.7 * k.r * (0.35 + low)), uRage * 0.8); gl_FragColor = vec4(k + uClock.y * vec3(0.5, 0.5, 0.8), c.a); }',
     }));
     this.card.frustumCulled = false;
     this.card.visible = false;

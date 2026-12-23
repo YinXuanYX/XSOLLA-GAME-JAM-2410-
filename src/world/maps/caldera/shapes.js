@@ -36,10 +36,10 @@ export function coarsen(source, spacing) {
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = (key(x) * 8192 + key(y)) * 8192 + key(z);
     let c = cells.get(k);
-    if (c === undefined) { cells.set(k, c = sum.length / 4); sum.push(0, 0, 0, 0); if (was) warm.push(0); }
+    if (c === undefined) { cells.set(k, c = sum.length / 4); sum.push(0, 0, 0, 0); if (was) warm.push(0, 0); }
     at[i] = c;
     sum[c * 4] += x; sum[c * 4 + 1] += y; sum[c * 4 + 2] += z; sum[c * 4 + 3]++;
-    if (was) warm[c] += was.getX(i);
+    if (was) { warm[c * 2] += was.getX(i); warm[c * 2 + 1] += was.getY(i); }
   }
   const position = new Float32Array((sum.length / 4) * 3), index = [], seen = new Set();
   for (let c = 0; c < sum.length / 4; c++) for (let k = 0; k < 3; k++) position[c * 3 + k] = sum[c * 4 + k] / sum[c * 4 + 3];
@@ -53,7 +53,7 @@ export function coarsen(source, spacing) {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(position, 3));
-  if (was) g.setAttribute('uv', new THREE.Float32BufferAttribute(warm.flatMap((v, c) => [v / sum[c * 4 + 3], 0]), 2));
+  if (was) g.setAttribute('uv', new THREE.Float32BufferAttribute(warm.map((v, i) => v / sum[(i >> 1) * 4 + 3]), 2));
   g.setIndex(index);
   g.computeVertexNormals();
   return g;
@@ -644,6 +644,7 @@ export function tube({ seed = 1, points, radius = 32, wall = 14, segs = 64, beat
   }
   const g = new THREE.BufferGeometry(), uv = new Float32Array((pos.length / 3) * 2);
   for (let i = 0; i < heat.length; i++) uv[i * 2] = heat[i];
+  for (const at of sides.values()) uv[at * 2 + 1] = 1; // the cut is raw rock, dull and dark
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   g.setIndex(idx);
@@ -717,14 +718,14 @@ export function gauntlet() {
       const w = size * (1 - k * 0.13);
       m.multiply(tip.makeRotationZ(-bend * (0.55 + k * 0.35)));
       parts.push(tubeOf(w * 0.60, w * 0.60, w * 1.12, 16).rotateX(Math.PI / 2).applyMatrix4(m));
-      const plate = slab(w, l * size / 6.6, w * 1.02, 0.9, 0.22, k + z).translate(0, (l * size) / 13.2 + 0.6, 0);
-      parts.push(plate.applyMatrix4(m), slab(w * 0.5, l * size / 8.8, w * 0.7, 0.7, 0.2, k).translate(-w * 0.48, (l * size) / 13.2 + 0.6, 0).applyMatrix4(m));
-      m.multiply(tip.makeTranslation(0, (l * size) / 6.6 + 1.2, 0));
+      const plate = slab(w, l * size / 9, w * 1.02, 0.9, 0.22, k + z).translate(0, (l * size) / 18 + 0.6, 0);
+      parts.push(plate.applyMatrix4(m), slab(w * 0.5, l * size / 12, w * 0.7, 0.7, 0.2, k).translate(-w * 0.48, (l * size) / 18 + 0.6, 0).applyMatrix4(m));
+      m.multiply(tip.makeTranslation(0, (l * size) / 9 + 1.6, 0));
     }
     parts.push(new THREE.ConeGeometry(size * 0.34, size * 0.9, plain ? 5 : 10).translate(0, size * 0.2, 0).applyMatrix4(m));
   };
-  finger(1.4, 37, -12.6, 5.6, 0.30, -0.34); finger(1.6, 39.5, -4.4, 6.1, 0.17, -0.11); finger(1.6, 39.4, 4.4, 5.9, 0.27, 0.10); finger(1.3, 36.4, 12.4, 5.2, 0.44, 0.34);
-  finger(3.6, 19, -17, 6.0, 0.30, -1.0);
+  finger(1.0, 36, -12.2, 6.9, 0.36, -0.22); finger(1.2, 38, -4.2, 7.4, 0.26, -0.07); finger(1.2, 38, 4.2, 7.2, 0.33, 0.07); finger(1.0, 35.6, 12, 6.3, 0.48, 0.22);
+  finger(3.4, 15, -15, 7.6, 0.34, -0.80);
   return iron(parts);
 }
 

@@ -22,7 +22,7 @@ function rope({ path, side, width, thick, until, rows, spread = 0.35, reach = 1,
       position.push(p.x + side.x * c * w + out.x * s * h, p.y + side.y * c * w + out.y * s * h, p.z + side.z * c * w + out.z * s * h);
       _n.copy(side).multiplyScalar(c * h).addScaledVector(out, s * w).normalize();
       normal.push(_n.x, _n.y, _n.z);
-      flow.push(c * w, t, f, reach);
+      flow.push(c * (reach > 2 ? 12.5 : w), t, f, reach);
     }
   }
   for (let k = 0; k < rows; k++) for (let i = 0; i < around; i++) {
@@ -89,7 +89,7 @@ export class Falls {
           float age = (vF.y - uClock.x) / vF.w, x = vF.x / vF.w;
           #ifdef LIGHT
             vec4 s = texture2D(tDetail, vec2(age * 0.10, x * 0.17));
-            float K = clamp(0.90 - 0.30 * vF.z + vClot * 0.5 - smoothstep(0.40, 0.62, s.a * 0.7 + s.r * 0.35) * 0.50 - step(2.0, vF.w) * smoothstep(5.0, 12.0, abs(vF.x)) * 0.55, 0.12, 0.94);
+            float K = clamp(1.0 - 0.30 * vF.z + vClot * 0.5 - smoothstep(0.40, 0.62, s.a * 0.7 + s.r * 0.35) * 0.50 - step(2.0, vF.w) * smoothstep(5.0, 12.0, abs(vF.x)) * 0.36, 0.16, 0.95);
             gl_FragColor = vec4(1.5 * K * sqrt(K), 0.98 * K * K * K, 0.22 * K * K * K * K * K, 1.0); return;
           #endif
           float a = texture2D(tDetail, vec2(x * 0.115, age * 0.16)).r, b = texture2D(tDetail, vec2(age * 0.045, x * 0.31 + a * 0.05)).a;
