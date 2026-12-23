@@ -13,7 +13,7 @@ import { readBakes } from './bakes.mjs';
 const FILE = new URL('../src/world/waymarks/spots.js', import.meta.url);
 const UP = new Vector3(0, 1, 0), DEG = Math.PI / 180;
 // Every course but Stormcrown, which has its marquee arrows.
-const IDS = [1, 3, 4, 5, 6, 7, 8, 9, 10];
+const IDS = [1, 3, 4, 5, 6, 7, 8, 9, 12];
 const HALF = 13.8, HIGH = 9.8;   // from the middle of an arrow to its tip, and to the corner of its head
 const VIEWS = [150, 120, 90, 60];  // metres before the bend from which a sign is judged
 // Rings that people miss most, from docs/RACE-LOG.md. They get a sign first.

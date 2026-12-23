@@ -12,7 +12,7 @@ const hands = Array.from({ length: 8 }, (_, i) => ({
 }));
 
 export default {
-  id: 10, name: 'Hourfall', biome: 'clock', endless: false, race: true, whale: false, birds: 0, mist: false,
+  id: 12, name: 'Hourfall', biome: 'clock', endless: false, race: true, whale: false, birds: 0, mist: false,
   tagline: 'One day, eighty seconds, no fixed floor.', fall: 95, sight: 420,
   path,
   lanterns: [

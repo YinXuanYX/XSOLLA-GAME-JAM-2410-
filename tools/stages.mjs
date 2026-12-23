@@ -10,7 +10,7 @@ import { readBakes } from './bakes.mjs';
 
 const args = process.argv.slice(2), runs = args.includes('--runs') ? Number(args[args.indexOf('--runs') + 1]) : 12;
 const STAGES = [['Along', 0], ['Around', S.orrery - 70], ['Up', S.door], ['Over', S.over], ['Down', S.under], ['Home', S.face]];
-const level = new Level(COURSES[10], readBakes()[10]), out = {};
+const level = new Level(COURSES[12], readBakes()[12]), out = {};
 for (const [name, skill] of [['expert', 1], ['good', 0.7], ['casual', 0.4], ['beginner', 0.1]]) {
   const rows = STAGES.map(([stage]) => ({ stage, time: 0, falls: 0, bats: 0, swings: 0, clean: 0, hooks: 0, missed: 0 })), totals = [];
   for (let i = 0; i < runs; i++) {

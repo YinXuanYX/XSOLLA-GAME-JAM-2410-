@@ -7,4 +7,4 @@ import canyon from './maps/canyon/baked.json';
 import hourfall from './maps/hourfall/baked.json';
 
 // The flown line of every course, by id. Node tools read the same files through tools/bakes.mjs.
-export default { ...solo, 5: skyline, 6: caldera, 7: lagoon, 8: cosmos, 9: canyon, 10: hourfall };
+export default { ...solo, 5: skyline, 6: caldera, 7: lagoon, 8: cosmos, 9: canyon, 12: hourfall };

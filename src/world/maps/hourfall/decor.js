@@ -47,7 +47,7 @@ export class Decor {
     add(glassWall(), lit(0x9fd8e0, 0.10, { blending: THREE.AdditiveBlending }), this.fx);
     this.dial = add(new THREE.CircleGeometry(74, 64).rotateX(-Math.PI / 2).translate(GLASS.x, GLASS.floor - 4, GLASS.z), lit(new THREE.Color(2.4, 1.5, 0.6)));
     const way = track.tangent(S.face + 6).clone(), at = track.at(S.face).clone();
-    const mouth = add(new THREE.CircleGeometry(14, 48), lit(new THREE.Color(2.4, 1.5, 0.6)));
+    const mouth = add(new THREE.CircleGeometry(14, 48), lit(new THREE.Color(0.9, 0.62, 0.3)));
     mouth.position.copy(at).addScaledVector(way, -1.4);
     mouth.lookAt(at.add(way));
 

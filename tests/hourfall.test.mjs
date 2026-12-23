@@ -10,7 +10,7 @@ import { COURSES } from '../src/world/courses.js';
 import { Level } from '../src/world/level.js';
 import { readBakes } from '../tools/bakes.mjs';
 
-const level = new Level(COURSES[10], readBakes()[10]), { track } = level;
+const level = new Level(COURSES[12], readBakes()[12]), { track } = level;
 const still = () => ({ yaw: 0, moveX: 0, moveZ: 0, eye: new Vector3(), aim: new Vector3(0, 0, -1) });
 const runAt = (s, speed = 75) => { const run = new Run(level); run.state = 'running'; run.s = s; run.flight.reset(track.at(s), track.tangent(s).multiplyScalar(speed)); return run; };
 const swing = level.lanterns.find((l) => l.swing);
