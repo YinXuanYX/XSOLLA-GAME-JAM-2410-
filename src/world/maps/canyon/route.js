@@ -10,7 +10,7 @@ const arc = (cx, cz, r, from, to, y0, y1, steps) => Array.from({ length: steps +
 
 // The horseshoe: the river leaves its line, goes round three sides of a butte and comes back.
 export const BUTTE = { x: 236, z: -700, r: 128 };
-export const DAM = { x: 50, z: -1452 };
+export const DAM = { x: 50, z: -1464 };
 
 // The line everyone flies. North over the mesa and down the slot, round in front of the dam, then south with the river.
 export const path = [
@@ -18,9 +18,10 @@ export const path = [
   [-346, 112, -520], [-340, 88, -585], [-312, 82, -655], [-272, 82, -725], [-250, 83, -800], [-256, 84, -880], [-250, 84, -955],
   [-206, 82, -1030], [-140, 76, -1090], [-80, 68, -1150], [-46, 58, -1220], [-36, 52, -1290],
   ...arc(50, -1318, 86, 190, 350, 50, 46, 6),
-  [140, 40, -1262], [140, 33, -1190], [128, 29, -1110], [118, 28, -1030], [130, 28, -950], [172, 28, -880],
-  ...arc(BUTTE.x, BUTTE.z, BUTTE.r, -70, 110, 28, 29, 7),
-  [120, 29, -540], [72, 29, -470], [60, 29, -390], [72, 29, -305], [88, 30, -215], [84, 31, -125], [60, 32, -38], [24, 34, 45], [-14, 37, 125],
+  [140, 40, -1262], [140, 33, -1190], [128, 29, -1110], [118, 28, -1030], [130, 28, -950], [172, 31, -880],
+  // Up the outside of the bend, then down to the water to get under the low bridge.
+  ...arc(BUTTE.x, BUTTE.z, BUTTE.r, -70, 110, 33, 31, 7).map(([x, y, z], i) => [x, y + 13 * Math.sin((i / 7) * Math.PI), z]),
+  [120, 27, -540], [72, 28, -470], [58, 34, -390], [70, 35, -315], [87, 28, -225], [85, 30, -125], [60, 33, -38], [24, 35, 45], [-14, 37, 125],
 ];
 export const track = new Track(path);
 

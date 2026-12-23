@@ -18,6 +18,7 @@ const WARD_SECONDS = 12;
 const RIDE = { range: 105, cone: Math.cos((10 * Math.PI) / 180), seconds: 2.6, boost: 20, over: 18 };
 const PAD_REST = 1.6;
 const SKIM = { speed: 45, flow: 0.35, over: 6 };
+const TOSS = { over: 1.6, keep: 0.86, up: 27 };
 const WAVE = { flow: 0.2, high: 30, warn: 150, crest: 13, lift: 62 };
 
 // Whether something that works on a beat is on at `time`: { every, on, phase }, all in seconds.
@@ -80,6 +81,7 @@ export class Racer extends Run {
       ride.s = from + since * speed;
       ride.out = ride.s > to || entered < first - 0.01 || entered > last + 0.01;
       track.place(Math.min(ride.s, to), r, u, ride.position);
+      if (ride.plan.y !== undefined) ride.position.y = ride.plan.y;   // what floats keeps its height, whatever the line does
       track.tangent(Math.min(ride.s, to), ride.velocity).multiplyScalar(speed);
     }
     for (const wave of this.waves) {
@@ -89,10 +91,10 @@ export class Racer extends Run {
     }
   }
 
-  // A wave with a `depth` leaves the water that much higher behind it.
-  get floor() {
-    let y = this.level.deathY;
-    for (const { plan } of this.waves ?? []) if (plan.depth && this.s > plan.from && this.s < Math.min(plan.to, plan.from + (this.time - plan.at) * plan.speed)) y = Math.max(y, (plan.y ?? 0) + plan.depth + 1.7);
+  // A wave with a `depth` leaves the water that much higher behind it. How high it stands here, or -Infinity.
+  get water() {
+    let y = -Infinity;
+    for (const { plan } of this.waves) if (plan.depth && this.s > plan.from && this.s < Math.min(plan.to, plan.from + (this.time - plan.at) * plan.speed)) y = Math.max(y, (plan.y ?? 0) + plan.depth);
     return y;
   }
 
@@ -134,6 +136,7 @@ export class Racer extends Run {
     this.#throw();
     this.#skimmed(dt);
     this.#surf(dt);
+    this.#toss();
     const { turn } = this.level.course;
     if (turn && this.time >= turn.at && this.time - dt < turn.at) this.emit('turn', turn);
   }
@@ -331,6 +334,17 @@ export class Racer extends Run {
       this.gain(WAVE.flow * dt);
       if (before < 1 && wave.on === 1) this.emit('surf');
     }
+  }
+
+  // Water that a wave has stirred up does not swallow anyone. It throws them back out, slower and out of rhythm.
+  #toss() {
+    const { flight } = this, { position: p, velocity: v } = flight, top = this.water + TOSS.over;
+    if (p.y > top || v.y > 0) return;
+    p.y = top;
+    v.multiplyScalar(TOSS.keep).setY(TOSS.up);
+    this.flow *= 0.5;
+    this.chain = 0;
+    this.emit('toss');
   }
 
   // The server decides what a relic held.

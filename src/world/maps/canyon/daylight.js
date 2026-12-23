@@ -26,7 +26,7 @@ export function lightLand(placements) {
   for (const { name, prefab, matrix } of placements) if (SINGLE.has(name)) for (const g of [prefab.meshes[0].geometry, prefab.far[0]]) if (name === 'portal') likeLand(g); else sunStone(g, matrix);
   return tall;
 }
-const SINGLE = new Set(['portal', 'bridge1', 'sunArch', 'overlook', 'delicate']);
+const SINGLE = new Set(['portal', 'bridge1', 'bridge2', 'sunArch', 'overlook', 'delicate']);
 function sunStone(g, matrix) {
   const p = new Vector3(), n = new Vector3(), turn = new Matrix3().getNormalMatrix(matrix), { position, normal, color } = g.attributes;
   for (let i = 0; i < position.count; i++) { p.fromBufferAttribute(position, i).applyMatrix4(matrix); n.fromBufferAttribute(normal, i).applyMatrix3(turn); color.array[i * 4 + 1] = byte(sunAt(p.x + n.x * 4, p.y + n.y * 4 + 0.5, p.z + n.z * 4)); }

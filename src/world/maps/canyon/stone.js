@@ -111,5 +111,6 @@ export const STONES = {
   goblin3: goblin(7, [{ x: 0, z: 0, r: 9.5, h: 24 }, { x: 13, z: -5, r: 4.6, h: 13 }]),
   delicate, overlook,
   bridge1: span(8, { wide: 46, high: 47, thick: 11, deep: 13, out: 98, top: 12, cell: 2.7, bow: 6 }),
+  bridge2: span(12, { wide: 52, high: 43, thick: 9, deep: 11, out: 96, top: 15, cell: 2.6, bow: -4 }),
   sunArch: span(10, { wide: 62, high: 93, thick: 13, deep: 15, out: 118, top: 14, cell: 3.2, bow: -5 }),
 };

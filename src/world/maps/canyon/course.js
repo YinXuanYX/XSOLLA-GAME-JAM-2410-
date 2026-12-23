@@ -13,9 +13,11 @@ const across = (name, a, y = 0, o = {}) => { const p = gorge.at(a); return fixed
 // Something that stands on the mesa beside the first stretch.
 const stands = (name, s, r, o = {}) => { const p = track.place(s, r, 0); return fixed(name, s, [p.x, MESA + (o.down ?? 0), p.z], o); };
 
-const devil = (s, r, o) => ({ kind: 'devil', s, r, u: MESA - 2 - track.at(s).y, column: 52, radius: 9, kick: 24, lift: 9, ...o });
-const valve = (s, r, o) => ({ kind: 'valve', s, r, u: -track.at(s).y, column: 62, radius: 12, kick: 20, lift: 24, ...o });
-const surge = (at) => ({ from: 1590, to: 3460, speed: 93, at, y: 0, high: 44, length: 90, push: 30, over: 17, depth: 3 });
+const devil = (s, r, o) => ({ kind: 'devil', s, r, u: MESA - 2 - track.at(s).y, column: 52, radius: 10, kick: 34, lift: 7, ...o });
+const valve = (s, r, o) => ({ kind: 'valve', s, r, u: -track.at(s).y, column: 62, radius: 13, kick: 34, lift: 20, ...o });
+// Wreckage that runs ahead of the crest: `ahead` metres before it, `r` to the right. Hook it and it takes you along.
+const wreck = (at, what, ahead, r, y = 13) => ({ kind: 'wreck', what, from: 1600 + ahead, to: 3400, r, u: 0, y, speed: 93, every: 1000, phase: -at, first: at, last: at, floor: 9 });
+const surge = (at) => ({ from: 1590, to: 3460, speed: 93, at, y: 0, high: 46, length: 90, push: 30, over: 17, depth: 3.5 });
 
 export default {
   id: 8, name: 'Vermilion Rush', biome: 'gorge', endless: false, race: true, whale: false, birds: 2, mist: false,
@@ -30,8 +32,8 @@ export default {
   ],
   // Each ring stands just past a lantern, so whoever starts again from it has the next one a good hook's length ahead.
   gates: [
-    { s: 235 }, { s: 445, radius: 16 }, { s: 662, u: -3, radius: 17 }, { s: 836, radius: 15 }, { s: 1068, radius: 15 }, { s: 1250, radius: 17 }, { s: 1490, radius: 20 }, { s: 1732, radius: 19 },
-    { s: 1922, radius: 16 }, { s: 2120, r: 6, u: -3, radius: 20 }, { s: 2360, radius: 18 }, { s: 2602, radius: 18 }, { s: 2848, radius: 16 }, { s: 3046, radius: 16 }, { s: 3244, radius: 16 }, { s: -14, finish: true, radius: 21 },
+    { s: 235 }, { s: 445, radius: 21 }, { s: 662, u: -3, radius: 17 }, { s: 836, radius: 15 }, { s: 1068, radius: 15 }, { s: 1250, radius: 17 }, { s: 1490, radius: 24 }, { s: 1732, radius: 23 },
+    { s: 1922, radius: 21 }, { s: 2088, radius: 20 }, { s: 2360, radius: 18 }, { s: 2602, radius: 18 }, { s: 2848, radius: 16 }, { s: 3046, radius: 16 }, { s: 3244, radius: 16 }, { s: -14, finish: true, radius: 21 },
   ],
   currents: [{ from: 470, to: 596, radius: 30, speed: 90 }],
   relics: [330, 760, 1160, 1790, 2060, 2540, 2960, 3190],
@@ -41,13 +43,15 @@ export default {
   waves: [surge(25), surge(32), surge(39), surge(46)],
   turn: { at: 25, title: 'The dam is gone', line: 'Stay low and ride the flood' },
   pads: [
-    devil(140, 24, { beat: { every: 7, on: 4.2, phase: 2.6 } }), devil(262, -26, { beat: { every: 7, on: 4.2, phase: 0.8 } }), devil(388, 20, { beat: { every: 7, on: 4.2, phase: 6 } }),
+    devil(140, 14, { beat: { every: 7, on: 4.2, phase: 2.6 } }), devil(262, -15, { beat: { every: 7, on: 4.2, phase: 0.8 } }), devil(388, 14, { beat: { every: 7, on: 4.2, phase: 6 } }),
     // The outlets at the foot of the dam open in turn. Their spray lifts whoever has come round too low.
     valve(1499, -12, { beat: { every: 5, on: 2.8, phase: 0 } }), valve(1565, -12, { beat: { every: 5, on: 2.8, phase: 3.8 } }), valve(1631, -12, { beat: { every: 5, on: 2.8, phase: 2.5 } }),
   ],
   rides: [
-    { kind: 'plane', from: 24, to: 432, r: -28, u: 32, speed: 72, every: 11, phase: 9.4 },
-    { kind: 'plane', from: 1760, to: 3290, r: 13, u: 8, speed: 74, every: 11, phase: 4 },
+    // Planes are faster than you, or hooking one would only cost time.
+    { kind: 'plane', from: 24, to: 432, r: -28, u: 32, speed: 98, every: 6, phase: 4.6 },
+    { kind: 'plane', from: 1760, to: 2690, r: 13, u: 9, speed: 100, every: 7, phase: 3 },
+    ...[25, 32, 39, 46].flatMap((at, i) => [wreck(at, ['slab', 'trunk', 'boat', 'trunk'][i], 34, -10), wreck(at, ['trunk', 'boat', 'trunk', 'slab'][i], 66, 9)]),
   ],
   hints: [
     { s: 0, text: 'Planes <b>pull</b>. Hook one and it slings you ahead.' }, { s: 400, text: 'Down into the crack.' },
@@ -66,7 +70,7 @@ export default {
     ...[[0, 84, -52, 158], [1, 150, 78, 172], [2, 214, -88, 186], [1, 300, 62, 164], [0, 404, -70, 170]].map(([k, s, r, y]) => { const p = track.place(s, r, 0); return fixed(`balloon${k}`, s, [p.x, y, p.z], { yaw: s }); }),
     ...[[2, 1010, -640, 214], [0, 480, -930, 236], [1, -10, -330, 188], [2, 170, -180, 176], [0, -60, 60, 168], [1, -210, 210, 150]].map(([k, x, z, y], i) => fixed(`balloon${k}`, 2400 + i * 180, [x, y, z], { yaw: i })),
     // Down on the river.
-    fixed('portal', 1230), fixed('dam', 1570), across('bridge1', 1962), across('sunArch', FINISH_AT - 2),
+    fixed('portal', 1230), fixed('dam', 1570), across('bridge2', 1700), across('bridge1', 1962), across('sunArch', FINISH_AT - 2),
   ],
   medals: { author: 42, gold: 48, silver: 60, bronze: 84 },
 };

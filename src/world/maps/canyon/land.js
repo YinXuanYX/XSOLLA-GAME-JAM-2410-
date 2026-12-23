@@ -27,7 +27,7 @@ export function mesaAt(x, z) {
 // ---- The gorge ----
 // Half the width between the feet of the walls.
 const gorgeWidth = keys([
-  [0, 190], [DAM_AT - 60, 128], [DAM_AT, 116], [DAM_AT + 130, 128], [DAM_AT + 230, 112], [DAM_AT + 330, 70], [DAM_AT + 470, 58], [1180, 62], [1330, 70], [1560, 60],
+  [0, 190], [DAM_AT - 60, 128], [DAM_AT, 116], [DAM_AT + 130, 128], [DAM_AT + 246, 116], [DAM_AT + 342, 70], [DAM_AT + 470, 58], [1180, 62], [1330, 70], [1560, 60],
   [1700, 54], [1880, 50], [2010, 46], [2130, 50], [2260, 62], [FINISH_AT, 74], [FINISH_AT + 90, 120], [FINISH_AT + 330, 460], [FINISH_AT + 700, 620],
 ]);
 const riverWidth = keys([[0, 180], [DAM_AT - 5, 118], [DAM_AT + 6, 60], [DAM_AT + 150, 46], [DAM_AT + 330, 34], [1300, 40], [1700, 30], [2010, 29], [FINISH_AT, 44], [FINISH_AT + 90, 96], [FINISH_AT + 330, 440], [FINISH_AT + 700, 600]]);

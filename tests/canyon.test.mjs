@@ -56,9 +56,15 @@ test('the flood carries whoever is low on its front, and leaves the water higher
   const [wave] = level.waves, s = 2900, there = wave.at + (s - 25 - wave.from) / wave.speed;
   const speedAfter = (y) => { const run = racerAt(s, y, there); for (let i = 0; i < 60; i++) run.step(FLIGHT.STEP, still()); return Math.hypot(run.flight.velocity.x, run.flight.velocity.z); };
   assert.ok(speedAfter(24) > speedAfter(wave.high + 25) + 5, 'the front does not carry anybody');
-  assert.equal(racerAt(s, 24, wave.at - 1).floor, level.deathY);
-  assert.ok(racerAt(s, 24, there + 3).floor > level.deathY + wave.depth * 0.9, 'the water has not risen');
-  assert.equal(racerAt(800, 90, 60).floor, level.deathY, 'the flood climbed into the slot');
+  assert.equal(racerAt(s, 24, wave.at - 1).water, -Infinity);
+  assert.equal(racerAt(s, 24, there + 3).water, wave.depth, 'the water has not risen');
+  assert.equal(racerAt(800, 90, 60).water, -Infinity, 'the flood climbed into the slot');
+});
+
+test('whoever falls into the flood is thrown back out, and before it comes the river still ends the run', () => {
+  const fall = (time) => { const run = racerAt(2900, 12, time), seen = []; run.flight.velocity.set(0, -30, 0); for (let i = 0; i < 90; i++) { run.step(FLIGHT.STEP, still()); seen.push(...run.drain().map((e) => e.type)); } return seen; };
+  assert.ok(fall(10).includes('die') && !fall(10).includes('toss'));
+  assert.ok(fall(60).includes('toss') && !fall(60).includes('die'));
 });
 
 // The first version of the flood gave the leaders a lift and drowned the people behind them.
@@ -81,6 +87,6 @@ test('the flood helps the slow at least as much as the fast', () => {
 });
 
 test('the line stays well above the flood', () => {
-  const top = Math.max(...level.waves.map((w) => w.y + w.depth + 1.7));
+  const top = Math.max(...level.waves.map((w) => w.y + w.depth));
   for (let s = 1600; s < track.length; s += 10) assert.ok(level.flown(s, new Vector3()).y > top + 12, `only ${(level.flown(s, new Vector3()).y - top).toFixed(0)} m of air at ${s}`);
 });

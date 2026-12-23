@@ -59,4 +59,5 @@ function merge2(a, b) {
   return g;
 }
 
-export default { biome: 'gorge', arrow, stand, slim: 7, back: -2.3 };
+// The canyon is narrow, so its signs stay small and their legs well off the line.
+export default { biome: 'gorge', arrow, stand, slim: 13, back: -2.3, scales: [1.25, 1.0], finish: false };
