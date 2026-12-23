@@ -157,7 +157,7 @@ export function bake(bin, kit, matrix, inst, lampAt, facing = null) {
       const wide = Math.hypot(px[1] - px[0], py[1] - py[0], pz[1] - pz[0]) * Math.hypot(px[3] - px[0], py[3] - py[0], pz[3] - pz[0]);
       if (wide < facing.y) continue;
     }
-    if (!facing && kind !== K.NEON && kind !== K.SIGN && kind !== K.LIT && Math.hypot(px[1] - px[0], py[1] - py[0], pz[1] - pz[0]) * Math.hypot(px[3] - px[0], py[3] - py[0], pz[3] - pz[0]) < 0.9) continue;
+    if (!facing && kind !== K.NEON && kind !== K.SIGN && kind !== K.LIT && Math.hypot(px[1] - px[0], py[1] - py[0], pz[1] - pz[0]) * Math.hypot(px[3] - px[0], py[3] - py[0], pz[3] - pz[0]) < 1.6) continue;
     let tile = WALL, su = 1 / 19.2, sv = 1 / 19.2, ou = shift, ov = shift, gain = 0, cols = 0, rows = 0;
     let tr = col[i * 4] / 255, tg = col[i * 4 + 1] / 255, tb = col[i * 4 + 2] / 255;
     if (kind === K.WINDOW) { tile = (seed * 3.7 + mat[i * 4 + 1] * 0.61) % 1 < 0.55 ? HOMES : RIBBON; cols = rows = 16; }
