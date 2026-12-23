@@ -49,7 +49,7 @@ export class LevelView {
     this.signs = new SignLights(level);
     this.root.add(this.lanterns.group, this.gates.group, this.signs.group);
     this.fx.add(this.signs.glow, this.lanterns.halos, this.lanterns.beam, this.gates.membrane, this.motes.group);
-    this.tunnels = level.currents.map(c => windTunnel(level, c, detailTexture()));
+    this.tunnels = level.currents.filter((c) => c.show !== 0).map(c => windTunnel(level, c, detailTexture()));
     for (const mesh of this.tunnels) this.fx.add(mesh);
 
     this.mist = new Mist();
