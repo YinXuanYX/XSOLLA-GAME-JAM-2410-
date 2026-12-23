@@ -12,7 +12,8 @@ for (const { id, name } of COURSE_LIST.filter((c) => c.id !== 2)) {
   const line = (s) => level.flown(Math.max(0, Math.min(long, s)), new Vector3());
 
   test(`${name} has a sign often enough that nobody flies long without one`, () => {
-    const stops = [0, ...arrows.map((a) => a.s), long], widest = Math.max(...stops.slice(1).map((s, i) => s - stops[i]));
+    const stops = [0, ...arrows.map((a) => a.s), long], [from, to] = level.course.walled ?? [0, 0];
+    const widest = Math.max(...stops.slice(1).map((s, i) => s - stops[i] - Math.max(0, Math.min(s, to) - Math.max(stops[i], from))));
     assert.ok(widest < (level.endless ? 1300 : 640), `${widest.toFixed(0)} m without a sign`);
   });
 

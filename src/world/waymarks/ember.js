@@ -50,4 +50,5 @@ export function stand() {
   };
 }
 
-export default { biome: 'ember', arrow, stand, slim: 7.5, back: BACK };
+// Over the ash of its mountain nothing reaches the ground, so up there the arrow hangs in the air on its own.
+export default { biome: 'ember', arrow, stand, slim: 7.5, back: BACK, floats: 240 };

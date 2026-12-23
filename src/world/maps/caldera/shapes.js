@@ -558,93 +558,42 @@ export function dais({ radius = 27, seed = 3 }) {
   return { stone: stone(stones, [inlay]), iron: iron(metal), rock };
 }
 
-// Hollow lava tube along a line of points. Ribs stand every `beat` metres with hot seams at their feet, the roof
-// vaults between them and is hung with drips. `skylights` are holes: `at` along the tube, `turn` round it.
-// uv.x tells the surface how hot a seam is.
-export function tube({ seed = 1, points, radius = 32, wall = 14, segs = 64, beat = 36, skylights = [] }) {
+// A lava tube seen from inside, along a line of points. Ribs stand every `beat` metres with hot seams at their feet, the
+// roof vaults between them and is hung with drips. `flare` is how much wider each end is. uv.x is how hot a seam is.
+export function tube({ seed = 1, points, radius = 32, segs = 64, beat = 36, flare = [0.42, 0.42] }) {
   const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal'), length = curve.getLength(), n = Math.round(length / 4.4), o = seed * 3.7;
-  const inner = [], outer = [], heat = [], right = V(), up = V(), y = V(0, 1, 0), around = radius * TAU, step = length / Math.round(length / beat);
-  // How far a spot on the wall is from the middle of a skylight, 1 at its rim.
-  const gap = (s, a, h) => {
-    const dx = s - h.at * length, dy = (Math.atan2(Math.sin(a - h.turn), Math.cos(a - h.turn)) / TAU) * around, b = Math.atan2(dy, dx);
-    return [Math.hypot(dx, dy) / (h.size * (1 + 0.24 * Math.sin(b * 3 + h.at * 40) + 0.13 * Math.sin(b * 5 + 2))), dx, dy];
-  };
-  const pull = (k, i) => {
-    let s = (k / n) * length, a = (i / segs) * TAU;
-    for (const h of skylights) {
-      const [d, dx, dy] = gap(s, a, h);
-      if (d < 1 - 3.4 / h.size || d > 1 + 3 / h.size) continue;
-      s = h.at * length + dx / d; a = h.turn + (dy / d / around) * TAU;
-    }
-    return [s, a];
-  };
+  const pos = [], heat = [], idx = [], right = V(), up = V(), y = V(0, 1, 0), step = length / Math.round(length / beat);
   const bent = (s, a) => ((s + 5 * noise3(a * 0.9, Math.floor(s / step), o)) / step + 0.5) % 1 - 0.5; // -0.5..0.5, 0 on a rib
-  const shape = (w, uy, a, s) => {
+  const wide = (s) => radius * (1 + (s < length / 2 ? flare[0] * smoothstep(46, 0, s) : flare[1] * smoothstep(46, 0, length - s))) + 4;
+  const place = (s, a) => {
+    const u = clamp(s / length, 0, 1), p = curve.getPointAt(u), t = curve.getTangentAt(u), ux = Math.cos(a), uy = Math.sin(a), base = wide(s);
+    right.crossVectors(t, y).normalize(); up.crossVectors(right, t);
+    const w = V().copy(p).addScaledVector(right, ux * base).addScaledVector(up, uy * base);
     const crag = ridged3(w.x * 0.05 + o, w.y * 0.05, w.z * 0.05, 4) - 0.35, [d1, d2] = worley3(w.x * 0.075 + o, w.y * 0.075, w.z * 0.075);
-    const ledge = Math.abs(((uy * 5.2 + noise3(s * 0.012, Math.sign(Math.cos(a)) * 3, o) * 1.1) % 1 + 1) % 1 - 0.5) * 2;
+    const ledge = Math.abs(((uy * 5.2 + noise3(s * 0.012, Math.sign(ux) * 3, o) * 1.1) % 1 + 1) % 1 - 0.5) * 2;
     const m = bent(s, a) * step, rib = Math.exp(-((m / 3.6) ** 4)) * (4.4 + 2.2 * noise3(a * 1.6, s * 0.03, o)) * smoothstep(-0.85, -0.3, uy);
     const vault = 3.2 * smoothstep(0.2, 0.9, uy) * Math.cos((m / step) * TAU * 0.5) ** 2;
-    return -4.2 * (crag * 1.25 + clamp((d2 - d1) * 1.3, 0, 1) * 0.42) - smoothstep(0.62, 1, ledge) * 1.9 * smoothstep(0.75, 0.3, Math.abs(uy)) - rib - vault + 3;
-  };
-  const place = (s, a, base, f) => {
-    const u = clamp(s / length, 0, 1), p = curve.getPointAt(u), t = curve.getTangentAt(u), ux = Math.cos(a), uy = Math.sin(a);
-    right.crossVectors(t, y).normalize(); up.crossVectors(right, t);
-    const w = V().copy(p).addScaledVector(right, ux * base).addScaledVector(up, uy * base), r = base + f(w, uy, a, s);
+    const r = base - 4.2 * (crag * 1.25 + clamp((d2 - d1) * 1.3, 0, 1) * 0.42) - smoothstep(0.62, 1, ledge) * 1.9 * smoothstep(0.75, 0.3, Math.abs(uy)) - rib - vault + 3;
     return [p.x + (right.x * ux + up.x * uy) * r, p.y + (right.y * ux + up.y * uy) * r, p.z + (right.z * ux + up.z * uy) * r];
   };
-  const wide = (s) => radius * (1 + 0.42 * smoothstep(46, 0, Math.min(s, length - s))) + 4;
-  for (let k = 0; k <= n; k++) {
-    const rows = [[], []];
-    for (let i = 0; i < segs; i++) {
-      const [s, a] = pull(k, i), m = Math.abs(bent(s, a) * step);
-      rows[0].push(place(s, a, wide(s), shape));
-      rows[1].push(place(s, a, wide(s) + wall - 4, (w) => 13 * (ridged3(w.x * 0.026 + o, w.y * 0.03, w.z * 0.026, 4) - 0.3) + 4 * clamp((worley3(w.x * 0.05, w.y * 0.05, w.z * 0.05)[1] - 0.6), 0, 1)));
-      heat.push(Math.exp(-(((m - 5.4) / 1.5) ** 2)) * smoothstep(-0.06, 0.16, noise3(a * 1.3 + k * 0.03, Math.round(s / step) * 1.9, o)));
-    }
-    inner.push(rows[0]); outer.push(rows[1]);
+  for (let k = 0; k <= n; k++) for (let i = 0; i < segs; i++) {
+    const s = (k / n) * length, a = (i / segs) * TAU, m = Math.abs(bent(s, a) * step);
+    pos.push(...place(s, a));
+    heat.push(Math.exp(-(((m - 5.4) / 1.5) ** 2)) * smoothstep(-0.06, 0.16, noise3(a * 1.3 + k * 0.03, Math.round(s / step) * 1.9, o)));
   }
-  const hole = (k, i) => k >= 0 && k < n && skylights.some((h) => gap(((k + 0.5) / n) * length, ((i + 0.5) / segs) * TAU, h)[0] < 1);
-  const pos = [...inner.flat(2), ...outer.flat(2)], idx = [], base = inner.length * segs;
-  // The cut through the roof is broken rock too, so it gets corners of its own.
-  const sides = new Map(), LAYERS = 4, corner = (p, l) => {
-    const key = p * 8 + l;
-    if (!sides.has(key)) {
-      const f = l / LAYERS, at = [0, 1, 2].map((c) => lerp(pos[p * 3 + c], pos[(p + base) * 3 + c], f)), rough = l && l < LAYERS ? 2.6 : 0;
-      sides.set(key, pos.length / 3);
-      pos.push(at[0] + noise3(at[0] * 0.21, at[1] * 0.21, at[2] * 0.21) * rough, at[1] + noise3(at[1] * 0.23, 5, at[2] * 0.2) * rough, at[2] + noise3(at[2] * 0.21, at[0] * 0.21, 9) * rough);
-    }
-    return sides.get(key);
-  };
-  const lip = (p, q) => { for (let l = 0; l < LAYERS; l++) { const a = corner(p, l), b = corner(q, l), c = corner(p, l + 1), d = corner(q, l + 1); idx.push(a, b, c, b, d, c, b, a, c, d, b, c); } };
-  for (let k = 0; k < n; k++) for (let i = 0; i < segs; i++) {
-    const j = (i + 1) % segs, a = k * segs + i, b = k * segs + j, c = a + segs, d = b + segs;
-    if (hole(k, i)) {
-      if (!hole(k - 1, i)) lip(a, b);
-      if (!hole(k + 1, i)) lip(c, d);
-      if (!hole(k, (i + segs - 1) % segs)) lip(a, c);
-      if (!hole(k, j)) lip(b, d);
-      continue;
-    }
-    idx.push(a, c, b, b, c, d, base + a, base + b, base + c, base + b, base + d, base + c);
-  }
-  for (const k of [0, n]) for (let i = 0; i < segs; i++) {
-    const a = k * segs + i, b = k * segs + ((i + 1) % segs);
-    k === 0 ? idx.push(a, b, a + base, b, b + base, a + base) : idx.push(b, a, a + base, b + base, b, a + base);
-  }
-  // Drips hang in rows off the ribs and round the holes, longest at the crown.
+  for (let k = 0; k < n; k++) for (let i = 0; i < segs; i++) { const j = (i + 1) % segs, a = k * segs + i, b = k * segs + j, c = a + segs, d = b + segs; idx.push(a, b, c, b, d, c); }
+  // Drips hang in rows off the ribs, longest at the crown.
   const r = rng(seed * 23);
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0; i < 190; i++) {
     const s = clamp((Math.round(r() * (length / step)) + r.range(-0.17, 0.17)) * step, 9, length - 9), a = Math.PI / 2 + r.range(-1, 1) * 0.95;
-    if (skylights.some((h) => gap(s, a, h)[0] < 1.12)) continue;
-    const top = place(s, a, wide(s), shape), long = r.range(1.6, 8.5) * Math.sin(a) ** 2 * (r() < 0.25 ? 1.3 : 0.8), fat = 0.35 + long * 0.13, first = pos.length / 3, lean = r.range(-0.12, 0.12);
+    const top = place(s, a), long = r.range(1.6, 8.5) * Math.sin(a) ** 2 * (r() < 0.25 ? 1.3 : 0.8), fat = 0.35 + long * 0.13, first = pos.length / 3, lean = r.range(-0.12, 0.12);
     for (const [f, w] of [[-0.25, 1.5], [0.08, 1], [0.45, 0.52]]) for (let c = 0; c < 5; c++) { const b = (c / 5) * TAU + i; pos.push(top[0] + Math.cos(b) * fat * w + lean * f * long, top[1] - f * long + 0, top[2] + Math.sin(b) * fat * w); }
     pos.push(top[0] + lean * long, top[1] - long, top[2]);
     for (let l = 0; l < 2; l++) for (let c = 0; c < 5; c++) { const p = first + l * 5 + c, q = first + l * 5 + ((c + 1) % 5); idx.push(p, q, p + 5, q, q + 5, p + 5); }
     for (let c = 0; c < 5; c++) idx.push(first + 10 + c, first + 10 + ((c + 1) % 5), first + 15);
   }
   const g = new THREE.BufferGeometry(), uv = new Float32Array((pos.length / 3) * 2);
-  for (let i = 0; i < heat.length; i++) uv[i * 2] = heat[i];
-  for (const at of sides.values()) uv[at * 2 + 1] = 1; // the cut is raw rock, dull and dark
+  heat.forEach((h, i) => { uv[i * 2] = h; });
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   g.setIndex(idx);

@@ -14,7 +14,7 @@ const quads = (count, attributes, seed) => {
   return g;
 };
 
-export const SITES = 15;
+export const SITES = 18;
 const PER = 230;
 
 // Every fountain, geyser and splash. A site is a place and how high it throws; the arcs are worked

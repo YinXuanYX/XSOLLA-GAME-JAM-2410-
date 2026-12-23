@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { FLIGHT, SEA_Y, COLORS } from './core/constants.js';
-import { clamp } from './core/noise.js';
+import { CAMERA, FLIGHT, SEA_Y, COLORS } from './core/constants.js';
+import { clamp, damp, smoothstep } from './core/noise.js';
 import { FixedClock } from './core/clock.js';
 import { ATMOS, Atmosphere, MOODS, blendMood, shareAtmosphere } from './render/atmosphere.js';
 import { setLightMaterial } from './render/light.js';
@@ -33,11 +33,11 @@ import { RaceMode } from './race/RaceMode.js';
 import { Racer } from './race/Racer.js';
 
 const params = new URLSearchParams(location.search);
-const GOLD = new THREE.Color(COLORS.GOLD), WHITE = new THREE.Color(1, 0.96, 0.88), ICING = new THREE.Color(1, 0.42, 0.66);
+const GOLD = new THREE.Color(COLORS.GOLD), WHITE = new THREE.Color(1, 0.96, 0.88), EMBER = new THREE.Color(1, 0.38, 0.07), ICING = new THREE.Color(1, 0.42, 0.66);
 const BIOMES = ['dawn', 'storm', 'night'];
 const BIOME_SPAN = 1800;
 const TOUCH_GAIN = 0.0075;
-const BUZZ = { hook: 10, sync: 18, burst: 30, crash: 45, rapid: 20, vault: 30, slap: 90 };
+const BUZZ = { hook: 10, sync: 18, burst: 30, crash: 45, rapid: 20, vault: 30, pad: 35, slap: 90 };
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false, depth: false });
 renderer.debug.checkShaderErrors = import.meta.env.DEV;
@@ -66,7 +66,7 @@ shareAtmosphere(scene);
 shareAtmosphere(pipeline.fx);
 avatar.object3D.traverse((o) => { if (o.isSkinnedMesh && !o.customDepthMaterial) o.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); });
 
-const state = { mode: 'menu', level: null, view: null, run: null, pilot: null, ghost: null, time: 0, clock: new FixedClock(), slow: 1, burst: 0, veiled: false, hint: null, biome: null, thunder: 6, frozen: false, lockedAt: 0 };
+const state = { mode: 'menu', level: null, view: null, run: null, pilot: null, ghost: null, time: 0, clock: new FixedClock(), slow: 1, burst: 0, veiled: false, hint: null, biome: null, thunder: 6, frozen: false, lockedAt: 0, lookedAt: 0 };
 const keys = new Set();
 const mouse = { left: false, right: false, burst: false, item: false };
 const calm = { time: 0, goal: null };
@@ -91,6 +91,7 @@ const ui = new UI({
   onLook: (dx, dy) => {
     if (state.mode !== 'playing' || state.pilot) return;
     calm.time = 0;
+    state.lookedAt = state.time;
     chase.look(dx, dy, TOUCH_GAIN * save.settings.touchSensitivity);
   },
   onPress: (action) => press(action),
@@ -195,7 +196,9 @@ function compile(wait) {
   // Scenery joins the scene when it comes into view, which is too late to build its shaders.
   const loose = new THREE.Group();
   if (state.view) loose.children.push(...[...state.view.batches.batches.values()].map((b) => b.mesh), ...state.view.batches.grass);
-  return Promise.all([renderer[method](scene, camera), renderer[method](loose, camera, scene), pipeline.fx.parent ? null : renderer[method](pipeline.fx, camera)]);
+  return Promise.all([renderer[method](scene, camera), renderer[method](loose, camera, scene), pipeline.fx.parent ? null : renderer[method](pipeline.fx, camera),
+    // What a map paints its own textures with, before it can show anything.
+    state.view?.decor?.paint ? renderer[method](state.view.decor.paint, camera) : null]);
 }
 
 // Readies everything the map will show while it is still covered: first the shaders, with the world standing
@@ -288,7 +291,9 @@ function steady() {
 }
 
 function attract() {
-  if (state.run.constructor !== Run) state.run = new Run(state.level);
+  // A plain run is enough to look at most maps. Where the race rules carry you along the way, the bot needs them too.
+  const { bakedByRace } = state.level.course;
+  if (state.run.constructor !== (bakedByRace ? Racer : Run) || (bakedByRace && !state.run.solo)) state.run = bakedByRace ? alone(state.level) : new Run(state.level);
   effects.reset();
   state.run.restart();
   state.pilot = new Pilot(state.run, { skill: 0.92, seed: Math.floor(Math.random() * 1e6) });
@@ -519,19 +524,28 @@ function react(e) {
       break;
     case 'tow': if (live) audio.tow(); break;
     case 'slingshot': if (live) { audio.slingshot(); chase.kick = 1; chase.shake(0.2 + e.power * 0.3); ui.toast(e.power > 0.8 ? 'Full slingshot' : 'Slingshot', 'near'); } effects.ring(p, WHITE, 9 + e.power * 7, 0.4); break;
-    case 'pad':
-      if (live) { audio.pad(e.pad.kind, e.pad.note); chase.kick = 1; chase.shake(0.35); }
+    case 'pad': {
+      const { fire, kind } = e.pad, hard = fire ? 0.45 + clamp((e.fall ?? 0) / 70, 0, 1) * 0.55 : 0.35;
+      if (live) {
+        audio.pad(kind, e.pad.note);
+        if (kind === 'heart') { audio.thunder(0, 60); audio.launch(); }
+        else if (kind === 'vent') audio.thunder(0, 420);
+        chase.kick = 1;
+        chase.shake(kind === 'veil' ? 0.3 : hard);
+      }
       state.burst = 1;
-      effects.ring(p, WHITE, 14, 0.5);
-      effects.spray(p, WHITE, { count: 36, speed: 22, size: 0.18, life: 0.6, gravity: 0, carry: _v.copy(v).multiplyScalar(0.8) });
+      if (kind !== 'veil') effects.ring(p, fire ? EMBER : WHITE, fire ? 24 : 14, 0.5);
+      effects.spray(p, fire ? EMBER : WHITE, { count: fire ? 60 : 36, speed: fire ? 30 : 22, size: fire ? 0.26 : 0.18, life: fire ? 0.9 : 0.6, gravity: fire ? 9 : 0, carry: _v.copy(v).multiplyScalar(0.8) });
       break;
+    }
     case 'zip': if (live) { audio.zip(e.side); chase.kick = Math.min(1, chase.kick + 0.5); ui.toast('On the string', 'flow'); } break;
     case 'fling':
       effects.ring(p, WHITE, 11, 0.45);
       effects.spray(p, GOLD, { count: 26, speed: 16, size: 0.16, life: 0.6, gravity: 2, carry: _v.copy(v).multiplyScalar(0.8) });
       if (live) { audio.fling(e.side); chase.kick = 1; chase.shake(0.25); }
       break;
-    case 'skim': if (live) ui.toast('Skimming', 'flow'); break;
+    case 'ignite': if (live) ui.toast(e.heat > 1 ? `Still burning ×${e.heat}` : 'On fire', 'flow'); break;
+    case 'skim': if (live && !level.skim.fire) ui.toast('Skimming', 'flow'); break;
     case 'swell': if (live) { audio.thunder(0, 900); chase.shake(0.45); ui.toast('Here it comes', 'warn'); } break;
     case 'toss': if (live) { audio.crash(); chase.shake(0.5); ui.toast('Thrown back up', 'warn'); } effects.spray(p, WHITE, { count: 50, speed: 20, size: 0.3, life: 0.8, gravity: 14, carry: _v.copy(v).multiplyScalar(0.4) }); break;
     case 'surf': if (live) { ui.toast('On the wave', 'flow'); chase.kick = 1; } break;
@@ -566,6 +580,7 @@ function react(e) {
       break;
     }
     case 'turn': if (live) { audio.thunder(0, 200); chase.shake(1); if (!race.active) ui.toast(e.title, 'warn'); } break;
+    case 'impact': if (live) { audio.thunder(0, 250 + e.distance * 2); chase.shake(Math.max(0, 0.5 - e.distance / 500)); } break;
     case 'leap': if (live) audio.hookRelease('left', 50); effects.ring(p, WHITE, 5, 0.35); break;
     case 'empty': if (live) ui.toast('No Burst. Build Flow.', 'warn'); break;
     case 'charge': if (live) ui.toast('Burst ready', 'flow'); break;
@@ -672,6 +687,15 @@ function updateHud(dt) {
   ui.update(dt, hud);
 }
 
+// A `wild` wind throws you where you may not be looking. The view turns along with it for as long as you leave it alone.
+function lookAlong(dt) {
+  const { run, level } = state, wind = run.inCurrent;
+  if (!wind?.wild || run.state !== 'running') return;
+  const way = level.track.tangent(Math.min(run.s + 26, wind.to), _dir), k = damp(5 * smoothstep(0.15, 0.7, state.time - state.lookedAt), dt), turn = level.track.yaw(run.s + 26) - chase.yaw;
+  chase.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * k;
+  chase.pitch += (clamp(Math.asin(way.y), -CAMERA.PITCH_LIMIT, CAMERA.PITCH_LIMIT) - chase.pitch) * k;
+}
+
 const avatarState = { position: drawn, velocity: null, yaw: 0, pitch: 0, hooks: null, grounded: false, flow: 0, burst: 0 };
 const ghostState = { position: ghostP, velocity: ghostV, yaw: 0, pitch: 0, hooks: { left: { active: false, anchor: new THREE.Vector3() }, right: { active: false, anchor: new THREE.Vector3() } }, grounded: false, flow: 0, burst: 0 };
 
@@ -681,6 +705,7 @@ function frame(dt) {
     chaseEye();
     assist(chase, state.run, input.eye, dt, save.settings.touchAssist, calm);
   }
+  if (state.mode === 'playing' && !state.pilot && !state.overlay) lookAlong(dt);
   const flown = race.before(dt);
   if (state.mode !== 'paused') {
     if (flown) simulate(dt);
@@ -820,7 +845,9 @@ addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('mousemove', (e) => {
   // A race starts on the signal, not on a click, so it can be flown before the pointer is caught.
   if (!(document.pointerLockElement || race.flying) || state.overlay || state.mode !== 'playing' || performance.now() - state.lockedAt < 120) return;
-  if (Math.abs(e.movementX) < 500 && Math.abs(e.movementY) < 500) chase.look(e.movementX, e.movementY);
+  if (Math.abs(e.movementX) > 500 || Math.abs(e.movementY) > 500) return;
+  state.lookedAt = state.time;
+  chase.look(e.movementX, e.movementY);
 });
 addEventListener('mousedown', (e) => {
   audio.unlock();

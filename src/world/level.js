@@ -48,7 +48,7 @@ export class Level {
     if (baked) this.#sowMotes();
     this.relics = this.#relics();
     // What makes a race map its own: things to be thrown by, to hitch a ride on, and to skim.
-    this.pads = (this.course.pads ?? []).map((p) => ({ radius: 9, kick: 18, lift: 0, ...p, position: this.flown(p.s).clone().addScaledVector(this.track.right(p.s, _a), p.r ?? 0).add(_b.set(0, p.u ?? 0, 0)) }));
+    this.pads = (this.course.pads ?? []).map((p) => ({ radius: 9, kick: 18, lift: 0, ...p, position: p.world ? new Vector3(...p.world) : this.flown(p.s).clone().addScaledVector(this.track.right(p.s, _a), p.r ?? 0).add(_b.set(0, p.u ?? 0, 0)) }));
     this.rides = this.course.rides ?? [];
     this.skim = this.course.skim ?? null;
     this.waves = this.course.waves ?? [];
