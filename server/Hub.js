@@ -77,7 +77,7 @@ export class Hub {
       const own = DOOR[message.type];
       if (own) own(this, person, message);
       else {
-        if (message.type === 'profile') Object.assign(person, { name: message.name || person.name, color: message.color });
+        if (message.type === 'profile') Object.assign(person, { name: message.name || person.name, color: message.color, look: message.look });
         person.room?.message(person.id, message);
       }
     } catch (error) {
@@ -97,14 +97,14 @@ export class Hub {
     else this.#forget(person);
   }
 
-  #hello(client, { v, token, name, color }) {
+  #hello(client, { v, token, name, color, look }) {
     if (client.person) return;
     if (v !== VERSION) {
       this.#refuse(client, 'version');
       return this.#hangUp(client, 1000);
     }
     const kept = this.people.get(token), old = kept?.client;
-    if (!this.#welcome(client, kept ?? this.#newPerson(client.address), { name, color })) return;
+    if (!this.#welcome(client, kept ?? this.#newPerson(client.address), { name, color, look })) return;
     // The other tab goes on as somebody new. Hanging up on it would make it call back and take the seat again.
     if (old) {
       this.#tell(old, { type: 'gone', reason: 'replaced' });
@@ -112,14 +112,14 @@ export class Hub {
     }
   }
 
-  #welcome(client, person, { name, color }) {
+  #welcome(client, person, { name, color, look }) {
     client.person = person;
     if (!person) {
       this.#refuse(client, 'busy');
       this.#hangUp(client, 1013);
       return false;
     }
-    Object.assign(person, { client, name: name || person.name || `Flyer ${person.id}`, color, activeAt: this.now() });
+    Object.assign(person, { client, name: name || person.name || `Flyer ${person.id}`, color, look, activeAt: this.now() });
     this.#tell(client, { type: 'welcome', id: person.id, token: person.token, v: VERSION, ...(person.room && { room: person.room.code }) });
     person.room?.back(person.id);
     return true;

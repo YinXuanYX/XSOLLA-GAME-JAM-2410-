@@ -2,12 +2,16 @@ import { Vector3 } from 'three';
 import { clamp, lerp } from '../src/core/noise.js';
 import { Pilot } from '../src/game/pilot.js';
 import { Racer } from '../src/race/Racer.js';
+import { CRESTS, SCARVES, SKINS } from '../src/net/looks.js';
 import { FLAG } from '../src/net/protocol.js';
 
 export const BOT_NAMES = [
   'Kestrel', 'Marlo', 'Tansy', 'Biscuit', 'Otis', 'Pim', 'Juniper', 'Rook', 'Wren', 'Sprocket', 'Nilo', 'Fable',
   'Hopper', 'Maple', 'Zuzu', 'Dash', 'Pepper', 'Quill', 'Bramble', 'Tully', 'Odette', 'Gizmo', 'Swift', 'Clover',
 ];
+
+// `pick` takes one of a list.
+export const dressBot = (pick) => ({ skin: pick(SKINS).id, crest: pick(CRESTS).id, scarf: pick(SCARVES).id });
 
 // Ranges run from the slowest bot in a field to the fastest.
 // effort: how hard it flies when nobody is near, `top`: the most it ever gives. hands: Pilot skill.

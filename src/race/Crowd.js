@@ -2,18 +2,34 @@ import * as THREE from 'three';
 import { courierGeometry } from '../actors/courier.js';
 import { SEATS } from '../net/protocol.js';
 import { crowdMaterial } from '../render/light.js';
-import { simplify } from '../world/batches.js';
+import { OUTFITS } from '../actors/skins.js';
+import { PARTS } from '../actors/paint.js';
 
 // How far a rival may be for each size of triangle, in metres. The sizes stay under two pixels on Low.
 const SHAPES = [[14, 0.019], [32, 0.038], [80, 0.07], [Infinity, 0.12]];
 const TEXELS = 3;
 const _vp = new THREE.Matrix4(), _frustum = new THREE.Frustum(), _ball = new THREE.Sphere(), _v = new THREE.Vector3();
 
-// The same body again, for as many racers as there are seats.
-function copies(source) {
-  const g = new THREE.InstancedBufferGeometry();
-  for (const [name, { array, itemSize, normalized }] of Object.entries(source.attributes)) if (name !== 'aSurf') g.setAttribute(name, new THREE.BufferAttribute(array, itemSize, normalized));
-  g.setIndex(new THREE.BufferAttribute(source.index.array, 1));
+// The same body again, for as many racers as there are seats, with each of `crests` on its head.
+function copies(crests, cell) {
+  const bare = courierGeometry('none', cell), n = bare.index.count, from = [], index = [...bare.index.array], g = new THREE.InstancedBufferGeometry();
+  for (let i = 0; i < bare.attributes.position.count; i++) from.push([bare, i, 0]);
+  crests.forEach((crest, k) => {
+    // A crest comes after the body, so what follows the body's triangles is the crest.
+    const whole = courierGeometry(crest, cell), place = new Map();
+    for (const v of whole.index.array.subarray(n)) {
+      if (!place.has(v)) { place.set(v, from.length); from.push([whole, v, k + 1]); }
+      index.push(place.get(v));
+    }
+  });
+  for (const [name, { array, itemSize }] of Object.entries(bare.attributes)) {
+    if (name === 'aSurf') continue;
+    const out = new array.constructor(from.length * itemSize);
+    from.forEach(([{ attributes }, v], i) => { for (let c = 0; c < itemSize; c++) out[i * itemSize + c] = attributes[name].array[v * itemSize + c]; });
+    g.setAttribute(name, new THREE.BufferAttribute(out, itemSize));
+  }
+  g.setAttribute('aCrest', new THREE.BufferAttribute(Float32Array.from(from, ([, , k]) => k), 1));
+  g.setIndex(index);
   g.setAttribute('aWho', new THREE.InstancedBufferAttribute(new Float32Array(SEATS), 1).setUsage(THREE.DynamicDrawUsage));
   g.instanceCount = 0;
   return g;
@@ -26,12 +42,15 @@ export class Crowd {
     this.root = new THREE.Group();
     this.at = Array.from({ length: SEATS }, () => new THREE.Vector4());
     this.teams = Array.from({ length: SEATS }, () => new THREE.Vector4());
+    this.dyes = new Float32Array(SEATS * PARTS.length * 4);
+    this.crests = [...new Set(avatars.map((a) => a.look.crest))];
+    this.worn = new Float32Array(SEATS);
     const shared = { uAt: { value: this.at }, uTeams: { value: this.teams } };
     const rest = this.rest = avatars[0].body.skeleton.boneInverses.map(({ elements: e }) => [e[12], e[13], e[14]]);
     this.row = rest.length * TEXELS * 4;
     this.bones = new THREE.DataTexture(new Float32Array(this.row * SEATS), rest.length * TEXELS, SEATS, THREE.RGBAFormat, THREE.FloatType);
-    const body = crowdMaterial('body', SEATS, { ...shared, tBones: { value: this.bones } });
-    this.bodies = SHAPES.filter(([, cell]) => !flat || cell > 0.02).map(([far, cell]) => ({ far, mesh: new THREE.Mesh(copies(simplify(courierGeometry(), cell)), body) }));
+    const body = crowdMaterial('body', SEATS, { ...shared, tBones: { value: this.bones }, uDyes: { value: this.dyes }, uCrests: { value: this.worn } });
+    this.bodies = SHAPES.filter(([, cell]) => !flat || cell > 0.02).map(([far, cell]) => ({ far, mesh: new THREE.Mesh(copies(this.crests, cell), body) }));
     this.cloth = crowdMaterial('cloth', SEATS, shared);
     this.root.add(...this.bodies.map((b) => b.mesh));
     this.seat(avatars);
@@ -42,13 +61,13 @@ export class Crowd {
   seat(avatars) {
     if (this.scarves) { this.scarves.geometry.dispose(); this.scarves.removeFromParent(); }
     const parts = avatars.map((a) => a.scarf.mesh.geometry), size = parts[0].attributes.position.count, n = parts.length, g = new THREE.BufferGeometry(), who = new Float32Array(size * n), index = [];
-    for (const name of ['position', 'normal', 'color']) {
-      const all = new THREE.BufferAttribute(new Float32Array(size * n * 3), 3);
+    for (const name of ['position', 'normal', 'color', 'aPart']) {
+      const wide = parts[0].attributes[name].itemSize, moves = name === 'position' || name === 'normal', all = new THREE.BufferAttribute(new Float32Array(size * n * wide), wide);
       parts.forEach((p, i) => {
-        all.array.set(p.attributes[name].array, i * size * 3);
-        if (name !== 'color') p.attributes[name].array = all.array.subarray(i * size * 3, (i + 1) * size * 3);
+        all.array.set(p.attributes[name].array, i * size * wide);
+        if (moves) p.attributes[name].array = all.array.subarray(i * size * wide, (i + 1) * size * wide);
       });
-      g.setAttribute(name, name === 'color' ? all : all.setUsage(THREE.DynamicDrawUsage));
+      g.setAttribute(name, moves ? all.setUsage(THREE.DynamicDrawUsage) : all);
     }
     parts.forEach((p, i) => { who.fill(i, i * size, (i + 1) * size); for (const v of p.index.array) index.push(v + i * size); });
     g.setAttribute('aWho', new THREE.BufferAttribute(who, 1));
@@ -68,7 +87,13 @@ export class Crowd {
 
   sees(position) { return _frustum.intersectsSphere(_ball.set(position, 4)); }
 
-  dye(i, color) { this.teams[i].set(color.r, color.g, color.b, 1); }
+  // Everyone here is dressed for a race, so they all wear a team colour.
+  dress(i, { look, team }) {
+    const { dye, wash } = OUTFITS[look.skin];
+    this.teams[i].set(team.r, team.g, team.b, wash);
+    this.dyes.set(dye, i * dye.length);
+    this.worn[i] = this.crests.indexOf(look.crest) + 1;
+  }
 
   // Copies the pose the avatar has just taken.
   pose(i, { bone, object3D: { position: { x, y, z } } }) {
