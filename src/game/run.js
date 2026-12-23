@@ -11,7 +11,7 @@ const AIM_EVERY = 4;
 const MOTE_REACH = 6.5;
 // A swing: how fast it speeds you up, how hard it can turn you, how far past the end it lets go by itself,
 // and what letting go at the right moment is worth.
-const SWING = { gain: 45, turn: 330, climb: 170, spill: 0.14, rest: 0.3, early: 45, clean: COS(15), boost: 16, over: 18, flow: 0.16 };
+const SWING = { gain: 45, turn: 330, climb: 170, spill: 0.14, rest: 0.3, early: 16, clean: COS(12), boost: 16, over: 18, flow: 0.16 };
 const LEAP = { least: 80, reach: 12 };
 const restOf = (l) => (l.swing ? SWING.rest : 1.4);
 

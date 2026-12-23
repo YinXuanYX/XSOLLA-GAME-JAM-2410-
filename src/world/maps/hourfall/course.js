@@ -1,5 +1,5 @@
 import { beat } from '../beat.js';
-import { GLASS, S, SHAFT, TOWER, circles, path, track } from './route.js';
+import { S, SHAFT, TOWER, circles, path, track } from './route.js';
 import { BODY, props } from './blocks.js';
 
 const at = Math.round;
@@ -7,10 +7,9 @@ const swing = (name, speed) => { const c = circles[name]; return { s: c.s, to: c
 const { planet1, planet2, sun, moon1, moon2 } = circles;
 
 // The hands sweep across the shaft at these heights, each the other way from the last.
-const hands = [0.17, 0.32, 0.47, 0.62, 0.77, 0.9].map((k, i) => ({
-  center: [TOWER.x, S0() + SHAFT.rise * k, TOWER.z], length: SHAFT.radius - 3, width: 5, arms: i % 2 ? 3 : 2, speed: (i % 2 ? -1 : 1) * (0.75 + i * 0.07), phase: i * 1.1,
+const hands = Array.from({ length: 8 }, (_, i) => ({
+  center: [TOWER.x, track.at(S.door).y + SHAFT.rise * (0.14 + 0.1 * i), TOWER.z], length: SHAFT.radius - 3, width: 5, arms: i % 2 ? 3 : 2, speed: i % 2 ? -0.9 : 0.9, phase: i * 1.1,
 }));
-function S0() { return track.at(S.door).y; }
 
 export default {
   id: 10, name: 'Hourfall', biome: 'clock', endless: false, race: true, whale: false, birds: 0, mist: false,
@@ -22,7 +21,8 @@ export default {
     swing('planet1', 86), { s: planet1.to + 62, side: 'left', r: 6 }, swing('planet2', 88), { s: planet2.to + 64, side: 'right', r: 5 }, swing('sun', 97),
     { s: sun.to + 66, side: 'left', r: 6 }, { s: sun.to + 132, side: 'right', r: 6 }, { s: S.door - 6, side: 'left', r: 6 },
     // XII. Up.
-    ...beat(S.door + 52, S.roof + 20, 58, { start: 'right', r: 8, u: 13 }),
+    // The axle is on the right all the way up, so blue hangs close to it and red far out by the wall.
+    ...beat(S.door + 52, S.roof + 20, 62, { start: 'right', u: 13 }).map((l) => ({ ...l, r: l.side === 'right' ? 11 : 17 })),
     // VI. Over.
     ...beat(S.over + 40, S.under - 10, 68, { start: 'left', r: 10 }),
     // Home.
@@ -32,7 +32,7 @@ export default {
   ].sort((a, b) => a.s - b.s),
   gates: [
     { s: 190 }, { s: planet1.s - 110 }, { s: planet1.to + 22, radius: 18 }, { s: planet2.to + 22, radius: 18 }, { s: at((sun.s + sun.to) / 2), radius: 22 }, { s: sun.to + 22, radius: 18 }, { s: S.door - 24, radius: 18 },
-    ...[0.2, 0.4, 0.6, 0.8].map((k) => ({ s: at(S.door + (S.roof - S.door) * k), radius: 17 })), { s: S.roof + 24, radius: 20 },
+    ...[0.2, 0.4, 0.6, 0.8].map((k) => ({ s: at(S.door + (S.roof - S.door) * k), radius: 17 })), { s: S.roof + 60, radius: 24 },
     ...[150, 370, 590, 800].map((d) => ({ s: at(S.over + d), radius: 17 })), { s: S.glass + 40, radius: 26 }, { s: S.glass + 330, radius: 13 },
     { s: S.face + 60, radius: 24 }, { s: moon1.s - 110, radius: 17 }, { s: moon1.to + 22, radius: 18 }, { s: S.flip + 150, radius: 17 }, { s: moon2.to + 22, radius: 18 }, { s: moon2.to + 230, radius: 16 }, { s: -14, finish: true, radius: 21 },
   ],
@@ -44,4 +44,3 @@ export default {
   props,
   medals: { author: 90, gold: 102, silver: 128, bronze: 185 },
 };
-export { GLASS };

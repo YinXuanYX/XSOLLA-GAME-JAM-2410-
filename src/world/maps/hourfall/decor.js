@@ -22,7 +22,7 @@ export class Decor {
     for (const c of Object.values(circles)) {
       const points = [];
       for (let s = c.s; s <= c.to; s += 6) points.push(track.at(s).clone());
-      add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), points.length * 3, 0.34, 5), lit(new THREE.Color(1.5, 1.05, 0.5), 0.5, { blending: THREE.AdditiveBlending }), this.fx);
+      add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), points.length * 3, 0.16, 5), lit(new THREE.Color(1.0, 0.62, 0.22), 0.4, { blending: THREE.AdditiveBlending }), this.fx);
     }
 
     this.hands = level.course.hands.map((h) => {

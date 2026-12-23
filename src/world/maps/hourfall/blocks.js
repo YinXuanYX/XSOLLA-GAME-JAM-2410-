@@ -55,7 +55,7 @@ const tower = () => {
   for (let y = base, k = 0; y <= crown + 1; y += h / 12, k++) (k % 3 ? brass : stone).push(hoop(WALL, k % 3 ? 1.5 : 4.2, TOWER.x, y, TOWER.z));
   // Four legs stand out of the way of the door, on the side the course does not come in by.
   for (const a of [0.5, 1.6, 2.8, 4.1]) stone.push(box(12, door + 136, 12, TOWER.x + Math.sin(a) * (WALL + 16), (door + 62 - 74) / 2, TOWER.z + Math.cos(a) * (WALL + 16), a));
-  brass.push(pipe(4.2, 4.2, h + 60, TOWER.x, mid - 8, TOWER.z, 16));
+  brass.push(pipe(2.8, 2.8, h + 60, TOWER.x, mid - 8, TOWER.z, 16));
   return layers([{ kind: 'marble', geometry: join(stone) }, { kind: 'brass', geometry: join(brass) }]);
 };
 
@@ -71,7 +71,7 @@ const face = () => {
 // A city that hangs from the sky. With the world turned over you fly along its street.
 const city = () => {
   const r = rng(12), stone = [], brass = [], dark = [];
-  for (const [from, to, near] of [[S.over + 34, S.under - 6, 33], [S.flip + 16, S.flop - 16, 30]]) for (let s = from, k = 0; s < to; s += 31, k++) {
+  for (const [from, to, near] of [[S.over + 34, S.under - 6, 41], [S.flip + 16, S.flop - 16, 36]]) for (let s = from, k = 0; s < to; s += 31, k++) {
     const p = track.at(s).clone(), right = track.right(s).clone(), yaw = track.yaw(s), roof = p.y + 62;
     if (k % 5 !== 4) dark.push(box(near * 2.1, 3, 29, p.x, roof, p.z, yaw));
     for (const side of [-1, 1]) for (const row of [0, 1]) {

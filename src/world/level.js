@@ -36,6 +36,8 @@ export class Level {
     // How far down the line markers show. A course that crosses over itself keeps this short.
     this.sight = this.course.sight ?? Infinity;
     this.deathY = this.course.deathY ?? DEATH_Y;
+    // Which way is up at distance s: -1 inside a turnover.
+    this.upAt = (s) => (this.course.turnovers?.some((z) => s >= z.from && s < z.to) ? -1 : 1);
     this.fall = this.course.fall ?? Infinity;   // metres under the line that end a run, for a course with no one floor
     this.motes = [];
     this.line = null;
@@ -69,9 +71,6 @@ export class Level {
       s, position: this.flown(s).clone().addScaledVector(this.track.right(s, _a), lane * 8),
     })));
   }
-
-  // Which way is up at distance s: -1 inside a turnover.
-  upAt(s) { return this.course.turnovers?.some((z) => s >= z.from && s < z.to) ? -1 : 1; }
 
   // Files the flown line by distance along the track.
   #index(points) {
