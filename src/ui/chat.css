@@ -53,7 +53,7 @@
 .ah-ui[data-screen="pause"] .chat { top: calc(var(--safe-t) + 8rem); height: 27rem; }
 
 /* Flying: the newest lines above the speed, each on its own plate, and gone again after a while. */
-.ah-ui[data-screen="game"] .chat { right: 4rem; bottom: calc(var(--safe-b) + 13rem); height: 17rem; pointer-events: none; }
+.ah-ui[data-screen="game"] .chat { right: 4rem; bottom: calc(var(--safe-b) + 14.8rem); height: 17rem; pointer-events: none; }
 .ah-ui[data-screen="game"] .chat :is(.chat-head, .chat-empty, .emotes, .chat-say .link) { display: none; }
 .ah-ui[data-screen="game"] .chat-box { justify-content: flex-end; }
 .ah-ui[data-screen="game"] .chat-log { flex: 0 1 auto; padding: 0; background: none; border: 0; font-size: 1.1rem; pointer-events: none; scrollbar-width: none; }
