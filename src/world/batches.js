@@ -191,7 +191,8 @@ export class SceneryBatches {
             const tree = item.kind === 'tree';
             if (d > (tree ? trees : Math.min(trees, 260))) continue;
             if (!tree && q.grass < 0.5) continue;
-            const count = Math.min(item.instances.length, Math.round(item.total * q.grass));
+            // The extra fifth keeps a lone tree on its pillar down to Low.
+            const count = Math.min(item.instances.length, Math.round(tree ? item.total * q.groves + 0.2 : item.total * q.grass));
             if (tree && q.grass < 1 && (q.grass < 0.5 || d > 85)) batch = item.far;
             const shadows = cast && q.shadow > 1024 && (q.shadow > 2048 || d < 85);
             for (let i = 0; i < count; i++) {
