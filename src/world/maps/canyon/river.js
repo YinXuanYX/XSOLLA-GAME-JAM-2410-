@@ -107,7 +107,8 @@ varying vec3 vW, vFlood, vUp; varying vec4 vFlow; varying vec2 vWay;
 uniform sampler2D tWaves, tLight, tChart, tDetail, tScene, tLinear, tShadow; uniform vec2 uScreen; uniform mat4 uViewProj, uRayMat, uShadowMat; uniform float uMarch, uShadowOn;
 ${SKY_GLSL}
 ${SKY_LOOKUP}
-float unpackDepth(vec4 v) { return dot(v, vec4(0.99609375, 0.00389099121, 0.0000151991844, 0.0000000596046448)); }
+// three keeps the biggest part of a depth in the last channel.
+float unpackDepth(vec4 v) { return dot(v, vec4(0.0000000593718141, 0.0000151991844, 0.00389099121, 0.99609375)); }
 vec3 rayAt(vec2 uv) { return normalize((uRayMat * vec4(uv * 2.0 - 1.0, 1.0, 1.0)).xyz); }
 float sunOn(vec3 p, float baked) {
   if (uShadowOn < 0.5) return baked;
@@ -133,7 +134,8 @@ void main() {
   vec2 uv = gl_FragCoord.xy / uScreen; vec3 ray = vW - cameraPosition; float dist = length(ray); vec3 dir = ray / dist, V = -dir;
   vec4 land = texture2D(tChart, vFlow.zw); float mud = vFlood.y, white = vFlood.z, swift = max(land.a, mud * 0.8), lake = smoothstep(${(track.length + 60).toFixed(1)}, ${(track.length + 260).toFixed(1)}, vFlow.x);
   vec2 p = mix(vFlow.yx, vW.xz, lake); float run = mix(mix(3.0, 9.0, swift), 0.6, lake) + mud * 9.0;
-  const mat2 TURN = mat2(0.86, 0.5, -0.5, 0.86); vec2 bent = p + (texture2D(tDetail, p * 0.0043).rb - 0.5) * 14.0;
+  const mat2 TURN = mat2(0.86, 0.5, -0.5, 0.86); // Bent by sines and not by a texture: the steps of a texture show up in the glitter as combed lines.
+  vec2 bent = p + 6.0 * vec2(sin(p.y * 0.031 + 2.1 * sin(p.x * 0.047)), sin(p.x * 0.053 + 1.7 * sin(p.y * 0.023)));
   vec3 calm = layer(bent, 0.021, 0.050, run * 0.7) + layer(bent * TURN, 0.067, 0.055, run) + layer(p, 0.21, 0.040, run) * (1.0 - smoothstep(35.0, 130.0, dist)), wild = layer(bent, 0.0068, 0.19, run * 0.9) + layer(bent.yx, 0.0105, 0.13, run * 0.4) + layer(bent * TURN, 0.029, 0.060, run) * (1.0 - smoothstep(90.0, 260.0, dist)) + layer(p, 0.11, 0.022, run) * (1.0 - smoothstep(30.0, 110.0, dist));
   vec3 w = mix(calm, wild, mud);
   float chop = mix(mix(0.42, 1.5, swift) * mix(1.0, 0.8, lake), 1.0, mud);
