@@ -10,7 +10,7 @@ const _to = new Vector3();
 // The lantern a player would go for next: ahead, not on a hook, not just used.
 function upcoming({ level, flight, used, clock, s }) {
   const { left, right } = flight.hooks;
-  return level.lanterns.find((l) => l.until > s + 9 && clock - (used.get(l) ?? -9) >= 1.4 && l !== left.lantern && l !== right.lantern);
+  return level.lanterns.find((l) => l.until > s + 9 && !l.low && clock - (used.get(l) ?? -9) >= 1.4 && l !== left.lantern && l !== right.lantern);
 }
 
 // Turns `view` { yaw, pitch } a little toward the next lantern as seen from `eye`.

@@ -1,45 +1,59 @@
 import { beat } from '../beat.js';
-import { S, SHAFT, TOWER, circles, path, track } from './route.js';
+import { GLASS, S, circles, path, track } from './route.js';
 import { BODY, props } from './blocks.js';
+import { HANDS } from './tower.js';
 
 const at = Math.round;
-const swing = (name, speed) => { const c = circles[name]; return { s: c.s, to: c.to, swing: { center: c.center, turn: c.turn, radius: c.radius, end: c.end, speed, body: BODY[name] } }; };
-const { planet1, planet2, sun, moon1, moon2 } = circles;
+const swing = (name, speed, fast = speed) => { const c = circles[name]; return { s: c.s, to: c.to, swing: { center: c.center, turn: c.turn, radius: c.radius, end: c.end, speed, fast, body: BODY[name] } }; };
+const { planet1, planet2, sun, saturn, moon1, moon2 } = circles;
 
-// The hands sweep across the shaft at these heights, each the other way from the last.
-const hands = Array.from({ length: 8 }, (_, i) => ({
-  center: [TOWER.x, track.at(S.door).y + SHAFT.rise * (0.14 + 0.1 * i), TOWER.z], length: SHAFT.radius - 3, width: 5, arms: i % 2 ? 3 : 2, speed: i % 2 ? -0.9 : 0.9, phase: i * 1.1,
-}));
+// The axle is on the right all the way up, so blue hangs close to it and red far out by the wall.
+const climb = (from, to, start) => beat(from, to, 62, { start, u: 13 }).map((l) => ({ ...l, r: l.side === 'right' ? 11 : 17 }));
+
+// Seven rings down the hourglass, wound round its axis. The wind alone is slow. Each ring you thread throws you on.
+const rings = Array.from({ length: 7 }, (_, i) => {
+  const s = S.glass + 62 + i * 76, a = i * 1.12, y = track.at(s).y;
+  return { kind: 'sand', dive: true, s, at: [GLASS.x + Math.sin(a) * 12.5, y, GLASS.z + Math.cos(a) * 12.5], radius: 7, kick: 18, lift: 0 };
+});
+
+// The way home parts here. High: a swing round the Earth. Low: a second dial, small and far off the line, that skips it.
+const FORK = S.face + 300;
+export const BELL = { from: moon2.to + 40, at: 78, every: 5.2, speed: 112 };
 
 export default {
   id: 12, name: 'Hourfall', biome: 'clock', endless: false, race: true, whale: false, birds: 0, mist: false,
-  tagline: 'One day, eighty seconds, no fixed floor.', fall: 95, sight: 420,
+  tagline: 'One day, ninety seconds, no fixed floor.', fall: 95, sight: 420, lastCall: 45000,
   path,
   lanterns: [
-    // VI. Along.
+    // Dawn. Along.
     ...beat(62, 342, 70),
-    swing('planet1', 86), { s: planet1.to + 62, side: 'left', r: 6 }, swing('planet2', 88), { s: planet2.to + 64, side: 'right', r: 5 }, swing('sun', 97),
+    // Morning. Around.
+    swing('planet1', 82), { s: planet1.to + 62, side: 'left', r: 6 }, swing('planet2', 84), { s: planet2.to + 64, side: 'right', r: 5 }, swing('sun', 82, 94),
     { s: sun.to + 66, side: 'left', r: 6 }, { s: sun.to + 132, side: 'right', r: 6 }, { s: S.door - 6, side: 'left', r: 6 },
-    // XII. Up.
-    // The axle is on the right all the way up, so blue hangs close to it and red far out by the wall.
-    ...beat(S.door + 52, S.roof + 20, 62, { start: 'right', u: 13 }).map((l) => ({ ...l, r: l.side === 'right' ? 11 : 17 })),
-    // VI. Over.
-    ...beat(S.over + 40, S.under - 10, 68, { start: 'left', r: 10 }),
-    // Home.
-    ...beat(S.face + 74, moon1.s - 90, 70, { start: 'left', r: 9 }), swing('moon1', 90),
-    { s: moon1.to + 64, side: 'right', r: 6 }, ...beat(S.flip + 30, S.flop - 30, 72, { start: 'left', r: 8 }), { s: S.flop + 45, side: 'right', r: 6 }, swing('moon2', 97),
+    // Noon. Up, out, round and in again.
+    ...climb(S.door + 52, S.out + 10, 'right'), ...beat(S.out + 72, S.in - 30, 62, { start: 'right', inward: true, r: 9, u: 15 }), ...climb(S.in + 30, S.roof + 24, 'right'),
+    // Dusk. Over.
+    ...beat(S.roof + 88, saturn.s - 92, 68, { start: 'right', r: 9 }), swing('saturn', 86),
+    ...beat(saturn.to + 64, S.under - 10, 67, { start: 'left', r: 9 }),
+    // The next dawn. Home.
+    ...beat(S.face + 74, moon1.s - 90, 70, { start: 'left', r: 9 }), swing('moon1', 84),
+    { s: S.face + 196, side: 'right', r: -40, u: -8, low: true }, { s: FORK + 46, side: 'left', r: 56, u: -46, low: true },
+    { s: moon1.to + 64, side: 'right', r: 6 }, ...beat(S.flip + 30, S.flop - 30, 72, { start: 'left', r: 8 }), { s: S.flop + 45, side: 'right', r: 6 }, swing('moon2', 88),
     ...beat(moon2.to + 66, track.length - 40, 72, { start: 'left', r: 9 }),
   ].sort((a, b) => a.s - b.s),
   gates: [
-    { s: 190 }, { s: planet1.s - 110 }, { s: planet1.to + 22, radius: 18 }, { s: planet2.to + 22, radius: 18 }, { s: at((sun.s + sun.to) / 2), radius: 22 }, { s: sun.to + 22, radius: 18 }, { s: S.door - 24, radius: 18 },
-    ...[0.2, 0.4, 0.6, 0.8].map((k) => ({ s: at(S.door + (S.roof - S.door) * k), radius: 17 })), { s: S.roof + 60, radius: 24 },
-    ...[150, 370, 590, 800].map((d) => ({ s: at(S.over + d), radius: 17 })), { s: S.glass + 40, radius: 26 }, { s: S.glass + 330, radius: 13 },
-    { s: S.face + 60, radius: 24 }, { s: moon1.s - 110, radius: 17 }, { s: moon1.to + 22, radius: 18 }, { s: S.flip + 150, radius: 17 }, { s: moon2.to + 22, radius: 18 }, { s: moon2.to + 230, radius: 16 }, { s: -14, finish: true, radius: 21 },
+    { s: 190 }, { s: planet1.s - 110 }, { s: planet1.to + 24, radius: 18 }, { s: planet2.to + 24, radius: 18 }, { s: at(sun.s + (sun.to - sun.s) * 0.45), radius: 22 }, { s: sun.to + 24, radius: 18 }, { s: S.door - 24, radius: 18 },
+    { s: S.door + 130, radius: 17 }, { s: S.out, radius: 17 }, { s: S.out + 200, radius: 21 }, { s: S.out + 420, radius: 21 }, { s: S.in, radius: 18 }, { s: S.in + 125, radius: 17 }, { s: S.roof + 50, radius: 24 },
+    { s: S.over + 140, radius: 18 }, { s: saturn.to + 24, radius: 19 }, { s: saturn.to + 215, radius: 18 }, { s: saturn.to + 420, radius: 18 }, { s: S.glass + 24, radius: 30 }, { s: S.floor - 40, radius: 30 },
+    { s: S.face + 60, radius: 24 }, { s: S.face + 250, radius: 26 }, { s: moon1.to + 66, radius: 19 }, { s: S.flip + 150, radius: 17 }, { s: moon2.to + 24, radius: 19 }, { s: moon2.to + 260, radius: 17 }, { s: -14, finish: true, radius: 21 },
   ],
   turnovers: [{ from: S.over, to: S.under }, { from: S.flip, to: S.flop }],
-  currents: [{ from: S.under + 12, to: S.floor + 1, radius: 80, show: 24, speed: 96, drawn: true }],
-  hands,
-  relics: [280, planet2.to + 120, S.door + 330, S.over + 260, S.over + 700, S.face + 190, S.flop + 90, moon2.to + 160].map(at),
+  currents: [{ from: S.under + 12, to: S.floor + 1, radius: 80, show: 0, speed: 80, drawn: true, hold: 0.7 }],
+  dials: [{ s: FORK, r: -58, u: -57, radius: 10, to: moon1.to + 30 }],
+  pads: rings,
+  waves: [{ from: BELL.from, to: track.length + 40, speed: BELL.speed, at: BELL.at, every: BELL.every, length: 46, high: 900, push: 26, over: 20, toll: true }],
+  hands: HANDS,
+  relics: [280, planet2.to + 120, S.out + 300, S.over + 100, saturn.to + 320, S.face + 190, S.flop + 90, moon2.to + 160].map(at),
   hints: [],
   props,
   medals: { author: 90, gold: 102, silver: 128, bronze: 185 },

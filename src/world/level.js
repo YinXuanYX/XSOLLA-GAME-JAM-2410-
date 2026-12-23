@@ -50,8 +50,10 @@ export class Level {
     this.waymarks = waymarks ? raiseWaymarks(this) : [];
     if (baked) this.#sowMotes();
     this.relics = this.#relics();
+    // Dials that hang off the line: { s, r, u, radius, to }. You go in along the course there and come out at `to`.
+    this.dials = (this.course.dials ?? []).map((d) => ({ radius: 9, ...d, position: this.track.place(d.s, d.r, d.u).clone(), normal: this.track.tangent(d.s).clone() }));
     // What makes a race map its own: things to be thrown by, to hitch a ride on, and to skim.
-    this.pads = (this.course.pads ?? []).map((p) => ({ radius: 9, kick: 18, lift: 0, ...p, position: this.flown(p.s).clone().addScaledVector(this.track.right(p.s, _a), p.r ?? 0).add(_b.set(0, p.u ?? 0, 0)) }));
+    this.pads = (this.course.pads ?? []).map((p) => ({ radius: 9, kick: 18, lift: 0, ...p, position: p.at ? new Vector3(...p.at) : this.flown(p.s).clone().addScaledVector(this.track.right(p.s, _a), p.r ?? 0).add(_b.set(0, p.u ?? 0, 0)) }));
     this.rides = this.course.rides ?? [];
     this.skim = this.course.skim ?? null;
     this.waves = this.course.waves ?? [];
@@ -115,7 +117,7 @@ export class Level {
       // A swing hangs in the middle of the circle it whirls you round, from `s` to `to`. `until` is the last place from
       // which a lantern is still worth going for.
       if (l.swing) return { index, s: l.s, to: l.to, until: l.to - 80, side: 'both', swing: l.swing, home: new Vector3(...l.swing.center), sway: 0, position: new Vector3() };
-      return { index, s: l.s, to: l.s, until: l.s, side: l.side, home: this.track.place(l.s, r, (l.u ?? 15) * this.upAt(l.s)).clone(), sway: l.sway ?? 0, position: new Vector3() };
+      return { index, s: l.s, to: l.s, until: l.s, side: l.side, low: Boolean(l.low), home: this.track.place(l.s, r, (l.u ?? 15) * this.upAt(l.s)).clone(), sway: l.sway ?? 0, position: new Vector3() };
     });
   }
 

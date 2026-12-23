@@ -1,5 +1,6 @@
 import { Color } from 'three';
 import { Decor } from './decor.js';
+import { surfaces } from './masonry.js';
 import { S } from './route.js';
 
 const c = (hex) => new Color(hex), v3 = (...n) => Float32Array.from(n);
@@ -30,6 +31,6 @@ const palette = {
 };
 
 export default {
-  mood: dawn, palette, createDecor: (level) => new Decor(level),
+  mood: dawn, palette, surfaces, createDecor: (level) => new Decor(level),
   hours: [{ s: 0, mood: dawn }, { s: 420, mood: dawn }, { s: S.door - 160, mood: noon }, { s: S.roof - 220, mood: noon }, { s: S.over + 90, mood: dusk }, { s: S.over + 520, mood: dusk }, { s: S.under, mood: midnight }, { s: S.face - 2, mood: midnight }, { s: S.face, mood: dawn }, { s: S.finish, mood: noon }],
 };

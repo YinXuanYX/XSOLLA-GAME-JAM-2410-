@@ -322,7 +322,7 @@ export class Lanterns {
       if (Math.abs(ahead) > reachLimit && l.home.distanceToSquared(camera.position) > 380 ** 2) continue;
       const i = count++, k = l.index, p = level.lanternAt(l, run.clock);
       const used = run.clock - (run.used.get(l) ?? -99) < 1.4, held = left.lantern === l || right.lantern === l;
-      if (!next && !used && ahead > 6) next = l;
+      if (!next && !used && ahead > 6 && !l.low) next = l;
       const isNext = next === l, distance = p.distanceTo(camera.position);
       heat[k] *= Math.exp(-dt * 3.2);
       grip[k] += (Number(held) - grip[k]) * damp(9, dt);

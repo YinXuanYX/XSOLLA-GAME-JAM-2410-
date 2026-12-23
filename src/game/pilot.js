@@ -23,6 +23,8 @@ export class Pilot {
     this.reaction = 0.30 - 0.22 * skill;
     this.turn = 4.5 + 7 * skill;
     this.error = 0.055 * (1 - skill);
+    this.skill = skill;
+    this.low = skill > 0.55 && seed % 3 === 0;   // a third of the good ones know the way through the second dial
     this.sloppy = (1 - skill) * 9;
     this.yaw = run.level.spawnYaw;
     this.pitch = 0.2;
@@ -40,6 +42,8 @@ export class Pilot {
   #next(from) {
     const { run } = this, { level, flight } = run;
     for (const l of level.lanterns) {
+      // Lanterns of the low road are for those who take it, and they pass up what hangs over the dial it leads to.
+      if (l.low ? !this.low : this.low && level.dials.some((d) => l.s > d.s - 170 && l.s < d.to)) continue;
       if (l.until < from || run.clock - (run.used.get(l) ?? -9) < 1.4) continue;
       if (l.swing && (flight.hooks.left.lantern === l || flight.hooks.right.lantern === l)) continue;
       const d = level.lanternAt(l, run.clock).distanceTo(flight.position);
@@ -99,7 +103,7 @@ export class Pilot {
       const l = this.goal;
       const gone = !cur.active && this.held > 0.3;
       this.held += dt;
-      const near = l.swing ? run.s > l.to - 6 - this.slack * this.hasty : l.position.distanceTo(p) < 15 + this.slack + flight.speed * 0.05 || run.s > l.s - 7;
+      const near = l.swing ? run.s > l.to + this.nerve : l.position.distanceTo(p) < 15 + this.slack + flight.speed * 0.05 || run.s > l.s - 7;
       if (gone || near) {
         input[this.side] = false;
         this.side = null;
@@ -110,7 +114,8 @@ export class Pilot {
       if (angle < 0.13) {
         this.side = next.l.swing ? (this.random() < 0.5 ? 'left' : 'right') : next.l.side;
         this.goal = next.l;
-        this.hasty = next.l.swing && this.random() < 0.5 ? -2 : 2;   // whether they let go of a swing too soon or too late
+        // How long they dare to hold on to a swing, in metres past the way out.
+        this.nerve = 1.5 - (1 - this.skill) * (8 + (this.random() - 0.5) * 32);
         this.held = 0;
         input[this.side] = true;
       }
@@ -123,6 +128,15 @@ export class Pilot {
     const err = lateral - drift * 0.35;
     input.moveX = Math.abs(err) > 2 ? Math.sign(err) : 0;
     input.moveZ = dive ? 0 : 1;   // strafing only bites at this speed when you are not also flying forward
+    // Falling through rings, they steer from one to the next.
+    const ring = inWind && this.skill > 0.3 ? level.pads.find((q) => q.dive && q.s > run.s + 3) : null;
+    if (ring) {
+      if (ring !== this.ring) { this.ring = ring; this.miss = [(this.random() - 0.5) * (1 - this.skill) * 22, (this.random() - 0.5) * (1 - this.skill) * 22]; }
+      const ex = ring.position.x + this.miss[0] - p.x - flight.velocity.x * 0.35, ez = ring.position.z + this.miss[1] - p.z - flight.velocity.z * 0.35, s = Math.sin(this.yaw), c = Math.cos(this.yaw);
+      const x = ex * c - ez * s, z = -ex * s - ez * c, far = Math.hypot(x, z);
+      input.moveX = far > 1.5 ? x / far : 0;
+      input.moveZ = far > 1.5 ? z / far : 0;
+    }
 
     const sinking = (level.track.at(run.s, _a).y - p.y) * up > 24 && flight.velocity.y * up < -8 && !inWind && !dive;
     if ((sinking && !this.side && run.charges > 0) || (flight.grounded && !this.side && run.state === 'running')) {

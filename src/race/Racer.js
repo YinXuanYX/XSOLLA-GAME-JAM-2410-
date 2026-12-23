@@ -97,6 +97,10 @@ export class Racer extends Run {
     }
     for (const wave of this.waves) {
       const { from, to, speed, at, every = Infinity } = wave.plan, since = this.time - at;
+      // Something that tolls is heard by whoever is near enough.
+      const beat = every === Infinity ? 0 : Math.floor(since / every);
+      if (wave.plan.toll && since >= 0 && beat !== wave.beat && this.state === 'running') this.emit('toll', { plan: wave.plan });
+      wave.beat = since < 0 ? undefined : beat;
       wave.s = from + (every === Infinity ? since : since % every) * speed;
       wave.out = since < 0 || wave.s > to;
     }
@@ -373,7 +377,7 @@ export class Racer extends Run {
     for (const wave of this.waves) {
       const { length = 60, high = WAVE.high, push = 20, over = 14 } = wave.plan, ahead = this.s - wave.s;
       // You hear it before it has you.
-      if (!wave.out && ahead < WAVE.warn && wave.ahead >= WAVE.warn && ahead > 0) this.emit('swell');
+      if (!wave.out && ahead < WAVE.warn && wave.ahead >= WAVE.warn && ahead > 0) this.emit('swell', { plan: wave.plan });
       wave.ahead = wave.out ? Infinity : ahead;
       const on = !wave.out && ahead > -8 && ahead < length && flight.position.y - (wave.plan.y ?? 0) < high;
       const before = wave.on;
@@ -385,7 +389,7 @@ export class Racer extends Run {
       const deep = (wave.plan.y ?? 0) + (wave.plan.depth ?? 0) + WAVE.crest - flight.position.y;
       if (deep > 0 && flight.velocity.y < 14) flight.velocity.y += WAVE.lift * Math.min(1, deep / 6) * dt;
       this.gain(WAVE.flow * dt);
-      if (before < 1 && wave.on === 1) this.emit('surf');
+      if (before < 1 && wave.on === 1) this.emit('surf', { plan: wave.plan });
     }
   }
 

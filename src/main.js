@@ -306,7 +306,7 @@ async function play(id) {
 // Starts and respawns look straight at the next lantern, so the first click always lands.
 function faceNext() {
   const { run, level } = state, p = run.flight.position;
-  const next = level.lanterns.find((l) => l.until > run.s + 14);
+  const next = level.lanterns.find((l) => l.until > run.s + 14 && !l.low);
   let yaw = level.track.yaw(run.s + 30), pitch = 0.14;
   if (next) {
     const target = level.lanternAt(next, run.clock);
@@ -496,9 +496,9 @@ function react(e) {
       effects.spray(p, WHITE, { count: 36, speed: 22, size: 0.18, life: 0.6, gravity: 0, carry: _v.copy(v).multiplyScalar(0.8) });
       break;
     case 'skim': if (live) ui.toast('Skimming', 'flow'); break;
-    case 'swell': if (live) { audio.thunder(0, 900); chase.shake(0.45); ui.toast('Here it comes', 'warn'); } break;
+    case 'swell': if (live && !e.plan?.toll) { audio.thunder(0, 900); chase.shake(0.45); ui.toast('Here it comes', 'warn'); } break;
     case 'toss': if (live) { audio.crash(); chase.shake(0.5); ui.toast('Thrown back up', 'warn'); } effects.spray(p, WHITE, { count: 50, speed: 20, size: 0.3, life: 0.8, gravity: 14, carry: _v.copy(v).multiplyScalar(0.4) }); break;
-    case 'surf': if (live) { ui.toast('On the wave', 'flow'); chase.kick = 1; } break;
+    case 'surf': if (live) { ui.toast(e.plan?.toll ? 'Riding the bell' : 'On the wave', 'flow'); chase.kick = 1; } break;
     case 'rapid':
       effects.spray(p, WHITE, { count: 45, speed: 14, size: 0.24, life: 0.6, carry: _v.copy(v).multiplyScalar(0.65) });
       if (live) { audio.tow(); chase.kick = 0.65; }
@@ -510,10 +510,11 @@ function react(e) {
       break;
     case 'turn': if (live) { audio.thunder(0, 200); chase.shake(1); if (!race.active) ui.toast(e.title, 'warn'); } break;
     case 'fling':
-      if (!e.clean) break;
+      if (e.kind === 'snapped') { effects.spray(p, WHITE, { count: 14, speed: 12 }); if (live) { audio.crash(); chase.shake(0.3); ui.toast('The rope snapped', 'warn'); } break; }
+      if (e.kind === 'early') break;
       effects.ring(p, GOLD, 13, 0.45);
       effects.spray(p, GOLD, { count: 34, speed: 20, size: 0.18, life: 0.55, gravity: 0, carry: _v.copy(v).multiplyScalar(0.75) });
-      if (live) { audio.slingshot(); chase.kick = 1; chase.shake(0.25); ui.toast('Clean release', 'flow'); }
+      if (live) { audio.slingshot(); chase.kick = 1; chase.shake(0.25); ui.toast(e.kind === 'perfect' ? 'Perfect release' : 'Clean release', e.kind === 'perfect' ? 'sync' : 'flow'); }
       break;
     case 'dial':
       drawn.copy(p);
@@ -523,6 +524,7 @@ function react(e) {
       effects.ring(p, GOLD, 40, 0.8);
       if (live) { chase.face(e.yaw, 0.02); chase.kick = 1; chase.shake(0.6); audio.burst(); state.burst = 1; }
       break;
+    case 'shortcut': if (live) ui.toast('The second dial', 'sync'); break;
     case 'bat': if (live) { audio.crash(); chase.shake(0.7); ui.toast('Hit by the hand', 'warn'); } effects.spray(p, WHITE, { count: 24, speed: 16 }); break;
     case 'leap': if (live) audio.hookRelease('left', 50); effects.ring(p, WHITE, 5, 0.35); break;
     case 'empty': if (live) ui.toast('No Burst. Build Flow.', 'warn'); break;

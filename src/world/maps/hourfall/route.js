@@ -52,6 +52,23 @@ class Turtle {
     return this;
   }
 
+  // Climbs round a centre on the right, `keys` of { turns, r, rise }, each reached smoothly from the one before.
+  wind(cx, cz, keys, step = 20) {
+    let a = Math.atan2(this.x - cx, this.z - cz), r = Math.hypot(this.x - cx, this.z - cz);
+    for (const { turns, r: to, rise } of keys) {
+      const n = Math.max(2, Math.round((turns * 360) / step)), { y } = this;
+      for (let i = 1; i <= n; i++) {
+        const t = i / n, now = a - turns * Math.PI * 2 * t, k = r + (to - r) * t * t * (3 - 2 * t);
+        Object.assign(this, { x: cx + Math.sin(now) * k, z: cz + Math.cos(now) * k, y: y + rise * t }).push();
+      }
+      a -= turns * Math.PI * 2;
+      r = to;
+      this.heading -= turns * 360;
+    }
+    this.axis = [cx, cz];
+    return this;
+  }
+
   // Straight down round a small spiral, so there is always a side to look at.
   drop(depth, { radius = 9, turns = 1.5 } = {}) {
     const n = Math.round(depth / 45), { x, y, z } = this;
@@ -77,20 +94,27 @@ t.go(470, 16, { sway: 26 }).mark('orrery');
 t.round(1, 50, 130, 6, { name: 'planet1' }).go(170, 6);
 t.round(-1, 58, 220, 12, { name: 'planet2' }).go(180, 10);
 t.round(1, 80, 400, 92, { end: 56, name: 'sun' }).go(210, 20).mark('door');
-// XII, noon. Up: the weight shaft.
-export const SHAFT = { radius: 54, turns: 3, rise: 600, helix: 23 };
-t.round(-1, SHAFT.helix, SHAFT.turns * 360, SHAFT.rise, { ease: 0.05, step: 30 }).mark('roof');
-export const TOWER = { x: t.axis[0], z: t.axis[1], floor: t.marks.door.at[1] - 34, roof: t.marks.door.at[1] + SHAFT.rise - 10 };
-// VI, dusk. Over: the world is turned over and you fly along its underside.
-t.go(150, 46).mark('over').go(260, 10, { sway: 40 }).round(1, 130, 70, -8).go(230, 6, { sway: -34 }).round(-1, 120, 80, 0).go(170, 0).mark('under');
+// XII, noon. Up: inside the tower, out through its broken wall for a lap in the open, and back in.
+export const SHAFT = { radius: 54, wall: 8, helix: 23, lap: 108 };
+{
+  const h = t.heading * RAD, cx = t.x + Math.cos(h) * SHAFT.helix, cz = t.z - Math.sin(h) * SHAFT.helix;
+  t.wind(cx, cz, [{ turns: 0.95, r: SHAFT.helix, rise: 165 }]).mark('out')
+    .wind(cx, cz, [{ turns: 0.30, r: SHAFT.lap, rise: 34 }, { turns: 0.52, r: SHAFT.lap, rise: 86 }, { turns: 0.30, r: SHAFT.helix, rise: 40 }]).mark('in')
+    .wind(cx, cz, [{ turns: 0.93, r: SHAFT.helix, rise: 255 }]).mark('roof');
+}
+export const TOWER = { x: t.axis[0], z: t.axis[1], floor: t.marks.door.at[1] - 34, roof: t.marks.roof.at[1] };
+// VI, dusk. Over: the world is turned over and you fly the street of a city that hangs from the sky, round the planet
+// over its square.
+t.go(150, 40).mark('over').go(250, 8, { sway: 34 });
+t.round(-1, 62, 250, -4, { name: 'saturn' }).go(230, 4, { sway: 28 }).round(-1, 120, 110, 0).go(170, 0).mark('under');
 // XII, midnight. Down, through the hourglass.
 t.tip(125).mark('glass').drop(575, { radius: 5 }).mark('floor');
 export const GLASS = { x: t.x, z: t.z, top: t.marks.glass.at[1] - 6, floor: t.y };
 // And out of the face of the clock. Home, with everything at once.
-export const FACE = { y: 380, out: SHAFT.radius + 24 };
+export const FACE = { y: 430, out: SHAFT.radius + 24 };
 t.leap(TOWER.x + Math.sin(20 * RAD) * FACE.out, FACE.y, TOWER.z + Math.cos(20 * RAD) * FACE.out, 200);
-t.mark('face').go(360, -90).round(-1, 60, 150, -16, { name: 'moon1' }).go(150, -20).mark('flip').go(280, 18, { sway: 20 }).mark('flop').go(130, -30);
-t.round(1, 64, 190, -20, { name: 'moon2' }).go(430, -40).mark('finish');
+t.mark('face').go(360, -140).round(-1, 60, 150, -16, { name: 'moon1' }).go(150, -20).mark('flip').go(280, 18, { sway: 20 }).mark('flop').go(130, -30);
+t.round(1, 64, 163, -20, { name: 'moon2' }).go(560, -46).mark('finish');
 
 export const path = t.points, marks = t.marks;
 export const track = new Track(path);
