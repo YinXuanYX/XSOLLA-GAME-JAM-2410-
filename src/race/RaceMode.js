@@ -171,6 +171,7 @@ export class RaceMode {
       case 'gate': return this.#gate(m);
       case 'finish': return this.#arrived(m);
       case 'chat': if (this.room && ui.race.say(m.lines)) audio.uiMove(); return;
+      case 'hush': if (this.room) ui.race.hush(m.text); return;
       case 'emote': if (EMOTES[m.index]) { ui.race.emote(m.id, m.index); if (m.id !== this.id) audio.uiMove(); } return;
     }
   }

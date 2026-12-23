@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { rng } from '../src/core/noise.js';
-import { CODE_LENGTH, MOTION, SEATS, VERSION, cleanCode, packMotion } from '../src/net/protocol.js';
+import { CHAT, CODE_LENGTH, MOTION, SEATS, VERSION, cleanCode, packMotion } from '../src/net/protocol.js';
 import { addressOf, originAllowed } from '../server/attach.js';
 import { Hub } from '../server/Hub.js';
 import { levels } from './server-kit.mjs';
@@ -192,6 +192,29 @@ test('an old game and a full server are turned away with a reason', () => {
   b.say('create');
   assert.equal(b.last('error').code, 'busy');
   assert.equal(s.rooms, 1);
+});
+
+test('leaving and coming back does not buy more chat lines', () => {
+  const s = service(), a = s.player('A'), b = s.player('B');
+  a.say('create');
+  for (let i = 0; i < 6; i++) {
+    b.say('join', { code: codeOf(a) });
+    for (let n = 0; n < 4; n++) b.say('chat', { text: `${i} ${n}` });
+    b.say('leave');
+  }
+  assert.equal(a.got.filter((m) => m.type === 'chat').flatMap((m) => m.lines).length, CHAT.burst);
+});
+
+test('one address cannot walk in and out all day', () => {
+  const s = service({ limits: { enter: { rate: 0.5, burst: 4 } } }), a = s.player('A', { address: '9.9.9.9' }), b = s.player('B');
+  a.say('create');
+  const joined = () => a.got.filter((m, i, all) => m.type === 'room' && m.players.some((p) => p.name === 'B') && !all.slice(0, i).findLast((o) => o.type === 'room').players.some((p) => p.name === 'B')).length;
+  for (let i = 0; i < 20; i++) { b.say('join', { code: codeOf(a) }); b.say('leave'); }
+  assert.equal(joined(), 4);
+  assert.equal(b.last('error').code, 'busy');
+  s.pass(3000);
+  b.say('join', { code: codeOf(a) });
+  assert.equal(joined(), 5, 'a moment later the door is open again');
 });
 
 test('one address cannot take every socket', () => {

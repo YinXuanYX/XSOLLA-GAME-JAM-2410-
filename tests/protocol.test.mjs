@@ -47,7 +47,8 @@ test('a chat line keeps what people write and loses what breaks the page', () =>
   assert.equal(cleanChat('ok 👨‍👩‍👧 ❤️ né 你好'), 'ok 👨‍👩‍👧 ❤️ né 你好');
   assert.equal(cleanChat('\u202Eabc\u200B\u0000'), 'abc');
   assert.equal(cleanChat('z\u0335\u0321\u0322\u0327\u0328\u0329'), 'z\u0335\u0321\u0322');
-  assert.equal(cleanChat(' \n\u200B '), '');
+  assert.equal(cleanChat('z\u0335\u0321\u200D\u0322\u200D\u0327\u0328'), 'z\u0335\u0321\u200D', 'joiners do not make room for more accents');
+  for (const blank of [' \n\u200B ', '\u200D', '\uFE0F', '\u2800\u2800', '\u0301', '\u3164']) assert.equal(cleanChat(blank), '', JSON.stringify(blank));
   assert.equal(cleanChat(null), '');
   assert.equal([...cleanChat('😂'.repeat(500))].length, CHAT.length);
   assert.ok(cleanChat('a\uD800b').isWellFormed());

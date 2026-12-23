@@ -4,6 +4,7 @@ import { keycap } from '../art.js';
 import { colourOf, emoteRow, speech } from './art.js';
 
 const FRESH_MS = 9000;   // how long a new line stays over the race
+const WRITING_MS = 2000; // after the last key someone still counts as writing
 const SLOW = 'One moment. You are sending lines too fast.';
 // Screens with room to keep the chat open next to everything else.
 const roomy = matchMedia('(orientation: landscape) and (min-width: 1000px) and (min-height: 501px)');
@@ -18,6 +19,8 @@ export class Chat {
   #unread = 0;
   #sent = [];
   #muted = new Set();
+  #typedAt = -Infinity;
+  #opener = null;
 
   // host: { send(text), leave() } where leave gives the focus back to the screen underneath.
   constructor(host) {
@@ -48,7 +51,7 @@ export class Chat {
 
     this.$input.addEventListener('keydown', (e) => this.#key(e));
     this.$input.addEventListener('input', () => { this.$note.textContent = ''; });
-    this.$input.addEventListener('focus', () => this.open());
+    this.$input.addEventListener('focus', () => { if (this.#open) this.#paint(); else this.open(); });
     this.$input.addEventListener('blur', () => { if (this.#flying) this.close(); else this.#paint(); });
     // On a mouse the hooks keep working while you type. On a touch screen a finger on the game means back to flying.
     addEventListener('pointerdown', (e) => { if (this.#flying && this.typing && e.pointerType === 'touch' && !this.el.contains(e.target)) this.close(); }, true);
@@ -58,7 +61,7 @@ export class Chat {
       const line = e.target.closest('li');
       for (const node of this.$log.children) node.classList.toggle('is-picked', node === line && !node.matches('.is-picked'));
     });
-    roomy.addEventListener('change', () => this.#paint());
+    roomy.addEventListener('change', () => { this.#open = this.typing; this.#paint(); });
     // A phone's keyboard lies over the page, so the open chat ends where the keyboard begins.
     const view = window.visualViewport;
     view?.addEventListener('resize', () => { this.el.style.setProperty('--keys', `${Math.max(0, innerHeight - view.height - view.offsetTop)}px`); this.#toEnd(); });
@@ -67,7 +70,7 @@ export class Chat {
 
   get typing() { return document.activeElement === this.$input; }
   // Whether a key belongs to the text. Up and down leave the field for the buttons around it, unless you are flying.
-  owns(e) { return this.typing && (this.#flying || !['ArrowUp', 'ArrowDown'].includes(e.code)); }
+  owns(e) { return this.typing && (this.#flying || composing(e) || !['ArrowUp', 'ArrowDown'].includes(e.code)); }
   get docked() { return roomy.matches && !this.#flying; }
   // Open on top of a screen, so Esc closes it before anything else.
   get covers() { return this.#open && !this.docked; }
@@ -83,16 +86,20 @@ export class Chat {
     this.#paint();
   }
 
-  // The screen underneath has changed.
+  // The screen underneath has changed. A line being written goes on, also into a race, or its next letters would fly.
+  // A field that was only left open closes there, and so does a phone's keyboard, which covers the race.
   show(screen) {
     if (screen === this.#screen) return;
     this.#screen = screen;
-    if (this.#flying) this.close();
+    const writing = this.typing && performance.now() - this.#typedAt < WRITING_MS && matchMedia('(pointer: fine)').matches;
+    if (this.#flying && !writing) this.close();
     this.#paint();
     this.#toEnd();
   }
 
-  open() {
+  // `key` is the key that opened it. While it stays down it must not write itself.
+  open(key = null) {
+    this.#opener = key;
     this.#open = true;
     this.#paint();
     this.#toEnd();
@@ -124,10 +131,19 @@ export class Chat {
     return theirs > 0;
   }
 
-  // Something the lobby itself has to say.
-  tell(text, action) {
+  // The room did not take this line, because it came too soon after the others.
+  hush(text) {
+    if (!this.$input.value) this.$input.value = text;
+    this.$note.textContent = SLOW;
+  }
+
+  // Something the lobby itself has to say. News `about` the same thing replaces the news right before it.
+  tell(text, { about = '', action } = {}) {
+    const last = this.$log.lastElementChild;
+    if (about && last?.dataset.about === about) { last.textContent = text; return; }
     const node = document.createElement('li');
     node.className = 'chat-news';
+    node.dataset.about = about;
     node.textContent = text;
     if (action) node.append(' ', button(action.act, action.id, action.label));
     this.#put(node);
@@ -136,7 +152,7 @@ export class Chat {
   mute(id, name) {
     this.#muted.add(id);
     for (const node of this.$log.querySelectorAll(`[data-from="${id}"]`)) node.hidden = true;
-    this.tell(`You muted ${name}.`, { act: 'chat-unmute', id, label: 'Undo' });
+    this.tell(`You muted ${name}.`, { action: { act: 'chat-unmute', id, label: 'Undo' } });
   }
 
   unmute(id) {
@@ -158,7 +174,10 @@ export class Chat {
   #key(e) {
     if (!this.owns(e)) return;
     e.stopPropagation();
-    if (e.isComposing) return;
+    if (composing(e)) return;
+    if (e.repeat && e.code === this.#opener) return e.preventDefault();
+    this.#opener = null;
+    this.#typedAt = performance.now();
     if (['Enter', 'NumpadEnter'].includes(e.code)) { e.preventDefault(); if (!e.repeat) this.send(); }
     else if (e.code === 'Escape') { e.preventDefault(); this.close(); }
     else if (e.code === 'Tab' && this.#flying) e.preventDefault();
@@ -201,6 +220,9 @@ export class Chat {
     this.$input.placeholder = this.docked && !this.typing ? 'Press T to chat' : 'Say something';
   }
 }
+
+// Someone choosing a Chinese, Japanese or Korean word. Safari reports the Enter that ends it only by this old number.
+const composing = (e) => e.isComposing || e.keyCode === 229;
 
 function button(act, id, label, name = '') {
   const node = document.createElement('button');

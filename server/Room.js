@@ -128,7 +128,7 @@ const HEARD = {
   // A line carries its writer's name and colour, because they may be gone by the time someone reads it.
   chat: {
     run(room, p, { text }, now) {
-      if (!mayChat(p.chatted, now, CHAT_SLACK_MS)) return;
+      if (!mayChat(p.chatted, now, CHAT_SLACK_MS)) return room.send([p.id], { type: 'hush', text });
       const line = { n: ++room.lastLine, id: p.id, name: p.name, color: p.color, text };
       room.lines = [...room.lines, line].slice(-CHAT.keep);
       room.toAll({ type: 'chat', lines: [line] });
@@ -162,16 +162,17 @@ export class Room {
   // The one who has been here longest. Someone who dropped is passed over until they are back.
   get host() { const { people } = this; return people.find((p) => p.online) ?? people[0]; }
 
-  #add(id, { name, color, bot = false }) {
-    const p = { id, name, color: null, bot, ready: bot, vote: null, points: 0, wins: 0, online: true, racing: false, loaded: 0, emotedAt: 0, chatted: [], votesAt: null };
+  // `chatted` comes with the person, so that leaving and coming back does not start the count again.
+  #add(id, { name, color, bot = false, chatted = [] }) {
+    const p = { id, name, color: null, bot, ready: bot, vote: null, points: 0, wins: 0, online: true, racing: false, loaded: 0, emotedAt: 0, chatted, votesAt: null };
     this.players.set(id, p);
     this.tint(p, color);
     return p;
   }
 
-  join(id, { name, color }) {
+  join(id, { name, color, chatted }) {
     if (this.players.has(id)) return this.back(id);
-    this.#add(id, { name, color });
+    this.#add(id, { name, color, chatted });
     this.joinedAt = this.now();
     this.crew();
     this.#sync();

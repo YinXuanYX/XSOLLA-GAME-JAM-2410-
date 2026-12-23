@@ -19,6 +19,7 @@ const cardHtml = (id, course) => `<button class="map" data-act="race-vote" data-
 const seatHtml = (p) => `<li class="seat" data-id="${Number(p.id)}">${chip(p)}<span class="seat-name"></span><span class="seat-tag"></span><span class="seat-emote"></span>
   <span class="seat-points"></span><span class="seat-ready" role="img">${tick()}</span></li>`;
 const openSeat = '<li class="seat is-free"><i class="chip"></i><span class="seat-name">Open seat</span></li>';
+const TURN_MS = 1500;
 const title = (word) => word[0].toUpperCase() + word.slice(1);
 
 // Who is here on the left, what comes next in the middle, the chat on the right. Below them one line says what the
@@ -30,6 +31,8 @@ export class Lobby {
   #maps = '';
   #endsAt = null;
   #fresh = true;
+  #act = null;
+  #turnedAt = -Infinity;
 
   constructor() {
     this.el = document.createElement('section');
@@ -101,6 +104,8 @@ export class Lobby {
     this.set.kind(room.open ? 'Anyone can join' : 'Only people with the code can join');
     this.set.status(next.text);
     this.set.go(next.label);
+    if (this.#act && next.act !== this.#act && !this.#fresh) this.#turnedAt = performance.now();
+    this.#act = next.act;
     slab.classList.toggle('is-on', next.on);
     slab.setAttribute('aria-pressed', next.on);
     this.set.cup(`${room.cup.race}/${room.cup.of}`);
@@ -114,6 +119,9 @@ export class Lobby {
     }
     this.#fresh = false;
   }
+
+  // Whether the button has just come to mean something else, because the host left. A press now was meant for the old one.
+  get turning() { return performance.now() - this.#turnedAt < TURN_MS; }
 
   tick(now) {
     this.set.seconds(secondsLeft(this.#endsAt, now));

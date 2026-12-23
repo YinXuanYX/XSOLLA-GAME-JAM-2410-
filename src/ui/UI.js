@@ -65,6 +65,7 @@ export class UI {
   #readyAt = 0;
   #current = null;
   #opener = null;
+  #led = 'courses';
   #editFrom = null;
   #courseId = null;
   #veil = { on: false, animation: null };
@@ -192,7 +193,7 @@ export class UI {
     this.#courseId = course.id;
     this.root.dataset.biome = course.biome;
     if (!resumed) this.hud.start(course);
-    document.activeElement?.blur?.();
+    if (!this.race.chat.typing) document.activeElement?.blur?.();
     this.#go('game');
   }
 
@@ -274,10 +275,10 @@ export class UI {
   }
 
   // Coming back from a place puts the focus on the entry that led there.
-  #showTitle(from = 'courses') {
+  #showTitle() {
     this.#menuView = 'title';
     this.$('.menu').dataset.view = 'title';
-    this.#focus(this.$(`.main[data-act="${from}"]`), true);
+    this.#focus(this.$(`.main[data-act="${this.#led}"]`), true);
   }
 
   #soon(button) {
@@ -288,6 +289,7 @@ export class UI {
 
   #showCourses() {
     this.#menuView = 'courses';
+    this.#led = 'courses';
     this.$('.menu').dataset.view = 'courses';
     this.#focus(this.$(`.course[data-id="${this.#courseId}"]`), true);
     this.#current?.scrollIntoView({ block: 'nearest' });
@@ -296,6 +298,7 @@ export class UI {
   #showRace() {
     if (this.#menuView === 'race' && this.#current) return;
     this.#menuView = 'race';
+    this.#led = 'race-open';
     this.$('.menu').dataset.view = 'race';
     this.#focus(this.race.homeFirst, true);
   }
@@ -320,7 +323,7 @@ export class UI {
       pauseLine: (text) => this.#pauseLine(text),
       menu: (view) => {
         if (this.#screen !== 'menu') { this.root.dataset.biome = ''; this.#go('menu'); }
-        if (view === 'race') this.#showRace(); else this.#showTitle('race-open');
+        if (view === 'race') this.#showRace(); else this.#showTitle();
       },
     };
   }

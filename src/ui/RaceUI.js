@@ -133,6 +133,9 @@ export class RaceUI {
   // Chat lines as the room sent them. Returns true when somebody else said something new.
   say(lines) { return this.chat.add(lines, this.#context.me); }
 
+  // The room refused this line of mine, because it came too soon after the others.
+  hush(text) { this.chat.hush(text); }
+
   emote(id, index) {
     const at = { lobby: this.lobby, table: this.table }[this.#host.screen] ?? this.hud;
     at.emote(id, index);
@@ -170,7 +173,7 @@ export class RaceUI {
       case 'race-colour': return this.finder.colour(Number(dataset.colour));
       case 'race-vote': { const map = Number(dataset.map); return emit('vote', { map: me?.vote === map ? null : map }); }
       case 'race-ready': return emit('ready', { on: !me?.ready });
-      case 'race-go': return lobbyNext(room, this.#context.me).act === 'start' ? emit('start') : emit('ready', { on: !me?.ready });
+      case 'race-go': if (this.lobby.turning) return; return lobbyNext(room, this.#context.me).act === 'start' ? emit('start') : emit('ready', { on: !me?.ready });
       case 'race-bots': return emit('option', { bots: dataset.bots });
       case 'race-invite': return this.#invite();
       case 'race-emote': this.#tray(false); return this.#say(Number(dataset.emote));
@@ -206,14 +209,14 @@ export class RaceUI {
     if (e.code === 'Escape') { this.#host.select(); if (screen === 'menu') this.#back(); else if (!this.chat.covers) this.#leave(); else this.chat.close(); return true; }
     if (screen === 'menu') return false;
     const press = { lobby: 'race-go', table: 'race-ready' }[screen];
-    if (press && e.code === 'KeyR') { this.#host.select(); this.act(press, this.#host.root); return true; }
+    if (press && e.code === 'KeyR' && !this.chat.covers) { this.#host.select(); this.act(press, this.#host.root); return true; }
     return this.chatKey(e) || this.#emoteKey(e);
   }
 
   // Keys while flying. The game owns every other one.
   flightKey(e) {
     if (e.repeat || !this.on || this.chat.typing) return false;
-    if (['Enter', 'NumpadEnter'].includes(e.code)) { this.chat.open(); return true; }
+    if (['Enter', 'NumpadEnter'].includes(e.code)) { this.chat.open(e.code); return true; }
     const way = WAYS[e.code];
     if (this.#watched !== null && (way === 'left' || way === 'right')) { this.#host.emit('watch', { step: way === 'left' ? -1 : 1 }); return true; }
     return this.chatKey(e) || this.#emoteKey(e);
@@ -222,7 +225,7 @@ export class RaceUI {
   // T opens the chat wherever there is a room.
   chatKey(e) {
     if (e.code !== 'KeyT' || e.repeat || !this.#room) return false;
-    this.chat.open();
+    this.chat.open(e.code);
     if (!this.chat.typing) this.chat.$input.focus({ preventScroll: true });
     return true;
   }
@@ -251,8 +254,9 @@ export class RaceUI {
   #news(was, room) {
     if (!was) return;
     const here = (r) => new Set(r.players.filter((p) => !p.bot).map((p) => p.id)), before = here(was), now = here(room);
-    for (const p of room.players) if (now.has(p.id) && !before.has(p.id)) this.chat.tell(`${p.name} joined`);
-    for (const p of was.players) if (before.has(p.id) && !now.has(p.id)) this.chat.tell(`${p.name} left`);
+    for (const p of room.players) if (now.has(p.id) && !before.has(p.id)) this.chat.tell(`${p.name} joined`, { about: p.name });
+    for (const p of was.players) if (before.has(p.id) && !now.has(p.id)) this.chat.tell(`${p.name} left`, { about: p.name });
+    if (!room.open && was.host !== room.host) this.chat.tell(room.host === this.#context.me ? 'You are the host now' : `${this.#known.get(room.host)?.name ?? 'Someone'} is the host now`, { about: '\nhost' });
   }
 
   #fly() { if (!['game', 'pause'].includes(this.#host.screen)) this.#host.fly(this.#course); }
@@ -260,7 +264,7 @@ export class RaceUI {
   // The focused button can vanish under the player, for one when someone else becomes the host.
   #keepFocus() {
     const { current } = this.#host;
-    if (this.#host.screen === 'lobby' && !this.#host.sheet && (!current || !current.checkVisibility())) this.#host.focus(this.first, true);
+    if (this.#host.screen === 'lobby' && !this.#host.sheet && !this.chat.typing && (!current || !current.checkVisibility())) this.#host.focus(this.first, true);
   }
 
   // Clocks, the reel and the results run on their own frames, only while such a screen is up.

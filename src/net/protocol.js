@@ -63,8 +63,8 @@ export function rollItem(rank, racers, roll, behind = 0) {
 export const cleanName = (raw) => String(raw ?? '').normalize('NFKC').replace(/\p{Default_Ignorable_Code_Point}/gu, '').replace(/\s+/g, ' ').replace(/[^\p{L}\p{N} _.\-]/gu, '').replace(/ +/g, ' ').trim().slice(0, NAME_LENGTH).trim();
 // Everything people write with, emoji included, without control characters, direction tricks or towers of accents.
 export const cleanChat = (raw) => [...String(raw ?? '').normalize('NFC').toWellFormed()
-  .replace(/[\p{Cc}\s]+/gu, ' ').replace(/(?![\u200D\uFE0F])\p{Default_Ignorable_Code_Point}/gu, '').replace(/(\p{Mn}{3})\p{Mn}+/gu, '$1')
-  .trim()].slice(0, CHAT.length).join('').trim();
+  .replace(/[\p{Cc}\s\u2800]+/gu, ' ').replace(/(?![\u200C\u200D\uFE0F])\p{Default_Ignorable_Code_Point}/gu, '').replace(/([\p{M}\u200C\u200D]{3})[\p{M}\u200C\u200D]+/gu, '$1')
+  .trim()].slice(0, CHAT.length).join('').trim().replace(/^[\p{M}\u200C\u200D ]+$/u, '');
 
 // `sent` holds when someone's last lines went out. The game asks before it sends, the server asks again with some
 // `slack`, because lines that left on time can still arrive bunched up.

@@ -546,6 +546,8 @@ test('chat works in every phase, and nobody can flood it', () => {
   assert.deepEqual(said().map((l) => l.text), ['before', 'during', 'after']);
   for (let i = 0; i < 30; i++) t.say(1, 'chat', { text: `spam ${i}` });
   assert.equal(said().length, 3 + CHAT.burst);
+  assert.equal(t.heard(1, 'hush').at(-1).text, 'spam 29', 'the writer gets a refused line back');
+  assert.equal(t.heard(2, 'hush').length, 0);
   t.say(2, 'chat', { text: 'still here' });
   assert.equal(said().at(-1).text, 'still here', 'one flood does not silence the others');
 });
