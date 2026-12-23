@@ -7,7 +7,7 @@ import { fighter, shuttle } from './vessels.js';
 const S = { solid: true };
 
 // A parabolic dish on a post, looking along `yaw` and up by `lift`.
-export function dish(k, x, y, z, r, yaw, lift = 0.7) {
+function dish(k, x, y, z, r, yaw, lift = 0.7) {
   metal(k, STEEL).bar([x, y, z], [x, y + r * 0.9, z], r * 0.09);
   k.within(pose(x, y + r * 0.9, z, yaw, -lift), () => k.within(pose(0, 0, 0, 0, -Math.PI / 2), () => { metal(k, BONE, 0.3).turned([[0, -0.3], [r * 0.5, -0.1], [r, r * 0.32], [r * 0.97, r * 0.34], [r * 0.5, r * 0.06], [0, 0]], 18); metal(k, COAL).bar([0, 0, 0], [0, r * 0.75, 0], r * 0.03); }));
 }

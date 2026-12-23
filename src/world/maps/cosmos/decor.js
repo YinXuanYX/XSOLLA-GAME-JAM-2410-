@@ -6,7 +6,7 @@ import { Crew } from './crew.js';
 import { Fleet } from './fleet.js';
 import { VIEWPORT } from './hall.js';
 import { lines } from './hull.js';
-import { lampsOf } from './kit.js';
+import { flood, lampsOf } from './kit.js';
 import { Lite, lite } from './lite.js';
 import { PIECES, build } from './pieces.js';
 import { Plasma } from './plasma.js';
@@ -31,7 +31,7 @@ class Full {
     this.root = new THREE.Group();
     this.fx = new THREE.Group();
     hullMaterial();
-    const made = new Map(), lots = { open: [], shell: [], hall: [] }, lamps = [], close = [];
+    const made = new Map(), lots = { open: [], shell: [], hall: [] }, lamps = [], gain = [];
     const visual = (name) => {
       if (made.has(name)) return made.get(name);
       let p;
@@ -51,14 +51,14 @@ class Full {
     for (const placement of level.placements) {
       const name = nameOf(placement), prefab = visual(name), { matrix, scale } = placement;
       lots[PIECES[name]?.room ?? 'open'].push({ prefab, matrix, scale, item: { sphere: prefab.sphere.clone().applyMatrix4(matrix) } });
-      for (const l of prefab.lamps) { lamps.push([matrix, l]); close.push(PIECES[name]?.room === 'hall'); }
+      for (const l of prefab.lamps) { lamps.push([matrix, l]); gain.push(flood(l) ? 0 : PIECES[name]?.room === 'hall' && !l[6] ? 0.4 : 1); }
     }
     const world = lampsOf(lamps), volume = new LightVolume(world, track.at(track.length / 2)).uniforms();
     setLamps(volume);
     this.volume = volume.tLight.value;
     // In a hall the air is clean, so its lamps get next to no halo.
     const halos = world.slice();
-    close.forEach((on, i) => { if (on && !world[i * 8 + 7]) for (const [j, k] of [[3, 0.55], [4, 0.4], [5, 0.4], [6, 0.4]]) halos[i * 8 + j] *= k; });
+    gain.forEach((k, i) => { if (k < 1) for (let j = 3; j < 7; j++) halos[i * 8 + j] *= j > 3 ? k : 0.55; });
     this.glows = new Glows(halos);
     this.fx.add(this.glows.mesh);
     this.lots = Object.fromEntries(Object.entries(lots).map(([room, placements]) => {
@@ -71,8 +71,9 @@ class Full {
 
   setQuality(q) { this.glows.setQuality(q); this.glows.mesh.material.uniforms.uReach.value = 2600; }
 
-  // Every mesh a preset may show, so that nothing is built the first time it comes into view.
-  loose() { return Object.values(this.lots).flatMap((lot) => [...lot.batches.values()].map((b) => b.mesh)); }
+  // Batches take out of the scene what nobody sees. This puts all of it back without copies: its buffers travel, but
+  // nothing of it is drawn.
+  reveal() { for (const lot of Object.values(this.lots)) for (const { mesh } of lot.batches.values()) if (!mesh.parent) { mesh.count = 0; lot.root.add(mesh); } }
 
   update(camera, inside, pipeline) {
     const { position: eye } = camera, q = pipeline.quality, { open, shell, hall } = this.lots;
@@ -102,6 +103,7 @@ export class Decor {
     this.root = new THREE.Group();
     this.fx = new THREE.Group();
     this.made = {};
+    this.shown = [];
     this.heavens = new Heavens();
     this.root.add(this.heavens.dome);
     this.fx.add(this.heavens.stars);
@@ -124,7 +126,16 @@ export class Decor {
     }
     next.setQuality(q);
     for (const part of [this.crew, this.fleet, this.rides, this.plasma]) part.setQuality(q, this.light ? lite : whole);
+    this.fresh = true;
     this.#air(false);
+  }
+
+  // The first picture after a change is drawn behind the veil. Everything on the map joins it once, seen or not, so that
+  // nothing has to be sent to the graphics card in the middle of a flight.
+  #reveal() {
+    this.fresh = false;
+    this.map.reveal?.();
+    for (const root of [this.root, this.fx]) root.traverse((o) => { if (!o.visible) { o.visible = true; this.shown.push(o); } });
   }
 
   // In a vacuum far things do not fade, so the haze that hides where Medium stops drawing is held off. Low keeps it for
@@ -132,16 +143,18 @@ export class Decor {
   #air(open) { if (this.near) ATMOS.uRange.value.set(open && !this.light ? OPEN : [this.near * 0.56, this.near, 0]); }
 
   update(dt, time, run, camera, pipeline) {
+    for (const o of this.shown.splice(0)) o.visible = false;
     this.#air(true);
     camera.updateMatrixWorld();
     REACTOR.value = 1 + 0.16 * Math.sin(time * 2.1) + 0.07 * Math.sin(time * 5.3);
     this.heavens.update(camera, pipeline);
     const { position: eye } = camera, inside = insideShip(eye), aft = eye.z < STERN + 330, window = run.s > VIEWPORT.from - 70 && run.s < VIEWPORT.to + 10;
     this.map.update(camera, inside, pipeline);
-    this.crew.update(run.flight.position, inside || (eye.z > BOW && eye.z < BOW + 260));
+    this.crew.update(run.flight.position, inside, eye);
     this.fleet.update(time, eye, !inside || eye.z > BOW - 90 || aft || window);
     this.rides.update(dt, time, run, eye);
     this.plasma.update(time, eye, inside);
+    if (this.fresh) this.#reveal();
   }
 
   dispose() {

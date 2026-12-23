@@ -13,8 +13,8 @@ export const lampUniforms = own, LAMPS_GLSL = VOLUME_GLSL;
 export const setLamps = (volume) => { for (const key in volume) own[key].value = volume[key].value; };
 
 const vec3 = (v) => `vec3(${v.map((x) => x.toFixed(3)).join(', ')})`;
-// What the shader and the light version for phones both need to know about the reactor.
-export const CORE_GLSL = /* glsl */ `
+// Light of the reactor, and light from all round inside the ship. lite.js works out the same for each corner on Low.
+const CORE_GLSL = /* glsl */ `
 uniform float uCore;
 vec3 coreLight(vec3 p, vec3 n) {
   vec3 q = vec3(${CORE.x.toFixed(1)}, clamp(p.y, ${CORE.bottom.toFixed(1)}, ${CORE.top.toFixed(1)}), ${CORE.z.toFixed(1)}) - p; float d = dot(q, q); if (d > 26000.0) return vec3(0.0);

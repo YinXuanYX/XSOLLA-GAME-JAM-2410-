@@ -165,6 +165,8 @@ export const screen = (k, slot, seed = 0) => k.use(M.SCREEN, { slot, seed });
 export const windows = (k, tint = STEEL, seed = 0, w = 3.2, h = 4.6) => k.use(M.WINDOW, { tint, seed, w, h });
 export const hot = (k, slot, gain = 2) => k.use(M.HOT, { slot, w: gain });
 
+// A big weak lamp is a floodlight: it lights walls, and nobody sees the lamp itself.
+export const flood = ([, , , size, , power, blink]) => !blink && size >= 22 && power <= 0.65;
 // Every lamp in world space: x, y, z, size, r, g, b, blink. Skyline's glow and light volume read the same list.
 export function lampsOf(list) {
   const out = new Float32Array(list.length * 8), v = V();

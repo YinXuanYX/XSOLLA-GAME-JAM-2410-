@@ -4,7 +4,7 @@ import { detailTexture } from '../../../render/textures.js';
 import { clamp, rng, smoothstep } from '../../../core/noise.js';
 import { Glows, LightVolume } from '../skyline/glows.js';
 import { CORE } from './hall.js';
-import { HUES, M, lampsOf } from './kit.js';
+import { HUES, M, flood, lampsOf } from './kit.js';
 import { PIECES, build } from './pieces.js';
 import { ROCKS, crystals, rock } from './rocks.js';
 import { BOW, STERN, track } from './route.js';
@@ -39,7 +39,8 @@ function paint() {
   const put = (layer, x, y, a, red = 0, green = 0, blue = 0) => { const i = ((layer * N + y) * N + x) * 4; data[i] = clamp(red, 0, 1) * 255; data[i + 1] = clamp(green, 0, 1) * 255; data[i + 2] = clamp(blue, 0, 1) * 255; data[i + 3] = clamp(a * 0.5, 0, 1) * 255; };
   const hull = courses(4, 7, r), wall = courses(4, 6, r), parts = courses(4, 7, r), floor = Array.from({ length: 16 }, () => r());
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const n = noise(x, y, 0), worn = smoothstep(0.52, 0.78, n * 0.6 + noise(x * 2, y >> 3, 3) * 0.45), fine = 0.90 + 0.20 * noise(x * 3, y * 3, 2);
+    // What is stretched has to be mirrored as well, or a seam shows where the tile starts again.
+    const mx = x < 256 ? x : 511 - x, my = y < 256 ? y : 511 - y, n = noise(x, y, 0), worn = smoothstep(0.52, 0.78, n * 0.6 + noise(x * 2, my >> 2, 3) * 0.45), fine = 0.90 + 0.20 * noise(x * 3, y * 3, 2);
     // Armour, with a few little lights that tell you how big it is.
     let [e, tone, v] = hull(x, y);
     const cx = Math.floor(x / 26), cy = Math.floor(y / 18), on = dice(cx, cy) > 0.94 && dice(Math.floor(cx / 7), Math.floor(cy / 7) + 40) > 0.3 && x % 26 > 8 && x % 26 < 17 && y % 18 > 7 && y % 18 < 11, cold = dice(cy, cx) > 0.8;
@@ -58,7 +59,7 @@ function paint() {
     put(SCREENS, x, y, quad === 1 || quad === 2 ? (trace ? 2 : y % 32 < 1 || x % 32 < 1 ? 0.34 : 0.14) : word ? 1.5 : 0.18);
     put(STRIPES, x, y, (x & 63) < 32 ? 1.05 - 0.3 * worn : 0.10);
     // Stone: pale over dark, pitted, and here and there a seam with something alight in it.
-    const big = noise(x, y, 0) * 0.55 + noise(x * 2, y * 2, 0) * 0.45, split = smoothstep(0.46, 0.66, noise(x + 90, y + 40, 0)), pit = 1 - split * 0.8 * smoothstep(0.20, 0.02, noise(x * 2, y * 2, 1)), vein = smoothstep(0.060, 0.0, noise(x, y, 1)) * smoothstep(0.57, 0.66, noise(x >> 1, y >> 1, 0)), warm = noise(x >> 2, y >> 2, 0) > 0.5;
+    const big = noise(x, y, 0) * 0.55 + noise(x * 2, y * 2, 0) * 0.45, split = smoothstep(0.46, 0.66, noise(x + 90, y + 40, 0)), pit = 1 - split * 0.55 * smoothstep(0.20, 0.02, noise(x * 2, y * 2, 1)), vein = smoothstep(0.060, 0.0, noise(x, y, 1)) * smoothstep(0.57, 0.66, noise(mx, my, 0)), warm = noise(mx >> 1, my >> 1, 0) > 0.5;
     put(STONE, x, y, (0.42 + 1.15 * smoothstep(0.30, 0.72, big)) * (0.40 + 0.60 * pit) * (0.72 + 0.56 * noise(x * 4, y * 4, 0)), vein * (warm ? 0.8 : 0.05), vein * (warm ? 0.16 : 0.70), vein * (warm ? 0.72 : 0.86));
   }
   tiles = new THREE.DataArrayTexture(data, N, N, TILES);
@@ -73,7 +74,7 @@ function paint() {
 
 // Copies and single meshes need different programs, and one material would swap between them all frame long.
 const materials = [];
-export function liteMaterial(copies = false) {
+function liteMaterial(copies = false) {
   return materials[Number(copies)] ??= new THREE.ShaderMaterial({
     uniforms: { ...ATMOS, tShip: { value: paint() } },
     // aCol: colour with its light, square rooted. Its last number holds the tile, the light of the tile, and whether a
@@ -238,7 +239,7 @@ export class Lite {
       }
       const kit = once(kits, name, () => build(name, true, false)), spot = middle(kit).applyMatrix4(matrix);
       parts.push({ room, s: track.project(spot, 0, 0, track.length), z: spot.z, draw: (bin, at) => bake(bin, kit, matrix, at) });
-      for (const l of kit.lamps) { lamps.push([matrix, l]); if (room !== 'hall' || l[6]) halos.push([matrix, l]); }
+      for (const l of kit.lamps) { lamps.push([matrix, l]); if ((room !== 'hall' || l[6]) && !flood(l)) halos.push([matrix, l.map((v, i) => (i === 3 ? v * 0.72 : v))]); }
     }
     const { at } = new LightVolume(lampsOf(lamps), track.at(track.length / 2), 12);
     for (const { room, s, z, draw } of parts) draw(once(bins, act(room, s, z), () => new Bin(32768)), at);

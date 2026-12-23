@@ -4,8 +4,8 @@
 import puppeteer from 'puppeteer-core';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 
-// Where the bot stops, and how far the view turns from there.
-const SHOTS = { 1: [640, [0.1, 0.02]], 2: [470, [0.12, 0.16]], 3: [1090, [-0.1, 0.05]] };
+// Where the bot stops, and how far the view turns from there. Or a moment, and where a free camera stands then.
+const SHOTS = { 1: [640, [0.1, 0.02]], 2: [470, [0.12, 0.16]], 3: [1090, [-0.1, 0.05]], 8: { time: 0.35, view: [948, 142, 88, -0.055, -0.075, 62] } };
 const ids = process.argv.slice(2).map(Number).filter((id) => SHOTS[id]);
 const out = new URL('../public/maps/', import.meta.url);
 mkdirSync(out, { recursive: true });
@@ -19,9 +19,8 @@ try {
   await page.goto('http://localhost:3105/?fixed', { waitUntil: 'load' });
   await page.waitForFunction(() => window.game?.state.run && !document.getElementById('boot'), { timeout: 60000 });
   for (const id of ids.length ? ids : Object.keys(SHOTS)) {
-    const [s, look] = SHOTS[id];
-    const data = await page.evaluate((id, s, look) => {
-      game.seek(Number(id), s, { look });
+    const data = await page.evaluate((id, shot) => {
+      if (shot.view) { game.state.time = shot.time; game.view(Number(id), ...shot.view); } else game.seek(Number(id), shot[0], { look: shot[1] });
       const small = document.createElement('canvas');
       small.width = 640;
       small.height = 360;
@@ -30,7 +29,7 @@ try {
       g.imageSmoothingQuality = 'high';
       g.drawImage(game.renderer.domElement, 0, 0, 640, 360);
       return small.toDataURL('image/webp', 0.82);
-    }, id, s, look);
+    }, id, SHOTS[id]);
     writeFileSync(new URL(`${id}.webp`, out), Buffer.from(data.split(',')[1], 'base64'));
   }
 } finally { await browser.close(); }

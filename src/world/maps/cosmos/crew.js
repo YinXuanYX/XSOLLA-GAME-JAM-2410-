@@ -39,6 +39,8 @@ function people() {
   return { aliens, beans };
 }
 export const CREW = people();
+// Past the last of them there is nobody left to see.
+const LAST = Math.min(...Object.values(CREW).flat().map(({ at }) => at[2])) - 12;
 
 // ---- how they are built ----
 
@@ -254,11 +256,11 @@ export class Crew {
     for (const { material } of this.people) { if (light) material.defines.LIGHT = 1; else delete material.defines.LIGHT; material.needsUpdate = true; }
   }
 
-  // They only live while somebody can see them: from inside, or a little way out of the maw.
-  update(guest, inside) {
-    this.root.visible = this.fx.visible = inside;
+  // They only live while somebody aboard can see them.
+  update(guest, inside, eye) {
+    const on = this.root.visible = this.fx.visible = inside && eye.z > LAST;
     this.uniforms.uGuest.value.copy(guest);
-    if (inside) { this.lid.setMatrixAt(0, _m.copy(this.hinge).multiply(_r.makeRotationX(-ajar(ATMOS.uClock.value[0])))); this.lid.instanceMatrix.needsUpdate = true; }
+    if (on) { this.lid.setMatrixAt(0, _m.copy(this.hinge).multiply(_r.makeRotationX(-ajar(ATMOS.uClock.value[0])))); this.lid.instanceMatrix.needsUpdate = true; }
   }
 
   dispose() { for (const m of [...this.people, ...this.tanks]) { m.geometry.dispose(); m.material.dispose(); } this.lid.geometry.dispose(); this.lid.dispose(); }
