@@ -22,7 +22,7 @@
 .soar-ui .room-turn { position: absolute; right: var(--edge-r); bottom: calc(var(--safe-b) + 2.4rem); display: flex; align-items: center; gap: .6rem; font: italic 600 1.3rem/1 var(--face); text-shadow: var(--loose-shadow); }
 .soar-ui .room-turn kbd { font-style: normal; font-size: .8em; }
 
-.soar-ui .profile { grid-area: 1 / 1; position: relative; display: flex; flex-direction: column; min-height: 0; padding: calc(var(--safe-t) + 8.4rem) 0 calc(var(--safe-b) + 2.4rem) var(--edge-l); }
+.soar-ui .profile { grid-area: 1 / 1; position: relative; isolation: isolate; display: flex; flex-direction: column; min-height: 0; padding: calc(var(--safe-t) + 8.4rem) 0 calc(var(--safe-b) + 2.4rem) var(--edge-l); }
 .soar-ui .profile header { flex: none; display: grid; grid-template: "title name" auto "tabs tabs" auto / 1fr 19rem; }
 .soar-ui .profile h2 { grid-area: title; margin-top: .4rem; font: italic 700 4rem/.9 var(--face); }
 .soar-ui .profile .name { grid-area: name; width: auto; }
@@ -202,6 +202,7 @@
   & .runs { grid-auto-rows: max(44px, 2.4rem); max-height: none; }
   & :is(.panel, .board-list) { touch-action: pan-y; }
   & .tile > span { opacity: 1; }
+  & .profile a { justify-content: flex-end; }
 
   & .board .sheet-in { display: grid; grid-template: "title done" auto "map map" auto "list list" minmax(0, 1fr) / 1fr auto; height: auto; }
   & .board h2 { margin: .3rem 0 0; }
