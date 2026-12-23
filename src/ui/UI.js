@@ -100,6 +100,7 @@ export class UI {
           <p class="main-line" role="status"></p>
         </div>
         <p class="flying"><small>Now flying</small><b></b></p>
+        <p class="fine"><a href="/privacy.html" target="_blank" rel="noopener">Privacy</a><a href="/terms.html" target="_blank" rel="noopener">Terms</a></p>
         <p class="turn" data-on="touch">Turn your phone sideways for a wider view.</p>
         <button class="link to-settings" data-act="settings">${slidersIcon()}<span>Settings</span></button>
         <nav class="courses" aria-label="Courses"></nav>
