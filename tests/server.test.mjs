@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CHAT, CUP_RACES, FLAG, ITEMS, MOTION, POINTS, unpackMotion } from '../src/net/protocol.js';
+import { CHAT, CUP_RACES, FLAG, ITEMS, MOTION, POINTS, RANDOM_MAP, unpackMotion } from '../src/net/protocol.js';
 import { levels, table } from './server-kit.mjs';
 
 const items = (t, id) => t.heard(id, 'item').map((m) => m.kind);
@@ -63,6 +63,85 @@ test('without votes any map comes up except the one just flown', () => {
     seen.add(t.state.map);
   }
   assert.equal(seen.size, 3);
+});
+
+test('random can be voted for, toggled off, and bots cheer for it when it leads', () => {
+  const t = table({ people: [1, 2] });
+  const cast = () => t.state.players.filter((p) => p.bot).map((p) => p.vote);
+  t.say(1, 'vote', { map: RANDOM_MAP });
+  assert.equal(t.player(1).vote, RANDOM_MAP);
+  t.pass(4000);
+  assert.ok(cast().length >= 3 && cast().every((v) => v === RANDOM_MAP));
+  t.say(1, 'vote', { map: null });
+  assert.equal(t.player(1).vote, null);
+  t.pass(50);
+  assert.ok(cast().every((v) => v === null));
+});
+
+test('random winning outright picks a real map, avoids the last one, and puts the pool on the reel', () => {
+  const seen = new Set();
+  for (let seed = 1; seed <= 30; seed++) {
+    const t = table({ people: [1], bots: 'off', seed });
+    t.say(1, 'vote', { map: 5 });
+    t.race();
+    t.pass(9000);
+    t.home(1);
+    t.until('lobby');
+    t.say(1, 'vote', { map: RANDOM_MAP });
+    t.until('draw');
+    assert.deepEqual([...t.state.tied].sort(), [6, 7]);
+    assert.ok(t.state.tied.includes(t.state.map));
+    assert.notEqual(t.state.map, 5);
+    assert.equal(typeof t.state.map, 'number');
+    assert.deepEqual(t.state.maps, [5, 6, 7]);
+    seen.add(t.state.map);
+  }
+  assert.deepEqual([...seen].sort(), [6, 7]);
+});
+
+test('a tie between a real map and random keeps bots out and draws fairly', () => {
+  const bots = table({ people: [1, 2] });
+  const cast = () => bots.state.players.filter((p) => p.bot).map((p) => p.vote);
+  bots.say(1, 'vote', { map: 5 });
+  bots.pass(4000);
+  assert.ok(cast().every((v) => v === 5));
+  bots.say(2, 'vote', { map: RANDOM_MAP });
+  bots.pass(50);
+  assert.ok(cast().every((v) => v === null));
+
+  let direct = 0, other = 0;
+  const trials = 80, maps = { ...levels, maps: [5, 6, 7, 8, 9] }, flatShare = trials / maps.maps.length;
+  for (let seed = 1; seed <= trials; seed++) {
+    const t = table({ people: [1, 2], bots: 'off', seed, maps });
+    t.say(1, 'vote', { map: 5 });
+    t.say(2, 'vote', { map: RANDOM_MAP });
+    t.until('draw');
+    assert.deepEqual([...t.state.tied].sort(), [5, 6, 7, 8, 9]);
+    assert.ok(t.state.tied.includes(t.state.map));
+    if (t.state.map === 5) direct++; else other++;
+  }
+  assert.ok(direct > flatShare * 2 && other > flatShare, `expected fair tie-break over flat share ${flatShare}, got direct=${direct} other=${other}`);
+});
+
+test('a tied real map that was just flown stays on the reel and can win', () => {
+  const won = new Set();
+  for (let seed = 1; seed <= 25; seed++) {
+    const t = table({ people: [1, 2], bots: 'off', seed });
+    t.say(1, 'vote', { map: 5 });
+    t.say(2, 'vote', { map: 5 });
+    t.race();
+    t.pass(9000);
+    t.home(1);
+    t.home(2);
+    t.until('lobby');
+    t.say(1, 'vote', { map: 5 });
+    t.say(2, 'vote', { map: RANDOM_MAP });
+    t.until('draw');
+    assert.deepEqual([...t.state.tied].sort(), [5, 6, 7]);
+    assert.ok(t.state.tied.includes(t.state.map));
+    won.add(t.state.map);
+  }
+  assert.deepEqual([...won].sort(), [5, 6, 7]);
 });
 
 test('bots wait for a person to vote, then agree, and never decide', () => {

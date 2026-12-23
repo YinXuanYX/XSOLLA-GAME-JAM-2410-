@@ -173,26 +173,35 @@
 .ah-ui .lobby.on .lobby-head { animation: ah-slide .45s var(--out) both; }
 .ah-ui .lobby.on .lobby-who { animation: ah-slide .5s .05s var(--out) both; }
 .ah-ui .lobby.on .map { animation: race-card .5s calc(.08s + var(--i, 0) * .04s) var(--out) both; }
-.ah-ui .map:nth-child(2) { --i: 1; } .ah-ui .map:nth-child(3) { --i: 1; } .ah-ui .map:nth-child(4) { --i: 2; } .ah-ui .map:nth-child(5) { --i: 2; } .ah-ui .map:nth-child(6) { --i: 3; } .ah-ui .map:nth-child(7) { --i: 3; } .ah-ui .map:nth-child(8) { --i: 4; }
+.ah-ui .map:nth-child(2) { --i: 1; } .ah-ui .map:nth-child(3) { --i: 1; } .ah-ui .map:nth-child(4) { --i: 2; } .ah-ui .map:nth-child(5) { --i: 2; } .ah-ui .map:nth-child(6) { --i: 3; } .ah-ui .map:nth-child(7) { --i: 3; } .ah-ui .map:nth-child(8) { --i: 4; } .ah-ui .map:nth-child(9) { --i: 4; }
 @keyframes race-card { from { opacity: 0; transform: translateX(-3rem); } }
 
-/* Four rows of two. The chips stand beside the tick, and gold is enough to show who leads. */
 @media (orientation: landscape) and (max-aspect-ratio: 2/1), (orientation: portrait) and (min-height: 701px) {
-  .ah-ui .maps:has(.map:nth-child(7)) .map-votes { gap: .18rem; }
-  .ah-ui .maps:has(.map:nth-child(7)) .map-votes .chip { font-size: .84rem; }
-  .ah-ui .maps:has(.map:nth-child(7)) .is-mine .map-votes { padding-left: 2.2rem; }
-  .ah-ui .maps:has(.map:nth-child(7)) .map-count small { display: none; }
+  .ah-ui .maps:has(.map:nth-child(9)) { grid-template-rows: repeat(4, 1fr) .72fr; }
+  .ah-ui .maps:has(.map:nth-child(7)) .map-in { padding: .3rem .8rem .35rem; }
+  .ah-ui .maps:has(.map:nth-child(7)) .map-top { position: static; align-self: flex-end; min-height: 1.4rem; }
+  .ah-ui .maps:has(.map:nth-child(7)) .map-count { font-size: 1rem; gap: .35rem; }
+  .ah-ui .maps:has(.map:nth-child(7)) .map-count b { font-size: 1.8rem; }
+  .ah-ui .maps:has(.map:nth-child(7)) .map-votes { gap: .16rem; min-height: 1.15rem; margin: auto 0 .2rem; }
+  .ah-ui .maps:has(.map:nth-child(7)) .map-votes .chip { font-size: .78rem; }
+  .ah-ui .maps:has(.map:nth-child(7)) .map-name { font-size: 1.58rem; }
+  .ah-ui .maps:has(.map:nth-child(9)) .map.is-random .map-in { flex-direction: row; align-items: center; gap: .9rem; padding: .4rem 1.1rem; }
+  .ah-ui .maps:has(.map:nth-child(9)) .map.is-random.is-mine .map-in { padding-left: 2.8rem; }
+  .ah-ui .maps:has(.map:nth-child(9)) .map.is-random .map-name { order: 1; }
+  .ah-ui .maps:has(.map:nth-child(9)) .map.is-random .map-votes { order: 2; margin: 0; min-height: 0; }
+  .ah-ui .maps:has(.map:nth-child(9)) .map.is-random .map-top { order: 3; align-self: center; margin-left: auto; min-height: 0; }
 }
 @media (min-aspect-ratio: 2/1) {
   .ah-ui .maps { grid-template-columns: repeat(3, 1fr); }
   .ah-ui .map:nth-child(odd):last-child { grid-column: auto; }
 }
-/* Seven hang as four over three, eight as four over four, where there is width for it, or no height for four rows. */
 @media (min-aspect-ratio: 2/1), (orientation: portrait) and (max-height: 700px) {
   .ah-ui .maps:has(.map:nth-child(7)) { grid-template-columns: repeat(12, 1fr); }
   .ah-ui .maps:has(.map:nth-child(7)) .map { grid-column: span 3; }
   .ah-ui .maps:has(.map:nth-child(7)) .map:nth-child(n + 5) { grid-column: span 4; }
   .ah-ui .maps:has(.map:nth-child(8)) .map:nth-child(n + 5) { grid-column: span 3; }
+  .ah-ui .maps:has(.map:nth-child(9)) { grid-template-columns: repeat(3, 1fr); }
+  .ah-ui .maps:has(.map:nth-child(9)) .map:nth-child(n) { grid-column: auto; }
   .ah-ui .maps:has(.map:nth-child(7)) .map-name { white-space: normal; text-wrap: balance; }
 }
 
@@ -342,6 +351,23 @@
   .ah-ui .swatches { display: grid; grid-template-columns: repeat(4, 1fr); }
   .ah-ui .swatch i { width: 88%; height: 1.9rem; }
 }
+@media (orientation: portrait) and (max-width: 600px) and (min-height: 701px) {
+  .ah-ui .lobby:has(.map:nth-child(9)) { gap: .65rem; }
+  .ah-ui .lobby:has(.map:nth-child(9)) .seat { height: 1.9rem; }
+  .ah-ui .maps:has(.map:nth-child(9)) { gap: .38rem; grid-template-rows: repeat(5, 1fr); }
+  .ah-ui .maps:has(.map:nth-child(7)) .map-in { padding: .3rem .55rem .35rem; }
+  .ah-ui .maps:has(.map:nth-child(7)) .map-top { position: absolute; top: .3rem; right: .55rem; min-height: 0; }
+  .ah-ui .maps:has(.map:nth-child(7)) .map-count small { display: none; }
+  .ah-ui .maps:has(.map:nth-child(7)) .map-count b { font-size: 1.65rem; }
+  .ah-ui .maps:has(.map:nth-child(7)) .map-votes { gap: .14rem; min-height: 1.05rem; margin: 0 0 auto; }
+  .ah-ui .maps:has(.map:nth-child(7)) .map-votes .chip { font-size: .72rem; }
+  .ah-ui .maps:has(.map:nth-child(7)) .is-mine .map-votes { padding-left: 1.95rem; }
+  .ah-ui .maps:has(.map:nth-child(7)) .map-name { font-size: 1.38rem; }
+  .ah-ui .maps:has(.map:nth-child(9)) .map.is-random .map-in { gap: .6rem; padding: .3rem .65rem; }
+  .ah-ui .maps:has(.map:nth-child(9)) .map.is-random.is-mine .map-in { padding-left: 2.4rem; }
+  .ah-ui .maps:has(.map:nth-child(9)) .map.is-random .map-votes { margin: 0; padding-left: 0; }
+  .ah-ui .maps:has(.map:nth-child(9)) .map.is-random .map-top { position: static; margin-left: auto; }
+}
 @media (orientation: portrait) and (max-height: 700px) {
   .ah-ui .is-mine .map-votes { padding-left: 2.2rem; }
   .ah-ui .map-count small { display: none; }
@@ -349,6 +375,14 @@
   .ah-ui .maps:has(.map:nth-child(7)) .map-votes { gap: .1rem; padding-left: 0; }
   .ah-ui .maps:has(.map:nth-child(7)) .map-votes .chip { font-size: .66rem; }
   .ah-ui .maps:has(.map:nth-child(7)) .map-name { font-size: 1.3rem; line-height: .95; }
+  .ah-ui .maps:has(.map:nth-child(9)) .map-in { padding: .28rem .45rem .3rem; }
+  .ah-ui .maps:has(.map:nth-child(9)) .map-top { top: .22rem; right: .4rem; }
+  .ah-ui .maps:has(.map:nth-child(9)) .map-count b { font-size: 1.5rem; }
+  .ah-ui .maps:has(.map:nth-child(9)) .map-mine { padding: .22rem .38rem; }
+  .ah-ui .maps:has(.map:nth-child(9)) .map-mine .mark { width: .85rem; height: .85rem; }
+  .ah-ui .maps:has(.map:nth-child(9)) .map-votes { min-height: .9rem; margin-bottom: .1rem; }
+  .ah-ui .maps:has(.map:nth-child(9)) .is-mine .map-votes { padding-left: 1.45rem; }
+  .ah-ui .maps:has(.map:nth-child(9)) .map-name { font-size: 1.08rem; line-height: .94; }
 }
 @media (orientation: landscape) and (max-height: 345px) {
   .ah-ui { --lobby-top: 4.3rem; --lobby-low: 4.7rem; }
@@ -356,6 +390,8 @@
   .ah-ui .lobby-foot { bottom: calc(var(--safe-b) + .4rem); }
   .ah-ui .col-head { height: 1.7rem; }
   .ah-ui .seat { height: 1.5rem; font-size: 1.08rem; }
+  .ah-ui .map-count small { display: none; }
+  .ah-ui .maps:has(.map:nth-child(9)) .is-mine .map-votes { padding-left: 1.85rem; }
   .ah-ui .find { top: calc(var(--safe-t) + 4.8rem); }
   .ah-ui .doors { grid-template-columns: 1fr 1.35fr 1fr; height: 8.6rem; margin-top: .7rem; }
   .ah-ui .door { padding-inline: 1.3rem; }

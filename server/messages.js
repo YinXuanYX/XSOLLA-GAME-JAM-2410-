@@ -1,4 +1,4 @@
-import { BOT_LEVELS, COLORS, EMOTES, ITEMS, cleanChat, cleanCode, cleanName } from '../src/net/protocol.js';
+import { BOT_LEVELS, COLORS, EMOTES, ITEMS, RANDOM_MAP, cleanChat, cleanCode, cleanName } from '../src/net/protocol.js';
 
 // Each field turns raw JSON into a value the server trusts, or undefined to refuse the message.
 const whole = (lo, hi) => (v) => (Number.isInteger(v) && v >= lo && v <= hi ? v : undefined);
@@ -16,7 +16,7 @@ const FIELDS = new Map(Object.entries({
   quick: {}, create: {}, leave: {}, start: {},
   join: { code: (v) => cleanCode(text(v)) },
   profile: { name, color },
-  vote: { map: (v) => (v === null ? null : whole(0, 1e6)(v)) },
+  vote: { map: (v) => (v === null || v === RANDOM_MAP ? v : whole(0, 1e6)(v)) },
   ready: { on: flag },
   option: { bots: oneOf(BOT_LEVELS) },
   loaded: { round: whole(0, 1e9) },

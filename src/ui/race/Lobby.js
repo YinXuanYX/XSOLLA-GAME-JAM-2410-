@@ -1,20 +1,25 @@
-import { BOT_LEVELS, EMOTES, PHASES, SEATS } from '../../net/protocol.js';
+import { BOT_LEVELS, EMOTES, PHASES, RANDOM_MAP, SEATS } from '../../net/protocol.js';
 import { calm, onChange } from '../Hud.js';
 import { keycap, slidersIcon } from '../art.js';
 import { escapeHtml } from '../format.js';
-import { chip, colourOf, mapPicture, tick } from './art.js';
-import { lobbyNext, seating, secondsLeft, tally } from './logic.js';
+import { chip, colourOf, mapPicture, randomPicture, tick } from './art.js';
+import { lobbyNext, seating, secondsLeft, tally, voteChoices } from './logic.js';
 
 export const cupTicks = (cup) => Array.from({ length: cup.of }, (_, i) => `<i class="${i + 1 < cup.race ? 'done' : i + 1 === cup.race ? 'next' : ''}"></i>`).join('');
 
-const cardHtml = (id, course) => `<button class="map" data-act="race-vote" data-map="${id}" aria-pressed="false">
-  ${mapPicture(course)}
+const mapKey = (value) => (value === RANDOM_MAP ? RANDOM_MAP : Number(value));
+
+const cardHtml = (id, course) => {
+  const random = id === RANDOM_MAP;
+  return `<button class="map${random ? ' is-random' : ''}" data-act="race-vote" data-map="${id}" aria-pressed="false">
+  ${random ? randomPicture() : mapPicture(course)}
   <span class="map-in">
     <span class="map-top"><span class="map-count"><small></small><b></b></span></span>
     <span class="map-votes"></span>
-    <span class="map-name">${escapeHtml(course?.name ?? `Map ${id}`)}</span>
+    <span class="map-name">${random ? 'Random' : escapeHtml(course?.name ?? `Map ${id}`)}</span>
   </span>
   <span class="map-mine">${tick()}Your vote</span></button>`;
+};
 
 const seatHtml = (p) => `<li class="seat" data-id="${Number(p.id)}">${chip(p)}<span class="seat-name"></span><span class="seat-tag"></span><span class="seat-emote"></span>
   <span class="seat-points"></span><span class="seat-ready" role="img">${tick()}</span></li>`;
@@ -88,13 +93,13 @@ export class Lobby {
   enter() { this.#fresh = true; }
 
   render(room, { me, courses }) {
-    const host = room.host === me, maps = room.maps.join();
+    const host = room.host === me, choices = voteChoices(room.maps), maps = choices.join();
     if (maps !== this.#maps) {
       this.#maps = maps;
       this.#cards.clear();
       this.#votes.clear();
-      this.$('.maps').innerHTML = room.maps.map((id) => cardHtml(id, courses[id])).join('');
-      for (const node of this.$('.maps').children) this.#cards.set(Number(node.dataset.map), node);
+      this.$('.maps').innerHTML = choices.map((id) => cardHtml(id, courses[id])).join('');
+      for (const node of this.$('.maps').children) this.#cards.set(mapKey(node.dataset.map), node);
     }
     const next = lobbyNext(room, me), slab = this.$('.slab');
     this.el.classList.toggle('is-host', host);
@@ -177,7 +182,7 @@ export class Lobby {
   }
 
   #paintVotes(room, me) {
-    const { votes, top, leaders } = tally(room.players, room.maps), mine = room.players.find((p) => p.id === me);
+    const { votes, top, leaders } = tally(room.players, voteChoices(room.maps)), mine = room.players.find((p) => p.id === me);
     const seen = new Set();
     for (const p of room.players) {
       const card = this.#cards.get(p.vote), was = this.#votes.get(p.id);

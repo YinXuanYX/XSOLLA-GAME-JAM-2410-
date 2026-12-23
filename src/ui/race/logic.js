@@ -1,5 +1,5 @@
 // The parts of the race screens that are plain sums. No DOM, so node can test them.
-import { SEATS } from '../../net/protocol.js';
+import { RANDOM_MAP, SEATS } from '../../net/protocol.js';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
@@ -8,6 +8,8 @@ export const ordinal = (n) => (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st'
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 export const secondsLeft = (endsAt, now) => (endsAt === null ? null : Math.max(0, Math.ceil((endsAt - now) / 1000)));
+
+export const voteChoices = (maps) => [...maps, RANDOM_MAP];
 
 // Who voted for what. More than one leader means they are level.
 export function tally(players, maps) {
