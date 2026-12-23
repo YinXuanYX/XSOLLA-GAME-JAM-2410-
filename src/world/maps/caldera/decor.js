@@ -11,10 +11,11 @@ import { FIRES, LAKE, LAVA, bakeTextures } from './lava.js';
 import { farRocks } from './prefabs.js';
 import { coarsen } from './shapes.js';
 import { Haze, Smoke } from './smoke.js';
-import { Lite } from './lite.js';
+import { Lite, litBands } from './lite.js';
 import { River } from './river.js';
 import { Shot } from './shot.js';
 import { Crater, VENT, plainCrater, runs, spills } from './wall.js';
+import { made } from '../../../core/made.js';
 
 const HOLE = new THREE.Vector3(0.46, 0.66, -0.76).normalize();
 const JETS = [1, 2, 3], SHADES = 48;
@@ -29,7 +30,7 @@ export class Decor {
     this.air = MOODS.ember;
     this.root = new THREE.Group();
     this.fx = new THREE.Group();
-    const sheets = this.sheets = spills(), vents = level.pads.filter((p) => p.kind === 'vent');
+    const sheets = this.sheets = made('caldera spills', spills), vents = level.pads.filter((p) => p.kind === 'vent');
     this.falls = new Falls(level.placements.flatMap(({ prefab, matrix, scale }) => (prefab.falls ?? []).map((f) => ({
       at: new THREE.Vector3(...f.at).applyMatrix4(matrix), dir: new THREE.Vector3(...f.dir).transformDirection(matrix).setY(0).normalize(),
       width: f.width * scale, thick: f.thick, speed: f.speed, lift: f.lift ?? 0,
@@ -91,11 +92,12 @@ export class Decor {
   #rocks(light) {
     const { level, vents } = this, far = farRocks(level.course.distant);
     if (light && !this.lite) {
-      const m = new THREE.Matrix4(), cones = vents.pads.map((p, i) => ({ kind: 'cinderRock', geometry: vents.cones.geometry, matrix: vents.cones.getMatrixAt(i, m) ?? m.clone(), s: p.s }));
-      const pieces = level.placements.flatMap(({ prefab, matrix, item }) => { const s = level.track.project(item.sphere.center, 0, 0, level.track.length); return prefab.lite.map((part) => ({ ...part, matrix, s })); });
-      const back = [...plainCrater().map((part) => ({ ...part, matrix: new THREE.Matrix4(), s: null })), ...far.map(({ prefab, matrix }) => ({ kind: 'cinderRock', geometry: coarsen(prefab.lite[0].geometry, 9), matrix, s: null }))];
-      this.lite = new Lite([...pieces, ...cones, ...back], this.lights.slice(0, this.falls.list.length));
-      for (const { geometry } of back) geometry.dispose();
+      this.lite = new Lite(made('caldera lite', () => {
+        const m = new THREE.Matrix4(), cones = vents.pads.map((p, i) => ({ kind: 'cinderRock', geometry: vents.cones.geometry, matrix: vents.cones.getMatrixAt(i, m) ?? m.clone(), s: p.s }));
+        const pieces = level.placements.flatMap(({ prefab, matrix, item }) => { const s = level.track.project(item.sphere.center, 0, 0, level.track.length); return prefab.lite.map((part) => ({ ...part, matrix, s })); });
+        const back = [...plainCrater().map((part) => ({ ...part, matrix: new THREE.Matrix4(), s: null })), ...far.map(({ prefab, matrix }) => ({ kind: 'cinderRock', geometry: coarsen(prefab.lite[0].geometry, 9), matrix, s: null }))];
+        return litBands([...pieces, ...cones, ...back], this.lights.slice(0, this.falls.list.length));
+      }));
       this.root.add(this.lite.root);
     }
     if (!light && !this.crater) this.root.add((this.crater = new Crater(far)).root);

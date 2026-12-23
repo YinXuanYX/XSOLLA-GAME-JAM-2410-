@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
 import { detailTexture } from '../../../render/textures.js';
+import { made } from '../../../core/made.js';
 import { lerp } from '../../../core/noise.js';
 import { EMBER_GLSL, LAKE, LAVA } from './lava.js';
 import { CHUTE, chuteAt, ground } from './route.js';
@@ -33,7 +34,7 @@ function ribbon(across, along) {
 
 export class River {
   constructor() {
-    this.mesh = new THREE.Mesh(ribbon(10, 150), new THREE.ShaderMaterial({
+    this.mesh = new THREE.Mesh(made('caldera river', () => ribbon(10, 150)), new THREE.ShaderMaterial({
       uniforms: { ...ATMOS, tLava: LAVA.tLava, tDetail: { value: detailTexture() }, uRage: LAVA.uRage },
       vertexShader: 'attribute vec3 aFlow; varying vec3 vF, vW; void main() { vF = aFlow; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
       fragmentShader: /* glsl */ `

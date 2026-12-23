@@ -12,5 +12,5 @@ if [ -n "${RACE_DIR:-}" ]; then
   echo "race server updated in $DEPLOY_HOST:$RACE_DIR"
 fi
 # Everything else goes up before index.html, so a visitor never gets a page that points at missing files.
-tar -C dist -czf - . | ssh -p "${DEPLOY_PORT:-22}" "$DEPLOY_HOST" "set -e; t=\$(mktemp -d); tar -xzf - -C \"\$t\"; test -s \"\$t/index.html\"; mkdir -p '$DEPLOY_DIR'; mv \"\$t/index.html\" \"\$t.html\"; cp -r \"\$t\"/. '$DEPLOY_DIR/'; mv \"\$t.html\" '$DEPLOY_DIR/index.html'; chmod -R u=rwX,go=rX '$DEPLOY_DIR'; find '$DEPLOY_DIR/assets' -name 'index-*' -mtime +7 -delete; rm -rf \"\$t\""
+tar -C dist -czf - . | ssh -p "${DEPLOY_PORT:-22}" "$DEPLOY_HOST" "set -e; t=\$(mktemp -d); tar -xzf - -C \"\$t\"; test -s \"\$t/index.html\"; mkdir -p '$DEPLOY_DIR'; mv \"\$t/index.html\" \"\$t.html\"; cp -r \"\$t\"/. '$DEPLOY_DIR/'; mv \"\$t.html\" '$DEPLOY_DIR/index.html'; chmod -R u=rwX,go=rX '$DEPLOY_DIR'; find '$DEPLOY_DIR/assets' \( -name 'index-*' -o -name 'maker-*' \) -mtime +7 -delete; rm -rf \"\$t\""
 echo "deployed to $DEPLOY_HOST:$DEPLOY_DIR"

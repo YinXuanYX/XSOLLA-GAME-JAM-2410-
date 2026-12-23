@@ -9,6 +9,7 @@ import { AutoQuality, softwareRenderer, startingPreset } from './render/auto.js'
 import { resolveQuality, tierName } from './render/quality.js';
 import { COURSES, COURSE_LIST, RACE_LIST } from './world/courses.js';
 import { Level } from './world/level.js';
+import { ahead } from './world/ahead.js';
 import { LevelView, shipSilhouette } from './world/view.js';
 import { PLAYER_UNIFORM, dress } from './world/foliage.js';
 import { prefab } from './world/prefabs.js';
@@ -162,6 +163,9 @@ function setBiome(name) {
 const alone = (level) => (level.course.race ? new Racer(level, { solo: true }) : new Run(level));
 
 const levels = new Map();
+// Resolves once map `id` can be loaded without holding up the page.
+const ready = (id) => (levels.has(id) ? Promise.resolve() : ahead(id, pipeline.quality));
+
 function load(id) {
   if (state.level?.course.id === id) return;
   state.view?.dispose();
@@ -247,17 +251,40 @@ async function warmUp() {
   dot.dispose();
 }
 
-let previewTimer = 0;
+let previewTimer = 0, wanted = null;
 function queuePreview(id) {
   clearTimeout(previewTimer);
-  if (id === 4 || state.level?.course.id === id) return;
+  wanted = id;
+  if (state.level?.course.id === id) return;
+  const idle = () => state.mode === 'menu' && !state.loading && wanted === id;
   previewTimer = setTimeout(async () => {
-    if (state.mode !== 'menu' || state.loading) return;
+    if (!idle()) return;
+    await ready(id);
+    // The endless course is only made ready. Its storm has no place behind the menu.
+    if (id === 4 || !idle()) return;
     await ui.veil(true);
-    if (state.mode === 'menu' && !state.loading) { load(id); attract(); }
+    if (idle()) {
+      load(id);
+      await settle();
+      // Even when another card has been picked meanwhile, this map is the one behind the menu now.
+      if (state.mode === 'menu' && !state.loading) { attract(); await steady(); }
+    }
     // A course being started has put the veil on too, and takes it off itself.
     if (!state.veiled) ui.veil(false);
-  }, 450);
+  }, 250);
+}
+
+// The first pictures of a map still send things to the graphics card. Resolves when they come evenly, for the cover to lift.
+function steady() {
+  return new Promise((done) => {
+    let count = 0, even = 0, before = performance.now();
+    const next = (now) => {
+      even = now - before < 50 ? even + 1 : 0;
+      before = now;
+      if (++count > 3 && (even > 1 || count > 10)) done(); else requestAnimationFrame(next);
+    };
+    requestAnimationFrame(next);
+  });
 }
 
 function attract() {
@@ -292,18 +319,21 @@ async function play(id) {
   takeOver();
   if (state.level?.course.id !== id) {
     state.veiled = true;
-    await ui.veil(true);
+    await Promise.all([ui.veil(true), ready(id)]);
   }
   load(id);
   // The menu's preview flew this map with a plain run.
   state.run = alone(state.level);
   if (state.view.ready !== pipeline.quality) await settle();
   state.loading = false;
+  state.opening = state.veiled;
   state.mode = 'playing';
   state.pilot = params.has('auto') ? new Pilot(state.run, { skill: Number(params.get('auto')) || 1, seed: 5 }) : null;
   audio.setMood(state.level.course.biome);
   ui.showGame(state.level.course);
   restart();
+  if (state.opening) await steady();
+  state.opening = false;
 }
 
 // Starts and respawns look straight at the next lantern, so the first click always lands.
@@ -408,7 +438,7 @@ function dropInput() {
 }
 
 function cover(on) {
-  if (state.veiled === on) return;
+  if (state.veiled === on || state.opening) return;
   state.veiled = on;
   ui.veil(on);
 }
@@ -558,11 +588,13 @@ function complete(e) {
     state.mode = 'results';
     if (document.pointerLockElement) document.exitPointerLock();
     ui.hint(null);
+    const next = COURSE_LIST[(COURSE_LIST.findIndex((c) => c.id === course.id) + 1) % COURSE_LIST.length].id;
+    ready(next);
     ui.showResults({
       course, time: run.time, best: before?.best ?? null, isBest: better, medal: shown, nextMedal: nextMedal(course, value),
       splits: run.splits.map((time, i) => ({ time, delta: before?.splits?.[i] === undefined ? null : time - before.splits[i] })),
       topSpeed: run.topSpeed, bestFlow: run.bestFlow, falls: run.falls, motes: run.motes, totalMotes: level.motes.length,
-      distance: Math.round(run.farthest), nextCourseId: COURSE_LIST[(COURSE_LIST.findIndex((c) => c.id === course.id) + 1) % COURSE_LIST.length].id,
+      distance: Math.round(run.farthest), nextCourseId: next,
     });
   }, level.endless ? 900 : 1500);
 }
@@ -914,7 +946,7 @@ function bench(id = 1, from = 200, n = 90) {
 }
 
 const race = new RaceMode({
-  state, ui, audio, chase, effects, avatar, camera, scene, pipeline, drawn, load, stage, takeOver,
+  state, ui, audio, chase, effects, avatar, camera, scene, pipeline, drawn, ready, load, stage, takeOver,
   // `?auto=0.8` lets a bot fly the local racer too. The race tests use it.
   run(run) {
     state.run = run;

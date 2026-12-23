@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { surface } from '../../../render/surfaces.js';
+import { made } from '../../../core/made.js';
 import { noise3, ridged3, lerp, smoothstep } from '../../../core/noise.js';
 import { EYE, face, skin, teeth } from './mountain.js';
 import { LAKE, MAW, MOUTH, SUMMIT, ground } from './route.js';
@@ -120,24 +121,23 @@ function stretches(whole, count) {
   });
 }
 
+const RING = 8;
+const ring = () => Array.from({ length: RING }, (_, k) => grid(130, 58, (u, v, p) => wallAt(((k + u) / RING) * TAU - Math.PI / 2, v, p)));
+const head = () => [['cinderRock', face(2.5)], ['oldBone', teeth()], ['lavaRun', eyes()]].map(([kind, g]) => ({ kind, geometry: g.translate(MAW.x, LAKE, MAW.z) }));
+const spires = (rocks) => mergeGeometries(rocks.map(({ prefab, matrix }) => { const g = prefab.meshes[0].geometry.clone(); return (g.index ? g.toNonIndexed() : g).applyMatrix4(matrix); }));
+
 // Everything that has to be seen from one end of the crater to the other. `rocks` are the far spires.
 export class Crater {
   constructor(rocks) {
-    const wall = surface('craterWall'), chunks = 8;
+    const add = (kind, geometry, near = false) => this.root.add(Object.assign(new THREE.Mesh(geometry, surface(kind)), { receiveShadow: near }));
     this.root = new THREE.Group();
-    for (let k = 0; k < chunks; k++) {
-      const from = (k / chunks) * TAU - Math.PI / 2, span = TAU / chunks;
-      this.root.add(new THREE.Mesh(grid(130, 58, (u, v, p) => wallAt(from + u * span, v, p)), wall));
-    }
-    for (const g of stretches(skin(), 6)) this.root.add(shaded(new THREE.Mesh(g, surface('mountain'))));
-    this.root.add(new THREE.Mesh(mergeGeometries(rocks.map(({ prefab, matrix }) => { const g = prefab.meshes[0].geometry.clone(); return (g.index ? g.toNonIndexed() : g).applyMatrix4(matrix); })), surface('cinderRock')));
-    const head = [[face(2.5), 'cinderRock'], [teeth(), 'oldBone'], [eyes(), 'lavaRun']].map(([g, kind]) => shaded(new THREE.Mesh(g.translate(MAW.x, LAKE, MAW.z), surface(kind))));
-    this.root.add(...head);
+    for (const g of made('caldera walls', ring)) add('craterWall', g);
+    for (const g of made('caldera mountain', () => stretches(skin(), 6))) add('mountain', g, true);
+    for (const { kind, geometry } of made('caldera face', head)) add(kind, geometry, true);
+    add('cinderRock', made('caldera spires', () => spires(rocks)));
     for (const mesh of this.root.children) mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;
   }
 
   dispose() { for (const mesh of this.root.children) mesh.geometry.dispose(); }
 }
-const shaded = (mesh) => Object.assign(mesh, { receiveShadow: true });
-
 const _w = new THREE.Vector3(), _n = new THREE.Vector3();

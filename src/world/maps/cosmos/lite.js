@@ -9,6 +9,7 @@ import { PIECES, build } from './pieces.js';
 import { ROCKS, crystals, rock } from './rocks.js';
 import { BOW, STERN, track } from './route.js';
 import { SUN } from './sky.js';
+import { made } from '../../../core/made.js';
 
 // The whole map for phones and old laptops. Plates, windows, screens and stone are painted once into a stack of tiles,
 // light is worked out once per corner, and each act of the course is a single mesh. A pixel costs one texture read, and
@@ -31,9 +32,7 @@ function courses(cols, rows, r) {
   };
 }
 
-let tiles = null;
-function paint() {
-  if (tiles) return tiles;
+const paint = () => made('space tiles', () => {
   const data = new Uint8Array(N * N * 4 * TILES), grain = detailTexture().image.data, r = rng(77), noise = (x, y, k) => grain[((y & 511) << 11) + ((x & 511) << 2) + k] * 0.00392157, dice = (a, b) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
   // rgb is light the tile gives off, a is how much of the light that falls on it comes back, up to twice.
   const put = (layer, x, y, a, red = 0, green = 0, blue = 0) => { const i = ((layer * N + y) * N + x) * 4; data[i] = clamp(red, 0, 1) * 255; data[i + 1] = clamp(green, 0, 1) * 255; data[i + 2] = clamp(blue, 0, 1) * 255; data[i + 3] = clamp(a * 0.5, 0, 1) * 255; };
@@ -62,7 +61,7 @@ function paint() {
     const big = noise(x, y, 0) * 0.55 + noise(x * 2, y * 2, 0) * 0.45, split = smoothstep(0.46, 0.66, noise(x + 90, y + 40, 0)), pit = 1 - split * 0.55 * smoothstep(0.20, 0.02, noise(x * 2, y * 2, 1)), vein = smoothstep(0.060, 0.0, noise(x, y, 1)) * smoothstep(0.57, 0.66, noise(mx, my, 0)), warm = noise(mx >> 1, my >> 1, 0) > 0.5;
     put(STONE, x, y, (0.42 + 1.15 * smoothstep(0.30, 0.72, big)) * (0.40 + 0.60 * pit) * (0.72 + 0.56 * noise(x * 4, y * 4, 0)), vein * (warm ? 0.8 : 0.05), vein * (warm ? 0.16 : 0.70), vein * (warm ? 0.72 : 0.86));
   }
-  tiles = new THREE.DataArrayTexture(data, N, N, TILES);
+  const tiles = new THREE.DataArrayTexture(data, N, N, TILES);
   tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping;
   tiles.minFilter = THREE.LinearMipmapLinearFilter;
   tiles.magFilter = THREE.LinearFilter;
@@ -70,7 +69,7 @@ function paint() {
   tiles.anisotropy = 2;
   tiles.needsUpdate = true;
   return tiles;
-}
+});
 
 // Copies and single meshes need different programs, and one material would swap between them all frame long.
 const materials = [];
@@ -223,34 +222,39 @@ export function lite(kit) {
 const act = (room, s, z) => (room === 'open' ? `open${s < 420 ? 0 : s < 900 ? 1 : s < 1700 ? 2 : s < 2960 ? 3 : 4}` : room === 'shell' ? `shell${z > -1690 ? 0 : 1}` : `hall${s < 1612 ? 0 : s < 1990 ? 1 : 2}`);
 const middle = (kit) => { const c = new THREE.Vector3(); for (let i = 0; i < kit.count * 3; i += 3) { c.x += kit.pos[i]; c.y += kit.pos[i + 1]; c.z += kit.pos[i + 2]; } return c.divideScalar(kit.count); };
 
+function paintActs(level) {
+  const kits = new Map(), stones = new Map(), parts = [], lamps = [], halos = [], bins = new Map(), centre = new THREE.Vector3();
+  const once = (map, key, make) => { if (!map.has(key)) map.set(key, make()); return map.get(key); };
+  for (const { name: full, matrix, scale } of level.placements) {
+    const name = full.slice(3), room = PIECES[name]?.room ?? 'open', far = track.at(track.project(centre.setFromMatrixPosition(matrix), 0, 0, track.length)).distanceTo(centre);
+    if (ROCKS[name]) {
+      // The ones that frame the way are finer than the ones behind them.
+      const near = far < 80 * scale, s = track.project(centre, 0, 0, track.length);
+      parts.push({ room, s, z: centre.z, draw: (bin, at) => { bakeRock(bin, once(stones, `${name}${near}`, () => rock(name, near ? 4 : 3)), matrix, at); if (ROCKS[name].veins && near) bakeRock(bin, once(stones, `${name}*`, () => crystals(name)), matrix, at, Math.sin(centre.x * 0.03 + s * 0.01) > 0 ? [0.08, 0.80, 1.05] : [0.95, 0.24, 0.98]); } });
+      continue;
+    }
+    const kit = once(kits, name, () => build(name, true, false)), spot = middle(kit).applyMatrix4(matrix);
+    parts.push({ room, s: track.project(spot, 0, 0, track.length), z: spot.z, draw: (bin, at) => bake(bin, kit, matrix, at) });
+    for (const l of kit.lamps) { lamps.push([matrix, l]); if ((room !== 'hall' || l[6]) && !flood(l)) halos.push([matrix, l.map((v, i) => (i === 3 ? v * 0.72 : v))]); }
+  }
+  const { at } = new LightVolume(lampsOf(lamps), track.at(track.length / 2), 12);
+  for (const { room, s, z, draw } of parts) draw(once(bins, act(room, s, z), () => new Bin(32768)), at);
+  return { acts: [...bins].map(([name, bin]) => [name, bin.geometry()]), halos: lampsOf(halos) };
+}
+
 export class Lite {
   constructor(level) {
     this.root = new THREE.Group();
     this.fx = new THREE.Group();
-    const kits = new Map(), stones = new Map(), parts = [], lamps = [], halos = [], bins = new Map(), centre = new THREE.Vector3();
-    const once = (map, key, make) => { if (!map.has(key)) map.set(key, make()); return map.get(key); };
-    for (const { name: full, matrix, scale } of level.placements) {
-      const name = full.slice(3), room = PIECES[name]?.room ?? 'open', far = track.at(track.project(centre.setFromMatrixPosition(matrix), 0, 0, track.length)).distanceTo(centre);
-      if (ROCKS[name]) {
-        // The ones that frame the way are finer than the ones behind them.
-        const near = far < 80 * scale, s = track.project(centre, 0, 0, track.length);
-        parts.push({ room, s, z: centre.z, draw: (bin, at) => { bakeRock(bin, once(stones, `${name}${near}`, () => rock(name, near ? 4 : 3)), matrix, at); if (ROCKS[name].veins && near) bakeRock(bin, once(stones, `${name}*`, () => crystals(name)), matrix, at, Math.sin(centre.x * 0.03 + s * 0.01) > 0 ? [0.08, 0.80, 1.05] : [0.95, 0.24, 0.98]); } });
-        continue;
-      }
-      const kit = once(kits, name, () => build(name, true, false)), spot = middle(kit).applyMatrix4(matrix);
-      parts.push({ room, s: track.project(spot, 0, 0, track.length), z: spot.z, draw: (bin, at) => bake(bin, kit, matrix, at) });
-      for (const l of kit.lamps) { lamps.push([matrix, l]); if ((room !== 'hall' || l[6]) && !flood(l)) halos.push([matrix, l.map((v, i) => (i === 3 ? v * 0.72 : v))]); }
-    }
-    const { at } = new LightVolume(lampsOf(lamps), track.at(track.length / 2), 12);
-    for (const { room, s, z, draw } of parts) draw(once(bins, act(room, s, z), () => new Bin(32768)), at);
-    this.meshes = [...bins].map(([name, bin]) => {
-      const mesh = new THREE.Mesh(bin.geometry(), liteMaterial());
+    const { acts, halos } = made('space lite', () => paintActs(level));
+    this.meshes = acts.map(([name, geometry]) => {
+      const mesh = new THREE.Mesh(geometry, liteMaterial());
       mesh.name = name;
       mesh.matrixAutoUpdate = false;
       return mesh;
     });
     this.root.add(...this.meshes);
-    this.glows = new Glows(lampsOf(halos));
+    this.glows = new Glows(halos);
     this.fx.add(this.glows.mesh);
   }
 

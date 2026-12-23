@@ -100,6 +100,7 @@ export class UI {
           <p class="main-line" role="status"></p>
         </div>
         <p class="flying"><small>Now flying</small><b></b></p>
+        <p class="fine"><a href="/privacy.html" target="_blank" rel="noopener">Privacy</a><a href="/terms.html" target="_blank" rel="noopener">Terms</a></p>
         <p class="turn" data-on="touch">Turn your phone sideways for a wider view.</p>
         <button class="link to-settings" data-act="settings">${slidersIcon()}<span>Settings</span></button>
         <nav class="courses" aria-label="Courses"></nav>
@@ -123,7 +124,7 @@ export class UI {
         <div class="foot" data-on="mouse">${legend()}</div>
       </section>
       <section class="screen results"></section>
-      <div class="veil">${cloudBank()}</div>`;
+      <div class="veil">${cloudBank()}<i></i></div>`;
     this.root.prepend(this.hud.el, this.race.hud.el, this.touch.el, this.race.hud.top);
     this.race.mount(this.root);
     this.root.querySelector('.veil').before(this.settings.el, this.editor.el);
@@ -241,6 +242,7 @@ export class UI {
       : on
         ? [{ transform: 'translate3d(-76%,0,0)' }, { transform: 'none' }]
         : [{ transform: 'none' }, { transform: 'translate3d(76%,0,0)' }];
+    this.$('.veil').classList.toggle('is-on', on);
     state.animation = this.$('.veil').animate(frames, {
       duration: WIPE_MS,
       fill: 'both',

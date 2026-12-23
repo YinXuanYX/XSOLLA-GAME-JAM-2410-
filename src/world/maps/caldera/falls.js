@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
 import { detailTexture } from '../../../render/textures.js';
+import { made } from '../../../core/made.js';
 import { EMBER_GLSL, LAKE, LAVA } from './lava.js';
 
 const G = 9.8;
@@ -43,24 +44,22 @@ const PROUD = 'if (aFlow.w > 2.0) { vec4 near = projectionMatrix * viewMatrix * 
 // `falls`: { at, dir, width, speed } in world space. `runs`: streams that hug a slope, as lists of points.
 export class Falls {
   constructor(falls, runs = [], sheets = []) {
-    const parts = [], simple = [], add = (o) => { parts.push(rope(o)); simple.push(rope({ ...o, rows: o.rows >> 1, around: 8 })); };
     this.list = falls.map((f) => {
-      const until = (Math.sqrt(f.lift ** 2 + 2 * G * (f.at.y - LAKE + 1.5)) + f.lift) / G, side = new THREE.Vector3(-f.dir.z, 0, f.dir.x);
+      const until = (Math.sqrt(f.lift ** 2 + 2 * G * (f.at.y - LAKE + 1.5)) + f.lift) / G;
       const path = (t, out) => out.copy(f.at).addScaledVector(f.dir, f.speed * t).setY(f.at.y + f.lift * t - 0.5 * G * t * t);
-      add({ path, side, width: f.width, thick: f.thick ?? 0.85 + f.width * 0.07, until, rows: 46 });
-      const foot = path(until, new THREE.Vector3());
-      return { ...f, until, foot, path };
+      return { ...f, until, foot: path(until, new THREE.Vector3()), path };
     });
-    for (const { points, width, thick = 1.6, speed = 16 } of runs) {
-      const curve = new THREE.CatmullRomCurve3(points), length = curve.getLength(), t0 = curve.getTangentAt(0.5);
-      add({
-        path: (t, out) => curve.getPointAt(Math.min(1, (t * speed) / length), out), side: new THREE.Vector3(-t0.z, 0, t0.x).normalize(),
-        width, thick, until: length / speed, rows: 40, spread: 0.7, reach: 4,
-      });
-    }
-    for (const s of sheets) { parts.push(s.full); simple.push(s.simple); }
-    this.full = mergeGeometries(parts); this.simple = mergeGeometries(simple);
-    for (const g of [...parts, ...simple]) g.dispose();
+    const ropes = () => [
+      ...this.list.map(({ path, dir, width, thick, until }) => ({ path, side: new THREE.Vector3(-dir.z, 0, dir.x), width, thick: thick ?? 0.85 + width * 0.07, until, rows: 46 })),
+      ...runs.map(({ points, width, thick = 1.6, speed = 16 }) => {
+        const curve = new THREE.CatmullRomCurve3(points), length = curve.getLength(), t0 = curve.getTangentAt(0.5);
+        return { path: (t, out) => curve.getPointAt(Math.min(1, (t * speed) / length), out), side: new THREE.Vector3(-t0.z, 0, t0.x).normalize(), width, thick, until: length / speed, rows: 40, spread: 0.7, reach: 4 };
+      }),
+    ];
+    Object.assign(this, made('caldera falls', () => ({
+      full: mergeGeometries([...ropes().map(rope), ...sheets.map((s) => s.full)]),
+      simple: mergeGeometries([...ropes().map((o) => rope({ ...o, rows: o.rows >> 1, around: 8 })), ...sheets.map((s) => s.simple)]),
+    })));
     this.mesh = new THREE.Mesh(this.full, new THREE.ShaderMaterial({
       uniforms: { ...ATMOS, tDetail: { value: detailTexture() }, tLava: LAVA.tLava },
       vertexShader: /* glsl */ `

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
 import { detailTexture } from '../../../render/textures.js';
+import { made } from '../../../core/made.js';
 import { noise3, ridged3, rng } from '../../../core/noise.js';
 import { FLIGHT } from '../../../core/constants.js';
 import { PLAYER_UNIFORM } from '../../foliage.js';
@@ -44,7 +45,7 @@ export class HookBombs {
     this.random = rng(9);
     const n = this.plans.length + HITS;
     this.uniforms = { ...ATMOS, tDetail: { value: detailTexture() }, tLava: LAVA.tLava, uAt: { value: Array.from({ length: n * 3 }, () => new THREE.Vector4()) } };
-    this.full = boulder(5); this.simple = boulder(2);
+    this.full = made('caldera bomb', () => boulder(12)); this.simple = made('caldera plain bomb', () => boulder(2));
     this.rocks = new THREE.InstancedMesh(this.full, new THREE.ShaderMaterial({
       uniforms: this.uniforms,
       vertexShader: 'varying vec3 vP, vN, vW; void main() { vP = position; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vN = mat3(instanceMatrix) * normal; vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
