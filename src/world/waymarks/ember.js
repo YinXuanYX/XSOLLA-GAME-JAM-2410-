@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { block } from '../shapes.js';
 import { rod, walk } from '../signs.js';
+import { simplify } from '../batches.js';
 import { chainAlong, pillar, plainly } from '../maps/caldera/shapes.js';
 import { ARROW, V, box, chevrons, face, hull, inset, move, piece, plain, plate } from './kit.js';
 
@@ -40,9 +41,10 @@ export function stand() {
   const pole = plainly(() => pillar({ seed: 11, w: 9.5, below: BELOW, height: TOP, broken: 0 })).stone.translate(0, 0, BACK), shaft = box(9.5, TOP + BELOW, 9.5, 0, (TOP - BELOW) / 2, BACK);
   stone.translate(0, 0, BACK);
   iron.translate(0, 0, BACK);
-  pole.dispose();
+  const metal = piece(arms, 0.6);
   return {
-    meshes: [{ kind: 'forgeStone', geometry: stone }, { kind: 'forgeIron', geometry: piece(arms, 0.6) }],
+    // From far off the pier is plain shafts with the same stonework drawn on them.
+    meshes: [{ kind: 'forgeStone', geometry: stone }, { kind: 'forgeIron', geometry: metal }], far: [pole, simplify(metal, 0.9)],
     geometry: shaft.toNonIndexed(),
     light: { kind: 'wayPlain', geometry: plain({ earth: [shaft], iron: [box(12, 1.4, 11, 0, 3.4, -7), box(12, 1.4, 11, 0, -3.4, -7), ...[-1, 1].map((s) => box(1.2, 12, 1.2, s * 9.4, 10.5, -3))] }) },
   };

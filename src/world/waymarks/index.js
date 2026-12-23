@@ -13,8 +13,8 @@ export const SPAN = 1800, BIOMES = ['dawn', 'storm', 'night'];
 export const setAt = (course, s) => (course.endless ? BIOMES[Math.floor(s / SPAN) % 3] : course.biome);
 
 for (const { biome, arrow, stand } of Object.values(SETS)) {
-  registerPrefab(`way_${biome}_arrow`, () => ({ ...arrow(), coarse: 0.42, lod: 210 }));
-  registerPrefab(`way_${biome}_stand`, () => ({ ...stand(), coarse: 0.5, lod: 170 }));
+  registerPrefab(`way_${biome}_arrow`, () => ({ ...arrow(), coarse: 0.42, lod: 170 }));
+  registerPrefab(`way_${biome}_stand`, () => ({ ...stand(), coarse: 0.8, lod: 120 }));
 }
 
 // The arrow turns to point the way, what holds it stays upright.
