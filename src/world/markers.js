@@ -7,7 +7,7 @@ import { damp } from '../core/noise.js';
 import { made } from '../core/made.js';
 
 const RED = new THREE.Color(COLORS.LEFT), BLUE = new THREE.Color(COLORS.RIGHT), GOLD = new THREE.Color(COLORS.GOLD);
-export const sideColor = (side) => (side === 'left' ? RED : BLUE);
+export const sideColor = (side) => (side === 'left' ? RED : side === 'both' ? GOLD : BLUE);
 const _m = new THREE.Matrix4(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
 
 const BILLBOARD = /* glsl */ `

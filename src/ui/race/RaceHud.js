@@ -183,7 +183,7 @@ export class RaceHud {
     if (call) {
       set.call(Math.ceil(live.lastCall));
       set.callSoon(live.lastCall <= 10);
-      set.callBar(Math.round(clamp(live.lastCall * 1000 / LAST_CALL_MS, 0, 1) * 100));
+      set.callBar(Math.round(clamp(live.lastCall * 1000 / (live.callMs ?? LAST_CALL_MS), 0, 1) * 100));
     }
     set.incomingOn(Boolean(live.incoming));
     if (live.incoming) set.incoming(`${live.incoming.kind}\n${this.nameOf(live.incoming.from)}`);

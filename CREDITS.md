@@ -15,6 +15,7 @@ All music is by [Scott Buckley](https://www.scottbuckley.com.au), released under
 - [Ride The Wind](https://www.scottbuckley.com.au/library/ride-the-wind/)
 - [Simulacra](https://www.scottbuckley.com.au/library/simulacra/)
 - [Starfire](https://www.scottbuckley.com.au/library/starfire/)
+- [Terminus](https://www.scottbuckley.com.au/library/terminus/)
 - [The Miracle of Flight](https://www.scottbuckley.com.au/library/the-miracle-of-flight/)
 - [Tomorrow](https://www.scottbuckley.com.au/library/tomorrow/)
 - [Victor Lux](https://www.scottbuckley.com.au/library/victor-lux/)
@@ -53,12 +54,14 @@ From [Freesound](https://freesound.org) by way of the [FSD50K](https://zenodo.or
 - [Medium thunder recorded from the 11th floor](https://freesound.org/s/427551/) by crazyadamos
 - [metal bang](https://freesound.org/s/414848/) by Link-Boy
 - [metallic thumps](https://freesound.org/s/400866/) by eardeer
+- [Old Clock Chimes](https://freesound.org/s/234268/) by NightVoice
 - [Pattaya Beach - Far 02](https://freesound.org/s/372020/) by kijjaz
 - [Rain knocking on the window sill - downpour](https://freesound.org/s/427549/) by crazyadamos
 - [rain01](https://freesound.org/s/395937/) by BlindRainGames
 - [Rotor done](https://freesound.org/s/332438/) by cabled_mess
 - [single firework](https://freesound.org/s/422079/) by johnnyguitar01
 - [Soft Wind Blowing](https://freesound.org/s/180328/) by Aeonemi
+- [sorana bells_uno_casa](https://freesound.org/s/57070/) by dADDoiT
 - [Steel - Chain drop](https://freesound.org/s/386213/) by ldezem
 - [Steel - Combination drop short](https://freesound.org/s/386218/) by ldezem
 - [swing](https://freesound.org/s/391952/) by ssierra1202

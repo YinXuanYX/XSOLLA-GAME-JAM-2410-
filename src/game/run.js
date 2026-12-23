@@ -9,6 +9,15 @@ const BUFFER = 0.2;
 const RESPAWN_DELAY = 0.7;
 const AIM_EVERY = 4;
 const MOTE_REACH = 6.5;
+// A swing: how fast it speeds you up, how hard it can turn you and how far past the end the rope snaps. Letting go in
+// time is worth more the longer you dare to wait: the last few metres before it snaps throw you hardest.
+const SWING = { gain: 45, turn: 330, climb: 170, spill: 0.14, rest: 0.3, early: 22, late: 11, clean: COS(20) };
+const FLING = {
+  clean: { boost: 8, over: 10, flow: 0.10, hold: 0 },
+  perfect: { boost: 26, over: 23, flow: 0.24, hold: 2, charge: 1 },
+};
+const LEAP = { least: 80, reach: 12 };
+const restOf = (l) => (l.swing ? SWING.rest : 1.4);
 
 // One attempt at one course. No rendering, no DOM: the game, the bot and the tests all drive
 // this class through the same step(dt, input).
@@ -53,6 +62,9 @@ export class Run {
     this.splits = [];
     this.wall = level.endless ? -220 : -Infinity;
     this.farthest = 0;
+    this.leapt = 0;
+    this.slung = 0;    // seconds a perfect release still holds your speed
+    this.turned = 0;   // how far a swing has turned you since the camera last asked
     this.events.length = 0;
     this.emit('restart');
   }
@@ -77,20 +89,26 @@ export class Run {
     }
     if (this.state === 'running') this.time += dt;
 
-    flight.step(dt, input, this.#wind());
+    flight.up = level.upAt(this.s);
+    const field = this.#wind();
+    this.#swing(dt);
+    if (this.slung > 0) { this.slung -= dt; flight.overdrive = Math.max(flight.overdrive, FLING.perfect.over); }
+    flight.step(dt, input, field);
     for (const side of SIDES) {
       const h = flight.hooks[side];
       if (h.lantern) h.anchor.copy(level.lanternAt(h.lantern, this.clock));
     }
     this.topSpeed = Math.max(this.topSpeed, flight.speed);
     this.s = level.track.project(flight.position, this.s);
+    if (level.track.leaps.length) this.#leap();
+    if (level.dials.length) this.#shortcut();
     this.farthest = Math.max(this.farthest, this.s);
 
     if (flight.impact > 26) {
       this.emit('crash', { strength: flight.impact });
       this.#breakFlow(0.35);
     }
-    if (flight.position.y < level.deathY) return this.#die('fall');
+    if (this.#lost()) return this.#die('fall');
     if (level.solids.touched?.lethal) return this.#die('thorn');
 
     if (this.state === 'running') {
@@ -119,23 +137,123 @@ export class Run {
       this.held[side] = down;
 
       if (h.active) {
-        const passed = h.lantern && h.anchor.distanceTo(flight.position) < FLIGHT.LANTERN_PASS;
-        if (!down || passed) {
-          if (h.lantern) this.used.set(h.lantern, this.clock);
-          flight.release(side);
-          this.emit('release', { side, speed: flight.speed });
-        }
+        const swing = h.lantern?.swing;
+        const passed = swing ? this.s > h.lantern.to + swing.radius * SWING.spill : h.lantern && h.anchor.distanceTo(flight.position) < FLIGHT.LANTERN_PASS;
+        if (!down || passed) this.#release(side, !passed);
       } else if (down && this.pressAge[side] < BUFFER) {
         const t = this.targets[side];
         if (!t.kind) continue;
+        // One rope at a time while you whirl. A new hook lets go of the swing for you.
+        for (const other of SIDES) if (flight.hooks[other].active && (flight.hooks[other].lantern?.swing || t.lantern?.swing)) this.#release(other, true);
         flight.attach(side, t.point, t.lantern);
         this.pressAge[side] = 9;
-        const sync = Boolean(t.lantern && t.lantern.side === side);
+        const sync = Boolean(t.lantern && (t.lantern.swing || t.lantern.side === side));
         this.chain = sync ? this.chain + 1 : 0;
         this.gain(sync ? FLOW.SYNC : t.lantern ? FLOW.HOOK : FLOW.HOOK * 0.5);
         this.emit('hook', { side, sync, chain: this.chain, point: t.point.clone(), normal: t.normal.clone(), lantern: t.lantern });
       }
     }
+  }
+
+  #release(side, chosen) {
+    const { flight } = this, l = flight.hooks[side].lantern;
+    if (l) this.used.set(l, this.clock);
+    flight.release(side);
+    if (l?.swing) this.#fling(l, chosen);
+    this.emit('release', { side, speed: flight.speed });
+  }
+
+  // Whirls you round what the rope holds. You fly the straight line that just touches its circle, then the circle, at the
+  // height the course has there. Where you let go is where you fly.
+  #swing(dt) {
+    const { flight, level } = this, { position: p, velocity: v, hooks } = flight;
+    const side = SIDES.find((k) => hooks[k].active && hooks[k].lantern?.swing);
+    if (!side) return;
+    const l = hooks[side].lantern, { turn, radius, end = radius, fast = l.swing.speed } = l.swing, k0 = clamp((this.s - l.s) / (l.to - l.s), 0, 1);
+    const R = radius + (end - radius) * k0, speed = l.swing.speed + (fast - l.swing.speed) * k0;
+    const x = p.x - l.home.x, z = p.z - l.home.z, far = Math.max(1, Math.hypot(x, z)), ox = x / far, oz = z / far, tx = turn * oz, tz = -turn * ox;
+    // `out` is how much of your way leads off the rope: towards the circle from outside, back out to it from inside.
+    const out = far > R ? -Math.sqrt(1 - (R / far) ** 2) : Math.min(0.8, ((R - far) / R) * 3), round = Math.sqrt(1 - out * out);
+    const now = Math.hypot(v.x, v.z), pace = now < speed ? Math.min(speed, now + SWING.gain * dt * 3) : now;
+    let wx = (tx * round + ox * out) * pace, wz = (tz * round + oz * out) * pace;
+    const dx = wx - v.x, dz = wz - v.z, need = Math.hypot(dx, dz), most = SWING.turn * dt, k = need > most ? most / need : 1;
+    const before = Math.atan2(-v.x, -v.z);
+    v.x += dx * k;
+    v.z += dz * k;
+    this.turned += Math.atan2(Math.sin(Math.atan2(-v.x, -v.z) - before), Math.cos(Math.atan2(-v.x, -v.z) - before));
+    const rise = clamp((level.track.at(this.s + 8, _to).y - p.y) * 2.5, -45, 45) - v.y;
+    v.y += clamp(rise, -SWING.climb * dt, SWING.climb * dt);
+    flight.overdrive = Math.max(flight.overdrive, Math.min(speed - FLIGHT.CAP, FLIGHT.HARD_CAP - FLIGHT.CAP));
+  }
+
+  // How near the rope of a swing is to snapping, 0 where a release starts to count and 1 where it snaps. Below 0 it is
+  // too soon. `perfect` says from where it is worth the most.
+  strain(l = this.whirl) {
+    if (!l) return -1;
+    const snap = l.to + l.swing.radius * SWING.spill, from = l.to - SWING.early;
+    return this.s < from ? -1 : (this.s - from) / (snap - from);
+  }
+  daring(l) { return 1 - SWING.late / (SWING.early + l.swing.radius * SWING.spill); }
+
+  get whirl() { const { left, right } = this.flight.hooks; return left.active && left.lantern?.swing ? left.lantern : right.active && right.lantern?.swing ? right.lantern : null; }
+
+  #fling(l, chosen) {
+    const { flight } = this, way = this.level.track.tangent(Math.min(l.to + 14, this.level.track.length), _dir).setY(0).normalize();
+    const v = flight.velocity, along = (v.x * way.x + v.z * way.z) / Math.max(1, Math.hypot(v.x, v.z)), strain = this.strain(l);
+    const kind = !chosen ? 'snapped' : strain < 0 || along < SWING.clean ? 'early' : strain < this.daring(l) ? 'clean' : 'perfect', gift = FLING[kind];
+    if (gift) {
+      flight.boost(_dir.copy(v).normalize(), gift.boost, gift.over);
+      this.gain(gift.flow);
+      this.slung = gift.hold;
+      if (gift.charge && this.charges < BURST.MAX_CHARGES) { this.charges++; this.emit('charge'); }
+    } else if (kind === 'snapped') this.#breakFlow(0.7);
+    this.emit('fling', { kind });
+  }
+
+  // Comes out at distance `s` of the course, `a` to the right of the line and `b` above it, at the speed you went in with.
+  #emerge(s, a, b) {
+    const { flight, level: { track } } = this, p = flight.position, speed = Math.max(LEAP.least, flight.speed);
+    const way = track.tangent(s, _dir), across = track.right(s, _u);
+    track.at(s, p).addScaledVector(across, clamp(a, -LEAP.reach, LEAP.reach)).addScaledVector(_v.crossVectors(across, way), clamp(b, -LEAP.reach, LEAP.reach));
+    flight.velocity.copy(way).multiplyScalar(speed);
+    flight.previous.copy(p);
+    for (const side of SIDES) if (flight.hooks[side].active) this.#release(side, false);
+    this.s = s;
+    this.yaw = track.yaw(s + 30);
+    this.leapt++;
+    this.emit('dial', { yaw: this.yaw });
+  }
+
+  // A dial hanging in the air off the line. Whoever flies through it comes out further along.
+  #shortcut() {
+    const { flight, level } = this;
+    for (const d of level.dials) {
+      if (Math.abs(this.s - d.s) > 90) continue;
+      const before = _to.subVectors(flight.previous, d.position).dot(d.normal), now = _to.subVectors(flight.position, d.position).dot(d.normal);
+      if (before >= 0 || now < 0 || _dir.lerpVectors(flight.previous, flight.position, before / (before - now)).distanceTo(d.position) > d.radius) continue;
+      this.emit('shortcut');
+      return this.#emerge(d.to, 0, 0);
+    }
+  }
+
+  // Where the line leaps from one place to another, so do you.
+  #leap() {
+    const { flight, level: { track } } = this, p = flight.position;
+    const leap = track.leaps.find((l) => this.s > l.s - 3 && this.s < l.s + track.step + 3);
+    if (!leap || p.distanceToSquared(leap.from) > 150 * 150) return;
+    track.tangent(leap.s, _dir);
+    if (_to.subVectors(p, leap.from).dot(_dir) < 0) return;
+    const right = track.right(leap.s, _u), top = _v.crossVectors(right, _dir);
+    this.#emerge(leap.s + track.step, _to.dot(right), _to.dot(top));
+  }
+
+  // Too far below the line, or above it where the world is turned over. On a climb the last ring counts too, or you
+  // would fall all the way back down along it.
+  #lost() {
+    const { level, flight: { position: p, up } } = this;
+    if (level.fall === Infinity) return p.y < level.deathY;
+    const ring = level.gates[this.checkpoint], line = level.flown(Math.max(this.s, ring && this.s > ring.s - 200 ? ring.s : 0), _to);
+    return (line.y - p.y) * up > level.fall;
   }
 
   // Fills targets.left and targets.right with the best thing each hook would grab.
@@ -149,19 +267,21 @@ export class Run {
       t.score = -Infinity;
     }
     for (const l of level.lanternsNear(this.s)) {
-      if (this.clock - (this.used.get(l) ?? -9) < 1.4 || flight.hooks.left.lantern === l || flight.hooks.right.lantern === l) continue;
+      if (this.clock - (this.used.get(l) ?? -9) < restOf(l) || flight.hooks.left.lantern === l || flight.hooks.right.lantern === l) continue;
       const pos = level.lanternAt(l, this.clock);
       const dist = pos.distanceTo(p);
       if (dist > FLIGHT.LANTERN_RANGE || dist < FLIGHT.LANTERN_PASS + 2) continue;
+      // A swing hangs inside something big, so it is as easy to point at as it looks.
+      const body = l.swing?.body ?? 0, cone = body ? Math.min(LANTERN_CONE, Math.sqrt(1 - Math.min(0.75, (body + 4) / dist) ** 2)) : LANTERN_CONE;
       _to.subVectors(pos, eye).normalize();
       const cos = _to.dot(aim);
-      if (cos < LANTERN_CONE) continue;
+      if (cos < cone) continue;
       let open = null;
       for (const side of SIDES) {
         const t = this.targets[side];
-        const score = (cos - LANTERN_CONE) / (1 - LANTERN_CONE) + (l.side === side ? 0.30 : 0) - dist * 0.0022;
+        const score = (cos - cone) / (1 - cone) + (l.side === side || l.swing ? 0.30 : 0) - dist * 0.0022;
         if (score <= t.score) continue;
-        open ??= !level.solids.blocked(p, pos, 4);
+        open ??= !level.solids.blocked(p, pos, 4 + body * 1.4);
         if (!open) break;
         t.score = score;
         t.kind = 'lantern';
@@ -215,7 +335,7 @@ export class Run {
     if (this.burstCooldown > 0) return;
     if (flight.grounded) {
       this.burstCooldown = BURST.COOLDOWN;
-      flight.velocity.y = Math.max(flight.velocity.y, 0) + FLIGHT.LEAP_UP;
+      flight.velocity.y = (Math.max(flight.velocity.y * flight.up, 0) + FLIGHT.LEAP_UP) * flight.up;
       flight.velocity.x -= Math.sin(input.yaw) * FLIGHT.LEAP_FORWARD;
       flight.velocity.z -= Math.cos(input.yaw) * FLIGHT.LEAP_FORWARD;
       flight.grounded = false;
@@ -240,19 +360,20 @@ export class Run {
     flight.overdrive = Math.min(flight.overdrive, FLIGHT.HARD_CAP - FLIGHT.CAP);
     for (const c of level.currents) {
       if (this.s < c.from || this.s > c.to) continue;
-      const off = level.flown(this.s + 6, _to).sub(flight.position);
+      // A long dive follows the `drawn` line. The flown one runs wide of it, and wider again with every bake.
+      const off = (c.drawn ? level.track.at(this.s + 6, _to) : level.flown(this.s + 6, _to)).sub(flight.position);
       if (off.length() > c.radius) continue;
       this.inCurrent = c;
       level.track.tangent(this.s, _dir);
       const along = flight.velocity.dot(_dir);
-      this.field.copy(_dir).multiplyScalar(clamp(c.speed - along, 0, 30) * 2.4).addScaledVector(off, c.wild ? 9 : 1.3);
+      this.field.copy(_dir).multiplyScalar(clamp(c.speed - along, 0, 30) * 2.4).addScaledVector(off, c.hold ?? (c.wild ? 9 : 1.3));
       // It holds you in its middle, so you do not swing from wall to wall.
       if (c.wild) this.field.addScaledVector(flight.velocity, -5).addScaledVector(_dir, along * 5);
-      this.field.y += FLIGHT.GRAVITY * (1 - g) + FLIGHT.GRAVITY * g * 0.55;
+      this.field.y += (FLIGHT.GRAVITY * (1 - g) + FLIGHT.GRAVITY * g * 0.55) * flight.up;
       flight.overdrive = Math.max(flight.overdrive, (c.wild ? c.speed : Math.min(c.speed, FLIGHT.HARD_CAP)) - FLIGHT.CAP);
       return this.field;
     }
-    return g === 1 ? null : this.field.set(0, FLIGHT.GRAVITY * (1 - g), 0);
+    return g === 1 ? null : this.field.set(0, FLIGHT.GRAVITY * (1 - g) * flight.up, 0);
   }
 
   gain(amount) {
@@ -376,7 +497,8 @@ export class Run {
       level.flown(s, _to);
       _dir.subVectors(level.flown(s + 24, _u), _to).normalize().multiplyScalar(46);
       // The hop back into the air is as high under any gravity.
-      _dir.y = Math.max(_dir.y, 11 * Math.sqrt(level.course.gravity ?? 1));
+      const up = level.upAt(s);
+      _dir.y = Math.max(_dir.y * up, 11 * Math.sqrt(level.course.gravity ?? 1)) * up;
       flight.reset(_to, _dir);
       this.s = s;
       this.yaw = level.track.yaw(s + 30);

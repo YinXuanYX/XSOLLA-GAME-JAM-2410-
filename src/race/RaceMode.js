@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp, smoothstep } from '../core/noise.js';
 import { Link } from '../net/Link.js';
-import { BOLT_REACH, COUNT_FROM, EMOTES, FLAG, PHASES, TICK_HZ, cleanCode, cleanName } from '../net/protocol.js';
+import { BOLT_REACH, COUNT_FROM, EMOTES, FLAG, LAST_CALL_MS, PHASES, TICK_HZ, cleanCode, cleanName } from '../net/protocol.js';
 import { COURSES } from '../world/courses.js';
 import { ItemFx, Relics, Wakes } from './fx.js';
 import { Podium } from './Podium.js';
@@ -531,7 +531,7 @@ export class RaceMode {
     if (id === this.id) {
       ui.race.callout({ title: ORDINAL[place] ?? `${place}th`, line: `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`, tone: place <= 3 ? 'good' : 'info' });
     } else if (first && this.stage === 'race' && !this.finished) {
-      ui.race.callout({ title: `${this.#name(id)} finished`, line: '30 seconds left', tone: 'info' });
+      ui.race.callout({ title: `${this.#name(id)} finished`, line: `${Math.round((this.game.state.level.course.lastCall ?? LAST_CALL_MS) / 1000)} seconds left`, tone: 'info' });
       audio.lastCall();
     }
   }
@@ -733,7 +733,7 @@ export class RaceMode {
     if (!this.active || !this.rivals) return;
     const { camera, state, drawn, ui } = this.game, { racer, live } = this;
     if (this.stage === 'podium') { this.#celebrate(dt); this.wakes.update(); this.itemFx.update(dt, camera.position, []); return; }
-    this.rivals.draw(dt, camera);
+    this.rivals.draw(dt, camera, state.level.upAt);
     this.wakes.update();
     const s = this.stage === 'watch' ? this.ghost.s : racer.s;
     this.relics.update(dt, state.time, s, this.stage === 'watch' ? NONE : racer.relics, Boolean(racer.item));
@@ -749,7 +749,7 @@ export class RaceMode {
     if (this.incoming && now > this.incoming.until) this.incoming = null;
     Object.assign(live, {
       item: racer.item, ward: clamp(racer.ward / 12, 0, 1), gale: clamp(racer.gale / 2, 0, 1), jam: clamp(racer.jam / 0.9, 0, 1), draft: racer.draft,
-      incoming: this.incoming, lastCall: ends !== null && ends < 31 ? Math.max(0, ends) : null,
+      incoming: this.incoming, lastCall: ends !== null && ends < (state.level.course.lastCall ?? LAST_CALL_MS) / 1000 + 1 ? Math.max(0, ends) : null, callMs: state.level.course.lastCall ?? LAST_CALL_MS,
       watching: this.stage === 'watch' ? live.watching : null, finished: Boolean(this.finished), light: this.quality?.light,
       tags: this.rivals.tags(camera, innerWidth, innerHeight, { skip: this.stage === 'watch' ? live.watching : null, most: PLATES }),
     });

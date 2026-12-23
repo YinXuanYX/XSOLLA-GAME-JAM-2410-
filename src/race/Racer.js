@@ -40,6 +40,8 @@ const START = { early: -0.18, late: 0.22, boost: 26, over: 16 };
 // How hard things fall on this map, 1 being usual, and what a lighter map gives back where no wind is worked out.
 const gravityOf = (run) => run.level.course.gravity ?? 1;
 const ease = (run) => { const g = gravityOf(run); return g === 1 ? null : run.field.set(0, FLIGHT.GRAVITY * (1 - g), 0); };
+// A blade that turns in the way: how thick it is, what is left of your speed, how hard it bats you aside.
+const HAND = { thick: 2.6, keep: 0.8, bat: 24, rest: 1.2 };
 
 // A run flown against others. It adds the grid, rivals you can hook, slipstream and relics.
 // Flight itself is untouched. The game and the server's bots both drive this class.
@@ -78,6 +80,7 @@ export class Racer extends Run {
     this.relics = new Uint8Array(this.level.relics.length);
     this.padAt = new Float32Array(this.level.pads.length).fill(-9);
     this.skim = 0;
+    this.batted = -9;
     this.rapid = 0;      // seconds left of a ride down the flood
     this.ridden = false; // one ride, then it takes a new hook to earn another
     this.burn = 0;       // seconds the fire on us still lasts
@@ -102,6 +105,10 @@ export class Racer extends Run {
     }
     for (const wave of this.waves) {
       const { from, to, speed, at, every = Infinity } = wave.plan, since = this.time - at;
+      // Something that tolls is heard by whoever is near enough.
+      const beat = every === Infinity ? 0 : Math.floor(since / every);
+      if (wave.plan.toll && since >= 0 && beat !== wave.beat && this.state === 'running') this.emit('toll', { plan: wave.plan });
+      wave.beat = since < 0 ? undefined : beat;
       wave.s = from + (every === Infinity ? since : since % every) * speed;
       wave.out = since < 0 || wave.s > to;
     }
@@ -166,6 +173,7 @@ export class Racer extends Run {
     this.#draft(dt);
     this.#collect();
     this.#throw();
+    this.#bat();
     this.#skimmed(dt);
     this.#blaze(dt);
     this.#surf(dt);
@@ -346,6 +354,28 @@ export class Racer extends Run {
     });
   }
 
+  // The hands of a clock sweep round on the race clock. They cut your ropes and knock you sideways. You keep most of your
+  // climb, and they never end a run.
+  #bat() {
+    const { flight, level } = this, { position: p, velocity: v } = flight;
+    if (!level.course.hands || this.time - this.batted < HAND.rest) return;
+    for (const { center: [x, y, z], length, width, arms, speed, phase = 0 } of level.course.hands) {
+      if (Math.abs(p.y - y) > HAND.thick) continue;
+      const dx = p.x - x, dz = p.z - z, far = Math.hypot(dx, dz);
+      if (far > length || far < 3) continue;
+      const gap = (Math.PI * 2) / arms, off = (((Math.atan2(-dz, dx) - phase - this.time * speed) % gap) + gap) % gap;
+      if (Math.min(off, gap - off) * far > width / 2 + FLIGHT.RADIUS) continue;
+      this.batted = this.time;
+      for (const side of SIDES) if (flight.hooks[side].active) { flight.release(side); this.emit('release', { side, speed: flight.speed }); }
+      const way = Math.sign(speed);
+      v.set((dz / far) * way * HAND.bat, v.y * HAND.keep, (-dx / far) * way * HAND.bat);
+      this.flow *= 0.5;
+      this.chain = 0;
+      this.emit('bat');
+      return;
+    }
+  }
+
   // Flying low and fast over the floor of a map that rewards it.
   #skimmed(dt) {
     const { skim: zone } = this.level, { flight } = this;
@@ -378,7 +408,7 @@ export class Racer extends Run {
     for (const wave of this.waves) {
       const { length = 60, high = WAVE.high, push = 20, over = 14 } = wave.plan, ahead = this.s - wave.s;
       // You hear it before it has you.
-      if (!wave.out && ahead < WAVE.warn && wave.ahead >= WAVE.warn && ahead > 0) this.emit('swell');
+      if (!wave.out && ahead < WAVE.warn && wave.ahead >= WAVE.warn && ahead > 0) this.emit('swell', { plan: wave.plan });
       wave.ahead = wave.out ? Infinity : ahead;
       const on = !wave.out && ahead > -8 && ahead < length && flight.position.y - (wave.plan.y ?? 0) < high;
       const before = wave.on;
@@ -390,7 +420,7 @@ export class Racer extends Run {
       const deep = (wave.plan.y ?? 0) + (wave.plan.depth ?? 0) + WAVE.crest - flight.position.y;
       if (deep > 0 && flight.velocity.y < 14) flight.velocity.y += WAVE.lift * Math.min(1, deep / 6) * dt;
       this.gain(WAVE.flow * dt);
-      if (before < 1 && wave.on === 1) this.emit('surf');
+      if (before < 1 && wave.on === 1) this.emit('surf', { plan: wave.plan });
     }
   }
 

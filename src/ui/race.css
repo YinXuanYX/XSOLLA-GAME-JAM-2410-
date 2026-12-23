@@ -69,6 +69,7 @@
 .soar-ui .pic[data-biome="neon"] { background: linear-gradient(#0d0a2c, #3a1f6b 45%, #b0388f 78%, #ff7a9c); }
 .soar-ui .pic[data-biome="ember"] { background: linear-gradient(#321426, #8a2f3a 45%, #f0823f 75%, #ffc36b); }
 .soar-ui .pic[data-biome="tide"] { background: linear-gradient(#2aa7d6, #8fdcea 55%, #e6fbf0 80%); }
+.soar-ui .pic[data-biome="clock"] { background: linear-gradient(#2f6d9c, #8fb4c4 34%, #f4b98a 62%, #e9d6d2 78%); }
 .soar-ui .pic[data-biome="gorge"] { background: linear-gradient(#6fa9cf, #f3d3a0 38%, #d9713a 62%, #7a2a1c); }
 .soar-ui .pic[data-biome="atlantis"] { background: radial-gradient(ellipse at 54% -15%, #c3fff2, #209faa 36%, #095278 67%, #061734); }
 .soar-ui .pic[data-biome="cosmos"] { background: linear-gradient(205deg, #0b0d2e, #1b4a72 34%, #4a2a7c 60%, #a03f86 82%, #1a1440); }

@@ -14,7 +14,7 @@ import { readBakes, writeBake } from './bakes.mjs';
 const SKILLS = [['expert', 1], ['good', 0.7], ['casual', 0.4], ['beginner', 0.1]];
 
 // `race` flies by race rules, so a map's pads and rides are tested too.
-export function fly(level, options, { limit = 150, race = Boolean(level.course.race) } = {}) {
+export function fly(level, options, { limit = level.track.length > 5000 ? 240 : 150, race = Boolean(level.course.race) } = {}) {
   const run = race ? new Racer(level, { slot: options.seed % 8 }) : new Run(level), pilot = new Pilot(run, options);
   const line = [], deaths = [], crashes = [], missed = [];
   let gatesHit = 0, syncs = 0, last = null, burst = 0, near = 0, motes = 0;

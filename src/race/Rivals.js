@@ -129,12 +129,14 @@ export class Rivals {
     }
   }
 
-  draw(dt, camera) {
+  // `upAt(s)` says which way is up along the course, for places where the world is turned over.
+  draw(dt, camera, upAt = () => 1) {
     const { crowd } = this, eye = camera.position;
     crowd?.look(camera);
     this.list.forEach((r, i) => {
       const { avatar, ropes, hooks } = r.body, p = r.position, v = r.velocity;
-      const far = p.distanceTo(eye), near = r.shown && far < FAR;
+      const far = p.distanceTo(eye), near = r.shown && far < FAR, over = upAt(r.s) < 0 ? 1 : 0;
+      r.over = Math.abs(over - (r.over ?? over)) < 0.01 ? over : r.over + (over - r.over) * Math.min(1, dt * 6);
       if (r.seen && !r.shown && far < FAR) this.effects.spray(p, r.color, { count: 40, speed: 16, size: 0.26, life: 0.8, gravity: 5, carry: _v.copy(v).multiplyScalar(0.3) });
       for (const side of SIDES) {
         const h = hooks[side], was = h.active;
@@ -161,7 +163,7 @@ export class Rivals {
       r.skip += dt;
       if (r.flags & FLAG.gale && !(r.before & FLAG.gale)) r.spin = true;
       if (r.skip > (crowd ? (seen ? HOLD.find(([beyond]) => far > beyond)?.[1] ?? 0 : UNSEEN) : far < 90 ? 0 : 0.03)) {
-        avatar.update(r.skip, { position: p, velocity: v, yaw: r.now.yaw, hooks, grounded: Boolean(r.flags & FLAG.grounded), flow: r.now.flow, burst: Number(r.spin) });
+        avatar.update(r.skip, { position: p, velocity: v, yaw: r.now.yaw, hooks, grounded: Boolean(r.flags & FLAG.grounded), flow: r.now.flow, burst: Number(r.spin), over: r.over });
         crowd?.pose(i, avatar);
         r.skip = 0;
         r.spin = false;
@@ -180,7 +182,7 @@ export class Rivals {
     return this.list.map((r) => {
       const tag = r.tag ??= { id: r.id, x: 0, y: 0, distance: 0, on: false };
       tag.distance = r.position.distanceTo(camera.position);
-      _v.copy(r.position).y += 1.9 + tag.distance * 0.012;
+      _v.copy(r.position).y += (1.9 + tag.distance * 0.012) * (r.over > 0.5 ? -1 : 1);
       _v.project(camera);
       tag.hit = performance.now() - (r.hitAt ?? -1e9) < 600;
       tag.on = near.includes(r) && _v.z < 1 && Math.abs(_v.x) < 1.05 && Math.abs(_v.y) < 1.05 && tag.distance > 4 && tag.distance < 700;

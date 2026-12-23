@@ -15,10 +15,13 @@ export function fovFor(fov, aspect) {
 export class ChaseCamera {
   constructor(camera) {
     this.camera = camera;
-    this.settings = { sensitivity: 1, invertY: false, fov: 68, shake: 1 };
+    this.settings = { sensitivity: 1, invertY: false, fov: 68, shake: 1, steady: false };
     this.yaw = 0;
     this.pitch = 0;
     this.roll = 0;
+    this.up = 1;     // which way is up for the flyer, -1 in a turnover
+    this.over = 0;   // how far the picture has rolled over to follow, 0 to 1. Never, for those who want it `steady`
+    this.tipped = 0; // and how far the flyer has
     this.lag = new Vector3();
     this.trauma = 0;
     this.kick = 0;
@@ -28,14 +31,18 @@ export class ChaseCamera {
   }
 
   look(dx, dy, k = CAMERA.SENSITIVITY * this.settings.sensitivity) {
-    this.yaw -= dx * k;
-    this.pitch = clamp(this.pitch - dy * k * (this.settings.invertY ? -1 : 1), -CAMERA.PITCH_LIMIT, CAMERA.PITCH_LIMIT);
+    // Upside down, a hand that moves right still has to turn the picture right.
+    const c = Math.cos(this.over * Math.PI), s = Math.sin(this.over * Math.PI), y = dy * (this.settings.invertY ? -1 : 1);
+    this.yaw -= (dx * c + y * s) * k;
+    this.pitch = clamp(this.pitch - (y * c - dx * s) * k, -CAMERA.PITCH_LIMIT, CAMERA.PITCH_LIMIT);
   }
 
   face(yaw, pitch = 0.12) {
     this.yaw = yaw;
     this.pitch = pitch;
     this.roll = 0;
+    this.tipped = this.up < 0 ? 1 : 0;
+    this.over = this.settings.steady ? 0 : this.tipped;
     this.lag.set(0, 0, 0);
   }
 
@@ -46,21 +53,25 @@ export class ChaseCamera {
     const cp = Math.cos(this.pitch), sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     this.aim.set(-sy * cp, Math.sin(this.pitch), -cy * cp);
     _right.set(cy, 0, -sy);
+    const ease = (now, goal) => (Math.abs(goal - now) < 0.002 ? goal : now + (goal - now) * damp(5.5, dt));
+    this.tipped = ease(this.tipped, this.up < 0 ? 1 : 0);
+    this.over = this.settings.steady ? 0 : this.tipped;
+    const flip = Math.cos(this.over * Math.PI);
 
     // The rig trails acceleration a little, so launches push you back in your seat.
     _p.copy(velocity).multiplyScalar(-0.017).clampLength(0, 1.1);
     this.lag.lerp(_p, damp(5, dt));
     const reach = CAMERA.DISTANCE + smoothstep(20, 90, speed) * 0.7 + this.kick * 0.8;
-    _p.copy(position).addScaledVector(_right, CAMERA.SHOULDER);
-    _p.y += CAMERA.HEIGHT;
+    _p.copy(position).addScaledVector(_right, CAMERA.SHOULDER * flip);
+    _p.y += CAMERA.HEIGHT * flip;
     _back.copy(this.aim).multiplyScalar(-1);
     const wall = solids.raycast(_p, _back, reach + 0.6, _hit);
     // Looking up from the ground should lift the camera over the grass, not ram it into your back.
-    const floor = wall && wall.normal.y > 0.55 ? wall.point.y + 0.9 : null;
+    const floor = wall && wall.normal.y * flip > 0.55 ? wall.point.y + 0.9 * flip : null;
     const want = wall && floor === null ? Math.max(1.4, wall.distance - 0.5) : reach;
     this.distance = want < this.distance ? want : this.distance + (want - this.distance) * damp(6, dt);
     this.eye.copy(_p).addScaledVector(_back, this.distance);
-    if (floor !== null) this.eye.y = Math.max(this.eye.y, floor);
+    if (floor !== null) this.eye.y = Math.max(this.eye.y * flip, floor * flip) / flip;
     if (!wall) this.eye.add(this.lag);
 
     const lateral = velocity.dot(_right);
@@ -71,7 +82,7 @@ export class ChaseCamera {
     camera.position.copy(this.eye);
     camera.rotation.set(
       this.pitch + s * 0.055 * noise3(time * 17, 1.3, 0), this.yaw + s * 0.055 * noise3(4.1, time * 17, 0),
-      this.roll + s * 0.07 * noise3(0, 7.7, time * 15), 'YXZ');
+      this.roll * flip + this.over * Math.PI + s * 0.07 * noise3(0, 7.7, time * 15), 'YXZ');
     const fov = this.settings.fov + CAMERA.FOV_KICK * smoothstep(22, 96, speed) + this.kick * 12;
     camera.fov += (fovFor(fov, camera.aspect) - camera.fov) * damp(7, dt);
     camera.updateProjectionMatrix();

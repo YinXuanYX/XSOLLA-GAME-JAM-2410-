@@ -20,6 +20,8 @@ Open http://localhost:3000 in a desktop browser with a mouse, or on a phone or t
 | Restart | R |
 | Pause | Esc |
 
+If a world that turns upside down makes you feel sick, turn on **Keep the view level** in Settings.
+
 ### On a phone or tablet
 
 Hold the red button for the left hook and the blue button for the right hook. Drag anywhere to look, even with a thumb that already holds a hook. The stick steers and Burst launches you where you look. When your thumb rests, aim assist turns the view a little toward the next lantern.
@@ -44,7 +46,7 @@ On Android the game goes full screen when you start a course. iPhone browsers do
 | Moonwake | Crystal cave, aurora and a sky whale |
 | Stormchase | Endless. A storm wall hunts you |
 
-The seven race maps below can be flown alone too, with medals and a ghost.
+The eight race maps below can be flown alone too, with medals and a ghost.
 
 ## Race your friends
 
@@ -70,6 +72,7 @@ Everyone votes for the map and gets ready. The host starts it, or the clock when
 | Vermilion Rush | A red rock canyon in late sun, below an old dam | Let go over the flood to ride through the low rings. Hook a lantern to vault back up |
 | Atlantis | A submerged palace, fighting pits and glowing caves | Chain hooks against the drag, then ride the current to a finish above the waves |
 | Frosting Falls | A candy kingdom above clouds of candyfloss | King Crumble slaps twice. Watch his hand glow, then go over his palm and under the back of it |
+| Hourfall | One day round a clock as tall as a mountain, twice as long as any other map | Whirl round planets, climb the tower, fly upside down through a hanging city, fall through an hourglass |
 
 `npm run dev` includes the race server. To host it, see `server/README.md`. `docs/MULTIPLAYER.md` has the design.
 
@@ -121,7 +124,7 @@ node tools/touch.mjs
 This picks each map from the menu with the keyboard, flies it, and checks the clock, the medal, the ghost and the way back.
 
 ```bash
-node tools/solo.mjs --port 3105    # the seven race maps, or name the ids
+node tools/solo.mjs --port 3105    # the eight race maps, or name the ids
 ```
 
 This measures how long the cover stays up when the map changes, and whether the page stands still behind it, on a computer four times slower. It needs a build to be served.

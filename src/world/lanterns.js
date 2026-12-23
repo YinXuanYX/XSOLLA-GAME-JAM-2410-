@@ -313,11 +313,16 @@ export class Lanterns {
     const reachLimit = Math.min(900, quality.distance, level.sight), fade = reachLimit > 350 ? Math.min(400, reachLimit - 350) : 70;
     for (const l of level.lanterns) {
       const ahead = l.s - run.s;
+      // What a swing holds on to belongs to its map, which draws it. Here it only gets the shaft of light.
+      if (l.swing) {
+        if (!next && l.until > run.s && run.clock - (run.used.get(l) ?? -99) >= 1.4) { next = l; nextSize = l.swing.body * 0.6; level.lanternAt(l, run.clock); }
+        continue;
+      }
       if (Math.abs(ahead) > level.sight) continue;
       if (Math.abs(ahead) > reachLimit && l.home.distanceToSquared(camera.position) > 380 ** 2) continue;
       const i = count++, k = l.index, p = level.lanternAt(l, run.clock);
       const used = run.clock - (run.used.get(l) ?? -99) < 1.4, held = left.lantern === l || right.lantern === l;
-      if (!next && !used && ahead > 6) next = l;
+      if (!next && !used && ahead > 6 && !l.low) next = l;
       const isNext = next === l, distance = p.distanceTo(camera.position);
       heat[k] *= Math.exp(-dt * 3.2);
       grip[k] += (Number(held) - grip[k]) * damp(9, dt);

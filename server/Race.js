@@ -185,7 +185,7 @@ export class Race {
     e.body.out = true;
     if (e.snap) e.snap.flags |= FLAG.finished;
     this.homeAt = now;
-    this.callEnds = Math.min(this.callEnds, now + LAST_CALL_MS);
+    this.callEnds = Math.min(this.callEnds, now + (this.level.course.lastCall ?? LAST_CALL_MS));
     // A faster time can arrive after a slower one. Then the others hear their new place.
     for (const o of [e, ...this.list.filter((o) => o.time > e.time)]) this.emit({ type: 'finish', id: o.id, t: o.time, place: 1 + this.list.filter((p) => p.time !== null && p.time < o.time).length });
   }
@@ -295,12 +295,18 @@ export class Race {
 
 const _at = new Vector3(), _seen = new Vector3();
 
-// The least time in seconds in which each gate can be reached from the grid.
-function quickest(level) {
-  let from = level.spawn, sum = 0;
-  return level.gates.map(({ position }) => {
-    sum += Math.max(0, position.distanceTo(from) - SLOP) / TOP_SPEED;
+// The least time in seconds in which each gate can be reached from the grid. A leap in the line takes no time.
+export function quickest(level) {
+  const { track } = level;
+  let from = level.spawn, last = 0, sum = 0;
+  return level.gates.map(({ position, s }) => {
+    let way = 0;
+    for (const leap of track.leaps) if (leap.s > last && leap.s < s) { way += leap.from.distanceTo(from); from = track.at(leap.s + track.step); }
+    way += position.distanceTo(from);
+    for (const d of level.dials) if (d.s > last && d.to < s) way = Math.min(way, d.position.distanceTo(from) + position.distanceTo(track.at(d.to)));
+    sum += Math.max(0, way - SLOP) / TOP_SPEED;
     from = position;
+    last = s;
     return sum;
   });
 }

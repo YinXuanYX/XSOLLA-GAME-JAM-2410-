@@ -146,6 +146,15 @@ export class Effects {
     mixer.duck(0.25 * (1 - far), 0.5, 1, at);
   }
 
+  // The great bell. It reaches the whole map, late and dull from far away.
+  toll(distance) {
+    const { mixer } = this;
+    const far = unit(distance / 2400, 0.5);
+    const at = this.now + Math.min(1.5, (far * 2400) / 340);
+    mixer.play('toll', { at, gain: 1.5 * (1 - far) ** 2 + 0.12, verb: 0.15 + 0.25 * far });
+    mixer.duck(0.4 * (1 - far) ** 2, 0.4, 1.2, at);
+  }
+
   // 3, 2 and 1 climb and hit harder. Zero lands on everything.
   count(n) {
     const { mixer } = this;

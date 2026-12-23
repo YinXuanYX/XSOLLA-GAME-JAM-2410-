@@ -65,6 +65,7 @@ export class LevelView {
 
     this.#creatures();
     this.decor = LOOKS[biome]?.createDecor?.(level, atmosphere) ?? null;
+    this.hours = LOOKS[biome]?.hours ?? null;
     if (this.decor) {
       this.root.add(this.decor.root);
       this.fx.add(this.decor.fx);

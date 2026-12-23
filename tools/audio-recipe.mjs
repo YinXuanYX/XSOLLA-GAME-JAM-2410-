@@ -60,6 +60,8 @@ export const SOURCES = {
   ...freesound(180328, 'Soft Wind Blowing', 'Aeonemi'),
   ...freesound(332438, 'Rotor done', 'cabled_mess'),
   ...freesound(253628, 'Compressors #2', 'KingBowser'),
+  ...freesound(57070, 'sorana bells_uno_casa', 'dADDoiT'),
+  ...freesound(234268, 'Old Clock Chimes', 'NightVoice'),
   ...freesound(326954, 'Various Slaps', 'BuddyGuyTrask'),
   ...freesound(180764, 'living room clap 14', 'toiletrolltube'),
   ...freesound(398774, 'chips - crunch - with plate rattle', 'Anthousai'),
@@ -91,6 +93,7 @@ export const SOURCES = {
   ...buckley('Starfire', 'starfire', 'library/wp-content/uploads/2026/01/Starfire.mp3'),
   ...buckley('Race The Sun', 'race-the-sun', 'library/wp-content/uploads/2022/04/sb_racethesun.mp3'),
   ...buckley('Tomorrow', 'tomorrow', 'wp-content/audio/sb_tomorrow.mp3'),
+  ...buckley('Terminus', 'terminus', 'library/wp-content/uploads/2021/05/sb_terminus.mp3'),
   ...buckley('Victor Lux', 'victor-lux', 'library/wp-content/uploads/2023/05/VictorLux.mp3'),
   ...buckley('Jubilee', 'jubilee', 'wp-content/audio/sb_jubilee.mp3'),
   ...buckley('Born Of The Sky', 'born-of-the-sky', 'library/wp-content/uploads/2025/08/BornOfTheSky.mp3'),
@@ -189,6 +192,9 @@ export const SOUNDS = {
   marimba: { notes: Object.fromEntries([[65, 'F3'], [72, 'C4'], [79, 'G4'], [89, 'F5'], [96, 'C6']].map(([midi, name]) => [midi, [[`Marimba_hit_Outrigger_${name}_med_01`, 0, 1.4, { hp: 90, fadeOut: 0.9 }]]])) },
   bell: { notes: { 66: [['chimes_F#3_p_rr1', 0, 4, { fadeOut: 2.6 }]] } },
 
+  // One stroke from a bell tower in Tuscany, slowed until the bell weighs forty tons. Its strike note is a B, like the song's.
+  toll: { loud: -11, takes: [[[57070, 1.06, 5.1, { rate: 0.45, hp: 40, fadeOut: 6 }], ['gong_2_f', 0.02, 3.4, { gain: -8, rate: 0.5, lp: 420, fadeOut: 4 }]]] },
+
   // What each place sounds like when you stand still in it.
   placeDawn: { loop: 9, cross: 1.2, loud: -20, takes: [[[427085, 3.9, 10.3, { hp: 200 }]]] },
   placeStorm: { loop: 9, cross: 1.2, loud: -20, takes: [[[427549, 5.8, 10.3, { hp: 80 }]]] },
@@ -198,6 +204,8 @@ export const SOUNDS = {
   placeTide: { loop: 8, cross: 1.4, loud: -20, takes: [[[372020, 18, 9.5, { hp: 80 }]]] },
   // A rotor close to the microphone and the upper hum of a cooling plant: the engines of a very big ship.
   placeCosmos: { loop: 9, cross: 1.2, loud: -20, takes: [[[332438, 0.8, 10.3], [253628, 6, 10.3, { gain: 12, hp: 230 }]]] },
+  // A wall clock over a hundred years old, slowed to the pace of a tower's, in the evening wind. The loop is three swings of its pendulum.
+  placeClock: { loop: 5.137, cross: 0.5, loud: -20, takes: [[[234268, 0.02, 3.4, { gain: 16, rate: 0.6, hp: 120 }], [180328, 0.1, 5.7, { gain: -9, hp: 60 }]]] },
   // Soft wind, chimes on it from a long way off, and soda that never stops rising.
   placeCandy: { loop: 12, cross: 1.2, loud: -20, takes: [[[180328, 0.1, 8.7, { hp: 60, fadeOut: 2.2 }], [180328, 1.9, 6.9, { hp: 60, at: 6.4, fadeIn: 1.6 }], [398495, 8.5, 13.3, { gain: -1, hp: 900, lp: 4200 }], [411761, 5.6, 13.3, { gain: -10, hp: 260 }]]] },
 };
@@ -216,6 +224,8 @@ export const MUSIC = {
   gorge: { source: 'Race The Sun', from: 40.1, to: 272, fadeIn: 0.3 },
   // From the run up into its first big chord to the end of its last one.
   candy: { source: 'Tomorrow', from: 12.72, to: 150.4, fadeIn: 0.1 },
+  // Two bars before the drums come in.
+  clock: { source: 'Terminus', from: 20.83, to: 258.8, fadeIn: 0.4 },
   // The closing bars of three pieces and the quiet end of a fourth, for how well it went.
   triumph: { source: 'Victor Lux', from: 189.36, to: 202, then: 'menu' },
   success: { source: 'Jubilee', from: 116.9, to: 133.5, then: 'menu' },
