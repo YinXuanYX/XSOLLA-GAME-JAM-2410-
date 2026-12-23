@@ -116,6 +116,7 @@ void main() {
 export class CloudDome {
   constructor(horizon = TEETH) {
     this.horizon = horizon;
+    this.volume = cloudVolume();
     this.root = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       uniforms: { ...ATMOS, tSky: { value: null }, uUnproject: { value: new THREE.Matrix4() } },
       vertexShader: `uniform mat4 uUnproject; varying vec3 vDir;
@@ -152,7 +153,7 @@ export class CloudDome {
     const w = this.wide, h = w / 4, strips = Math.max(4, h / 64), options = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, wrapS: THREE.RepeatWrapping, magFilter: THREE.LinearFilter };
     const raw = new THREE.WebGLRenderTarget(w, h, { ...options, minFilter: THREE.LinearFilter });
     this.target = new THREE.WebGLRenderTarget(w, h, { ...options, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true });
-    const pass = new Pass(march(this.horizon), { ...ATMOS, tVolume: cloudVolume(), uStrip: new THREE.Vector2(), uSteps: this.steps, uLit: new THREE.Vector3(...mood.cloudLit), uShade: new THREE.Vector3(...mood.cloudShade) });
+    const pass = new Pass(march(this.horizon), { ...ATMOS, tVolume: this.volume, uStrip: new THREE.Vector2(), uSteps: this.steps, uLit: new THREE.Vector3(...mood.cloudLit), uShade: new THREE.Vector3(...mood.cloudShade) });
     const was = renderer.getRenderTarget();
     // In strips, so a slow GPU never sits on one long draw.
     for (let i = 0; i < strips; i++) {

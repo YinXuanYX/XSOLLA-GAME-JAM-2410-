@@ -12,16 +12,17 @@ import { seafloor } from './seafloor.js';
 import { Flotsam, beachPlants, figCrown } from './shore.js';
 import { CloudDome } from './sky.js';
 import { Water } from './water.js';
+import { made } from '../../../core/made.js';
 
 // Everything the player cannot touch: sea, sky, plants, falls and animals.
 // Low and the rest share almost nothing here, so each side is only built when it is first asked for.
 export function createDecor(level) {
-  const root = new Group(), fx = new Group(), chart = drawChart(level), lit = lightChart(chart, look.mood.sunDir);
+  const root = new Group(), fx = new Group(), chart = made('bay chart', () => drawChart(level)), lit = made('bay light', () => lightChart(chart, look.mood.sunDir));
   const sky = new CloudDome(), spray = new Spray(), jets = new Jets(level), rides = new Rides(level), falls = new Falls(level), life = new Life(), shared = [sky, spray, jets, rides, falls, life];
   root.add(sky.root, rides.root, life.root);
   fx.add(spray.root, jets.root, rides.fx, falls.root, life.fx);
-  let full = null, lite = null, plants = null, shadow = null, light = false;
-  const planted = () => (plants ??= sow(level.placements, [...beachPlants(), ...figCrown()]));
+  let full = null, lite = null, shadow = null, light = false;
+  const planted = () => made('bay plants', () => sow(level.placements, [...beachPlants(), ...figCrown()]));
 
   const build = () => {
     const floor = seafloor(chart), water = new Water(chartTexture(chart, lit)), horizon = new Horizon(), jungle = new Jungle([...planted(), ...sow(horizon.planted)]), flotsam = new Flotsam(), near = new Group();
@@ -35,7 +36,7 @@ export function createDecor(level) {
     root, fx,
     setQuality(q) {
       light = q.light;
-      if (light && !lite) { lite = new Lite(level, chart, lit, planted()); root.add(lite.root); fx.add(lite.fx); }
+      if (light && !lite) { lite = new Lite(level, chart, lit, planted); root.add(lite.root); fx.add(lite.fx); }
       if (!light && !full) full = build();
       if (lite) lite.root.visible = lite.fx.visible = light;
       if (full) full.near.visible = full.water.mesh.visible = !light;

@@ -8,6 +8,7 @@ import { crude } from '../lagoon/sdf.js';
 import { paint } from './craft.js';
 import { chunk } from './land.js';
 import { rock } from './rock.js';
+import { made } from '../../../core/made.js';
 
 // Low and Ultra Low. Light, haze and the colours of the beds are worked out per corner, and the one texture read lays
 // the bands of the stone over them. Land further off than NEAR comes from one merged, crude copy.
@@ -84,31 +85,35 @@ export const openWater = () => (open ??= new THREE.ShaderMaterial({
     }`,
 }));
 
+function landBlocks(level, far) {
+  const groups = new Map(), v = new THREE.Vector3(), n = new THREE.Vector3(), normal = new THREE.Matrix3();
+  const put = (g, matrix, sphere) => {
+    const [x, y, z] = sphere ? sphere.center.toArray() : v.setFromMatrixPosition(matrix).toArray(), key = sphere ? `${x < -30 ? 'a' : 'b'}${Math.floor(z / 700)}` : `far${Math.floor((Math.atan2(x, z) / Math.PI + 1) * 2)}`;
+    if (!groups.has(key)) groups.set(key, { pos: [], nor: [], col: [], hold: [], idx: [] });
+    const out = groups.get(key), base = out.pos.length / 3, { position: p, normal: q, color: c } = g.attributes, mark = sphere ? [x, y, z, sphere.radius] : [0, 0, 0, 0];
+    normal.getNormalMatrix(matrix);
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(matrix); n.fromBufferAttribute(q, i).applyMatrix3(normal).normalize(); out.pos.push(v.x, v.y, v.z); out.nor.push(n.x * 127, n.y * 127, n.z * 127, 0); for (let k = 0; k < 4; k++) out.col.push(c.array[i * 4 + k]); out.hold.push(...mark); }
+    for (let i = 0; i < g.index.count; i++) out.idx.push(base + g.index.getX(i));
+  };
+  for (const { prefab: p, matrix, item } of level.placements) {
+    const land = /^(gorge|wash)(\d+)$/.exec(p.name);
+    if (land) put(chunk(land[1], Number(land[2]), 4), matrix, item.sphere);
+    else if (p.meshes[0]?.kind === 'sandstone') put(coarse(p, 9), matrix, item.sphere);
+  }
+  for (const { prefab: p, matrix } of far) put(coarse(p, 16), matrix, null);
+  return [...groups.values()].map((g) => {
+    const b = new THREE.BufferGeometry();
+    b.setAttribute('position', new THREE.Float32BufferAttribute(g.pos, 3)); b.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(g.nor), 4, true)); b.setAttribute('color', new THREE.BufferAttribute(Uint8Array.from(g.col), 4, true)); b.setAttribute('aHold', new THREE.Float32BufferAttribute(g.hold, 4)); b.setIndex(g.idx);
+    b.computeBoundingSphere();
+    return b;
+  });
+}
+
 // Every place the player can see but not reach, in a few pieces.
 export class LiteLand {
   constructor(level, far) {
     this.root = new THREE.Group();
-    const groups = new Map(), v = new THREE.Vector3(), n = new THREE.Vector3(), normal = new THREE.Matrix3();
-    const put = (g, matrix, sphere) => {
-      const [x, y, z] = sphere ? sphere.center.toArray() : v.setFromMatrixPosition(matrix).toArray(), key = sphere ? `${x < -30 ? 'a' : 'b'}${Math.floor(z / 700)}` : `far${Math.floor((Math.atan2(x, z) / Math.PI + 1) * 2)}`;
-      if (!groups.has(key)) groups.set(key, { pos: [], nor: [], col: [], hold: [], idx: [] });
-      const out = groups.get(key), base = out.pos.length / 3, { position: p, normal: q, color: c } = g.attributes, mark = sphere ? [x, y, z, sphere.radius] : [0, 0, 0, 0];
-      normal.getNormalMatrix(matrix);
-      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(matrix); n.fromBufferAttribute(q, i).applyMatrix3(normal).normalize(); out.pos.push(v.x, v.y, v.z); out.nor.push(n.x * 127, n.y * 127, n.z * 127, 0); for (let k = 0; k < 4; k++) out.col.push(c.array[i * 4 + k]); out.hold.push(...mark); }
-      for (let i = 0; i < g.index.count; i++) out.idx.push(base + g.index.getX(i));
-    };
-    for (const { prefab: p, matrix, item } of level.placements) {
-      const land = /^(gorge|wash)(\d+)$/.exec(p.name);
-      if (land) put(chunk(land[1], Number(land[2]), 4), matrix, item.sphere);
-      else if (p.meshes[0]?.kind === 'sandstone') put(coarse(p, 9), matrix, item.sphere);
-    }
-    for (const { prefab: p, matrix } of far) put(coarse(p, 16), matrix, null);
-    this.owned = [...groups.values()].map((g) => {
-      const b = new THREE.BufferGeometry();
-      b.setAttribute('position', new THREE.Float32BufferAttribute(g.pos, 3)); b.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(g.nor), 4, true)); b.setAttribute('color', new THREE.BufferAttribute(Uint8Array.from(g.col), 4, true)); b.setAttribute('aHold', new THREE.Float32BufferAttribute(g.hold, 4)); b.setIndex(g.idx);
-      b.computeBoundingSphere();
-      return b;
-    });
+    this.owned = made('canyon lite', () => landBlocks(level, far));
     this.meshes = this.owned.map((g) => { const mesh = new THREE.Mesh(g, plain('sandstone', false, { hold: true })); mesh.matrixAutoUpdate = false; this.root.add(mesh); return mesh; });
   }
 

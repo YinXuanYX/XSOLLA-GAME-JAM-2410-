@@ -123,6 +123,13 @@ This picks each map from the menu with the keyboard, flies it, and checks the cl
 node tools/solo.mjs --port 3105    # the six race maps, or name the ids
 ```
 
+This measures how long the cover stays up when the map changes, and whether the page stands still behind it, on a computer four times slower. It needs a build to be served.
+
+```bash
+npx vite build && npx vite preview --port 3105
+node tools/switch.mjs 7 9 --cpu 4
+```
+
 ## Checking the races
 
 ```bash

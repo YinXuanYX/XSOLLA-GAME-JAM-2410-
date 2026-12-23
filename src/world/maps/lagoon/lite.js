@@ -7,10 +7,11 @@ import { SHOALS } from './bay.js';
 import { AREA, sampleChart } from './chart.js';
 import { spots } from './distance.js';
 import { grow } from './jungle.js';
-import { FAR } from './karst.js';
+import { BARE, FAR } from './karst.js';
 import { leafMaterial, rockMaterial } from './paint.js';
 import { clamp, coarsen, smooth } from './sdf.js';
 import { smallTile } from './tiles.js';
+import { made } from '../../../core/made.js';
 
 // Low and Ultra Low. The sea is a handful of big triangles that read depth, shore and light from one small picture of the
 // bay. Plants are solid clumps, merged by stretch. Rock further off than FAR is drawn from one merged, crude copy.
@@ -66,7 +67,7 @@ function crude(name, box) {
   const key = `${name}/${box}`;
   if (crudes.has(key)) return crudes.get(key);
   const p = prefab(name), g = coarsen(p.geometry, box), area = new Float32Array(g.uv.length / 2);
-  for (const [kind, { elements: e }] of grow(p, p.bare)) { const at = g.where(e[12], e[13], e[14]); if (at !== undefined) area[at] += (kind.startsWith('tree') ? 14 : kind === 'root' ? 0 : 3) * e[0] ** 2 + 2; }
+  for (const [kind, { elements: e }] of grow(p, BARE[name])) { const at = g.where(e[12], e[13], e[14]); if (at !== undefined) area[at] += (kind.startsWith('tree') ? 14 : kind === 'root' ? 0 : 3) * e[0] ** 2 + 2; }
   g.green = area.map((v, i) => (g.position[i * 3 + 1] < 5 ? 0 : clamp(Math.max((v / (box * box)) * 0.95, smooth(0.22, 0.6, g.normal[i * 3 + 1]) * 0.85))));
   crudes.set(key, g);
   return g;
@@ -143,13 +144,56 @@ class Leaves {
 }
 const chance = (e, k = 1) => Math.abs(Math.sin(e[12] * 12.99 * k + e[13] * 39.4 + e[14] * 78.2) * 43758.5) % 1;
 
+function leafBands(plants) {
+  const bands = new Map(), at = (z) => { const k = bandOf(z); if (!bands.has(k)) bands.set(k, new Leaves()); return bands.get(k); };
+  for (const c of clumps(plants, 7.8)) {
+    const seed = chance([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, c.x, c.y, c.z]), hue = (seed * 7.3) % 1, o = [c.x, c.y, c.z], g = at(c.z);
+    if (!c.tree) { g.lump(o, 0, c.r * 0.18, 0, c.r, 0.82, seed, hue); continue; }
+    const tall = 6.6 * c.size, lean = (seed - 0.5) * 2;
+    g.stem(o, [lean, tall, lean * 0.6], 0.24 * c.size, seed);
+    g.lump(o, lean, tall + c.r * 0.12, lean * 0.6, c.r, 0.48, seed, hue);
+    if (seed < 0.4) g.lump(o, lean + c.r * 0.6 * Math.cos(seed * 50), tall - c.r * 0.22, lean * 0.6 + c.r * 0.6 * Math.sin(seed * 50), c.r * 0.7, 0.52, hue, seed);
+  }
+  for (const [kind, e] of plants) if (kind.startsWith('palm')) { const s = Math.hypot(e[0], e[1], e[2]); at(e[14]).palm([e[12], e[13], e[14]], 9.6 * s, s * 1.1, chance(e)); }
+  return [...bands].map(([key, g]) => [key, g.build()]);
+}
+
+// Every rock of the bay, near ones included, plus the ones nobody ever reaches.
+function rockChunks(level) {
+  const chunks = new Map(), v = new THREE.Vector3(), n = new THREE.Vector3(), q = new THREE.Matrix3();
+  const put = (name, matrix, sphere, box) => {
+    const z = matrix.elements[14], key = Math.floor((z + 5000) / 850);
+    if (!chunks.has(key)) chunks.set(key, { pos: [], nor: [], uv: [], hold: [], green: [], idx: [] });
+    const g = chunks.get(key), rock = crude(name, box), first = g.pos.length / 3, hold = sphere ? [sphere.center.x, sphere.center.y, sphere.center.z, sphere.radius] : [0, 0, 0, 0];
+    q.getNormalMatrix(matrix);
+    rock.green.forEach((green, i) => { v.fromArray(rock.position, i * 3).applyMatrix4(matrix); n.fromArray(rock.normal, i * 3).applyMatrix3(q).normalize(); g.pos.push(v.x, v.y, v.z); g.nor.push(n.x * 127, n.y * 127, n.z * 127, 0); g.uv.push(Math.min(1, rock.uv[i * 2] * 1.15), rock.uv[i * 2 + 1]); g.hold.push(...hold); g.green.push(green); });
+    for (const i of rock.index) g.idx.push(first + i);
+    // Woods on the skyline.
+    const crowns = clumps(grow(prefab(name), BARE[name]).map(([k, m]) => [k, m.elements]), box * 1.45);
+    for (const c of crowns) {
+      if (c.r < box * 0.68) continue;
+      const { pts, idx: li } = lumps()[Math.floor(chance([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, c.x, c.y, c.z]) * 6.99)], base = g.pos.length / 3, r = c.r * (c.tree ? 0.72 : 0.62);
+      for (const [a, b, d] of pts) { v.set(c.x + a * r, c.y + (c.tree ? 5 : 0.6) + b * r * 0.75, c.z + d * r).applyMatrix4(matrix); n.set(a, b + 0.5, d).applyMatrix3(q).normalize(); g.pos.push(v.x, v.y, v.z); g.nor.push(n.x * 127, n.y * 127, n.z * 127, 0); g.uv.push(2, 0); g.hold.push(...hold); g.green.push(1); }
+      for (const i of li) g.idx.push(base + i);
+    }
+  };
+  for (const { prefab: p, matrix, item } of level.placements) if (p.meshes[0]?.kind === 'karst') put(p.name, matrix, item.sphere, /^mountain/.test(p.name) ? 13.5 : 10.8);
+  for (const { name, matrix } of spots()) put(name, matrix, null, 15);
+  return [...chunks.values()].map((g) => {
+    const b = new THREE.BufferGeometry();
+    b.setAttribute('position', new THREE.Float32BufferAttribute(g.pos, 3)); b.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(g.nor), 4, true)); b.setAttribute('uv', new THREE.Float32BufferAttribute(g.uv, 2));
+    b.setAttribute('aHold', new THREE.Float32BufferAttribute(g.hold, 4)); b.setAttribute('aGreen', new THREE.Float32BufferAttribute(g.green, 1)); b.setIndex(g.idx);
+    return b;
+  });
+}
+
 export class Lite {
   constructor(level, chart, lit, plants) {
     this.root = new THREE.Group();
     this.fx = new THREE.Group();
     this.owned = [];
     this.bands = [];
-    this.water = new THREE.ShaderMaterial({ uniforms: { ...ATMOS, tTile: { value: smallTile() }, tBay: { value: bayTexture(chart, lit) }, uArea: { value: new THREE.Vector4(...AREA) } }, vertexShader: SEA_VERT, fragmentShader: SEA_FRAG });
+    this.water = new THREE.ShaderMaterial({ uniforms: { ...ATMOS, tTile: { value: smallTile() }, tBay: { value: made('bay picture', () => bayTexture(chart, lit)) }, uArea: { value: new THREE.Vector4(...AREA) } }, vertexShader: SEA_VERT, fragmentShader: SEA_FRAG });
     const sea = new THREE.PlaneGeometry(13000, 13000, 20, 20).rotateX(-Math.PI / 2).translate(0, 0, -1500);
     this.#add(this.fx, sea, this.water, null, -20);
     // Dry sand, straight from the collision mesh, with the shade of the rocks on it.
@@ -162,8 +206,8 @@ export class Lite {
     });
     this.leaves = leafMaterial(FAR + 20);
     this.rock = rockMaterial(true);
-    this.#plant(plants);
-    this.#bay(level);
+    for (const [key, g] of made('bay leaves', () => leafBands(plants()))) this.#add(this.root, g, this.leaves, [key]);
+    for (const g of made('bay rocks', () => rockChunks(level))) this.#add(this.root, g, this.rock);
   }
 
   #add(parent, geometry, material, bands = null, order = 0) {
@@ -176,49 +220,6 @@ export class Lite {
     parent.add(mesh);
     this.owned.push(geometry);
     return mesh;
-  }
-
-  #plant(plants) {
-    const bands = new Map(), at = (z) => { const k = bandOf(z); if (!bands.has(k)) bands.set(k, new Leaves()); return bands.get(k); };
-    for (const c of clumps(plants, 7.8)) {
-      const seed = chance([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, c.x, c.y, c.z]), hue = (seed * 7.3) % 1, o = [c.x, c.y, c.z], g = at(c.z);
-      if (!c.tree) { g.lump(o, 0, c.r * 0.18, 0, c.r, 0.82, seed, hue); continue; }
-      const tall = 6.6 * c.size, lean = (seed - 0.5) * 2;
-      g.stem(o, [lean, tall, lean * 0.6], 0.24 * c.size, seed);
-      g.lump(o, lean, tall + c.r * 0.12, lean * 0.6, c.r, 0.48, seed, hue);
-      if (seed < 0.4) g.lump(o, lean + c.r * 0.6 * Math.cos(seed * 50), tall - c.r * 0.22, lean * 0.6 + c.r * 0.6 * Math.sin(seed * 50), c.r * 0.7, 0.52, hue, seed);
-    }
-    for (const [kind, e] of plants) if (kind.startsWith('palm')) { const s = Math.hypot(e[0], e[1], e[2]); at(e[14]).palm([e[12], e[13], e[14]], 9.6 * s, s * 1.1, chance(e)); }
-    for (const [key, g] of bands) this.#add(this.root, g.build(), this.leaves, [key]);
-  }
-
-  // Every rock of the bay, near ones included, plus the ones nobody ever reaches.
-  #bay(level) {
-    const chunks = new Map(), v = new THREE.Vector3(), n = new THREE.Vector3(), q = new THREE.Matrix3();
-    const put = (name, matrix, sphere, box) => {
-      const z = matrix.elements[14], key = Math.floor((z + 5000) / 850);
-      if (!chunks.has(key)) chunks.set(key, { pos: [], nor: [], uv: [], hold: [], green: [], idx: [] });
-      const g = chunks.get(key), rock = crude(name, box), first = g.pos.length / 3, hold = sphere ? [sphere.center.x, sphere.center.y, sphere.center.z, sphere.radius] : [0, 0, 0, 0];
-      q.getNormalMatrix(matrix);
-      rock.green.forEach((green, i) => { v.fromArray(rock.position, i * 3).applyMatrix4(matrix); n.fromArray(rock.normal, i * 3).applyMatrix3(q).normalize(); g.pos.push(v.x, v.y, v.z); g.nor.push(n.x * 127, n.y * 127, n.z * 127, 0); g.uv.push(Math.min(1, rock.uv[i * 2] * 1.15), rock.uv[i * 2 + 1]); g.hold.push(...hold); g.green.push(green); });
-      for (const i of rock.index) g.idx.push(first + i);
-      // Woods on the skyline.
-      const crowns = clumps(grow(prefab(name), prefab(name).bare).map(([k, m]) => [k, m.elements]), box * 1.45);
-      for (const c of crowns) {
-        if (c.r < box * 0.68) continue;
-        const { pts, idx: li } = lumps()[Math.floor(chance([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, c.x, c.y, c.z]) * 6.99)], base = g.pos.length / 3, r = c.r * (c.tree ? 0.72 : 0.62);
-        for (const [a, b, d] of pts) { v.set(c.x + a * r, c.y + (c.tree ? 5 : 0.6) + b * r * 0.75, c.z + d * r).applyMatrix4(matrix); n.set(a, b + 0.5, d).applyMatrix3(q).normalize(); g.pos.push(v.x, v.y, v.z); g.nor.push(n.x * 127, n.y * 127, n.z * 127, 0); g.uv.push(2, 0); g.hold.push(...hold); g.green.push(1); }
-        for (const i of li) g.idx.push(base + i);
-      }
-    };
-    for (const { prefab: p, matrix, item } of level.placements) if (p.meshes[0]?.kind === 'karst') put(p.name, matrix, item.sphere, /^mountain/.test(p.name) ? 13.5 : 10.8);
-    for (const { name, matrix } of spots()) put(name, matrix, null, 15);
-    for (const g of chunks.values()) {
-      const b = new THREE.BufferGeometry();
-      b.setAttribute('position', new THREE.Float32BufferAttribute(g.pos, 3)); b.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(g.nor), 4, true)); b.setAttribute('uv', new THREE.Float32BufferAttribute(g.uv, 2));
-      b.setAttribute('aHold', new THREE.Float32BufferAttribute(g.hold, 4)); b.setAttribute('aGreen', new THREE.Float32BufferAttribute(g.green, 1)); b.setIndex(g.idx);
-      this.#add(this.root, b, this.rock);
-    }
   }
 
   setQuality() { this.reach = Math.ceil((FAR + 20) / BAND); this.here = null; }

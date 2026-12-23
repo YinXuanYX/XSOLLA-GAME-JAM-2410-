@@ -1,6 +1,15 @@
 import { fbm3, noise3, rng } from '../../setpieces/util.js';
 import { carve, clamp, crude, finish, mix, openness, smax, smin, smooth } from './sdf.js';
 
+// Where nothing grows, because the player flies there.
+export const BARE = {
+  needle: (p) => Math.hypot(p.x, p.y - 30) < 27 && Math.abs(p.z) < 24,
+  gateArch: (p) => Math.abs(p.x) < 38 && p.y < 57,
+  span: (p) => Math.abs(p.x) < 36 && p.y < 26,
+  throne: (p) => Math.hypot(p.x, p.z) < 24 && p.y > 29,
+  startRock: (p) => Math.hypot(p.x, p.z + 3) < 22 && p.y < 26,
+};
+
 // Slow bulges belong to the rough shape. The rest is relief, metres in or out: a few deep chimneys, flutes that come
 // and go, and beds that step back into ledges and hang over the one below.
 const REACH = 4.6;

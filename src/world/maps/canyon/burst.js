@@ -10,6 +10,7 @@ import { PLUG } from './lite.js';
 import { frontOf, gorgeOf } from './river.js';
 import { gorge } from './route.js';
 import { Puffs } from './spray.js';
+import { made } from '../../../core/made.js';
 
 const STRAIN = 7;   // seconds in which the dam cracks before it goes
 const _p = new THREE.Vector3(), _r = new THREE.Vector3(), _t = new THREE.Vector3();
@@ -36,7 +37,7 @@ export class Burst {
         .replace('#include <begin_vertex>', 'vec3 transformed = aHeart.xyz + turned * (position - aHeart.xyz) + aFly.xyz * age + vec3(0.0, -11.0 * age * age, 0.0);');
     };
     stone.customProgramCacheKey = () => 'canyon-plug';
-    this.plug = new THREE.Mesh(plug(), stone);
+    this.plug = new THREE.Mesh(made('dam plug', plug), stone);
     this.plug.receiveShadow = true;
     this.plug.frustumCulled = false;
     this.root.add(this.plug);
