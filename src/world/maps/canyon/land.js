@@ -180,6 +180,8 @@ const inMouth = (x, z) => x > MOUTH_BOX[0] && x < MOUTH_BOX[2] && z > MOUTH_BOX[
 // ---- Sheets ----
 function columns(from, to, stepAt) { const list = [from]; while (list.at(-1) < to) list.push(list.at(-1) + stepAt(list.at(-1))); return list; }
 const PER = 32;   // columns in a chunk
+// Further back than this the shore of the lake comes close to the start.
+export const WASH_FROM = 118;
 // The slot's share of the mesa ends where the gorge's begins.
 const beyond = (x, z) => { if (x < -200 || z > -940) return false; const { a, r } = beside(gorge, x, z, DAM_AT - 60, DAM_AT + 560); return Math.abs(r) < gorgeWidth(a) + 40; };
 const SHEETS = {
@@ -190,7 +192,7 @@ const SHEETS = {
   },
   wash: {
     axis: wash, rows: WASH_ROWS, at: (a, side, name, t, frame, j) => washRow(a, side, j, name, t, frame), hole: (x, y, z) => inMouth(x, z) || beyond(x, z),
-    columns: () => columns(0, MOUTH_AT + 34, (a) => (a < DIVE_AT - 80 ? 4.6 : 2.2)),
+    columns: () => columns(WASH_FROM, MOUTH_AT + 34, (a) => (a < DIVE_AT - 80 ? 4.6 : 2.2)),
   },
 };
 

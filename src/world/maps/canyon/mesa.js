@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry } from 'three';
 import { smoothstep } from '../../../core/noise.js';
-import { MOUTH_BOX, RIVER, mesaAt } from './land.js';
+import { MOUTH_BOX, RIVER, WASH_FROM, mesaAt } from './land.js';
 import { DIVE_AT, FINISH_AT, MOUTH_AT, beside, gorge, wash } from './route.js';
 
 // The high ground nobody flies over: large cells between the canyons and out to the horizon, with holes where the
@@ -16,7 +16,7 @@ export function mesaTop() {
     if (!known.has(key)) {
       const g = beside(gorge, x, z), inGorge = Math.abs(g.r) < RIVER.wall(g.a) + 42, w = beside(wash, x, z);
       const [x0, z0, x1, z1] = MOUTH_BOX;
-      known.set(key, inGorge || (x > x0 && x < x1 && z > z0 && z < z1) || (w.a > 4 && w.a < MOUTH_AT + 20 && Math.abs(w.r) < (w.a < DIVE_AT - 90 ? 140 : 62)));
+      known.set(key, inGorge || (x > x0 && x < x1 && z > z0 && z < z1) || (w.a > WASH_FROM + 6 && w.a < MOUTH_AT + 20 && Math.abs(w.r) < (w.a < DIVE_AT - 90 ? 140 : 62)));
     }
     return known.get(key);
   };

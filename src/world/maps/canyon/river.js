@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { ATMOS, LIGHT_AIR_GLSL, SKY_GLSL } from '../../../render/atmosphere.js';
+import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
 import { detailTexture } from '../../../render/textures.js';
 import { clamp, lerp, smoothstep } from '../../../core/noise.js';
+import { AIR } from '../lagoon/paint.js';
 import { SKY_LOOKUP } from '../lagoon/sky.js';
 import { smallTile, tiles } from '../lagoon/tiles.js';
 import { sunAt } from './daylight.js';
@@ -146,7 +147,8 @@ void main() {
   float here = texture2D(tLinear, uv).r, through = max(here - dist, 0.0);
   vec2 push = (viewMatrix * vec4(N.x, 0.0, N.z, 0.0)).xy * min(1.0, through * 0.2) * clamp(6.0 / dist, 0.010, 0.10), ruv = clamp(uv + push, 0.001, 0.999);
   float there = texture2D(tLinear, ruv).r; if (there < dist) { ruv = uv; there = here; }
-  float path = max(there - dist, 0.0), depth = path * max(-rayAt(ruv).y, 0.02);
+  // Toward the open lake the bed drops out of sight. The sheet that stands for the lake begins at 250, just below this one.
+  float path = max(there - dist, 0.0) + 45.0 * smoothstep(150.0, 245.0, vW.z), depth = path * max(-rayAt(ruv).y, 0.02);
   float lit = sunOn(vW, land.r), sky = land.g;
   // Snowmelt green over sand the colour of the walls.
   float steep = min(path, depth * 2.4 + 0.8);
@@ -191,11 +193,12 @@ void main() {
   vec3 froth = mix(vec3(0.80, 0.84, 0.84), vec3(0.86, 0.72, 0.58), mud) * (uSunCol * 0.17 * mix(0.14, 1.0, lit) * (0.55 + 0.6 * max(dot(N, uSunDir), 0.0)) + uMid * 0.55 * mix(0.35, 1.0, sky)) * mix(mix(0.72, 1.12, lace), mix(0.62, 1.45, smoothstep(0.2, 0.9, lace)), mud);
   froth *= 1.0 + 0.55 * white * mud;
   col = mix(col, froth, clamp(foam, 0.0, 0.95));
-  gl_FragColor = vec4(applyAir(col, cameraPosition, ray), 1.0);
+  // Far out it gives way to the open lake.
+  float shore = abs(vFlow.w * 2.0 - 1.0);
+  gl_FragColor = vec4(applyAir(col, cameraPosition, ray), 1.0 - smoothstep(0.86, 0.985, max(vFlow.z, shore * step(0.79, vFlow.z))));
 }`;
 
-const LOW_VERT = VERT.replace('void main() {', `varying vec4 vAir; uniform vec3 uRange, uFogParams; ${LIGHT_AIR_GLSL.replace(/uniform[^;]*uClock;/, 'uniform vec3 uSunDir, uZenith, uMid, uHorizon, uAirGlow;')}\nvoid main() {`)
-  .replace(/}$/, 'vec3 ray = vW - cameraPosition; float d = length(ray), haze = mix(min(0.75, d * uFogParams.x * 0.78), 1.0, smoothstep(uRange.x, uRange.y, d)); vAir = vec4(lightAir(ray / d) * haze, 1.0 - haze);\n}');
+const LOW_VERT = VERT.replace('void main() {', `varying vec4 vAir; ${AIR.replace(', uClock;', ';')}\nvoid main() {`).replace(/}$/, 'vAir = air(vW);\n}');
 const LOW_FRAG = /* glsl */ `
 varying vec3 vW, vFlood, vUp; varying vec4 vFlow, vAir; varying vec2 vWay;
 uniform sampler2D tTile, tChart; uniform vec3 uClock, uSunDir, uSunCol, uHorizon, uMid;
@@ -231,7 +234,7 @@ export class River {
         ...this.shared, tWaves: { value: waves }, tLight: { value: light }, tDetail: { value: detailTexture() }, tSky: { value: null }, tScene: { value: null }, tLinear: { value: null }, tShadow: { value: null },
         uScreen: { value: new THREE.Vector2(1, 1) }, uViewProj: { value: new THREE.Matrix4() }, uRayMat: { value: new THREE.Matrix4() }, uShadowMat: { value: new THREE.Matrix4() }, uMarch: { value: 16 }, uShadowOn: { value: 0 },
       };
-      this.mesh = new THREE.Mesh(ribbon(q.light ? 9 : 3, q.light ? 10 : 22), new THREE.ShaderMaterial({ uniforms, vertexShader: q.light ? LOW_VERT : VERT, fragmentShader: q.light ? LOW_FRAG : FRAG }));
+      this.mesh = new THREE.Mesh(ribbon(q.light ? 9 : 3, q.light ? 10 : 22), new THREE.ShaderMaterial({ uniforms, transparent: !q.light, vertexShader: q.light ? LOW_VERT : VERT, fragmentShader: q.light ? LOW_FRAG : FRAG }));
       this.mesh.frustumCulled = false;
       this.mesh.renderOrder = -20;
       this.root.add(this.mesh);

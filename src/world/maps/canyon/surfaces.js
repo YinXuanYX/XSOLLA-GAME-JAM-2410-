@@ -1,4 +1,4 @@
-import { PLUG, plain } from './lite.js';
+import { PLUG, openWater, plain } from './lite.js';
 
 // Where the shadow map has nothing to say, the sun that `daylight.js` worked out takes over.
 const pars = /* glsl */ `
@@ -130,6 +130,13 @@ const SILK = /* glsl */ `
 `;
 
 export const surfaces = {
+  // The lake beyond the last bend, seen from afar only. The river lies over it wherever anyone flies.
+  lake: {
+    flat: 0, light: 'vec3(0.04,0.16,0.15)', make: () => openWater(),
+    body: /* glsl */ `
+      float far = distance(cameraPosition, vW), calm = smoothstep(300.0, 2600.0, far); vec4 a = texture2D(tDetail, vW.xz * 0.0021 + uClock.x * 0.0009), b = texture2D(tDetail, vW.xz * 0.013 - uClock.x * 0.004);
+      col = mix(vec3(0.010, 0.095, 0.090), vec3(0.018, 0.120, 0.110), a.r); rough = mix(0.16, 0.30, calm); metal = 0.0; bump = (b.r - 0.5) * 1.1 * (1.0 - calm);`,
+  },
   enamel: { flat: 0, body: ENAMEL, colors: true, light: 'vec3(0.6,0.3,0.2)', make: (flat) => plain('paint', flat) },
   silk: { flat: 0, body: SILK, colors: true, light: 'vec3(0.7,0.4,0.2)', make: (flat) => plain('paint', flat, { silk: true }) },
   concrete: {

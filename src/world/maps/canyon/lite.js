@@ -70,6 +70,19 @@ export function plain(tint, flat, { fly = false, hold = false, silk = false } = 
   return m;
 }
 
+// The open lake: a dark mirror near by, the colour of the sky's edge far out.
+let open = null;
+export const openWater = () => (open ??= new THREE.ShaderMaterial({
+  uniforms: { ...ATMOS },
+  vertexShader: `${AIR} varying vec3 vP; varying vec4 vAir; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vP = p.xyz; vAir = air(p.xyz); gl_Position = projectionMatrix * viewMatrix * p; }`,
+  fragmentShader: /* glsl */ `
+    varying vec3 vP; varying vec4 vAir; uniform vec3 uHorizon, uMid, uSunDir, uSunCol;
+    void main() {
+      vec3 d = normalize(vP - cameraPosition); float f = 0.04 + 0.66 * pow(1.0 - max(-d.y, 0.0), 6.0), g = pow(max(dot(vec3(d.x, -d.y, d.z), uSunDir), 0.0), 60.0);
+      gl_FragColor = vec4((mix(vec3(0.020, 0.115, 0.108), mix(uHorizon, uMid, 0.55), f) + uSunCol * g * 0.10) * vAir.a + vAir.rgb, 1.0);
+    }`,
+}));
+
 // Every place the player can see but not reach, in a few pieces.
 export class LiteLand {
   constructor(level, far) {
