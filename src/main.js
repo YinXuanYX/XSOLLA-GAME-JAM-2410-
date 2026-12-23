@@ -36,7 +36,7 @@ const GOLD = new THREE.Color(COLORS.GOLD), WHITE = new THREE.Color(1, 0.96, 0.88
 const BIOMES = ['dawn', 'storm', 'night'];
 const BIOME_SPAN = 1800;
 const TOUCH_GAIN = 0.0075;
-const BUZZ = { hook: 10, sync: 18, burst: 30, crash: 45 };
+const BUZZ = { hook: 10, sync: 18, burst: 30, crash: 45, rapid: 20, vault: 30 };
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false, depth: false });
 renderer.debug.checkShaderErrors = import.meta.env.DEV;
@@ -498,6 +498,15 @@ function react(e) {
     case 'swell': if (live) { audio.thunder(0, 900); chase.shake(0.45); ui.toast('Here it comes', 'warn'); } break;
     case 'toss': if (live) { audio.crash(); chase.shake(0.5); ui.toast('Thrown back up', 'warn'); } effects.spray(p, WHITE, { count: 50, speed: 20, size: 0.3, life: 0.8, gravity: 14, carry: _v.copy(v).multiplyScalar(0.4) }); break;
     case 'surf': if (live) { ui.toast('On the wave', 'flow'); chase.kick = 1; } break;
+    case 'rapid':
+      effects.spray(p, WHITE, { count: 45, speed: 14, size: 0.24, life: 0.6, carry: _v.copy(v).multiplyScalar(0.65) });
+      if (live) { audio.tow(); chase.kick = 0.65; }
+      break;
+    case 'vault':
+      effects.ring(p, WHITE, 12);
+      effects.spray(p, WHITE, { count: 36, speed: 18, size: 0.2, life: 0.55 });
+      if (live) { audio.slingshot(); chase.kick = 1; ui.toast('River vault', 'flow'); }
+      break;
     case 'turn': if (live) { audio.thunder(0, 200); chase.shake(1); if (!race.active) ui.toast(e.title, 'warn'); } break;
     case 'leap': if (live) audio.hookRelease('left', 50); effects.ring(p, WHITE, 5, 0.35); break;
     case 'empty': if (live) ui.toast('No Burst. Build Flow.', 'warn'); break;
@@ -547,14 +556,16 @@ function complete(e) {
 
 function hints() {
   const { run, level } = state;
-  if (race.active) {
-    const text = race.hint();
-    if (text !== state.hint) ui.hint(state.hint = text);
-    return;
+  let text = race.active ? race.hint() : null;
+  if (!race.active && (!save.records[slotOf(level.course)] || level.endless)) {
+    for (const h of level.hints) if (run.s >= h.s && run.s < h.s + 190) text = (ui.input === 'touch' && h.touch) || h.text;
   }
-  if (save.records[slotOf(level.course)] && !level.endless) return;
-  let text = null;
-  for (const h of level.hints) if (run.s >= h.s && run.s < h.s + 190) text = (ui.input === 'touch' && h.touch) || h.text;
+  if (level.course.rapids && run.state === 'running' && (!race.active || race.flying)) {
+    // Short, because there are under two seconds to read them in. It comes once the split ring is the next one.
+    const next = level.gates[run.nextGate];
+    if (run.rapid > 0) text = '<b>Hook</b> to vault out';
+    else if (Number.isFinite(run.water) && next.also.length && next.s - run.s > 110) text = '<b>Let go</b> and ride the flood';
+  }
   if (run.state === 'finished') text = null;
   if (text !== state.hint) ui.hint(state.hint = text);
 }
@@ -645,6 +656,9 @@ function frame(dt) {
     const on = state.ghost.sample(run.time, ghostP, ghostV) && ghostP.distanceTo(drawn) > 5;
     ghostAvatar.setVisible(on);
     if (on && step > 0) ghostAvatar.update(step, ghostState);
+  }
+  if (run.rapid > 0 && step > 0) {
+    effects.spray(_v.copy(drawn).setY(drawn.y - 1), WHITE, { count: Math.ceil(step * 240), speed: 7, size: 0.11, life: 0.28, carry: _dir.copy(flight.velocity).multiplyScalar(0.74) });
   }
   effects.update(step, { muzzle: (side, out) => avatar.getMuzzle(side, out), hooks: flight.hooks, velocity: state.mode === 'menu' ? _zero : flight.velocity });
   PLAYER_UNIFORM.value.set([drawn.x, drawn.y - 1, drawn.z]);

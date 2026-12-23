@@ -7,7 +7,7 @@ import { tiles } from '../lagoon/tiles.js';
 import { HUB, plug } from './dam.js';
 import { RIVER } from './land.js';
 import { PLUG } from './lite.js';
-import { BREAK, frontOf, gorgeOf } from './river.js';
+import { frontOf, gorgeOf } from './river.js';
 import { gorge } from './route.js';
 import { Puffs } from './spray.js';
 
@@ -20,7 +20,7 @@ export class Burst {
   constructor(level) {
     this.level = level;
     this.waves = level.waves;
-    this.at = (this.waves[0]?.at ?? Infinity) - BREAK;   // when the dam goes
+    this.at = level.course.turn.at;
     this.root = new THREE.Group();
     this.fx = new THREE.Group();
     const own = this.own = PLUG;
@@ -97,7 +97,7 @@ export class Burst {
 
     this.spray.update(pipeline, ([a, b, c, d], i) => {
       const wave = this.waves[i % 3 === 0 ? (time > (this.waves[1]?.at ?? Infinity) ? 1 : 0) : this.#nearest(run, time)];
-      const life = 1.1 + 1.7 * b, q = time / life + a, age = q - Math.floor(q), t = age * life, first = wave === this.waves[0];
+      const life = 1.1 + 1.7 * b, q = time / life + a, age = q - Math.floor(q), t = age * life;
       if (i % 5 === 2) {
         // What floats throws up a bow wave of its own.
         const ride = run.rides?.[this.wrecks[Math.floor(i / 5) % this.wrecks.length]];
@@ -105,7 +105,7 @@ export class Burst {
         const k = t * 0.8, { x, z } = ride.velocity, l = Math.hypot(x, z) || 1, way = (c * 2 - 1) * (3 + 13 * k), back = 6 - 30 * k + 8 * d;
         return { x: ride.position.x + (x / l) * back - (z / l) * way, y: ride.position.y - 4 + (9 + 6 * d) * k - 9 * k * k, z: ride.position.z + (z / l) * back + (x / l) * way, size: 1.8 + 5.5 * age, age, alpha: 0.6 * Math.min(1, age * 9) * (1 - age), sun: 1 };
       }
-      const born = wave ? frontOf(wave, first, time - t) : -1;
+      const born = wave ? frontOf(wave, time - t) : -1;
       if (born < 1575 || born > wave.to + 40) return null;
       // Half of it stands along both banks, where the water runs up the rock.
       const g = gorgeOf(born + 4 + 14 * d), wide = RIVER.wall(g) * 0.92, side = (i % 2 ? c * 2 - 1 : (c < 0.5 ? -1 : 1) * (0.72 + 0.28 * a)) * wide;
@@ -146,7 +146,7 @@ export class Burst {
   // The front closest to the racer gets most of the spray.
   #nearest(run, time) {
     let best = 0, gap = Infinity;
-    this.waves.forEach((w, i) => { const d = Math.abs(frontOf(w, i === 0, time) - run.s); if (d < gap) { gap = d; best = i; } });
+    this.waves.forEach((w, i) => { const d = Math.abs(frontOf(w, time) - run.s); if (d < gap) { gap = d; best = i; } });
     return best;
   }
 
