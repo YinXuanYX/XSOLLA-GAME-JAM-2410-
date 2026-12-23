@@ -2,6 +2,35 @@
 
 Kept while the user is away. Newest facts win. Contract: `docs/MULTIPLAYER.md`.
 
+## Handover, Dec 23
+
+Everything is merged into `multiplayer`: `race/fast`, `polish/skyline`, `polish/caldera`, `polish/lagoon`. Nothing is left on a side branch. 216 tests pass, it builds, and `tools/errors.mjs` finds no shader error on maps 1, 2, 3, 5, 6, 7 on High and Low. A live race passed on map 7 before the last merges, on map 5 just before the last two small ones, and on map 3 on Low with `--trouble`.
+
+`master` got an early merge at 10:07 (e67fe01, pushed, not by this thread). It lacks the later work here and has not been checked for the faults listed under Traps.
+
+### Left to do, most important first
+
+1. **Azure Teeth, dolphins drown riders.** 0.9 falls per paid ride when last measured. Higher ring (u 14, r 20, speed 78) and `floor` about 8 m over the water.
+2. **Speed.** Against course 1: Neon Meridian High 1.50x (limit 1.25x), Azure Teeth High 1.06 to 1.39x, Low 1.04 to 1.61x. All taken while other work used the GPU, so measure again on a quiet PC with `tools/versus.mjs`.
+3. **Night express** on Neon Meridian (from 37 s, last straight): hooking it gains about 0 s, so it is no reward.
+4. **Special stuff for the three original courses in races.** Not started. Idea: `pads` and `rides` in their course data, which solo ignores because it flies `Run`, not `Racer`. First Light: columns of warm rising air beside the climb (s 590 to 850) and in the last third. Stormcrown: brass rings on the open right side of the tower that lightning strikes on a `beat`. Moonwake: the whale as a ride on race time, a hook lantern under its belly, s 800 to 1330, clear of `arch3` at 1395. Needs drawing (one small `Toys` class), and the server's bots get it for free.
+5. **Azure Teeth, not started:** tidal wave, the low arch at s 2600 (prefab `span` exists, not placed), sinkhole jets. Wall at s 1500 still costs beginners about 90 hits per 100 runs. Low is 257k triangles at s 2000 (limit 250k).
+6. **Missed gates:** Cinder Maw 1948 (79% of casual pilots) and 3110 (63%). Neon Meridian 3180 (33% before it was widened).
+7. **Second fresh review** of looks, play and the race mode, by someone who built none of it. The first is in `docs/reviews/`.
+8. `new Level` takes 1.3 to 1.9 s for maps 6 and 7 on a busy PC (limit 1.5 s). New vote pictures for maps 5 and 6 (`tools/pictures.mjs`).
+
+### Never tested
+
+The user's real phone, sound by ear, a deploy with nginx and systemd, Medium and Ultra pictures of the three new maps, memory after `dispose()` on the new decor.
+
+### Traps
+
+- A production build hides shader errors, and no test compiles shaders. Run `tools/errors.mjs` on a dev server after every change to a surface. It caught missing rock on Azure Teeth and missing grass.
+- `settle()` draws one frame before the first `update`. Anything a map makes in `update` may not exist yet. That crashed Neon Meridian on High.
+- `registerPrefab` names are shared by all maps.
+- Timings are only worth something as short alternating turns: `tools/versus.mjs`.
+- Stop a server by its exact port. A loose match on 3115 closed one of the user's own programs that listened on 53115.
+
 ## Rules for this run
 
 - Branch `multiplayer`, or a branch off it. Never `master`. No push, no deploy. No questions until the user is back.
