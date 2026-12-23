@@ -200,6 +200,8 @@ async function settle() {
   state.frozen = false;
   if (state.view !== view) return;
   view.ready = pipeline.quality;
+  // Some scenery only makes its own render targets in its first update.
+  view.update(0, state.time, state.run, camera, pipeline);
   const hide = view.reveal(pipeline.quality), undo = [];
   const show = (o) => {
     if (!o.isMesh || !o.frustumCulled) return;
