@@ -13,7 +13,7 @@ import { readBakes } from './bakes.mjs';
 const FILE = new URL('../src/world/waymarks/spots.js', import.meta.url);
 const UP = new Vector3(0, 1, 0), DEG = Math.PI / 180;
 // Every course but Stormcrown, which has its marquee arrows.
-const IDS = [1, 3, 4, 5, 6, 7];
+const IDS = [1, 3, 4, 5, 6, 7, 8];
 const HALF = 13.8, HIGH = 9.8;   // from the middle of an arrow to its tip, and to the corner of its head
 const VIEWS = [150, 120, 90, 60];  // metres before the bend from which a sign is judged
 // Rings that people miss most, from docs/RACE-LOG.md. They get a sign first.
@@ -89,7 +89,7 @@ function survey(id, baked) {
       for (const p of level.pads) if (Math.hypot(p.position.x - at.x, p.position.z - at.z) < reach + p.radius + 4) return null;
       if (level.deathY > -30 && at.y - reach < level.deathY + 2) return null;
       if (solids.nearest(at, HIGH * scale * 0.8) !== Infinity) return null;
-      if (set.biome === 'neon' && solids.nearest(foot, 17 * scale) !== Infinity) return null;
+      if (set.air && solids.nearest(foot, set.air * scale) !== Infinity) return null;
 
       const yaw = Math.atan2(back.x, back.z), side = new Vector3(Math.cos(yaw), 0, -Math.sin(yaw)), rolls = [];
       let score = 0, seen = 0;

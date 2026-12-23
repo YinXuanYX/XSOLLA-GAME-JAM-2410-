@@ -1,4 +1,5 @@
 import { registerPrefab } from '../prefabs.js';
+import cosmos from './cosmos.js';
 import dawn from './dawn.js';
 import ember from './ember.js';
 import neon from './neon.js';
@@ -8,7 +9,7 @@ import storm from './storm.js';
 import tide from './tide.js';
 
 // Signs that show the way, one set for each place. tools/waymarks.mjs decides where they stand.
-export const SETS = Object.fromEntries([dawn, storm, night, neon, ember, tide].map((set) => [set.biome, set]));
+export const SETS = Object.fromEntries([dawn, storm, night, neon, ember, tide, cosmos].map((set) => [set.biome, set]));
 export const SPAN = 1800, BIOMES = ['dawn', 'storm', 'night'];
 export const setAt = (course, s) => (course.endless ? BIOMES[Math.floor(s / SPAN) % 3] : course.biome);
 
