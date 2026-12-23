@@ -9,7 +9,7 @@ import { AutoQuality, softwareRenderer, startingPreset } from './render/auto.js'
 import { resolveQuality, tierName } from './render/quality.js';
 import { COURSES, COURSE_LIST, RACE_LIST } from './world/courses.js';
 import { Level } from './world/level.js';
-import { ahead, opened } from './world/ahead.js';
+import { ahead, hire, opened } from './world/ahead.js';
 import { LevelView, shipSilhouette } from './world/view.js';
 import { PLAYER_UNIFORM, dress } from './world/foliage.js';
 import { prefab } from './world/prefabs.js';
@@ -1064,5 +1064,7 @@ else menu();
 if (params.has('room')) race.enter(params.get('room'));
 document.getElementById('boot').classList.add('done');
 setTimeout(() => document.getElementById('boot')?.remove(), 900);
+// The worker that makes the maps gets going while the player looks at the menu.
+setTimeout(() => { try { hire(); } catch { /* the page makes its maps itself */ } }, 600);
 last = performance.now();
 requestAnimationFrame(loop);

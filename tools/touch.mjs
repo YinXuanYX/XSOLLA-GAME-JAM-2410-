@@ -3,6 +3,7 @@
 // node tools/touch.mjs [screens controls editor fly] [--out directory] [--url http://localhost:3105/] [--jobs 3]
 // --jobs is how many browsers are open at once.
 // --android runs in Chrome on a connected Android device. Set ANDROID_SERIAL when several are attached.
+// With a cloned Chrome on the phone set CHROME_SOCKET to the one on the screen, see `adb shell cat /proc/net/unix | grep devtools`.
 import puppeteer from 'puppeteer-core';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -485,7 +486,7 @@ if (android) {
   adb('reverse', `tcp:${at.port}`, `tcp:${at.port}`);
   // A phone with cloned apps runs a second Chrome. The one that started later has its process number in the name of its door.
   const pid = adb('shell', 'ps -A -o USER,PID,NAME').match(/u0_\S+\s+(\d+)\s+com\.android\.chrome\s/)?.[1], own = `chrome_devtools_remote_${pid}`;
-  adb('forward', `tcp:${port}`, `localabstract:${adb('shell', 'cat /proc/net/unix').includes(own) ? own : 'chrome_devtools_remote'}`);
+  adb('forward', `tcp:${port}`, `localabstract:${process.env.CHROME_SOCKET ?? (adb('shell', 'cat /proc/net/unix').includes(own) ? own : 'chrome_devtools_remote')}`);
   adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', url, 'com.android.chrome');
   await wait(3000);
   // Attach to the game's own tab only. The other tabs belong to whoever owns the phone.

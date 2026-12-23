@@ -12,6 +12,8 @@ import { Sky } from './sky.js';
 import { candy } from './surfaces.js';
 import { made } from '../../../core/made.js';
 
+const DOT = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(9, 3));
+
 // How finely the far copy of a piece is cut, and from how far away it is drawn, for each metre of the piece's size.
 const FAR = 0.42, AWAY = { least: 150, per: 3.2 };
 
@@ -92,6 +94,7 @@ export class Decor {
     this.level = level;
     this.root = new THREE.Group();
     this.fx = new THREE.Group();
+    this.paint = new THREE.Group();   // never drawn, only there so that the game can ready the sky's shaders too
     this.made = {};
     this.shown = [];
     // Each has root, fx, setQuality(q), update(dt, time, run, camera, pipeline) and dispose().
@@ -112,6 +115,8 @@ export class Decor {
     }
     next.setQuality(q);
     for (const part of this.parts) part.setQuality(q);
+    this.paint.clear();
+    this.paint.add(...(this.parts[0].brushes ?? []).map((brush) => new THREE.Mesh(DOT, brush)));
     this.fresh = true;
   }
 
