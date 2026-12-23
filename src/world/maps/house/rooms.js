@@ -1,5 +1,7 @@
 import { Joiner, pack } from './kit.js';
 import * as shell from './shell.js';
+import { KITCHEN_THINGS } from './kitchen.js';
+import { GARDEN_THINGS, PARLOUR_THINGS } from './parlour.js';
 import { HALL_THINGS, STAIR_THINGS } from './passage.js';
 import { LOFT_THINGS } from './toys.js';
 
@@ -8,9 +10,9 @@ export const ROOMS = {
   loft: [shell.loft, shell.chest, ...LOFT_THINGS],
   stairs: [shell.stairs, ...STAIR_THINGS],
   hall: [shell.hall, ...HALL_THINGS],
-  kitchen: [shell.kitchen],
-  parlour: [shell.parlour],
-  garden: [shell.garden],
+  kitchen: [shell.kitchen, ...KITCHEN_THINGS],
+  parlour: [shell.parlour, ...PARLOUR_THINGS],
+  garden: [shell.garden, ...GARDEN_THINGS],
 };
 
 export function join(name, full) {

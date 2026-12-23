@@ -25,7 +25,7 @@ export default {
     { s: 225 }, { s: 432 }, { s: S.stairs - 14, radius: 20 }, { s: S.foot - 16, radius: 19 }, { s: S.hall + 20 }, { s: S.hall + 215 }, { s: S.kitchen + 6, radius: 18 }, { s: S.kitchen + 210 }, { s: S.arch - 4, radius: 18 },
     { s: S.arch + 190 }, { s: S.piano - 40, radius: 16 }, { s: S.tail + 14, radius: 16 }, { s: S.door + 4, radius: 20 }, { s: -14, finish: true, radius: 21 },
   ],
-  currents: [{ from: S.stairs + 8, to: S.foot - 6, radius: 46, show: 13, speed: 88 }],
+  currents: [{ from: S.stairs + 8, to: S.foot - 6, radius: 46, show: 0, speed: 88 }],
   hints: [],
   props: Object.keys(ROOMS).map((name) => [`hs_${name}`, 0, 0, 0, { world: [0, 0, 0] }]),
   medals: { author: 44, gold: 50, silver: 64, bronze: 92 },

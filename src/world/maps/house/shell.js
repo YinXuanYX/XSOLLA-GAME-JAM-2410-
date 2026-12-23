@@ -140,6 +140,9 @@ export function stairs(k) {
     k.sheet(side, [], (a, y) => [-w, y, top - a]);
     k.use(M.PAINT, { tint: WHITE, gloss: 0.4, density: 3 });
     for (let i = 0; i < count; i++) { const z = top - run * i, y = UP - rise * (i + 1); k.face([-w, y, z], [w, y, z], [w, y + rise, z], [-w, y + rise, z]); }
+    // The floor of the hall reaches in as far as the lowest step.
+    k.use(M.TILE, { tint: [0.62, 0.55, 0.45], gloss: 0.72, size: 1, density: 3 });
+    k.sheet([[-w, -HALL.max[2]], [w, -HALL.max[2]], [w, -FOOT], [-w, -FOOT]], [], (x, z) => [x, 0, -z]);
     k.use(M.WOOD, { tint: OAK.map((c) => c * 0.8), gloss: 0.55, density: 3 });
     for (let i = 0; i < count - 1; i++) { const z = top - run * i, y = UP - rise * (i + 1); k.box(0, y - 1.6, z - run / 2 - 0.7, w * 2, 1.6, run + 1.4, { skip: 'ulrf', grain: 'x' }); k.face([-w, y - 1.6, z - run - 1.4], [-w, y, z - run - 1.4], [w, y, z - run - 1.4], [w, y - 1.6, z - run - 1.4]); }
   });
@@ -229,6 +232,8 @@ export function garden(k) {
     k.use(M.BRICK, { tint: [0.46, 0.22, 0.14], density: 6 });
     const holes = WINDOWS.filter((w) => w.room === 'parlour' && w.face[2] < 0).map((w) => rect(w.w, w.h, -w.at[0], w.at[1] - w.h / 2));
     k.sheet([[300, GROUND], [-g.x - g.w / 2, GROUND], [-g.x - g.w / 2, g.h], [-g.x + g.w / 2, g.h], [-g.x + g.w / 2, GROUND], [1500, GROUND], [1500, 560], [300, 560]], holes, (x, y) => [-x, y, z - 16]);
+    // The side of the kitchen, seen through the windows of the hall.
+    const e = KITCHEN.max[0] + 16; k.sheet([[-HALL.min[2], GROUND], [-z + 16, GROUND], [-z + 16, 560], [-HALL.min[2], 560]], WINDOWS.filter((w) => w.room === 'kitchen').map((w) => rect(w.w, w.h, -w.at[2], w.at[1] - w.h / 2)), (a, y) => [e, y, -a]);
   });
 }
 

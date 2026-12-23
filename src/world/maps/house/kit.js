@@ -140,17 +140,18 @@ export class Joiner {
       if (skip.includes(names[k][s])) continue;
       if (s) { this.#tri(base, base + 1, base + 2); this.#tri(base, base + 2, base + 3); } else { this.#tri(base, base + 2, base + 1); this.#tri(base, base + 3, base + 2); }
     }
+    const dull = (k, s) => skip.includes(names[k][s]) || (k === 1 && !s);
     // Which corner of face k sits at the box corner [x, y, z], each 0 or 1. `lent` puts it there again on another face's light.
     const seat = (k, c) => seats.get(`${k}${c[k]}${c[(k + 1) % 3]}${c[(k + 2) % 3]}`), lent = (to, from) => this.#corner(to.c, to.n, ...from.paint);
     for (let k = 0; k < 3; k++) for (const p of [0, 1]) for (const q of [0, 1]) {
       const c = [0, 0, 0], d = [0, 0, 0], a = (k + 1) % 3, e = (k + 2) % 3; c[a] = d[a] = p; c[e] = d[e] = q; d[k] = 1;
       // Only a side that is drawn has light worth borrowing.
-      const [m, o] = skip.includes(names[a][p]) ? [e, a] : [a, e], quad = [seat(m, c).id, lent(seat(o, c), seat(m, c)), lent(seat(o, d), seat(m, d)), seat(m, d).id];
+      const [m, o] = dull(a, p) ? [e, a] : [a, e], quad = [seat(m, c).id, lent(seat(o, c), seat(m, c)), lent(seat(o, d), seat(m, d)), seat(m, d).id];
       if ((p !== q) !== (m !== a)) quad.reverse();
       this.#tri(quad[0], quad[1], quad[2]); this.#tri(quad[0], quad[2], quad[3]);
     }
     for (const x of [0, 1]) for (const y of [0, 1]) for (const z of [0, 1]) {
-      const c = [x, y, z], order = [0, 1, 2].sort((i, j) => skip.includes(names[i][c[i]]) - skip.includes(names[j][c[j]])), m = seat(order[0], c), t = [0, 1, 2].map((k) => (k === order[0] ? m.id : lent(seat(k, c), m)));
+      const c = [x, y, z], order = [0, 1, 2].sort((i, j) => dull(i, c[i]) - dull(j, c[j])), m = seat(order[0], c), t = [0, 1, 2].map((k) => (k === order[0] ? m.id : lent(seat(k, c), m)));
       if ((x + y + z) % 2 === 0) t.reverse();
       this.#tri(...t);
     }

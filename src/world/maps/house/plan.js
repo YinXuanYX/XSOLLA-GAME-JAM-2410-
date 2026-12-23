@@ -29,7 +29,7 @@ const north = (room, x, y, w, h, o = {}) => ({ room, kind: 'sash', at: [x, y, { 
 const east = (room, z, y, w, h, o = {}) => ({ room, kind: 'sash', at: [{ kitchen: KITCHEN, parlour: PARLOUR }[room].max[0], y, z], w, h, face: [1, 0, 0], x: 2, y: 2, ...o });
 export const WINDOWS = [
   skylight(10), skylight(-150), skylight(-310), skylight(-470), skylight(-700), skylight(-860),
-  { room: 'loft', kind: 'stained', at: [0, 242, LOFT.min[2]], w: 104, h: 340, face: [0, 0, -1], x: 5, y: 11 },
+  { room: 'loft', kind: 'stained', at: [0, 256, LOFT.min[2]], w: 104, h: 340, face: [0, 0, -1], x: 5, y: 11 },
   north('hall', -196, 128, 44, 104), north('hall', -356, 128, 44, 104),
   east('kitchen', -1130, 132, 92, 92, { x: 3 }), east('kitchen', -1310, 132, 92, 92, { x: 3 }),
   north('parlour', -620, 122, 112, 196, { x: 3, y: 5 }), north('parlour', -1108, 122, 100, 196, { x: 3, y: 5 }),

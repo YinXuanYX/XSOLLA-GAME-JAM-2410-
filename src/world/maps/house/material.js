@@ -53,7 +53,7 @@ const BODY = /* glsl */ `
   else if (kind == ${M.PAPER}) { layer = ${L.paper}.0; span = vec2(40.0); s += seed * 53.0; deep = 0.04; rough = mix(0.90, 0.42, polish); }
   else if (kind == ${M.GLOSS}) { s += seed * 31.0; rough = mix(0.55, 0.10, polish); }
   else if (kind == ${M.LACQUER}) { rough = 0.045; deep = 0.004; }
-  else if (kind == ${M.METAL}) { layer = ${L.metal}.0; span = vec2(34.0); s += seed * 61.0; deep = 0.02; metal = 1.0; rough = mix(0.62, 0.20, polish); }
+  else if (kind == ${M.METAL}) { layer = ${L.metal}.0; span = vec2(34.0); s += seed * 61.0; deep = 0.02; metal = 1.0; rough = size > 0.5 ? 0.03 : mix(0.62, 0.20, polish); }
   else if (kind == ${M.TILE}) { if (size > 0.5 && size < 1.5) { layer = ${L.encaustic}.0; span = vec2(44.0); deep = 0.16; } rough = mix(0.6, 0.12, polish); }
   else if (kind == ${M.STONE}) { layer = ${L.stone}.0; span = vec2(96.0); s += seed * 80.0; deep = 0.12; rough = mix(0.90, 0.14, polish); }
   else if (kind == ${M.LEAF}) { layer = ${L.leaf}.0; span = vec2(1.0); deep = 0.10; rough = 0.46; }

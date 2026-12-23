@@ -71,7 +71,7 @@ export function console_(k) {
   k.at(-262, 126, HALL.max[2] - 0.6, Math.PI, () => {
     const a = 27, b = 38, n = 40, ring = (g, z) => Array.from({ length: n }, (_, i) => { const t = (i / n) * TAU; return [Math.cos(t) * (a + g), Math.sin(t) * (b + g), z]; });
     k.use(M.METAL, { tint: [0.86, 0.62, 0.28], gloss: 0.55, density: 2 }); k.skin([ring(7, 0.2), ring(7, 2), ring(5, 3.6), ring(2.6, 2.4), ring(1.4, 3.0), ring(0, 1.4)]);
-    k.use(M.LACQUER, { tint: [0.02, 0.022, 0.024], seed: 0.5, size: 1, density: 4 }); k.patch([ring(0, 1.0), Array.from({ length: n }, () => [0, 0, 1.0])].map((r) => [...r, r[0]]), { round: () => [0, 0, 1] });
+    k.use(M.METAL, { tint: [0.80, 0.82, 0.82], gloss: 1, size: 1, density: 4 }); k.patch([ring(0, 1.0), Array.from({ length: n }, () => [0, 0, 1.0])].map((r) => [...r, r[0]]), { round: () => [0, 0, 1] });
   });
 }
 
@@ -79,7 +79,7 @@ export function console_(k) {
 function coat(k, tint, high, wide, seed, collar = null) {
   const r = rng(seed), n = 26, S = 9, phase = r() * 6, rows = Array.from({ length: S + 1 }, (_, j) => { const t = j / S, w = wide * (0.32 + 0.62 * Math.min(1, t * 5) ** 0.6 + 0.10 * t), d = wide * (0.16 + 0.20 * Math.min(1, t * 4)), fold = 0.03 + 0.16 * t; return Array.from({ length: n }, (_, i) => { const a = (i / n) * TAU, f = 1 + fold * Math.sin(a * 6 + phase + t * 0.8) + fold * 0.5 * Math.sin(a * 11 + phase * 2); return [Math.cos(a) * w * 0.5 * f, -t * high + Math.sin(a * 3 + phase) * t * 0.8, Math.sin(a) * d * f + d * 0.5]; }); });
   k.use(M.CLOTH, { tint, density: 3 }); k.skin(rows.reverse(), { crease: 9 });
-  for (const s of [-1, 1]) k.tube(Array.from({ length: 8 }, (_, i) => { const t = i / 7; return [s * wide * (0.40 + 0.10 * Math.sin(t * 3) + 0.03 * t), -high * (0.05 + 0.62 * t), wide * (0.16 + 0.06 * Math.sin(t * 4 + seed))]; }), (t) => wide * (0.115 - 0.02 * t) * (1 + 0.08 * Math.sin(t * 22 + seed)), 10);
+  for (const s of [-1, 1]) k.tube(Array.from({ length: 8 }, (_, i) => { const t = i / 7; return [s * wide * (0.30 + 0.17 * Math.sin(Math.min(1, t * 1.6) * 1.4) + 0.02 * t), -high * (0.07 + 0.60 * t), wide * (0.17 + 0.05 * Math.sin(t * 4 + seed))]; }), (t) => wide * (0.125 - 0.03 * t) * (1 + 0.08 * Math.sin(t * 22 + seed)), 10);
   if (collar) { k.use(M.CLOTH, { tint: collar, density: 3 }); k.tube(Array.from({ length: 12 }, (_, i) => { const t = i / 11; return [Math.sin(t * 6) * wide * 0.05 - wide * 0.12, 2 - high * 0.72 * t, wide * 0.42 + Math.sin(t * 9) * 0.8]; }), (t) => 2.4 + 0.5 * Math.sin(t * 17), 9); }
 }
 
