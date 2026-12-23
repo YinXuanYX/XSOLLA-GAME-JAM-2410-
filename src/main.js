@@ -9,7 +9,7 @@ import { AutoQuality, softwareRenderer, startingPreset } from './render/auto.js'
 import { resolveQuality, tierName } from './render/quality.js';
 import { COURSES, COURSE_LIST, RACE_LIST } from './world/courses.js';
 import { Level } from './world/level.js';
-import { ahead } from './world/ahead.js';
+import { ahead, opened } from './world/ahead.js';
 import { LevelView, shipSilhouette } from './world/view.js';
 import { PLAYER_UNIFORM, dress } from './world/foliage.js';
 import { prefab } from './world/prefabs.js';
@@ -163,17 +163,22 @@ function setBiome(name) {
 const alone = (level) => (level.course.race ? new Racer(level, { solo: true }) : new Run(level));
 
 const levels = new Map();
-// Resolves once map `id` can be loaded without holding up the page.
-const ready = (id) => (levels.has(id) ? Promise.resolve() : ahead(id, pipeline.quality));
+// Resolves once map `id` can be loaded without holding up the page, in the quality it will open with.
+const ready = (id) => ahead(id, resolveQuality(save.settings));
 
 function load(id) {
   if (state.level?.course.id === id) return;
   state.view?.dispose();
+  state.view = null;
+  state.auto?.reset();
+  // A higher preset that is due starts here, before anything of the new map is built.
+  if (state.adaptive && state.auto) applySettings();
   if (!levels.has(id)) levels.set(id, new Level(COURSES[id], baked[id]));
   const level = levels.get(id);
   setBiome(level.course.biome);
   const view = new LevelView(level, atmosphere);
   view.setQuality(pipeline.quality);
+  opened(id, pipeline.quality);
   scene.add(view.root);
   pipeline.fx.add(view.fx);
   pipeline.setCourse(level.track);
@@ -181,8 +186,6 @@ function load(id) {
   lightning.life = 0;
   lightning.update(0);
   state.driftKey = null;
-  state.auto?.reset();
-  if (state.adaptive && state.auto && pipeline.dynamic !== state.auto.scale) applySettings();
   pipeline.tick = 0;
   // Async polling can outlive a course and inspect materials already disposed.
   if (state.auto && !pipeline.quality.light) compile(false);
@@ -201,13 +204,24 @@ function compile(wait) {
     state.view?.decor?.paint ? renderer[method](state.view.decor.paint, camera) : null]);
 }
 
+// Phones build shaders one after the other and cannot say when one is done, so asking for it stops the page. This waits
+// until the graphics card has worked through all it was given, and the page goes on meanwhile.
+function caughtUp() {
+  const gl = renderer.getContext(), sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  gl.flush();
+  return new Promise((done) => {
+    const look = () => { if (gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.UNSIGNALED) return setTimeout(look, 16); gl.deleteSync(sync); done(); };
+    look();
+  });
+}
+
 // Readies everything the map will show while it is still covered: first the shaders, with the world standing
 // still because drawing with one that is not ready blocks the page, then one frame that sends every mesh and
 // picture to the graphics card.
 async function settle() {
   const { view } = state;
   state.frozen = true;
-  await Promise.race([compile(true), new Promise((r) => setTimeout(r, 6000))]);
+  await Promise.race([compile(true).then(caughtUp), new Promise((r) => setTimeout(r, 6000))]);
   state.frozen = false;
   if (state.view !== view) return;
   view.ready = pipeline.quality;
@@ -810,7 +824,8 @@ function loop(now) {
       save.settings.autoPreset = change.tier;
       save.settings.autoScale = change.scale;
       save.write();
-      applySettings();
+      // A higher preset builds new shaders, which would hold up the race. It comes with the next map.
+      if (!change.later) applySettings();
     } else if (change) {
       pipeline.dynamic = change.scale;
       pipeline.resize();
@@ -1033,7 +1048,7 @@ await warmUp();
 const bootMs = !remembered && state.adaptive ? measureBoot() : 15;
 const initial = startingPreset(gpu, bootMs, remembered, handheld);
 const previousScale = remembered === initial ? save.settings.autoScale : 1;
-state.auto = new AutoQuality(initial, hz, [0.84, 0.72].includes(previousScale) ? previousScale : 1);
+state.auto = new AutoQuality(initial, hz, [0.84, 0.72].includes(previousScale) ? previousScale : 1, handheld);
 Object.assign(save.settings, { autoGPU: gpu, autoPreset: initial, autoScale: state.auto.scale });
 if (state.adaptive) save.write();
 applySettings();

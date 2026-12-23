@@ -92,7 +92,8 @@ test('Auto keeps a useful GPU reduction and can raise a tier at most once per se
   assert.deepEqual(feed(auto, 28, 204), [{ scale: 0.84 }]);
   assert.deepEqual(feed(auto, 16, 84), [{ tier: 'high', scale: 0.84 }]);
   const fast = new AutoQuality('medium', 120);
-  assert.deepEqual(feed(fast, 8, 3600), [{ tier: 'high', scale: 1 }]);
+  assert.deepEqual(feed(fast, 8, 3600), [{ tier: 'high', scale: 1, later: true }], 'a raise waits for the next map');
+  assert.deepEqual(feed(new AutoQuality('low', 120, 1, true), 8, 3600), [], 'a phone is raised to what it cannot draw');
 });
 
 test('an unplayable machine drops a preset within seconds and stops at Ultra Low', () => {
