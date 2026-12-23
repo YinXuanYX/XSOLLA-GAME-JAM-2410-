@@ -106,6 +106,7 @@ save.listen((what) => {
   if (what === 'settings') applySettings();
   else if (state.mode === 'menu' && !state.loading && ['title', 'courses'].includes(ui.$('.menu').dataset.view) && !ui.root.matches('.sheet-open, .editing')) showMenu();
 });
+profile.listen(() => { if (state.mode === 'menu') suitUp(); });
 
 const PRESS = { burst: () => { mouse.burst = true; }, item: () => { mouse.item = true; }, restart, gate: () => state.run.reset(), pause };
 const KEYS = { Space: 'burst', KeyR: 'restart', KeyF: 'gate', Escape: 'pause', KeyP: 'pause', KeyC: 'item' };
@@ -300,6 +301,7 @@ function attract() {
   effects.reset();
   state.run.restart();
   state.pilot = new Pilot(state.run, { skill: 0.92, seed: Math.floor(Math.random() * 1e6) });
+  suitUp();
   avatar.reset(state.run.flight.position, state.level.spawnYaw);
   avatar.setVisible(true);
   ghostAvatar.setVisible(false);
@@ -386,6 +388,9 @@ function lockPointer() {
   p?.catch?.(() => renderer.domElement.requestPointerLock()?.catch?.(() => {}));
 }
 
+// A crest worn for the first time takes up to 50 ms to build, so a look from another device waits for the next start.
+function suitUp() { for (const each of [avatar, ghostAvatar]) each.wear(profile.look, profile.color); }
+
 // Puts the current run on its start line with a clean picture.
 function stage() {
   const { run, level, view } = state;
@@ -401,6 +406,7 @@ function stage() {
   faceNext();
   camera.fov = fovFor(chase.settings.fov, camera.aspect);
   drawn.copy(run.flight.position);
+  suitUp();
   avatar.reset(drawn, level.spawnYaw);
   avatar.setVisible(true);
   state.ghost = null;
