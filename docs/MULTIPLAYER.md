@@ -257,7 +257,8 @@ launch()  tow()  slingshot()  relic()  item(kind)  useItem(kind, near)   // near
 struck(kind)  blocked()  place(better)   // better: true gained a place, false lost one
 lastCall()  drawTick(progress)  podium(place)
 windup(near)  swing(near, back)  slap()  dodge(strength)   // a giant's arm. near 0..1: how close you are, back: his backhand
-// moods 'neon', 'ember', 'tide', 'cosmos', 'gorge' and 'candy', one for each new map
+pad(kind, note)  zip(side)  fling(side)   // what threw you, by the `kind` of the pad, and riding a string
+// moods 'neon', 'ember', 'tide', 'cosmos', 'gorge', 'candy' and 'home', one for each new map
 ```
 
 ### Race maps, `src/world/maps/<slug>/`
@@ -271,6 +272,7 @@ windup(near)  swing(near, back)  slap()  dodge(strength)   // a giant's arm. nea
 | Vermilion Rush | `canyon` | 9 | `gorge` | Red mesas, a slot canyon and a dammed gorge in late sun. `docs/VERMILION.md` has the design |
 | Atlantis | `atlantis` | 10 | `tide` | A submerged palace, fighting pits and glowing caves |
 | Frosting Falls | `candy` | 11 | `candy` | Lollipops, a gingerbread village and a cake to climb, then the court of King Crumble and his castle, late morning |
+| Small Wonder | `house` | 13 | `home` | A house at the end of an afternoon, seen from two centimetres up. `docs/SMALL-WONDER.md` has the design |
 
 - `course.js` is the default export of a course, the same shape as in `src/world/courses.js`, plus `race: true`, `relics: [s, ...]`, `deathY`, `birds: 0..3`, `whale: false`, `mist: false`. It registers its own prefabs with `registerPrefab`. The server imports it in Node, so no DOM and no WebGL.
 - Prefab extras: `coarse` (metres, builds a simple version for far away), `clearance` (metres the flown line keeps from it), `green`, `lethal`, `hookable`, `light` (one plain mesh, `{ kind, geometry }`, that stands in for all of a prefab's meshes on Low). Prop option `frame: true` centres something you fly through on the flown line.
@@ -287,6 +289,10 @@ windup(near)  swing(near, back)  slap()  dodge(strength)   // a giant's arm. nea
     - One hit for each swing. It takes your speed and gives you the hand's, cuts the hooks for a moment, halves your Flow and ends the chain. A ward takes it instead and is spent.
     - The racer emits `giant { title, line }` the first time he is near, `windup` and `swing { near, back }`, and then `slap { back, way, position }`, `braced` when a ward took it, or `dodge { strength }` when it missed you by a little, which earns Flow. `run.slaps[i].hitAt` is the race time of the last hit.
     - `at` and `blow` are pure functions of race time, written by the map, and its decor poses the arm with the same ones. So what you see is what hits you, on every screen and for the bots on the server, and nothing about it is ever sent.
+  - What only one map needs lives in its own `rules.js`, listed by biome in `src/world/maps/rules.js`, and not in `Racer`. A course stays plain data. All of it is optional:
+    - `restart(racer)` and `step(racer, dt)` run with the race, on every fixed step, for people and bots and on the server.
+    - `move(ride, time, level)` places a ride that does not follow the course. It returns false for the others.
+    - `skips(lantern, pilot)` and `grips(lantern, pilot)` tell bots which lanterns to leave and which to hold on to.
   - A gate may have `r`, `u` and `radius`, and `also: [{ r, u, radius }]` for more rings at the same distance where the route parts. Any of them counts.
   - `gravity: 0.45` makes everything on the map fall at that share of the usual pull, for people, bots and the hop after a respawn alike. `Run` adds the difference to the wind it hands to `Flight`, so the flight model itself stays as it is. Left out, it is 1. Bots have no special case for it, so fly a light map with `npm run pilot` at every skill.
   - `skim: { y, high }` flying fast below `high` metres over `y` fills Flow and lifts top speed by 6 m/s. `run.skim` is 0..1 for spray and glow.
