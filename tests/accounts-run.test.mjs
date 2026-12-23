@@ -91,14 +91,15 @@ test('the stand-in for Google is out of reach of the race server', () => {
 });
 
 test('the dev server lets anyone in as whoever they name, and keeps its secrets', async () => {
-  const file = join(dir, 'dev.db'), keys = join(ROOT, 'server', 'google.json'), had = existsSync(keys);
-  const vite = await createVite({ root: ROOT, configFile: false, logLevel: 'silent', plugins: [race({ file, keys: join(dir, 'nothing.json') })], server: { port: await freePort(), host: '127.0.0.1', strictPort: true, hmr: false }, optimizeDeps: { noDiscovery: true } });
+  // A project of its own, with secrets where the real one has them.
+  const home = join(dir, 'project');
+  for (const [path, text] of [['package.json', '{"name":"soar"}'], ['server/google.json', SECRET], ['.data/soar.db', SECRET]]) {
+    mkdirSync(join(home, path, '..'), { recursive: true });
+    writeFileSync(join(home, path), text);
+  }
+  const vite = await createVite({ root: home, configFile: false, logLevel: 'silent', plugins: [race({ file: join(dir, 'dev.db'), keys: join(dir, 'nothing.json') })], server: { port: await freePort(), host: '127.0.0.1', strictPort: true, hmr: false }, optimizeDeps: { noDiscovery: true } });
   await vite.listen();
   try {
-    if (!had) writeFileSync(keys, `{"web":{"client_id":"a","client_secret":"${SECRET}"}}`);
-    mkdirSync(join(ROOT, '.data'), { recursive: true });
-    const probe = join(ROOT, '.data', 'probe.db');
-    writeFileSync(probe, SECRET);
     const { port } = vite.config.server, here = `http://127.0.0.1:${port}`, get = (path, headers) => send(port, 'GET', path, { headers });
     const signIn = async (as) => {
       const ask = await get(`/api/auth/google?to=profile${as ? `&as=${as}` : ''}`), back = new URL(ask.to);
@@ -118,15 +119,11 @@ test('the dev server lets anyone in as whoever they name, and keeps its secrets'
     // The callback checks here too.
     assert.equal((await get('/api/auth/google/callback?state=x&code=eyJzdWIiOiJ4In0')).to, '/?open=profile&signin=no');
 
-    const root = ROOT.replaceAll('\\', '/').replace(/\/$/, ''), ways = ['', '?raw', '?import', '?import&raw', '?raw??', '?url', '?import&raw??', '?inline', '?.svg?raw', '?t=1&raw'];
-    for (const path of ['server/google.json', '.data/probe.db', 'server/GOOGLE.json', 'server//google.json', 'server/google.json/', 'server%2fgoogle.json', '.DATA/probe.db']) for (const way of ways) for (const start of ['/', `/@fs/${root}/`, '/src/../']) {
+    const root = home.replaceAll('\\', '/'), ways = ['', '?raw', '?import', '?import&raw', '?raw??', '?url', '?import&raw??', '?inline', '?.svg?raw', '?t=1&raw'];
+    for (const path of ['server/google.json', '.data/soar.db', 'server/GOOGLE.json', 'server//google.json', 'server/google.json/', 'server%2fgoogle.json', '.DATA/soar.db']) for (const way of ways) for (const start of ['/', `/@fs/${root}/`, '/src/../']) {
       const { text, status } = await get(start + path + way);
       assert.ok(!text.includes(SECRET), `${start}${path}${way} gave it away with ${status}`);
     }
-    assert.match((await get('/package.json')).text, /"name": "soar"/, 'the test asks in the right way');
-    rmSync(probe);
-  } finally {
-    await vite.close();
-    if (!had) rmSync(keys, { force: true });
-  }
+    assert.match((await get('/package.json')).text, /"name":"soar"/, 'the test asks in the right way');
+  } finally { await vite.close(); }
 });
