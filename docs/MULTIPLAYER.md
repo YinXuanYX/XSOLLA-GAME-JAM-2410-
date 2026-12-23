@@ -22,7 +22,7 @@ A bot flies a course behind the menu, and a line names that course. The number k
 | 1 | Play | The courses, flown alone |
 | 2 | Ranked | Not built yet |
 | 3 | Custom lobby | Everything in this document |
-| 4 | Profile | Not built yet |
+| 4 | Profile | Your look, your best runs and your account. See [ACCOUNTS.md](ACCOUNTS.md#on-the-screen) |
 | 5 | Shop | Not built yet |
 
 An entry that is not built yet is marked **Soon**. Pressing it stays on the title, and the line under the menu says why.
