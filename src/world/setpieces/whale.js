@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MeshBuilder, GLSL_BUMP, TAU, bump, clamp, curve, dataTexture, fbm3, hash3, lerp, noise3, rng, smoothstep } from './util.js';
+import { made } from '../../core/made.js';
 
 const NOSE = -45;
 const BODY = 84;
@@ -531,21 +532,24 @@ diffuseColor.rgb = mix(vec3(.10, .66, 1.), vec3(.40, 1., .62), vTint) * 1.25 * g
 }
 
 export function createWhale() {
-  const b = new MeshBuilder(ATTR, DEFAULTS);
-  addBody(b);
-  for (const side of [1, -1]) {
-    addPectoral(b, side);
-    addFluke(b, side);
-    addSmallFin(b, { x: 2.0, y: -3.2, z: 15.5 }, 5.6, 4.6, 6.0, 2.2, side, 0.35);
-  }
-  addSmallFin(b, { x: 0, y: 5.4, z: 10.5 }, 5.4, 10.5, 7.4, 0, 1, 0.05);
-  addCrust(b);
-  addEyes(b);
-  const geometry = b.build();
-  geometry.boundingSphere.radius += 9;
-  geometry.boundingBox.expandByScalar(9);
+  const geometry = made('whale', () => {
+    const b = new MeshBuilder(ATTR, DEFAULTS);
+    addBody(b);
+    for (const side of [1, -1]) {
+      addPectoral(b, side);
+      addFluke(b, side);
+      addSmallFin(b, { x: 2.0, y: -3.2, z: 15.5 }, 5.6, 4.6, 6.0, 2.2, side, 0.35);
+    }
+    addSmallFin(b, { x: 0, y: 5.4, z: 10.5 }, 5.4, 10.5, 7.4, 0, 1, 0.05);
+    addCrust(b);
+    addEyes(b);
+    const g = b.build();
+    g.boundingSphere.radius += 9;
+    g.boundingBox.expandByScalar(9);
+    return g;
+  });
 
-  const uTime = { value: 0 }, uSkin = { value: skinTexture() };
+  const uTime = { value: 0 }, uSkin = { value: made('whale skin', skinTexture) };
   const material = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0 });
   material.onBeforeCompile = (s) => {
     s.uniforms.uTime = uTime;

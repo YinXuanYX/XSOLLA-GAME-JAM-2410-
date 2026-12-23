@@ -3,6 +3,7 @@ import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
 import { detailTexture } from '../../../render/textures.js';
 import { smoothstep } from '../../../core/noise.js';
 import { EMBER_GLSL, HEAT_GLSL, LAKE, LAVA } from './lava.js';
+import { made } from '../../../core/made.js';
 
 const CELL = 3.6, RING = 28;
 
@@ -172,7 +173,7 @@ void main() {
 
 export class Lake {
   constructor(level, hot) {
-    this.shore = shoreMap(level, hot);
+    this.shore = made('caldera shore', () => shoreMap(level, hot));
     this.uniforms = { ...ATMOS, tDetail: { value: detailTexture() }, tLava: LAVA.tLava, tCrust: LAVA.tCrust, tShore: { value: this.shore.map }, uShore: { value: this.shore.rect }, uBreath: { value: 0 }, uRage: LAVA.uRage };
     const material = new THREE.ShaderMaterial({
       uniforms: this.uniforms,

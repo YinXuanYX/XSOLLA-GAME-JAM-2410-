@@ -124,7 +124,7 @@ export class UI {
         <div class="foot" data-on="mouse">${legend()}</div>
       </section>
       <section class="screen results"></section>
-      <div class="veil">${cloudBank()}</div>`;
+      <div class="veil">${cloudBank()}<i></i></div>`;
     this.root.prepend(this.hud.el, this.race.hud.el, this.touch.el, this.race.hud.top);
     this.race.mount(this.root);
     this.root.querySelector('.veil').before(this.settings.el, this.editor.el);
@@ -242,6 +242,7 @@ export class UI {
       : on
         ? [{ transform: 'translate3d(-76%,0,0)' }, { transform: 'none' }]
         : [{ transform: 'none' }, { transform: 'translate3d(76%,0,0)' }];
+    this.$('.veil').classList.toggle('is-on', on);
     state.animation = this.$('.veil').animate(frames, {
       duration: WIPE_MS,
       fill: 'both',

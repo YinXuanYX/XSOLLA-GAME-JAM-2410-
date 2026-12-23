@@ -4,6 +4,7 @@ import { SURFACE_GLSL, surface, surfaceUniforms } from '../render/surfaces.js';
 import { rng } from '../core/noise.js';
 import { scatterPoints } from './prefabs.js';
 import { tree, boulder } from './shapes.js';
+import { made } from '../core/made.js';
 
 export const PLAYER_UNIFORM = { value: new Float32Array(3) };
 
@@ -147,30 +148,27 @@ function shared() {
   const leaf = leafMaterial(false), needle = leafMaterial(true);
   const depth = (mat) => new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: mat.map, alphaTest: 0.42, side: THREE.DoubleSide });
   kit = {
-    tuft: tuftGeometry(), simpleTuft: tuftGeometry(true), grass: grassMaterial(), leaf, needle, leafDepth: depth(leaf), needleDepth: depth(needle),
+    ...made('plants', () => ({
+      tuft: tuftGeometry(), simpleTuft: tuftGeometry(true),
+      trees: { round: [1, 2, 3].map((seed) => tree({ seed, height: 9 + seed * 1.6 })), pine: [4, 5].map((seed) => tree({ seed, height: 12 + seed, style: 'pine' })) },
+      small: { round: tree({ seed: 2, height: 12, simple: true }), pine: tree({ seed: 4, height: 16, style: 'pine', simple: true }) },
+      rock: boulder({ seed: 5, size: 1 }),
+    })),
+    grass: grassMaterial(), leaf, needle, leafDepth: depth(leaf), needleDepth: depth(needle),
     // three's stock shadow material flips programs between plain and instanced meshes on every draw.
     solidDepth: new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }),
-    trees: { round: [1, 2, 3].map((seed) => tree({ seed, height: 9 + seed * 1.6 })), pine: [4, 5].map((seed) => tree({ seed, height: 12 + seed, style: 'pine' })) },
-    small: { round: tree({ seed: 2, height: 12, simple: true }), pine: tree({ seed: 4, height: 16, style: 'pine', simple: true }) },
-    rock: boulder({ seed: 5, size: 1 }),
   };
   return kit;
 }
 
-const buffers = new Map();
-
 // Instance matrices are computed once per prefab in local space and shared by every placement.
-function instances(p, name, make) {
-  const key = `${p.name}:${name}`;
-  if (!buffers.has(key)) {
-    const list = make(), array = new Float32Array(list.length * 16);
-    list.forEach((m, i) => m.toArray(array, i * 16));
-    const buffer = new THREE.InstancedBufferAttribute(array, 16);
-    buffer.full = list.full ?? list.length;
-    buffers.set(key, buffer);
-  }
-  return buffers.get(key);
-}
+const instances = (p, name, make) => made(`growth ${p.name}:${name}`, () => {
+  const list = make(), array = new Float32Array(list.length * 16);
+  list.forEach((m, i) => m.toArray(array, i * 16));
+  const buffer = new THREE.InstancedBufferAttribute(array, 16);
+  buffer.full = list.full ?? list.length;
+  return buffer;
+});
 
 // One geometry shell per instance buffer. The vertex data stays shared, but three can then keep
 // a vertex array for each pair instead of rebinding every attribute on every draw.

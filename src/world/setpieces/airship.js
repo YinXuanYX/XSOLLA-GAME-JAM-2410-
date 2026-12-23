@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MeshBuilder, TAU, bump, clamp, curve, dataTexture, fbm3, hash3, lerp, noise3, normalFromHeight, rng, smoothstep } from './util.js';
+import { made } from '../../core/made.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
@@ -729,19 +730,24 @@ const WAVE = 'transformed += normal * aWave.x * sin(aWave.y + uTime * aWave.z) +
 let kit = null;
 function airshipKit() {
   if (kit) return kit;
-  const wood = new MeshBuilder({ color: 3, aLit: 1 }, { color: OAK });
-  const bronze = new MeshBuilder({ color: 3, aLit: 1 }, { color: BRONZE });
-  const cloth = new MeshBuilder({ color: 3, aLit: 1, aWave: 4 }, { color: CANVAS });
-  const glow = new MeshBuilder({ aHeat: 1 });
-  const lights = [];
-  buildHull(wood, bronze, glow, lights);
-  buildRig(wood, bronze, cloth, glow, lights);
-  buildPods(wood, bronze);
-  for (const b of [wood, bronze, cloth]) bakeLamps(b, lights);
+  const { wood, bronze, cloth, glow, collider, propeller, woodMap, woodRelief, clothMap, clothRelief } = made('airship', () => {
+    const parts = {
+      wood: new MeshBuilder({ color: 3, aLit: 1 }, { color: OAK }), bronze: new MeshBuilder({ color: 3, aLit: 1 }, { color: BRONZE }),
+      cloth: new MeshBuilder({ color: 3, aLit: 1, aWave: 4 }, { color: CANVAS }), glow: new MeshBuilder({ aHeat: 1 }),
+    };
+    const lights = [], planks = woodTexture(), weave = canvasTexture();
+    buildHull(parts.wood, parts.bronze, parts.glow, lights);
+    buildRig(parts.wood, parts.bronze, parts.cloth, parts.glow, lights);
+    buildPods(parts.wood, parts.bronze);
+    for (const b of [parts.wood, parts.bronze, parts.cloth]) bakeLamps(b, lights);
+    return {
+      ...Object.fromEntries(Object.entries(parts).map(([name, b]) => [name, b.build()])), collider: createAirshipCollider(), propeller: propellerGeometry(),
+      woodMap: planks, woodRelief: normalFromHeight(planks, 3, 3.2), clothMap: weave, clothRelief: normalFromHeight(weave, 3, 4.5),
+    };
+  });
 
   const uTime = { value: 0 };
-  const woodMap = woodTexture(), clothMap = canvasTexture();
-  const woodMaterial = shipMaterial('wood', { map: woodMap, normalMap: normalFromHeight(woodMap, 3, 3.2), roughness: 0.74 }, uTime);
+  const woodMaterial = shipMaterial('wood', { map: woodMap, normalMap: woodRelief, roughness: 0.74 }, uTime);
   const bronzeMaterial = shipMaterial('bronze', { metalness: 0.92, roughness: 0.4 }, uTime, {
     color: /* glsl */ `
 float age = sin(vShip.x * 3.1 + sin(vShip.z * 2.3) * 1.7) * sin(vShip.y * 3.7 + sin(vShip.x * 1.9)) * .5 + .5;
@@ -749,7 +755,7 @@ age = smoothstep(.55, .95, age * .7 + .35 * sin(vShip.z * 7.) * sin(vShip.y * 9.
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.10, .20, .16), age * .5);
 roughnessFactor = mix(roughnessFactor, .8, age * .8);`,
   });
-  const clothMaterial = shipMaterial('cloth', { map: clothMap, normalMap: normalFromHeight(clothMap, 3, 4.5), roughness: 0.88, side: THREE.DoubleSide }, uTime, {
+  const clothMaterial = shipMaterial('cloth', { map: clothMap, normalMap: clothRelief, roughness: 0.88, side: THREE.DoubleSide }, uTime, {
     vertexPars: `${WAVE_PARS} varying float vThin;`,
     vertex: `vThin = aWave.w;\n${WAVE}`,
     // Sails glow when the sun stands behind them.
@@ -790,13 +796,13 @@ totalEmissiveRadiance += heat * mix(1., .42, smoothstep(.1, .8, day));`);
 
   kit = {
     uTime,
-    collider: createAirshipCollider(),
-    propeller: { geometry: propellerGeometry(), material: woodMaterial },
+    collider,
+    propeller: { geometry: propeller, material: woodMaterial },
     parts: [
-      { name: 'hull', geometry: wood.build(), material: woodMaterial, solid: true },
-      { name: 'fittings', geometry: bronze.build(), material: bronzeMaterial, solid: true },
-      { name: 'glow', geometry: glow.build(), material: glowMaterial, solid: false },
-      { name: 'canvas', geometry: cloth.build(), material: clothMaterial, solid: true, depth },
+      { name: 'hull', geometry: wood, material: woodMaterial, solid: true },
+      { name: 'fittings', geometry: bronze, material: bronzeMaterial, solid: true },
+      { name: 'glow', geometry: glow, material: glowMaterial, solid: false },
+      { name: 'canvas', geometry: cloth, material: clothMaterial, solid: true, depth },
     ],
   };
   return kit;

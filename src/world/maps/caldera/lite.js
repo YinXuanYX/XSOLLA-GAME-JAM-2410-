@@ -130,19 +130,25 @@ class Band {
   }
 }
 
+// `pieces`: { kind, geometry, matrix, s } with s the distance along the course, or null for what is always there.
+export function litBands(pieces, fires) {
+  const bands = new Map();
+  for (const piece of pieces) { const key = piece.s === null ? 'far' : Math.floor(piece.s / BAND); if (!bands.has(key)) bands.set(key, []); bands.get(key).push(piece); }
+  return [...bands].map(([key, list]) => {
+    const band = new Band(list.reduce((n, { geometry: g }) => n + (g.index?.count ?? g.attributes.position.count), 0));
+    for (const { kind, geometry, matrix } of list) band.add(kind, geometry, matrix, fires, Math.abs(Math.sin(matrix.elements[12] * 1.7 + matrix.elements[14] * 0.31)));
+    return [key, band.build()];
+  });
+}
+
 export class Lite {
-  // `pieces`: { kind, geometry, matrix, s } with s the distance along the course, or null for what is always there.
-  constructor(pieces, fires) {
+  constructor(bands) {
     this.root = new THREE.Group();
     this.uniforms = { ...ATMOS, tStone: LAVA.tStone, uRage: LAVA.uRage, uBlast: { value: [0, 1, 2].map(() => new THREE.Vector4()) } };
     const material = (fade) => new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, defines: { FADE: fade } });
     this.near = material('0.95'); this.far = material('0.62');
-    const bands = new Map();
-    for (const piece of pieces) { const key = piece.s === null ? 'far' : Math.floor(piece.s / BAND); if (!bands.has(key)) bands.set(key, []); bands.get(key).push(piece); }
-    this.bands = [...bands].map(([key, list]) => {
-      const band = new Band(list.reduce((n, { geometry: g }) => n + (g.index?.count ?? g.attributes.position.count), 0));
-      for (const { kind, geometry, matrix } of list) band.add(kind, geometry, matrix, fires, Math.abs(Math.sin(matrix.elements[12] * 1.7 + matrix.elements[14] * 0.31)));
-      const mesh = new THREE.Mesh(band.build(), key === 'far' ? this.far : this.near);
+    this.bands = bands.map(([key, geometry]) => {
+      const mesh = new THREE.Mesh(geometry, key === 'far' ? this.far : this.near);
       mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;
       if (key === 'far') mesh.frustumCulled = false;
       this.root.add(mesh);
