@@ -16,7 +16,7 @@ export class Shot {
     this.pad = level.pads.findIndex((p) => p.kind === 'heart');
     this.last = -99;
     this.swell = 0;
-    this.uniforms = { ...ATMOS, tDetail: { value: detailTexture() }, tLava: LAVA.tLava, uShot: { value: new THREE.Vector4(99, LAKE, 0, 0) } }; // since, top of the fire, swell, since it blew out
+    this.uniforms = { ...ATMOS, tDetail: { value: detailTexture() }, tLava: LAVA.tLava, uShot: { value: new THREE.Vector4(99, LAKE, 0, 0) }, uRider: { value: 0 } }; // since, top of the fire, swell, since it blew out
 
     const dome = new THREE.SphereGeometry(1, 56, 20, 0, Math.PI * 2, 0, Math.PI / 2);
     this.dome = new THREE.Mesh(dome, new THREE.ShaderMaterial({
@@ -35,8 +35,8 @@ export class Shot {
         varying vec3 vP, vN; varying float vSwell; uniform sampler2D tLava; uniform vec3 uClock; ${EMBER_GLSL}
         void main() {
           vec4 a = texture2D(tLava, vP.xz * 0.0085 + uClock.x * 0.002), b = texture2D(tLava, vP.zx * 0.031 - uClock.x * 0.004);
-          float crack = smoothstep(mix(0.13, 0.62, vSwell), 0.0, min(a.r, b.r + 0.12)), hot = mix(0.30, 0.66, vSwell) + (b.b - 0.5) * 0.35;
-          vec3 c = ember(max(crack * mix(0.80, 1.08, vSwell), hot));
+          float crack = max(smoothstep(mix(0.05, 0.20, vSwell), 0.0, a.r), smoothstep(mix(0.06, 0.16, vSwell), 0.0, b.r) * 0.86), open = smoothstep(0.72, 0.40, a.b + (b.b - 0.5) * 0.6 - vSwell * 0.22);
+          vec3 c = vec3(0.020, 0.017, 0.018) * (0.5 + b.b) + ember(max(max(crack, open * (0.62 + 0.4 * b.b)) * mix(0.74, 0.94, vSwell), mix(0.16, 0.34, vSwell)));
           #ifdef LIGHT
             c = min(c * 0.55, vec3(1.7, 1.0, 0.4));
           #endif
@@ -54,18 +54,19 @@ export class Shot {
       uniforms: this.uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: /* glsl */ `
-        attribute vec2 aShell; uniform sampler2D tDetail; uniform vec3 uClock; uniform vec4 uShot; varying vec3 vN, vW; varying vec4 vJ;
+        attribute vec2 aShell; uniform sampler2D tDetail; uniform vec3 uClock; uniform vec4 uShot; uniform float uRider; varying vec3 vN, vW; varying vec4 vJ; varying float vAhead;
         void main() {
           float up = position.y, base = ${(LAKE + 2).toFixed(1)}, h = mix(base, uShot.y, up), a = atan(position.z, position.x);
           float n = texture2D(tDetail, vec2(a * 0.159 + aShell.y * 0.3, h * 0.006 - uClock.x * 1.3)).r, n2 = texture2D(tDetail, vec2(a * 0.318, h * 0.021 - uClock.x * 2.6)).r;
           float wide = mix(52.0, 27.0, smoothstep(20.0, 110.0, h)) * aShell.x * (0.80 + 0.5 * (n - 0.45) + 0.4 * (n2 - 0.45)) * (1.0 - 0.75 * smoothstep(0.86, 1.0, up));
           h += (n - 0.4) * 34.0 * smoothstep(0.6, 1.0, up);
           vW = vec3(${HEART.x.toFixed(1)} + position.x * wide, h, mix(${HEART.z.toFixed(1)}, ${MOUTH.z.toFixed(1)}, clamp((h - 60.0) / 262.0, 0.0, 1.0)) + position.z * wide);
-          vN = normalize(vec3(position.x, 0.1, position.z)); vJ = vec4(up, n * 0.55 + n2 * 0.55, aShell.y, 1.0 - smoothstep(0.0, 1.4, uShot.w));
+          vN = normalize(vec3(position.x, 0.1, position.z)); vJ = vec4(up, n * 0.55 + n2 * 0.55, aShell.y, (1.0 - smoothstep(0.0, 1.4, uShot.w)) * mix(1.0, smoothstep(6.0, -34.0, h - uRider), step(0.5, aShell.y)));
+          vAhead = smoothstep(-20.0, 40.0, h - uRider);
           gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        varying vec3 vN, vW; varying vec4 vJ; uniform sampler2D tDetail; ${SKY_GLSL}${EMBER_GLSL}
+        varying vec3 vN, vW; varying vec4 vJ; varying float vAhead; uniform sampler2D tDetail; ${SKY_GLSL}${EMBER_GLSL}
         void main() {
           float a = atan(vN.z, vN.x), n = texture2D(tDetail, vec2(a * 0.477, vW.y * 0.012 - uClock.x * 2.1)).r;
           #ifdef LIGHT
@@ -73,8 +74,8 @@ export class Shot {
           #else
             float n2 = texture2D(tDetail, vec2(a * 0.955 + vJ.y * 0.3, vW.y * 0.036 - uClock.x * 3.6)).r;
           #endif
-          float tongue = n * 0.55 + n2 * 0.45 + vJ.y * 0.25, edge = mix(0.30, 0.86, smoothstep(0.55, 1.0, vJ.x));
-          float body = smoothstep(edge, edge + 0.18, tongue) * vJ.w * smoothstep(5.0, 26.0, distance(cameraPosition, vW));
+          float tongue = n * 0.55 + n2 * 0.45 + vJ.y * 0.25, edge = mix(0.42, 0.80, vAhead);
+          float body = smoothstep(edge, edge + 0.18, tongue) * vJ.w * smoothstep(5.0, 24.0, distance(cameraPosition, vW));
           vec3 c = ember(max(mix(0.72, 0.98, vJ.z) - vJ.x * 0.20 + (n - 0.5) * 0.6 + (n2 - 0.5) * 0.5, 0.2));
           #ifdef LIGHT
             c *= vec3(0.55, 0.40, 0.28);
@@ -132,14 +133,15 @@ export class Shot {
     if (mine >= 0 && run.time >= mine && run.time - mine < 8) this.last = time - (run.time - mine);
     const since = time - this.last, own = run.flight.position, inside = Math.hypot(own.x - HEART.x, own.z - (own.y > 60 ? MOUTH.z : HEART.z)) < 60;
     let top = LAKE + 26 * since + RISE * Math.max(0, since - 0.12);
-    if (inside && since < 6) top = Math.min(top, own.y - 13);
+    if (inside && since < 6) top = Math.min(top, own.y + 58);
     const out = MOUTH.y + 26;
+    this.uniforms.uRider.value = own.y;
     this.swell += (smoothstep(330, 60, near) * Number(since > 3.5) - this.swell) * 0.18;
     const shot = this.uniforms.uShot.value;
     shot.set(since, Math.min(top, out), this.swell, Math.max(0, since - 2.55));
     this.fire.visible = since > 0 && since < 4.2;
     this.ball.visible = since > 2.5 && since < 9;
-    Object.assign(this.light, { y1: Math.min(top, out), power: this.fire.visible ? 7000 * clamp(since * 4, 0, 1) * (1 - smoothstep(2.6, 4.2, since)) : 900 + 2600 * this.swell ** 2, z: lerp(HEART.z, MOUTH.z, clamp(top / 300, 0, 1)) });
+    Object.assign(this.light, { y1: Math.min(top, own.y + 20, out), power: this.fire.visible ? 9000 * clamp(since * 4, 0, 1) * (1 - smoothstep(2.6, 4.2, since)) : 900 + 2600 * this.swell ** 2, z: lerp(HEART.z, MOUTH.z, clamp(top / 300, 0, 1)) });
   }
 
   setQuality(q) {

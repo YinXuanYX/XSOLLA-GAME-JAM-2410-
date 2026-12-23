@@ -39,7 +39,10 @@ export function ground(x, z, rough = 1) {
     h = lerp(h, off < 1.25 ? pipe : lerp(pipe, h, smoothstep(1.25, 2.9, off)), k2);
   }
   // The way in: a gorge cut by what runs out of the mouth. It ends at the face.
-  if (z > MAW.z - 8) h = Math.min(h, lerp(-20, h, smoothstep(0.88, 1.5, Math.abs(x - MAW.x) / 62)));
+  if (z > MAW.z - 8) {
+    const side = Math.abs(x - MAW.x) + 17 * noise3(z * 0.013, x > 0 ? 3 : 8, 0) + (rough ? 9 * noise3(z * 0.05, x > 0 ? 5 : 11, h * 0.03) : 0);
+    h = Math.min(h, lerp(-20, h, smoothstep(48, 128, side)) + 9 * smoothstep(52, 70, side) * smoothstep(20, 60, h));
+  }
   return LAKE + h;
 }
 
@@ -54,10 +57,10 @@ export const path = [
   // Up the shaft.
   [0, 38, -1790], [0, 80, -1802], [0, 150, -1806], [0, 230, -1810], [0, 300, -1815], [0, 356, -1834],
   // Over the ash, and back down through it.
-  [0, 402, -1876], [2, 428, -1932], [5, 430, -1990], [9, 400, -2046], [13, 341, -2098], [19, 270, -2150], [28, 206, -2206],
-  ...[[-2275, 24], [-2345, 18], [-2415, 18], [-2485, 19], [-2555, 26]].map(([z, up]) => over(z, up)),
-  // Home over the lake.
-  [0, -10, -2640], [4, 22, -2735], [0, -8, -2830], [-4, 20, -2925], [0, 14, -3010], [0, 14, -3090],
+  [0, 402, -1876], [2, 428, -1932], [5, 430, -1990], [9, 400, -2046], [13, 341, -2098], [19, 270, -2150], [28, 211, -2206],
+  ...[[-2275, 31], [-2345, 22], [-2415, 20], [-2485, 21], [-2555, 27]].map(([z, up]) => over(z, up)),
+  // Home over the lake, in three leaps. The last one ends in the finish.
+  [0, -9, -2640], [4, 25, -2732], [0, -8, -2825], [-4, 27, -2914], [0, -8, -3004], [0, 30, -3088],
 ];
 export const track = new Track(path);
 

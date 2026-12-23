@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { surface } from '../../../render/surfaces.js';
 import { noise3, ridged3, lerp, smoothstep } from '../../../core/noise.js';
 import { EYE, face, skin, teeth } from './mountain.js';
-import { CHUTE, LAKE, MAW, MOUTH, SUMMIT, chuteAt, ground } from './route.js';
+import { LAKE, MAW, MOUTH, SUMMIT, ground } from './route.js';
 
 const TAU = Math.PI * 2, CENTER = [70, -1650], HALF = [630, 1705];
 // Where the ash comes from.
@@ -68,9 +68,8 @@ function stream(x, z, { width, speed = 20, until = LAKE + 4, wander = 0 }) {
   }
   return { points, width, speed, thick: Math.max(2.2, width * 0.10) };
 }
-const river = { points: Array.from({ length: 34 }, (_, i) => { const z = lerp(CHUTE.from + 74, CHUTE.to - 40, i / 33), x = chuteAt(z); return new THREE.Vector3(x, Math.max(ground(x, z, 0), LAKE - 1) + 0.7, z); }), width: 25, speed: 34, thick: 1.9 };
 export const runs = () => [
-  river, stream(SUMMIT.x - 96, SUMMIT.z + 62, { width: 26, wander: 0.35 }), stream(SUMMIT.x + 20, SUMMIT.z + 118, { width: 30, wander: 0.3 }), stream(SUMMIT.x + 112, SUMMIT.z + 40, { width: 22, wander: 0.3 }),
+  stream(SUMMIT.x - 96, SUMMIT.z + 62, { width: 26, wander: 0.35 }), stream(SUMMIT.x + 20, SUMMIT.z + 118, { width: 30, wander: 0.3 }), stream(SUMMIT.x + 112, SUMMIT.z + 40, { width: 22, wander: 0.3 }),
   stream(MOUTH.x - 58, MOUTH.z + 34, { width: 18, wander: 0.4 }), stream(MOUTH.x - 60, MOUTH.z - 40, { width: 20, wander: 0.4 }), stream(SUMMIT.x - 60, SUMMIT.z - 100, { width: 28, wander: 0.35 }),
 ];
 

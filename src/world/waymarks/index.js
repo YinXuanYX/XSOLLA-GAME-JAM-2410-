@@ -23,7 +23,9 @@ for (const { biome, arrow, stand } of Object.values(SETS)) {
 export function raiseWaymarks(level) {
   return (spots[level.course.id] ?? []).flatMap((spot) => {
     const [s, x, y, z, yaw, roll, scale] = spot, set = SETS[setAt(level.course, s)], at = level.track.at(0).clone().set(x, y, z);
-    const pieces = [level.piece(`way_${set.biome}_arrow`, at, yaw, roll, scale), level.piece(`way_${set.biome}_stand`, at, yaw, 0, scale)];
+    const pieces = [level.piece(`way_${set.biome}_arrow`, at, yaw, roll, scale)];
+    // Where a set `floats` it is too far down to stand on anything.
+    if (y < (set.floats ?? Infinity)) pieces.push(level.piece(`way_${set.biome}_stand`, at, yaw, 0, scale));
     if (set.ground) {
       const { name, y: down, z: back, scale: size } = set.ground;
       pieces.push(level.piece(name, at.clone().add({ x: Math.sin(yaw) * back * scale, y: down * scale, z: Math.cos(yaw) * back * scale }), yaw * 3, 0, size * scale));

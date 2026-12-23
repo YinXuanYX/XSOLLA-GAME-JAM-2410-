@@ -139,8 +139,8 @@ export class Blaze {
           bool mine = i == 0;
           float k = fract(aSeed.z + uClock.x * mix(3.1, 4.6, aSeed.w)), turn = aSeed.x * 25.13, wide = mix(0.25, 0.62, aSeed.y);
           vec3 back = -w.xyz, side = normalize(cross(back, vec3(0.02, 1.0, 0.01))), up = cross(side, back);
-          vec3 p = a.xyz + (side * cos(turn) + up * sin(turn) * 1.5) * wide * (1.0 - 0.4 * k) + back * k * (mine ? 2.6 : 9.5) * (0.6 + 0.7 * a.w) + vec3(0.0, 0.5 * k, 0.0);
-          float size = mix(0.42, 0.10, k) * (0.7 + 0.6 * aSeed.y) * (0.75 + 0.5 * a.w) * (mine ? 1.0 : 1.9);
+          vec3 p = a.xyz + (side * cos(turn) + up * sin(turn) * 1.5) * wide * (1.0 - 0.4 * k) + back * (0.35 + k) * (mine ? 2.6 : 9.5) * (0.6 + 0.7 * a.w) + vec3(0.0, 0.5 * k, 0.0);
+          float size = mix(0.30, 0.09, k) * (0.7 + 0.6 * aSeed.y) * (0.70 + 0.45 * a.w) * (mine ? 1.0 : 2.4);
           size = max(size, distance(p, cameraPosition) * 0.0022);
           vK.z = smoothstep(0.0, 0.12, k) * (1.0 - k) * min(1.0, a.w * 1.6) * smoothstep(1.6, 4.2, distance(p, cameraPosition)); vK.w = k;
           vec3 axis = normalize(back + vec3(0.0, 0.25, 0.0)), wideAxis = normalize(cross(axis, normalize(cameraPosition - p)));
@@ -151,7 +151,7 @@ export class Blaze {
         void main() {
           float r = length(vQ); if (r > 1.0) discard;
           float n = texture2D(tDetail, vQ * 0.12 + vK.xy + vec2(0.0, uClock.x * 0.35)).r, a = smoothstep(0.30, 0.72, n + (1.0 - r) * 0.7 - 0.22) * vK.z;
-          gl_FragColor = vec4(ember(0.94 - vK.w * 0.42 - r * 0.24 + (n - 0.5) * 0.5) * a * 0.75, a * 0.30);
+          gl_FragColor = vec4(ember(0.86 - vK.w * 0.40 - r * 0.24 + (n - 0.5) * 0.5) * a * 0.62, a * 0.28);
         }`,
     }));
     this.mesh.frustumCulled = false;

@@ -32,11 +32,11 @@ import { RaceMode } from './race/RaceMode.js';
 import { Racer } from './race/Racer.js';
 
 const params = new URLSearchParams(location.search);
-const GOLD = new THREE.Color(COLORS.GOLD), WHITE = new THREE.Color(1, 0.96, 0.88);
+const GOLD = new THREE.Color(COLORS.GOLD), WHITE = new THREE.Color(1, 0.96, 0.88), EMBER = new THREE.Color(1, 0.38, 0.07);
 const BIOMES = ['dawn', 'storm', 'night'];
 const BIOME_SPAN = 1800;
 const TOUCH_GAIN = 0.0075;
-const BUZZ = { hook: 10, sync: 18, burst: 30, crash: 45, rapid: 20, vault: 30 };
+const BUZZ = { hook: 10, sync: 18, burst: 30, crash: 45, rapid: 20, vault: 30, pad: 35 };
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false, depth: false });
 renderer.debug.checkShaderErrors = import.meta.env.DEV;
@@ -488,13 +488,22 @@ function react(e) {
       break;
     case 'tow': if (live) audio.tow(); break;
     case 'slingshot': if (live) { audio.slingshot(); chase.kick = 1; chase.shake(0.2 + e.power * 0.3); ui.toast(e.power > 0.8 ? 'Full slingshot' : 'Slingshot', 'near'); } effects.ring(p, WHITE, 9 + e.power * 7, 0.4); break;
-    case 'pad':
-      if (live) { audio.burst(); chase.kick = 1; chase.shake(0.35); }
+    case 'pad': {
+      const { fire, kind } = e.pad, hard = fire ? 0.45 + clamp((e.fall ?? 0) / 70, 0, 1) * 0.55 : 0.35;
+      if (live) {
+        audio.burst();
+        if (kind === 'heart') { audio.thunder(0, 60); audio.launch(); }
+        else if (kind === 'vent') audio.thunder(0, 420);
+        chase.kick = 1;
+        chase.shake(kind === 'veil' ? 0.3 : hard);
+      }
       state.burst = 1;
-      effects.ring(p, WHITE, 14, 0.5);
-      effects.spray(p, WHITE, { count: 36, speed: 22, size: 0.18, life: 0.6, gravity: 0, carry: _v.copy(v).multiplyScalar(0.8) });
+      if (kind !== 'veil') effects.ring(p, fire ? EMBER : WHITE, fire ? 24 : 14, 0.5);
+      effects.spray(p, fire ? EMBER : WHITE, { count: fire ? 60 : 36, speed: fire ? 30 : 22, size: fire ? 0.26 : 0.18, life: fire ? 0.9 : 0.6, gravity: fire ? 9 : 0, carry: _v.copy(v).multiplyScalar(0.8) });
       break;
-    case 'skim': if (live) ui.toast('Skimming', 'flow'); break;
+    }
+    case 'ignite': if (live) ui.toast(e.heat > 1 ? `Still burning ×${e.heat}` : 'On fire', 'flow'); break;
+    case 'skim': if (live && !level.skim.fire) ui.toast('Skimming', 'flow'); break;
     case 'swell': if (live) { audio.thunder(0, 900); chase.shake(0.45); ui.toast('Here it comes', 'warn'); } break;
     case 'toss': if (live) { audio.crash(); chase.shake(0.5); ui.toast('Thrown back up', 'warn'); } effects.spray(p, WHITE, { count: 50, speed: 20, size: 0.3, life: 0.8, gravity: 14, carry: _v.copy(v).multiplyScalar(0.4) }); break;
     case 'surf': if (live) { ui.toast('On the wave', 'flow'); chase.kick = 1; } break;

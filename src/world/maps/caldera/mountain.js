@@ -50,7 +50,8 @@ const wideAt = (y) => { let k = 1; while (k < PROFILE.length - 1 && PROFILE[k][0
 const middle = (y) => lerp(HEART.z, MOUTH.z, clamp((y - 60) / (MOUTH.y - 60), 0, 1));
 export const DOOR = track.project(new THREE.Vector3(0, 9, -1718), 1880, 200, 200);   // where the throat opens into the chamber
 
-// The chamber with the shaft on top of it, one bottle of rock seen from inside. uv.x is how hot a seam is.
+// The chamber with the shaft on top of it, one bottle of rock seen from inside. uv.x is how hot a seam is, uv.y how much
+// of the heat behind the wall shows.
 export function bottle({ segs = 72, rows = 96, rough = 1 } = {}) {
   const position = [], uv = [], index = [], top = PROFILE.at(-1)[0], low = PROFILE[0][0], door = track.at(DOOR, new THREE.Vector3());
   for (let j = 0; j <= rows; j++) {
@@ -62,20 +63,20 @@ export function bottle({ segs = 72, rows = 96, rough = 1 } = {}) {
       const beat = y / 23 + 0.35 * noise3(c * 1.5, y * 0.02, s * 1.5), part = beat - Math.floor(beat), ledge = smoothstep(0.74, 0.97, part) * (1 - smoothstep(0.97, 1, part));
       const deep = rough * (crag * 9 + clamp((d2 - d1) * 1.4, 0, 1) * 2.6 - ledge * 4.6) * smoothstep(top + 2, top - 34, y);
       position.push(c * (wide + deep), y + rough * 2.4 * noise3(c * 3, y * 0.05, s * 3), z0 + s * (wide + deep));
-      uv.push(rough ? Math.exp(-(((part - 0.70) / 0.05) ** 2)) * smoothstep(-0.15, 0.25, noise3(c * 1.9 + 3, Math.floor(beat) * 1.7, s * 1.9)) : 0, 0);
+      uv.push(rough ? 0.55 * Math.exp(-(((part - 0.70) / 0.09) ** 2)) * smoothstep(0.0, 0.35, noise3(c * 1.9 + 3, Math.floor(beat) * 1.7, s * 1.9)) : 0, smoothstep(20, 90, y) * smoothstep(-0.35, 0.25, noise3(c * 1.4, y * 0.013 + 4, s * 1.4)));
     }
   }
   const at = (k) => [position[k * 3], position[k * 3 + 1], position[k * 3 + 2]];
   for (let j = 0; j < rows; j++) for (let i = 0; i < segs; i++) {
     const a = j * segs + i, b = j * segs + ((i + 1) % segs), c = a + segs, d = b + segs, p = at(a), q = at(d);
-    if (Math.hypot((p[0] + q[0]) / 2 - door.x, (p[1] + q[1]) / 2 - door.y) < 34 && p[2] > HEART.z + 20) continue;
+    if (Math.hypot((p[0] + q[0]) / 2 - door.x, (p[1] + q[1]) / 2 - door.y - 4) < 33 && p[2] > HEART.z + 20) continue;
     index.push(a, b, c, b, d, c);
   }
   return indexed(position, index, uv);
 }
 
 // The points the throat's tube follows, a little above the line and on into the chamber.
-export const throat = () => { const from = track.project(new THREE.Vector3(MAW.x, MAW.y, MAW.z), 1400, 300, 300) - 14, to = DOOR + 7; return Array.from({ length: 18 }, (_, i) => track.place(lerp(from, to, i / 17), 0, 5).clone()); };
+export const throat = () => { const from = track.project(new THREE.Vector3(MAW.x, MAW.y, MAW.z), 1400, 300, 300) - 14, to = DOOR + 15; return Array.from({ length: 18 }, (_, i) => track.place(lerp(from, to, i / 17), 0, 5).clone()); };
 
 // ---- the face ----
 
@@ -112,6 +113,8 @@ export function face(cell) {
   g.setIndex(index);
   return g;
 }
+// It weeps.
+export const TEARS = [-1, 1].flatMap((s) => [{ at: [s * 38, 97, 13], dir: [s * 0.25, 0, 1], width: 7, thick: 1.9, speed: 2.2 }, { at: [s * 27, 94, 17], dir: [0, 0, 1], width: 3.6, thick: 1.2, speed: 1.6 }]);
 
 // What stands round the mouth: { x, y, z } of the root, which way it points, how long and how thick.
 export const TEETH = [1, -1].flatMap((up) => Array.from({ length: 11 }, (_, i) => {

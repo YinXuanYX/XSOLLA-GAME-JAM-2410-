@@ -96,8 +96,8 @@ void main() {
             float under = clamp((dn - puff(w - vec3(0.0, r * 0.30, 0.0), 1.0)) / (r * 0.30) * 0.9 + 0.30, 0.0, 1.2);
             float near = exp(-w.y / (230.0 + 330.0 * uRage)), k = 1.0 - exp(-dn * 0.055);
             vec3 lit = vec3(0.017, 0.016, 0.019) + vec3(0.110, 0.122, 0.150) * open * open;
-            lit += vec3(1.0, 0.27, 0.055) * under * under * (near * 2.6 + exp(-w.y / 900.0) * (0.34 + 0.9 * uRage));
-            lit += ember(0.92 * near * near) * 0.45 + uAbove * (uSunCol * 0.16 * clamp((dn - puff(w + uSunDir * r * 0.30, 1.0)) / (r * 0.30) * 0.9 + 0.25, 0.0, 1.2) + uMid * 0.30);
+            lit += vec3(1.0, 0.27, 0.055) * under * under * (near * 2.6 + exp(-w.y / 900.0) * (0.34 + 0.9 * uRage)) * (1.0 - 0.80 * uAbove);
+            lit += ember(0.92 * near * near) * 0.45 * (1.0 - 0.90 * uAbove) + uAbove * (uSunCol * 0.075 * clamp((dn - puff(w + uSunDir * r * 0.30, 1.0)) / (r * 0.30) * 0.9 + 0.25, 0.0, 1.2) + uMid * 0.07);
             vec3 z = w - vec3(uBolt.x, uBolt.y, uBolt.z);
             lit += vec3(0.62, 0.60, 1.0) * uBolt.w * (1.1 * exp(-dot(z, z) / 90000.0) + 0.06);
             col += lit * k * (1.0 - alpha); rise += w.y * k * (1.0 - alpha); alpha += k * (1.0 - alpha);
@@ -107,7 +107,7 @@ void main() {
       // The top thins out into the ash it feeds.
       float thin = 1.0 - smoothstep(1000.0, 2350.0, rise / max(alpha, 0.001)) * 0.94;
       col *= thin; alpha *= thin;
-      float haze = 0.30;
+      float haze = 0.30 - 0.14 * uAbove;
       vec3 air = skyBase(normalize(vec3(d.x, up * 0.45, d.z)));
       portrait = vec4(col / max(alpha, 0.001) * (1.0 - haze) + air * haze, alpha);
       c = mix(c, portrait.rgb, alpha);

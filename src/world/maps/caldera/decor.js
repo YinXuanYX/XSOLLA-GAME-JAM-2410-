@@ -12,6 +12,7 @@ import { farRocks } from './prefabs.js';
 import { coarsen } from './shapes.js';
 import { Haze, Smoke } from './smoke.js';
 import { Lite } from './lite.js';
+import { River } from './river.js';
 import { Shot } from './shot.js';
 import { Crater, VENT, plainCrater, runs, spills } from './wall.js';
 
@@ -38,6 +39,7 @@ export class Decor {
       ...sheets.map(({ foot, width }) => ({ x: foot.x, z: foot.z, reach: 40 + width * 2.4 })),
       ...vents.map(({ position: p, radius }) => ({ x: p.x, z: p.z, reach: radius * 2.7 })),
     ]);
+    this.river = new River();
     this.sky = new EmberSky(VENT, HOLE);
     this.fountains = new Fountains();
     this.bombs = new Bombs(VENT);
@@ -50,7 +52,7 @@ export class Decor {
     this.draft = new Draft(level, level.currents.filter((c) => c.speed > 80));
     this.haze = new Haze();
     this.smoke = new Smoke(this.#banks());
-    this.root.add(this.lake.mesh, this.falls.mesh, this.vents.cones, this.vents.bubble, this.shot.dome, this.hooks.rocks, this.sky.mesh, this.sky.card);
+    this.root.add(this.lake.mesh, this.river.mesh, this.falls.mesh, this.vents.cones, this.vents.bubble, this.shot.dome, this.hooks.rocks, this.sky.mesh, this.sky.card);
     this.fx.add(this.haze.mesh, this.bombs.mesh, this.fountains.mesh, this.smoke.mesh, this.sparks.mesh, this.draft.mesh, this.vents.ash, this.vents.jet, this.shot.fire, this.shot.ball, this.hooks.tail, this.hooks.glow, this.blaze.mesh, this.wake.mesh);
     // Every column of light in the place: falls first, then the vents that are blowing and the fire in the shaft.
     this.lights = this.falls.list.map((f) => ({ x: f.foot.x * 0.4 + f.at.x * 0.6, y0: LAKE, y1: f.at.y, z: f.foot.z * 0.4 + f.at.z * 0.6, power: 430 * f.width ** 0.7, d: 0 }));
@@ -72,7 +74,7 @@ export class Decor {
   }
 
   setQuality(q) {
-    for (const part of [this.lake, this.falls, this.fountains, this.sky, this.vents, this.shot, this.hooks, this.blaze]) part.setQuality(q);
+    for (const part of [this.lake, this.river, this.falls, this.fountains, this.sky, this.vents, this.shot, this.hooks, this.blaze]) part.setQuality(q);
     this.#rocks(Boolean(q.light));
     this.haze.mesh.visible = this.smoke.mesh.visible = this.bombs.mesh.visible = !q.light;
     this.sparks.mesh.visible = this.fountains.mesh.visible = !q.flat;
@@ -129,7 +131,9 @@ export class Decor {
 
   // The light changes twice: hidden by the shaft on the way up, and by the ash itself on the way down.
   #rise(run, eye, pipeline) {
-    const { heart, ash } = this.level.course.mountain, out = run.s > heart, k = out ? smoothstep(ash - 34, ash + 34, eye.y) : 0, fade = out ? smoothstep(ash - 72, ash - 22, eye.y) : 0;
+    const { heart, mouth, ash } = this.level.course.mountain, out = run.s > heart, k = out ? smoothstep(ash - 34, ash + 34, eye.y) : 0;
+    // The ash itself is only there once you are out, or it would drift through the rock into the shaft.
+    const fade = run.s > mouth - 16 ? smoothstep(ash - 72, ash - 22, eye.y) : 0;
     const key = `${Math.round(k * SHADES)} ${Math.round(fade * SHADES)}`;
     LAVA.uAbove.value = k;
     if (key === this.shade) return;
@@ -149,7 +153,7 @@ export class Decor {
     if (rage > 0.3 && !this.raging) this.blew = time;
     this.raging = rage > 0.3;
     const since = time - this.blew, burst = this.raging ? Math.exp(-since / 1.6) : 0;
-    this.fountains.set(0, VENT.x, VENT.y, VENT.z, 220 + 260 * rage + 380 * burst, { spread: 0.24 + 0.16 * rage, size: 13 + 9 * rage });
+    this.fountains.set(0, VENT.x, VENT.y, VENT.z, 220 + 260 * rage + 380 * burst, { spread: 0.24 + 0.16 * rage, size: 6 + 3 * rage });
     if (this.raging && since < 0.7) ATMOS.uClock.value[1] = Math.max(ATMOS.uClock.value[1], 0.45 * (1 - since / 0.7));
     // The crater and the mountain stay in view at every quality, so only phones fade things out early, and they fade to
     // the dim red of the lake's haze.
@@ -215,7 +219,7 @@ export class Decor {
 
   dispose() {
     this.#clearAir();
-    for (const part of [this.lake, this.falls, this.sky, this.crater, this.lite, this.vents, this.shot, this.hooks]) part?.dispose();
+    for (const part of [this.lake, this.river, this.falls, this.sky, this.crater, this.lite, this.vents, this.shot, this.hooks]) part?.dispose();
     this.unbake?.();
     LAVA.uFirePower.value.fill(0);
     LAVA.uRage.value = LAVA.uAbove.value = 0;
