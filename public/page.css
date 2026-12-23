@@ -1,0 +1,17 @@
+/* For the plain pages beside the game: privacy.html and terms.html. */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fbf4ea; color: #2b2550; font: 500 1.0625rem/1.6 Barlow, "Segoe UI", system-ui, sans-serif; }
+header { padding: 2.2rem max(1.25rem, calc(50vw - 20rem)) 3.4rem; background: linear-gradient(#4c7ea3, #e9b48c 82%, #f6dcc0); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 2.2rem), 0 100%); }
+header svg { display: block; width: 9.5rem; overflow: visible; }
+main { max-width: 42.5rem; margin: 0 auto; padding: .8rem 1.25rem 4rem; }
+h1 { margin: 0 0 .6rem; font: italic 700 2.6rem/1.1 "Barlow Condensed", "Arial Narrow", system-ui, sans-serif; }
+h2 { margin: 2.2rem 0 .4rem; font: italic 700 1.5rem/1.2 "Barlow Condensed", "Arial Narrow", system-ui, sans-serif; }
+p, ul { margin: 0 0 .9rem; }
+ul { padding-left: 1.2rem; }
+li { margin: .2rem 0; }
+li::marker { color: #ff3b4e; }
+a { color: #1a5fc0; text-underline-offset: .18em; }
+a:focus-visible { outline: 3px solid #2f9bff; outline-offset: 3px; }
+footer { margin-top: 2.8rem; padding-top: 1.1rem; border-top: 1px solid rgb(43 37 80 / .2); font-size: .95rem; }
+nav { display: flex; gap: 1.4rem; margin-top: .5rem; }

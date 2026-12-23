@@ -9,9 +9,9 @@ export const cupTicks = (cup) => Array.from({ length: cup.of }, (_, i) => `<i cl
 
 const mapKey = (value) => (value === RANDOM_MAP ? RANDOM_MAP : Number(value));
 
-const cardHtml = (id, course) => {
+const cardHtml = (id, course, i) => {
   const random = id === RANDOM_MAP;
-  return `<button class="map${random ? ' is-random' : ''}" data-act="race-vote" data-map="${id}" aria-pressed="false">
+  return `<button class="map${random ? ' is-random' : ''}" data-act="race-vote" data-map="${id}" aria-pressed="false" style="--i:${i}">
   ${random ? randomPicture() : mapPicture(course)}
   <span class="map-in">
     <span class="map-top"><span class="map-count"><small></small><b></b></span></span>
@@ -98,7 +98,7 @@ export class Lobby {
       this.#maps = maps;
       this.#cards.clear();
       this.#votes.clear();
-      this.$('.maps').innerHTML = choices.map((id) => cardHtml(id, courses[id])).join('');
+      this.$('.maps').innerHTML = choices.map((id, i) => cardHtml(id, courses[id], i)).join('');
       for (const node of this.$('.maps').children) this.#cards.set(mapKey(node.dataset.map), node);
     }
     const next = lobbyNext(room, me), slab = this.$('.slab');

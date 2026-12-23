@@ -13,12 +13,12 @@ import { ARM, EVERY, HAND, SHOULDER, SWING, WIND, armAt, makePose } from '../src
 import '../src/world/maps/looks.js';
 import { readBakes } from '../tools/bakes.mjs';
 
-const bakes = readBakes(), level = new Level(COURSES[10], bakes[10]), { course, track, solids } = level, [plan] = level.slaps;
+const bakes = readBakes(), level = new Level(COURSES[11], bakes[11]), { course, track, solids } = level, [plan] = level.slaps;
 const down = new Vector3(0, -1, 0), hit = { point: new Vector3(), normal: new Vector3() };
 const idle = () => ({ yaw: 0, moveX: 0, moveZ: 0, left: false, right: false, burst: false, eye: new Vector3(), aim: new Vector3(0, 0, -1) });
 
 test('Frosting Falls is open to solo flights, votes, cups and bots', () => {
-  assert.deepEqual([course.id, course.name, course.biome, course.race, course.endless], [10, 'Frosting Falls', 'candy', true, false]);
+  assert.deepEqual([course.id, course.name, course.biome, course.race, course.endless], [11, 'Frosting Falls', 'candy', true, false]);
   assert.ok(COURSE_LIST.includes(course) && RACE_LIST.includes(course));
   assert.ok(track.length > 3100 && track.length < 3500, `${track.length.toFixed(0)} m`);
 });
@@ -259,7 +259,7 @@ test('whoever is slapped gets home, whatever their skill, and nobody falls for i
 });
 
 test('the other courses have no giant, and one who is out of reach changes nothing', () => {
-  for (const { id } of COURSE_LIST) if (id !== 10) assert.deepEqual(COURSES[id].slaps ?? [], [], `course ${id}`);
+  for (const { id } of COURSE_LIST) if (id !== course.id) assert.deepEqual(COURSES[id].slaps ?? [], [], `course ${id}`);
   const canyon = new Level(COURSES[9], bakes[9]), fly = (slaps) => {
     const there = Object.create(canyon, { slaps: { value: slaps } }), run = new Racer(there, { slot: 3 }), pilot = new Pilot(run, { skill: 0.6, seed: 41 });
     for (let i = 0; i < 120; i++) run.step(FLIGHT.STEP, pilot.step(FLIGHT.STEP));

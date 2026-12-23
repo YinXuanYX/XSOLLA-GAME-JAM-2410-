@@ -4,6 +4,7 @@ import { noise3, rng, smoothstep } from '../../../core/noise.js';
 import { land } from './land.js';
 import { rock } from './rock.js';
 import { DAM_AT, FINISH_AT, beside, track } from './route.js';
+import { made } from '../../../core/made.js';
 
 // What grows here and what has fallen down. Cottonwoods turn gold along the water, junipers hold on to the ledges,
 // sage covers the sand.
@@ -17,10 +18,8 @@ vec3 leafTone(float seed, float hue, float bright) {
 }`;
 export const dress = (name, g) => { if (name.startsWith('tree')) { const a = g.attributes.aLeaf; for (let i = 0; i < a.count; i++) a.setY(i, a.getY(i) + 2); } return g; };
 
-let sown = null;
 // Every plant as [kind, matrix elements], and every loose stone as [kind, matrix elements], in a fixed random order.
-export function sow() {
-  if (sown) return sown;
+export const sow = () => made('canyon plants', () => {
   const r = rng(23), plants = [], stones = [], p = new THREE.Vector3(), n = new THREE.Vector3(), q = new THREE.Quaternion(), t = new THREE.Quaternion(), s = new THREE.Vector3(), m = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0);
   const pick = (list) => list[Math.floor(r() * list.length)];
   const put = (list, names, size, sink, lean) => {
@@ -63,8 +62,8 @@ export function sow() {
     }
   }
   for (const list of [plants, stones]) for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
-  return (sown = { plants, stones });
-}
+  return { plants, stones };
+});
 
 const _f = new THREE.Frustum(), _v = new THREE.Matrix4(), CHUNK = 60;
 export const ROCKS = { rock1: () => rock(3), rock2: () => rock(4), rock3: () => rock(5) };

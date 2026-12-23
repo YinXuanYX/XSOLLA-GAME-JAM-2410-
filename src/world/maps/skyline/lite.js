@@ -5,6 +5,7 @@ import { clamp, rng, smoothstep } from '../../../core/noise.js';
 import { K, TUBES } from './kit.js';
 import { TOWERS } from './towers.js';
 import { glyphTexture } from './textures.js';
+import { made } from '../../../core/made.js';
 
 // The city for phones and old laptops. Windows, rooms, signs and grime are painted once into a stack of
 // tiles, light is worked out once per corner, and each stretch of the course is a single mesh. Every
@@ -12,9 +13,7 @@ import { glyphTexture } from './textures.js';
 const N = 512, HOMES = 0, RIBBON = 1, OFFICE = 2, PODS = 3, WALL = 4, ROOF = 5, LETTERS = 6, SCREENS = 7, SOLID = 8, TILES = 9;
 const tone = (b) => (b > 0.985 ? TUBES[1 + (((b * 4000) | 0) % 3)] : b > 0.93 ? [0.62, 0.82, 1.0] : [1.0, 0.44 + 0.26 * b, 0.13 + 0.30 * b]);
 
-let tiles = null;
-function paint() {
-  if (tiles) return tiles;
+const paint = () => made('city tiles', () => {
   const data = new Uint8Array(N * N * 4 * TILES), grain = detailTexture().image.data, letters = glyphTexture().image.data, r = rng(99);
   // rgb is light the tile gives off, a is how much of the wall's own light it returns.
   const byte = (v) => (v <= 0 ? 0 : v >= 1 ? 255 : v * 255);
@@ -69,7 +68,7 @@ function paint() {
     else if (q === 1) { const lid = 0.26 * (1 - Math.abs(a / 0.46) ** 2.2); c = Math.abs(b) > lid ? [0.012, 0.034, 0.045] : d < 0.07 ? OFF : d < 0.19 ? [0.95 * noise(x * 3, y * 3, 0) + 0.2, 0.42 * noise(x * 3, y * 3, 0) + 0.1, 0.12] : [0.15, 0.17, 0.20]; } else if (q === 2) { const m = letters[((((y * 2) & 511) * 512) + ((x * 2) & 511)) * 4 + 1] > 128; c = m ? (((y >> 5) % 3) ? [0.08, 0.50, 0.62] : [0.90, 0.42, 0.10]) : [0.05, 0.015, 0.04]; } else { const m = letters[((((y & 255) >> 2) + 64) * 512 + ((x & 255) >> 2) + 128) * 4 + 1] > 128, ring = Math.abs(d - 0.40) < 0.012 || Math.abs(d - 0.46) < 0.006; c = m ? [1, 0.72, 0.38] : ring ? [0.05, 0.6, 0.65] : [0.05 * (1 - d), 0.05, 0.12 * (1 - d)]; }
     put(SCREENS, x, y, c, 0);
   }
-  tiles = new THREE.DataArrayTexture(data, N, N, TILES);
+  const tiles = new THREE.DataArrayTexture(data, N, N, TILES);
   tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping;
   tiles.minFilter = THREE.LinearMipmapLinearFilter;
   tiles.magFilter = THREE.LinearFilter;
@@ -77,7 +76,7 @@ function paint() {
   tiles.anisotropy = 2;
   tiles.needsUpdate = true;
   return tiles;
-}
+});
 
 // Copies and single meshes need different programs, and one material would swap between them all frame long.
 const materials = [];
@@ -220,28 +219,28 @@ export function skyline(towers, instOf) {
       pts.reverse().forEach(([px, pz], i) => bin.put(px, y1, pz, i & 1, i >> 1, 0.006, 0.008, 0.014, WALL + 16 * 8));
     }
   }
-  const mesh = new THREE.Mesh(bin.geometry(), liteMaterial());
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 720;
-  return mesh;
+  return bin.geometry();
+}
+
+// items: { kit, matrix, inst, s, facing }. facing points at the line, and its y is the smallest part worth drawing.
+export function litStretches(items, lampAt) {
+  const bins = new Map();
+  for (const { kit, matrix, inst, s, facing } of items) {
+    const key = Math.floor(s / STRETCH);
+    if (!bins.has(key)) bins.set(key, new Bin());
+    bake(bins.get(key), kit, matrix, inst, lampAt, facing);
+  }
+  return [...bins.values()].map((bin) => bin.geometry());
 }
 
 export class LiteCity {
-  // items: { kit, matrix, inst, s, facing }. facing points at the line, and its y is the smallest part worth drawing.
-  constructor(items, lampAt) {
+  constructor(stretches) {
     this.root = new THREE.Group();
-    this.meshes = [];
-    const bins = new Map();
-    for (const { kit, matrix, inst, s, facing } of items) {
-      const key = Math.floor(s / STRETCH);
-      if (!bins.has(key)) bins.set(key, new Bin());
-      bake(bins.get(key), kit, matrix, inst, lampAt, facing);
-    }
-    for (const bin of bins.values()) {
-      const mesh = new THREE.Mesh(bin.geometry(), liteMaterial());
+    this.meshes = stretches.map((geometry) => {
+      const mesh = new THREE.Mesh(geometry, liteMaterial());
       mesh.matrixAutoUpdate = false;
-      this.meshes.push(mesh);
-    }
+      return mesh;
+    });
     this.root.add(...this.meshes);
   }
 

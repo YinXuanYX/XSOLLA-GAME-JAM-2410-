@@ -2,13 +2,12 @@ import { BufferAttribute, BufferGeometry } from 'three';
 import { smoothstep } from '../../../core/noise.js';
 import { MOUTH_BOX, RIVER, WASH_FROM, mesaAt } from './land.js';
 import { DIVE_AT, FINISH_AT, MOUTH_AT, beside, gorge, wash } from './route.js';
+import { made } from '../../../core/made.js';
 
 // The high ground nobody flies over: large cells between the canyons and out to the horizon, with holes where the
 // sheets of `land.js` lie. It stands a little lower than their edges, which overlap it.
 const FAR = 3400, INNER = [-960, -2020, 1040, 940];
-let top = null;
-export function mesaTop() {
-  if (top) return top;
+export const mesaTop = () => made('mesa', () => {
   const pos = [], index = [];
   // Whether a sheet covers this place with some of its edge to spare.
   const known = new Map(), under = (x, z) => {
@@ -33,7 +32,7 @@ export function mesaTop() {
   // A cell goes when all of it lies under a sheet.
   grid(INNER[0], INNER[1], INNER[2], INNER[3], 40, (x, z, c) => { for (let u = 0; u <= c; u += 10) for (let v = 0; v <= c; v += 10) if (!under(x + u, z + v)) return false; return true; });
   grid(-FAR - 40, -FAR - 40 - 500, FAR + 40, FAR + 40 - 500, 160, (x, z, c) => x >= INNER[0] - 1 && x + c <= INNER[2] + 1 && z >= INNER[1] - 1 && z + c <= INNER[3] + 1);
-  top = new BufferGeometry();
+  const top = new BufferGeometry();
   top.setAttribute('position', new BufferAttribute(Float32Array.from(pos), 3));
   const colour = new Uint8Array((pos.length / 3) * 4);
   for (let i = 0; i < colour.length; i += 4) { colour[i] = 255; colour[i + 1] = 255; colour[i + 2] = 20; }
@@ -41,7 +40,7 @@ export function mesaTop() {
   top.setIndex(index);
   top.computeVertexNormals();
   return top;
-}
+});
 
 // Beyond the finish the high ground falls away to the lake.
 const end = gorge.at(FINISH_AT + 190);

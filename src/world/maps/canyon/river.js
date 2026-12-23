@@ -8,6 +8,7 @@ import { smallTile, tiles } from '../lagoon/tiles.js';
 import { sunAt } from './daylight.js';
 import { RIVER, land } from './land.js';
 import { DAM_AT, FINISH_AT, gorge, track } from './route.js';
+import { made } from '../../../core/made.js';
 
 // Where a front is seen, in race metres. It runs `lead` metres before the part that carries you, so whoever rides the
 // flood has its crest in view. The first one spreads through the basin from the moment the dam goes.
@@ -55,9 +56,7 @@ function ribbon(step, across) {
 }
 
 // What the water needs to know about the land, along the gorge and across it. R sun, G open sky, B depth of the bed, A rapids.
-let chart = null;
-function riverChart() {
-  if (chart) return chart;
+const riverChart = () => made('river chart', () => {
   const W = 768, H = 24, data = new Uint8Array(W * H * 4), p = new THREE.Vector3(), r = new THREE.Vector3(), { pos, sky, wide, J, along } = land('gorge');
   let column = 0;
   for (let i = 0; i < W; i++) {
@@ -73,11 +72,11 @@ function riverChart() {
       data.set([sunAt(x, 1, z) * 255, clamp(sky[column * wide + J] * 1.2, 0, 1) * 255, clamp(-pos[row * 3 + 1] / 8, 0, 1) * 255, swift * 255], (j * W + i) * 4);
     }
   }
-  chart = new THREE.DataTexture(data, W, H, THREE.RGBAFormat);
+  const chart = new THREE.DataTexture(data, W, H, THREE.RGBAFormat);
   chart.minFilter = chart.magFilter = THREE.LinearFilter;
   chart.needsUpdate = true;
   return chart;
-}
+});
 
 // Height of the water, and how fresh the flood is. x height, y mud, z white water.
 const FLOOD_GLSL = /* glsl */ `

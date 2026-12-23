@@ -3,6 +3,7 @@ import { ATMOS, SKY_GLSL } from '../render/atmosphere.js';
 import { LIVE_GLSL, registerSurface, surfaceUniforms } from '../render/surfaces.js';
 import { damp } from '../core/noise.js';
 import { signArrow, signShapes } from './signs.js';
+import { made } from '../core/made.js';
 
 // uChase is the brightness of the four bulb groups. uLive says which signs are switched on.
 const { uChase, uLive } = surfaceUniforms;
@@ -51,7 +52,7 @@ function maps({ points, field, bulbs, box, size }) {
 
 for (const name of signShapes) registerSurface(`sign_${name}`, {
   flat: 0,
-  uniforms: () => maps(signArrow(name)),
+  uniforms: () => made(`bulbs ${name}`, () => maps(signArrow(name))),
   pars: `uniform sampler2D tPools, tPlan; uniform vec4 uChase; uniform vec2 uSize; ${LIVE_GLSL}`,
   body: /* glsl */ `
     vec2 m = vS * uSize; vec4 plan = texture2D(tPlan, vS);

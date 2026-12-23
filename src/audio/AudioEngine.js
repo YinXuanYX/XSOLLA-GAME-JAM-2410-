@@ -92,6 +92,7 @@ export class AudioEngine {
   }
 
   setMood(mood) {
+    if (mood === 'atlantis') mood = 'tide';
     if (!MOODS.includes(mood)) return;
     this.mood = mood;
     this.finale = false;

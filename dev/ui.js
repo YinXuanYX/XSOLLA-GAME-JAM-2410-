@@ -173,7 +173,7 @@ function still(over = {}, extras = {}) {
   ui.showGame(course);
 }
 
-const menu = () => ui.showMenu({ courses: COURSES, records: RECORDS, settings });
+const menu = () => { ui.showMenu({ courses: COURSES, records: RECORDS, settings }); ui.flying(COURSES[0]); };
 const open = {
   title: menu,
   courses: () => { menu(); document.querySelector('[data-act="courses"]').click(); },

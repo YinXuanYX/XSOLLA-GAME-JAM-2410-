@@ -105,7 +105,6 @@ function candle(k, h, tint, second = 0, r = 1.9) {
 
 // An outline moved outward by `d`.
 const swell = (line, d) => line.map(([x, y], i) => { const n = line.length, [ax, ay] = line[(i + n - 1) % n], [bx, by] = line[(i + 1) % n], a = Math.hypot(x - ax, y - ay), b = Math.hypot(bx - x, by - y), nx = (y - ay) / a + (by - y) / b, ny = -(x - ax) / a - (bx - x) / b, l = nx * nx + ny * ny; return [x + (2 * d * nx) / l, y + (2 * d * ny) / l]; });
-const oval = (a, b) => Array.from({ length: 30 }, (_, i) => [Math.cos((i / 30) * TAU) * a, 3.3 + Math.sin((i / 30) * TAU) * b]);
 const ONE = [[-1.6, 0], [1.6, 0], [1.6, 1.2], [0.8, 1.2], [0.8, 6.6], [-0.35, 6.6], [-1.8, 5.35], [-1.8, 4.0], [-0.6, 4.75], [-0.6, 1.2], [-1.6, 1.2]];
 
 // ---- the horseshoe ----
@@ -273,17 +272,17 @@ export const PIECES = {
       k.at(12, 0, -8, (k) => { k.paint(M.CREAM, PINK); if (k.q > 0.35) ring(k, 41.4, 111.4, 22, 170 * RAD, 250 * RAD, (k) => cut(k, 0.5, (k) => k.ball(2, { sides: 12, rows: 7 }))); });
     });
   } },
-  // Ten candles' worth: a "1" and a "0" among striped ones.
+  // Eleven candles for course eleven, two numerals and nine striped sticks.
   candles: { draw(k) {
     k.at(TALL.x + 12, 126, TALL.z - 8, { yaw: -0.66 }, (k) => {
-      for (const [x, line, hole, tint] of [[-12, ONE, null, PINK], [11, oval(2.15, 3.3), oval(0.85, 1.9), TANGERINE]]) k.at(x, 0, 12, { scale: 5.2 }, (k) => {
-        k.paint(M.GLAZE, MILK).cutout(swell(line, 0.26), 1.0, { round: 0.16, holes: hole ? [swell(hole, -0.24)] : [], solid: true });
-        k.paint(M.SPRINKLE, tint).cutout(line, 1.36, { round: 0.14, holes: hole ? [hole] : [] });
+      for (const [x, tint] of [[-12, PINK], [11, TANGERINE]]) k.at(x, 0, 12, { scale: 5.2 }, (k) => {
+        k.paint(M.GLAZE, MILK).cutout(swell(ONE, 0.26), 1.0, { round: 0.16, solid: true });
+        k.paint(M.SPRINKLE, tint).cutout(ONE, 1.36, { round: 0.14 });
         if (k.detail) k.paint(M.CHOC, COCOA).tube([[0.1, 6.7, 0], [0.1, 7.5, 0]], 0.07, { sides: 5, ends: '' });
         flame(k, 0.1, 7.1, 2.1);
       });
     });
-    k.at(TALL.x, 111, TALL.z, (k) => { const look = [LILAC, MINT, LEMON, PINK]; [198, 217, 236, 255, 274, 352, 10, 28].forEach((a, i) => ring(k, 64, 0, 1, a * RAD, 0, (k) => candle(k, 17 + ((i * 7) % 5) * 1.6, look[i % 4]))); });
+    k.at(TALL.x, 111, TALL.z, (k) => { const look = [LILAC, MINT, LEMON, PINK]; [198, 217, 236, 255, 274, 352, 10, 28, 46].forEach((a, i) => ring(k, 64, 0, 1, a * RAD, 0, (k) => candle(k, 17 + ((i * 7) % 5) * 1.6, look[i % 4]))); });
   } },
   // What the falls pour from: the far wall of the cake, bent like a horseshoe round a bay.
   cliff: { draw(k) {

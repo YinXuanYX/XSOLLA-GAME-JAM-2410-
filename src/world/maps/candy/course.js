@@ -19,7 +19,7 @@ const mallow = (s, r, u, o) => ({ kind: 'mallow', s, r, u, radius: 8, kick: 14, 
 const fizz = (s, r, u, phase) => ({ kind: 'fizz', s, r, u, radius: 10, column: 58, kick: 26, lift: 22, beat: { every: 5, on: 2.6, phase } });
 
 export default {
-  id: 10, name: 'Frosting Falls', biome: 'candy', endless: false, race: true, whale: false, birds: 0, mist: false,
+  id: 11, name: 'Frosting Falls', biome: 'candy', endless: false, race: true, whale: false, birds: 0, mist: false,
   tagline: 'Mind the King\'s hand.',
   path, lanterns,
   // Each ring stands just past a lantern, so whoever starts again from it has the next one a good hook's length ahead.

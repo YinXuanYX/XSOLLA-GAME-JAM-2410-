@@ -28,26 +28,31 @@ const fade = (t) => t * t * t * (t * (t * 6 - 15) + 10);
 const mix = (a, b, t) => a + (b - a) * t;
 
 function grad(h, x, y, z) {
-  const u = (h & 15) < 8 ? x : y;
-  const v = (h & 15) < 4 ? y : (h & 15) === 12 || (h & 15) === 14 ? x : z;
+  const u = (h & 8) === 0 ? x : y;
+  const v = (h & 12) === 0 ? y : (h & 13) === 12 ? x : z;
   return ((h & 1) === 0 ? u : -u) + ((h & 2) === 0 ? v : -v);
 }
 
-// Gradient noise in -1..1. `period` makes it tile (integer, 256 at most).
+// Gradient noise in -1..1. `period` makes it tile (integer, 256 at most). Every rock in the game is carved with it,
+// so it is written out flat: nothing in here calls back into a closure.
 export function noise3(x, y, z, period = 256) {
   const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z);
-  const fx = x - X, fy = y - Y, fz = z - Z;
-  const m = (v) => ((v % period) + period) % period;
-  const x0 = m(X), x1 = m(X + 1), y0 = m(Y), y1 = m(Y + 1), z0 = m(Z), z1 = m(Z + 1);
-  const u = fade(fx), v = fade(fy), w = fade(fz);
-  const h = (a, b, c) => PERM[(PERM[(PERM[a & 255] + b) & 255] + c) & 255];
+  const fx = x - X, fy = y - Y, fz = z - Z, gx = fx - 1, gy = fy - 1, gz = fz - 1;
+  let x0, x1, y0, y1, z0, z1;
+  if (period === 256) { x0 = X & 255; x1 = (X + 1) & 255; y0 = Y & 255; y1 = (Y + 1) & 255; z0 = Z & 255; z1 = (Z + 1) & 255; } else {
+    x0 = ((X % period) + period) % period; x1 = (((X + 1) % period) + period) % period;
+    y0 = ((Y % period) + period) % period; y1 = (((Y + 1) % period) + period) % period;
+    z0 = ((Z % period) + period) % period; z1 = (((Z + 1) % period) + period) % period;
+  }
+  const u = fade(fx), v = fade(fy), w = fade(fz), a = PERM[x0 & 255], b = PERM[x1 & 255];
+  const a0 = PERM[(a + y0) & 255], b0 = PERM[(b + y0) & 255], a1 = PERM[(a + y1) & 255], b1 = PERM[(b + y1) & 255];
   return mix(
     mix(
-      mix(grad(h(x0, y0, z0), fx, fy, fz), grad(h(x1, y0, z0), fx - 1, fy, fz), u),
-      mix(grad(h(x0, y1, z0), fx, fy - 1, fz), grad(h(x1, y1, z0), fx - 1, fy - 1, fz), u), v),
+      mix(grad(PERM[(a0 + z0) & 255], fx, fy, fz), grad(PERM[(b0 + z0) & 255], gx, fy, fz), u),
+      mix(grad(PERM[(a1 + z0) & 255], fx, gy, fz), grad(PERM[(b1 + z0) & 255], gx, gy, fz), u), v),
     mix(
-      mix(grad(h(x0, y0, z1), fx, fy, fz - 1), grad(h(x1, y0, z1), fx - 1, fy, fz - 1), u),
-      mix(grad(h(x0, y1, z1), fx, fy - 1, fz - 1), grad(h(x1, y1, z1), fx - 1, fy - 1, fz - 1), u), v), w);
+      mix(grad(PERM[(a0 + z1) & 255], fx, fy, gz), grad(PERM[(b0 + z1) & 255], gx, fy, gz), u),
+      mix(grad(PERM[(a1 + z1) & 255], fx, gy, gz), grad(PERM[(b1 + z1) & 255], gx, gy, gz), u), v), w);
 }
 
 export function fbm3(x, y, z, octaves = 4, period = 256) {

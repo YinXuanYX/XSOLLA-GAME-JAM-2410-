@@ -199,7 +199,7 @@ export class RaceMode {
         this.#clearTrack();
         if (before && before.phase !== 'lobby') game.audio.setMood('menu');
         return;
-      case 'draw': return;
+      case 'draw': game.ready(room.map); return;
       case 'results':
         if (this.loaded === room.round) this.#podium();
         return;
@@ -214,7 +214,7 @@ export class RaceMode {
     if (this.building === room.round) return;
     this.building = room.round;
     // Let the title card reach the screen before the map takes the thread.
-    await new Promise((r) => setTimeout(r, 120));
+    await Promise.all([game.ready(room.map), new Promise((r) => setTimeout(r, 120))]);
     if (this.room?.round !== room.round) return;
     game.audio.unlock();
     game.load(room.map);

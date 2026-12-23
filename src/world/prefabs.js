@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import * as S from './shapes.js';
 import { rng } from '../core/noise.js';
+import { made } from '../core/made.js';
 
 // A prefab is a collision geometry plus one or more meshes, built once and placed many times.
-const cache = new Map();
-
 function solid(kind, geometry, extra = {}) {
   return { meshes: [{ kind, geometry }], geometry, ...extra };
 }
@@ -51,18 +50,14 @@ export function registerPrefab(name, build) {
   RECIPES[name] = build;
 }
 
-export function prefab(name) {
-  let p = cache.get(name);
-  if (!p) {
-    if (!RECIPES[name]) throw new Error(`Unknown prefab "${name}"`);
-    p = RECIPES[name]();
-    p.name = name;
-    p.geometry.computeBoundingSphere();
-    for (const m of p.meshes) m.geometry.computeBoundingSphere();
-    cache.set(name, p);
-  }
+export const prefab = (name) => made(`prefab ${name}`, () => {
+  if (!RECIPES[name]) throw new Error(`Unknown prefab "${name}"`);
+  const p = RECIPES[name]();
+  p.name = name;
+  p.geometry.computeBoundingSphere();
+  for (const m of p.meshes) m.geometry.computeBoundingSphere();
   return p;
-}
+});
 
 // Evenly random points on the upward faces of a prefab, in local space.
 export function scatterPoints(p, count, seed, { minUp = 0.82, minY = -Infinity } = {}) {

@@ -7,19 +7,19 @@ import { bridge, hut, banner, jetty, junk, liftnet, market, sampan } from './vil
 import { FAR, MOUNTAIN_PARTS, TEETH, arch, mountainLight, mountainParts, needle, ridge, span, startRock, throne, tooth } from './karst.js';
 
 const BRIDGE = 54;
-const rock = (build, extra) => () => {
+const rock = (build) => () => {
   const geometry = build();
   let far = null;
-  return { meshes: [{ kind: 'karst', geometry }], geometry, near: FAR, lod: 190, clearance: 16, get far() { return (far ??= [crude(geometry, 3.4)]); }, ...extra };
+  return { meshes: [{ kind: 'karst', geometry }], geometry, near: FAR, lod: 190, clearance: 16, get far() { return (far ??= [crude(geometry, 3.4)]); } };
 };
 
 for (const [name, recipe] of Object.entries(TEETH)) registerPrefab(name, rock(() => tooth(recipe)));
-registerPrefab('needle', rock(needle, { bare: (p) => Math.hypot(p.x, p.y - 30) < 27 && Math.abs(p.z) < 24 }));
-registerPrefab('gateArch', rock(arch, { bare: (p) => Math.abs(p.x) < 38 && p.y < 57 }));
+registerPrefab('needle', rock(needle));
+registerPrefab('gateArch', rock(arch));
 registerPrefab('ridge', rock(ridge));
-registerPrefab('span', rock(span, { bare: (p) => Math.abs(p.x) < 36 && p.y < 26 }));
-registerPrefab('throne', rock(throne, { bare: (p) => Math.hypot(p.x, p.z) < 24 && p.y > 29 }));
-registerPrefab('startRock', rock(startRock, { bare: (p) => Math.hypot(p.x, p.z + 3) < 22 && p.y < 26 }));
+registerPrefab('span', rock(span));
+registerPrefab('throne', rock(throne));
+registerPrefab('startRock', rock(startRock));
 
 for (let i = 0; i < MOUNTAIN_PARTS; i++) registerPrefab(`mountain${i}`, () => {
   const geometry = mountainParts()[i];

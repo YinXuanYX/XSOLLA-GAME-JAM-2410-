@@ -3,6 +3,7 @@ import { clamp, noise3 } from '../../../core/noise.js';
 import { carve, crude, smax } from '../lagoon/sdf.js';
 import { MOUTH_BOX, land, mesaAt } from './land.js';
 import { DAM_AT, MOUTH_AT, beside, gorge, wash } from './route.js';
+import { made } from '../../../core/made.js';
 
 // The way out of the slot, where one canyon breaks through the wall of the other. Two sheets cannot meet there without
 // torn edges, so this corner is carved as one rock, out of the very walls the sheets have. They leave the space free.
@@ -55,9 +56,7 @@ function air(name, axis, from, to) {
   };
 }
 
-let made = null;
-export function portal() {
-  if (made) return made;
+export const portal = () => made('portal', () => {
   const inGorge = air('gorge', gorge, DAM_AT + 60, DAM_AT + 420), inSlot = air('wash', wash, MOUTH_AT - 170, MOUTH_AT + 30);
   // Above zero is air: the slot, the gorge, or the sky over the mesa.
   // A little less than the real distance, because the carver skips what it thinks is far from any wall.
@@ -73,5 +72,5 @@ export function portal() {
   };
   let far = null;
   const whole = finish(g.clone());
-  return (made = { meshes: [{ kind: 'sandstone', geometry: whole }], geometry: whole, lod: 260, get far() { return (far ??= [finish(crude(g, 4.6))]); } });
-}
+  return { meshes: [{ kind: 'sandstone', geometry: whole }], geometry: whole, lod: 260, get far() { return (far ??= [finish(crude(g, 4.6))]); } };
+});

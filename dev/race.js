@@ -6,7 +6,7 @@
 import { UI } from '../src/ui/UI.js';
 import { BOT_LEVELS, LAST_CALL_MS, PHASES, POINTS, drawMap, rollItem } from '../src/net/protocol.js';
 import { tally, voteChoices } from '../src/ui/race/logic.js';
-import { COURSES } from '../src/world/courses.js';
+import { COURSES, RACE_LIST } from '../src/world/courses.js';
 
 const params = new URLSearchParams(location.search), has = (name) => params.has(name);
 const number = (name, fallback) => Number(params.get(name) ?? fallback);
@@ -63,7 +63,7 @@ const now = () => frozen ?? 1e9 + real() + offset;
 
 const room = {
   type: 'room', code: 'KITE', open: !has('private'), host: has('host') || count === 1 ? me : 1, phase: 'lobby', round: 2, endsAt: null, cup: { race: 2, of: 4, over: false }, bots: 'mixed',
-  maps: [5, 6, 7, 8, 9, 10, 1, 2, 3], players: people, map: null, tied: null, startAt: null, grid: null, results: null, awards: [{ id: 4, kind: 'hits' }, { id: 2, kind: 'climb' }, { id: 3, kind: 'photo' }],
+  maps: RACE_LIST.map((c) => c.id), players: people, map: null, tied: null, startAt: null, grid: null, results: null, awards: [{ id: 4, kind: 'hits' }, { id: 2, kind: 'climb' }, { id: 3, kind: 'photo' }],
 };
 const log = [];
 const player = (id) => people.find((p) => p.id === id);
