@@ -9,22 +9,32 @@ export function simplify(source, spacing) {
   if (!reduced.has(source)) reduced.set(source, new Map());
   const variants = reduced.get(source);
   if (variants.has(spacing)) return variants.get(spacing);
-  const g = source.clone(), p = g.attributes.position, cells = new Map();
+  const p = source.attributes.position, cells = new Map();
   // Points on different bones stay apart, or a raised arm would drag the chest along.
-  const bone = g.attributes.skinIndex;
+  const bone = source.attributes.skinIndex;
   const remap = new Uint32Array(p.count);
   for (let i = 0; i < p.count; i++) {
     const key = [p.getX(i), p.getY(i), p.getZ(i)].map((n) => Math.round(n / spacing)).join(',') + (bone ? `,${bone.getX(i)}` : '');
     if (!cells.has(key)) cells.set(key, i);
     remap[i] = cells.get(key);
   }
-  const index = [];
-  const at = (i) => remap[g.index ? g.index.getX(i) : i];
-  for (let i = 0; i < (g.index?.count ?? p.count); i += 3) {
+  // Only the points still in use are kept, in the order they are drawn. Most of them fall away.
+  const index = [], order = [], place = new Int32Array(p.count).fill(-1);
+  const at = (i) => remap[source.index ? source.index.getX(i) : i];
+  const keep = (i) => { if (place[i] < 0) { place[i] = order.length; order.push(i); } return place[i]; };
+  for (let i = 0; i < (source.index?.count ?? p.count); i += 3) {
     const a = at(i), b = at(i + 1), c = at(i + 2);
-    if (a !== b && b !== c && a !== c) index.push(a, b, c);
+    if (a !== b && b !== c && a !== c) index.push(keep(a), keep(b), keep(c));
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [name, { array, itemSize, normalized }] of Object.entries(source.attributes)) {
+    const out = new array.constructor(order.length * itemSize);
+    order.forEach((from, to) => { for (let k = 0; k < itemSize; k++) out[to * itemSize + k] = array[from * itemSize + k]; });
+    g.setAttribute(name, new THREE.BufferAttribute(out, itemSize, normalized));
   }
   g.setIndex(index);
+  g.boundingSphere = source.boundingSphere?.clone() ?? null;
+  g.boundingBox = source.boundingBox?.clone() ?? null;
   variants.set(spacing, g);
   return g;
 }
@@ -166,6 +176,23 @@ export class SceneryBatches {
       part.items.push({ kind: rocks ? 'rocks' : 'tree', full: batch(source),
         far: rocks ? null : batch(simple), instances, total: mesh.instanceMatrix.full });
     }
+  }
+
+  // Every mesh that `update` can pick at some distance.
+  used(q) {
+    const out = new Set();
+    for (const { parts } of this.cells.values()) for (const { light, items, grass } of parts) {
+      if (q.light && light) { out.add(light.batch.mesh); continue; }
+      for (const { kind, full, far } of items) {
+        if (kind === 'rocks' && q.grass < 0.5) continue;
+        if (kind !== 'tree' || q.grass >= 0.5) out.add(full.mesh);
+        if (far && (kind === 'tree' ? q.grass < 1 : q.lod < Infinity)) out.add(far.mesh);
+      }
+      if (!grass || !q.blades) continue;
+      grass.geometry = q.grass < 1 ? grass.userData.simple : grass.userData.original;
+      out.add(grass);
+    }
+    return [...out];
   }
 
   update(camera, shadow, q, reach, trees) {
