@@ -2,7 +2,7 @@
 // Control messages are JSON with a `type`. Motion is binary. Every clock is server time in milliseconds.
 
 // Goes up whenever an open page could no longer keep up: a new message, a new rule or a new map.
-export const VERSION = 5;
+export const VERSION = 6;
 export const PATH = '/race';
 export const SEATS = 8;
 export const TICK_HZ = 20;

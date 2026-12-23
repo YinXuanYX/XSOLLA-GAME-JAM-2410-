@@ -57,6 +57,7 @@ export class Level {
     this.rides = this.course.rides ?? [];
     this.skim = this.course.skim ?? null;
     this.waves = this.course.waves ?? [];
+    this.slaps = this.course.slaps ?? [];
   }
 
   // Start line for races: two rows of four, the front row level with the solo spawn.

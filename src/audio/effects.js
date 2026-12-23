@@ -86,6 +86,40 @@ export class Effects {
     this.mixer.play('swish', { gain: 0.5 + 0.6 * s, rate: (1.1 - 0.25 * s) * this.vary(0.05), pan: -0.9 * this.swishSide, panTo: 0.9 * this.swishSide, verb: 0.1 });
   }
 
+  // Far off an arm like that is only a weight on the air. Its creak comes with the last hundred metres.
+  distant(near) {
+    const n = unit(near, 1);
+    return { n, verb: 0.35 - 0.2 * n, filter: n > 0.9 ? undefined : 450 * 18 ** n };
+  }
+
+  windup(near) {
+    const { n, ...air } = this.distant(near);
+    this.mixer.play('windup', { gain: 0.3 + 1.1 * n ** 1.4, rate: this.vary(0.03), ...air });
+  }
+
+  // The palm crosses from your right and the back of the hand from your left. Nobody said which: they take turns.
+  swing(near, back) {
+    const { n, ...air } = this.distant(near), side = (back === undefined ? (this.swishSide *= -1) < 0 : back) ? -1 : 1;
+    this.mixer.play('swing', { gain: 0.3 + 1.4 * n ** 1.4, rate: this.vary(0.04), pan: 0.85 * side, panTo: -0.85 * side, ...air });
+  }
+
+  // Louder than anything else that can happen to you, and then the stars go round your head.
+  slap() {
+    const { mixer } = this, stars = this.tones(91, 4);
+    mixer.play('slap', { gain: 1.75, rate: this.vary(0.04), verb: 0.22 });
+    mixer.play('boom', { gain: 0.7, rate: 0.7, verb: 0.2 });
+    this.run('glock', [stars[3], stars[1], stars[2], stars[0]], { delay: 0.24, every: 0.085, gain: 0.36, fade: 0.12, pan: 0.4, panTo: -0.4, verb: 0.3 });
+    mixer.duck(0.66, 0.35, 0.5);
+  }
+
+  // He missed: the wind of it, then a cheeky little fanfare.
+  dodge(strength) {
+    const [low, middle, , high, top] = this.tones(72, 5);
+    this.nearMiss(strength);
+    this.run('marimba', [low, middle, high], { delay: 0.1, every: 0.07, gain: 0.5, verb: 0.15 });
+    this.run('chime', [top], { delay: 0.33, gain: 0.55, verb: 0.35 });
+  }
+
   crash() {
     this.mixer.play('crash', { gain: 1.6, rate: this.vary(0.05), verb: 0.2 });
     this.mixer.duck(0.6, 0.25, 0.5);

@@ -45,7 +45,7 @@ const button = (parent, text, action) => {
   el.onclick = () => { engine.unlock(); action(); };
   $(parent).append(el);
 };
-for (const mood of ['menu', 'dawn', 'storm', 'night', 'neon', 'ember', 'tide', 'cosmos', 'gorge']) button('moods', mood, () => engine.setMood(mood));
+for (const mood of ['menu', 'dawn', 'storm', 'night', 'neon', 'ember', 'tide', 'cosmos', 'gorge', 'candy']) button('moods', mood, () => engine.setMood(mood));
 for (const name of ['menu', 'ready', 'running', 'paused', 'dead', 'finished']) button('states', name, () => { state = name; });
 const effects = {
   'fire L': () => engine.hookFire('left'), 'fire R': () => engine.hookFire('right'),
@@ -61,6 +61,8 @@ const effects = {
   draw: () => { for (let i = 0; i < 24; i++) setTimeout(() => engine.drawTick(i / 23), 60 * i + 4 * i * i); },
   ...Object.fromEntries(ITEMS.flatMap((kind) => [[`item ${kind}`, () => engine.item(kind)], [`use ${kind}`, () => engine.useItem(kind, 1)], [`use ${kind} far`, () => engine.useItem(kind, 0.2)]])),
   'struck bolt': () => engine.struck('bolt'), 'struck pulse': () => engine.struck('pulse'), blocked: () => engine.blocked(),
+  windup: () => engine.windup(1), 'windup far': () => engine.windup(0.2), forehand: () => engine.swing(1, false), backhand: () => engine.swing(1, true), slap: () => engine.slap(), dodge: () => engine.dodge(0.8),
+  'slapped by the King': () => { engine.windup(1); setTimeout(() => engine.swing(1, false), 1050); setTimeout(() => engine.slap(), 1520); },
   'place up': () => engine.place(true), 'place down': () => engine.place(false), 'last call': () => engine.lastCall(),
   'ui move': () => engine.uiMove(), 'ui select': () => engine.uiSelect(),
 };
@@ -212,7 +214,7 @@ const EFFECT = { volumes: { music: 0 }, seconds: 3, flight: { state: 'ready' } }
 const FULL = { speed: 74, flow: 0.9 };
 window.SCENARIOS = [
   { ...MUSIC, name: 'music menu', mood: 'menu', seconds: 30, from: 2, flight: { state: 'menu' } },
-  ...['dawn', 'storm', 'night', 'neon', 'ember', 'tide', 'cosmos', 'gorge'].flatMap((mood) => [
+  ...['dawn', 'storm', 'night', 'neon', 'ember', 'tide', 'cosmos', 'gorge', 'candy'].flatMap((mood) => [
     { ...MUSIC, name: `music ${mood} low`, mood, seconds: 20, from: 2, flight: { speed: 5 } },
     { ...MUSIC, name: `music ${mood} mid`, mood, seconds: 20, from: 2, flight: { speed: 45, flow: 0.28 } },
     { ...MUSIC, name: `music ${mood} high`, mood, seconds: 20, from: 2, flight: { ...FULL } },
@@ -230,6 +232,7 @@ window.SCENARIOS = [
     ...ITEMS.map((kind) => [`item ${kind}`, 'item', kind]),
     ...ITEMS.flatMap((kind) => [1, 0.5, 0].map((near) => [`use ${kind} ${near}`, 'useItem', kind, near])),
     ['struck bolt', 'struck', 'bolt'], ['struck pulse', 'struck', 'pulse'], ['blocked', 'blocked'],
+    ['windup', 'windup', 1], ['windup far', 'windup', 0.2], ['forehand', 'swing', 1, false], ['backhand', 'swing', 1, true], ['slap', 'slap'], ['dodge', 'dodge', 0.8],
     ['place up', 'place', true], ['place down', 'place', false], ['last call', 'lastCall'], ['ui select', 'uiSelect'],
   ].map(([name, ...event]) => ({ ...EFFECT, name, events: [[0.1, ...event]], from: 0.1, to: 1.6 })),
   { ...EFFECT, name: 'mote trail', seconds: 4, events: Array.from({ length: 30 }, (_, i) => [0.1 + i * 0.1, 'mote', i]), from: 0.1 },

@@ -396,6 +396,9 @@ export class RaceMode {
         this.idle0 = null;
         return false;
       case 'turn': ui.race.callout({ title: e.title, line: e.line, tone: 'bad' }); return false;
+      case 'giant': ui.race.callout({ title: e.title, line: e.line, tone: 'bad' }); return false;
+      case 'slap': ui.race.callout({ title: 'Smack!', line: 'Hook something', tone: 'bad' }); return false;
+      case 'braced': ui.race.callout({ title: 'Blocked', line: 'Your ward took it', tone: 'good' }); return false;
       case 'relic':
         this.link.send('grab', { index: e.index });
         this.grabbedAt = performance.now();
