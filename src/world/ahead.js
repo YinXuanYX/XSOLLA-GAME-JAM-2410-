@@ -7,9 +7,14 @@ const here = new Set();
 const keyOf = (id, quality) => `${id} ${quality.light}`;
 let worker = null, job = null;
 
-function hire() {
+// Starts the worker. Doing it before a map is picked saves a phone more than a second then. More workers do not help: a
+// phone puts them on its slow cores, where three together took longer than one.
+export function hire() {
+  if (worker) return;
   worker = new Worker(new URL('./maker.js', import.meta.url), { type: 'module' });
-  return packed({ only: SHARED }).things;
+  // If it breaks before it has a map to make, the next map starts a new one and hears about it.
+  worker.onerror = () => { worker = null; };
+  worker.postMessage({ start: packed({ only: SHARED }).things, clouds: !names().includes('clouds') });
 }
 
 // The page has built map `id` itself, so there is nothing left to make.
@@ -26,10 +31,10 @@ export function ahead(id, quality) {
   mine.done = new Promise((resolve) => {
     mine.end = () => { if (job === mine) job = null; resolve(); };
     try {
-      const start = worker ? null : hire();
+      hire();
       worker.onmessage = ({ data }) => { receive(data); here.add(key); mine.end(); };
       worker.onerror = (e) => { console.warn(`map ${id} is made on the page:`, e.message); worker.terminate(); worker = null; mine.end(); };
-      worker.postMessage({ id, quality, have: names(), start });
+      worker.postMessage({ id, quality, have: names() });
     } catch { mine.end(); }
   });
   return mine.done;
