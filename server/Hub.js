@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { SEATS, VERSION } from '../src/net/protocol.js';
 import { newCode } from './codes.js';
+import { bucket, take } from './limits.js';
 import { readMessage } from './messages.js';
 import { AWAY } from './Race.js';
 import { Room } from './Room.js';
@@ -292,12 +293,3 @@ const DOOR = {
   join: (hub, person, { code }) => hub.join(person, code),
   leave: (hub, person) => hub.leave(person),
 };
-
-const bucket = ({ rate, burst }, now) => ({ rate, burst, left: burst, at: now });
-function take(b, now) {
-  b.left = Math.min(b.burst, b.left + ((now - b.at) / 1000) * b.rate);
-  b.at = now;
-  if (b.left < 1) return false;
-  b.left--;
-  return true;
-}
