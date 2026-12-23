@@ -49,6 +49,10 @@ export default {
     { kind: 'pod', from: 2452, to: 2590, r: 35, u: -1.4, speed: 52, every: 12.5, phase: 5 },
     { kind: 'pod', from: 2570, to: 2830, r: -99, u: -1.2, speed: 44, every: 6.5, phase: 2 },
   ],
+  hints: [
+    { s: 0, text: 'Skim the water to fill Flow. Do not fall in.' }, { s: 215, text: 'The kite <b>pulls</b>. Hook it and it slings you ahead.' },
+    { s: 1230, text: 'Round the pillar and <b>up</b> the wall.' }, { s: 1980, text: 'Blowholes throw you up. Be over one <b>as it blows</b>.' },
+  ],
   props: [
     fixed('startRock', 0), fixed('startCourt', 0, [0, 18.6, 0]), fixed('galleon', 1985, [18, 11.5, -1592], { yaw: 0.10 }), fixed('temple', 3318, [0, 2.6, -2962]), fixed('throne', 3325, [0, 0, SUMMIT.z]), fixed('summit', 3325, [0, SUMMIT.y, SUMMIT.z]), ...Array.from({ length: MOUNTAIN_PARTS }, (_, i) => fixed(`mountain${i}`, i < 4 ? 880 + i * 62 : lapAt(((i - 3.5) / 8) * Math.PI * 2))),
     ...SHOALS.map((box, i) => fixed(`shoal${i}`, [330, 690, 980, 1400, 2040, 2350, 2620, 3120, 3300][i])),

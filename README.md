@@ -43,6 +43,8 @@ On Android the game goes full screen when you start a course. iPhone browsers do
 | Moonwake | Crystal cave, aurora and a sky whale |
 | Stormchase | Endless. A storm wall hunts you |
 
+The three race maps below can be flown alone too, with medals and a ghost.
+
 ## Race your friends
 
 Press **Race online** on the title screen. **Quick race** finds an open room, **Create room** gives you a four-letter code and a link to share. Up to eight people race at once and bots fill the empty seats, so it also works alone.
@@ -99,6 +101,14 @@ This opens the game on emulated phones and tablets, taps every control and flies
 ```bash
 npx vite --port 3105 --strictPort
 node tools/touch.mjs
+```
+
+## Checking solo runs
+
+This picks each map from the menu with the keyboard, flies it, and checks the clock, the medal, the ghost and the way back.
+
+```bash
+node tools/solo.mjs --port 3105    # Neon Meridian, Cinder Maw and Azure Teeth, or name the ids
 ```
 
 ## Checking the races

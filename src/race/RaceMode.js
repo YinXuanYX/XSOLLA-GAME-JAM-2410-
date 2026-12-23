@@ -371,7 +371,7 @@ export class RaceMode {
   // Events of the local racer. Returns true when the solo rules should not see the event.
   react(e) {
     if (!this.active) return false;
-    const { ui, audio, effects, chase, state } = this.game, p = this.racer.flight.position;
+    const { ui, audio, effects, chase } = this.game, p = this.racer.flight.position;
     switch (e.type) {
       case 'launch':
         audio.launch();
@@ -381,12 +381,10 @@ export class RaceMode {
         setTimeout(() => this.stage === 'race' && ui.race.callout({ title: 'Perfect start', tone: 'good' }), 700);
         return true;
       case 'tow': {
-        audio.tow();
         const rival = this.rivals.byId.get(e.rival);
         if (rival) effects.ring(rival.position, rival.color, 8, 0.4);
-        return true;
+        return false;
       }
-      case 'slingshot': audio.slingshot(); chase.kick = 1; chase.shake(0.2 + e.power * 0.3); effects.ring(p, WHITE, 9 + e.power * 7, 0.4); ui.toast(e.power > 0.8 ? 'Full slingshot' : 'Slingshot', 'near'); return true;
       case 'draft': ui.toast('Slipstream', 'flow'); return true;
       case 'tailwind': ui.toast('Tailwind', 'flow'); return true;
       case 'near': return true; // the solo praise for a close call only gets in the way here
@@ -395,21 +393,7 @@ export class RaceMode {
         if (e.lantern && this.profile.hooked < LESSONS) { this.profile.hooked++; this.#remember(); }
         this.idle0 = null;
         return false;
-      case 'skim': ui.toast('Skimming', 'flow'); return true;
-      case 'surf': ui.toast('On the wave', 'flow'); chase.kick = 1; return true;
-      case 'turn':
-        audio.thunder(0, 200);
-        chase.shake(1);
-        ui.race.callout({ title: e.title, line: e.line, tone: 'bad' });
-        return true;
-      case 'pad':
-        audio.burst();
-        chase.kick = 1;
-        chase.shake(0.35);
-        state.burst = 1;
-        effects.ring(p, WHITE, 14, 0.5);
-        effects.spray(p, WHITE, { count: 36, speed: 22, size: 0.18, life: 0.6, gravity: 0, carry: _v.copy(this.racer.flight.velocity).multiplyScalar(0.8) });
-        return true;
+      case 'turn': ui.race.callout({ title: e.title, line: e.line, tone: 'bad' }); return false;
       case 'relic':
         this.link.send('grab', { index: e.index });
         this.grabbedAt = performance.now();

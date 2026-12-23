@@ -33,11 +33,13 @@ const START = { early: -0.18, late: 0.22, boost: 26, over: 16 };
 // Flight itself is untouched. The game and the server's bots both drive this class.
 export class Racer extends Run {
   // rivals: [{ id, position: Vector3, velocity: Vector3, s, out }], kept up to date by the owner.
-  constructor(level, { rivals = [], slot = 0, human = false } = {}) {
+  // `solo` flies the map alone: no grid and no signal, the clock starts with the first hook like on any other course.
+  constructor(level, { rivals = [], slot = 0, human = false, solo = false } = {}) {
     super(level);
     this.rivals = rivals;
     this.slot = slot;
     this.human = human;
+    this.solo = solo;
     this.restart();
   }
 
@@ -45,9 +47,9 @@ export class Racer extends Run {
     super.restart();
     if (this.slot === undefined) return;
     this.held = { left: false, right: false };
-    this.grid = this.level.gridAt(this.slot);
+    this.grid = this.solo ? this.level.spawn : this.level.gridAt(this.slot);
     this.flight.reset(this.grid);
-    this.state = 'grid';
+    this.state = this.solo ? 'ready' : 'grid';
     this.pressed = { left: null, right: null };
     this.sinceGo = 0;
     this.boon = 1;       // how much more Flow the field's order earns us
@@ -56,7 +58,8 @@ export class Racer extends Run {
     this.drafting = false;
     this.tailwind = false;
     this.item = null;
-    this.launched = this.primed = false;
+    this.launched = this.solo;   // a perfect start needs a signal
+    this.primed = false;
     this.jam = this.gale = this.ward = this.draft = 0;
     this.tow = { left: null, right: null };
     this.rested = new Map();
@@ -99,7 +102,7 @@ export class Racer extends Run {
 
   step(dt, input) {
     if (this.state === 'grid') return this.#wait(dt, input);
-    if (this.state === 'finished') return this.#glide(dt);
+    if (this.state === 'finished') return this.solo ? undefined : this.#glide(dt);
     this.sinceGo += dt;
     this.carry();
     this.jam = Math.max(0, this.jam - dt);

@@ -400,6 +400,15 @@ export class UI {
     this.#current?.scrollIntoView({ block: 'nearest' });
   }
 
+  // Up and down between the rows of course cards. Above the top row sits Settings.
+  #climb(step) {
+    const cards = [...this.root.querySelectorAll('.course')], at = cards.indexOf(this.#current);
+    if (at < 0) return step > 0 && this.#focus(cards.find((card) => Number(card.dataset.id) === this.#courseId));
+    const wide = cards.filter((card) => card.offsetTop === cards[0].offsetTop).length, to = at + step * wide;
+    if (to < 0) this.#focus(this.$('.to-settings'));
+    else if (to < cards.length || Math.floor(at / wide) < Math.floor((cards.length - 1) / wide)) this.#focus(cards[Math.min(to, cards.length - 1)]);
+  }
+
   #key(e) {
     if (this.#screen === null || e.ctrlKey || e.metaKey || e.altKey) return;
     if (this.#screen === 'game') { if (this.race.flightKey(e)) e.preventDefault(); return; }
@@ -414,18 +423,18 @@ export class UI {
     }
     const press = (selector) => { const button = this.$(selector); if (button) this.#act(button); return Boolean(button); };
     const inCourses = this.#screen === 'menu' && this.#menuView === 'courses';
-    // Courses sit in a row, except in portrait where they are a list.
+    // Courses sit in rows, except in portrait where they are a list.
     const inRow = inCourses && !sheet && !portrait.matches;
     const inTitle = this.#screen === 'menu' && this.#menuView === 'title';
 
     const run = () => {
       switch (e.code) {
         case 'ArrowUp': case 'KeyW':
-          if (inRow) this.#focus(this.$('.to-settings'));
+          if (inRow) this.#climb(-1);
           else this.#move(-1);
           return true;
         case 'ArrowDown': case 'KeyS':
-          if (inRow) this.#focus(this.$(`.course[data-id="${this.#courseId}"]`));
+          if (inRow) this.#climb(1);
           else this.#move(1);
           return true;
         case 'ArrowLeft': case 'KeyA':

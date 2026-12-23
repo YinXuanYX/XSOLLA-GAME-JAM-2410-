@@ -150,6 +150,6 @@ export const COURSES = {
     medals: { author: 9000, gold: 6000, silver: 3500, bronze: 1500 },
   },
 };
-// The solo menu. Race maps are only offered in the lobby vote.
-export const COURSE_LIST = [1, 2, 3, 4].map((id) => COURSES[id]);
+// The solo menu.
+export const COURSE_LIST = [1, 2, 3, 4, ...MAPS.map((map) => map.id)].map((id) => COURSES[id]);
 export const RACE_LIST = [...MAPS.map((map) => map.id), 1, 2, 3].map((id) => COURSES[id]);

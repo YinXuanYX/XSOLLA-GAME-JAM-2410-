@@ -155,6 +155,9 @@ function setBiome(name) {
   pipeline.setMood(MOODS[name]);
 }
 
+// A race map flown alone keeps the race rules, so its rides and pads work.
+const alone = (level) => (level.course.race ? new Racer(level, { solo: true }) : new Run(level));
+
 const levels = new Map();
 function load(id) {
   if (state.level?.course.id === id) return;
@@ -167,8 +170,7 @@ function load(id) {
   scene.add(view.root);
   pipeline.fx.add(view.fx);
   pipeline.setCourse(level.track);
-  // A race map opened on its own (`?course=5`) still flies by race rules, so its rides and pads work.
-  Object.assign(state, { level, view, run: level.course.race ? new Racer(level) : new Run(level) });
+  Object.assign(state, { level, view, run: alone(level) });
   lightning.life = 0;
   lightning.update(0);
   state.driftKey = null;
@@ -267,7 +269,7 @@ function attract() {
 function menu() {
   state.mode = 'menu';
   if (document.pointerLockElement) document.exitPointerLock();
-  if (state.level?.endless || state.level?.course.race || !state.level) load(1);
+  if (state.level?.endless || !state.level) load(1);
   attract();
   audio.setMood('menu');
   ui.showMenu({ courses: COURSE_LIST, records: save.records, settings: save.settings });
@@ -284,6 +286,8 @@ async function play(id) {
     await ui.veil(true);
   }
   load(id);
+  // The menu's preview flew this map with a plain run.
+  state.run = alone(state.level);
   if (state.view.ready !== pipeline.quality) await settle();
   state.loading = false;
   state.mode = 'playing';
@@ -476,6 +480,17 @@ function react(e) {
       effects.spray(p, WHITE, { count: 34, speed: 20, size: 0.14, life: 0.5, gravity: 0 });
       if (live) { audio.burst(); chase.kick = 1; chase.shake(0.45); }
       break;
+    case 'tow': if (live) audio.tow(); break;
+    case 'slingshot': if (live) { audio.slingshot(); chase.kick = 1; chase.shake(0.2 + e.power * 0.3); ui.toast(e.power > 0.8 ? 'Full slingshot' : 'Slingshot', 'near'); } effects.ring(p, WHITE, 9 + e.power * 7, 0.4); break;
+    case 'pad':
+      if (live) { audio.burst(); chase.kick = 1; chase.shake(0.35); }
+      state.burst = 1;
+      effects.ring(p, WHITE, 14, 0.5);
+      effects.spray(p, WHITE, { count: 36, speed: 22, size: 0.18, life: 0.6, gravity: 0, carry: _v.copy(v).multiplyScalar(0.8) });
+      break;
+    case 'skim': if (live) ui.toast('Skimming', 'flow'); break;
+    case 'surf': if (live) { ui.toast('On the wave', 'flow'); chase.kick = 1; } break;
+    case 'turn': if (live) { audio.thunder(0, 200); chase.shake(1); if (!race.active) ui.toast(e.title, 'warn'); } break;
     case 'leap': if (live) audio.hookRelease('left', 50); effects.ring(p, WHITE, 5, 0.35); break;
     case 'empty': if (live) ui.toast('No Burst. Build Flow.', 'warn'); break;
     case 'charge': if (live) ui.toast('Burst ready', 'flow'); break;
@@ -517,7 +532,7 @@ function complete(e) {
       course, time: run.time, best: before?.best ?? null, isBest: better, medal: shown, nextMedal: nextMedal(course, value),
       splits: run.splits.map((time, i) => ({ time, delta: before?.splits?.[i] === undefined ? null : time - before.splits[i] })),
       topSpeed: run.topSpeed, bestFlow: run.bestFlow, falls: run.falls, motes: run.motes, totalMotes: level.motes.length,
-      distance: Math.round(run.farthest), nextCourseId: course.id < 4 ? course.id + 1 : 1,
+      distance: Math.round(run.farthest), nextCourseId: COURSE_LIST[(COURSE_LIST.findIndex((c) => c.id === course.id) + 1) % COURSE_LIST.length].id,
     });
   }, level.endless ? 900 : 1500);
 }
@@ -855,14 +870,7 @@ const race = new RaceMode({
     state.pilot = params.has('auto') && run === race.racer ? new Pilot(run, { skill: Number(params.get('auto')) || 0.8, seed: Math.floor(Math.random() * 1e6) }) : null;
   },
   attract() { state.mode = 'menu'; state.overlay = false; attract(); },
-  // Back to the title. Leaving a race map builds the first course again, so that happens under the wipe.
-  async home() {
-    state.overlay = false;
-    if (!state.level.course.race) return menu();
-    await ui.veil(true);
-    menu();
-    ui.veil(false);
-  },
+  home() { state.overlay = false; menu(); },
   // `keep` leaves an open pause menu alone.
   release({ keep = false } = {}) {
     if (!keep) state.overlay = false;
