@@ -1,4 +1,4 @@
-const KEY = 'aerohook.v5';
+const KEY = 'soar.v5';
 export const DEFAULT_SETTINGS = { sensitivity: 1, master: 0.8, music: 0.7, sfx: 0.9, fov: 68, invertY: false, shake: 1, quality: 'auto', fps: false, frameLimit: 'off',
   touchSensitivity: 1, touchOpacity: 0.7, touchAssist: 0.5, haptics: true, orientation: 'landscape', touchLayout: null };
 const RANK = ['none', 'bronze', 'silver', 'gold', 'author'];
@@ -10,9 +10,12 @@ function read() {
 // Where a course keeps its record. A redrawn route gets a new `slot`, so old times and ghosts are never raced on it.
 export const slotOf = (course) => course.slot ?? course.id;
 
+const improves = (course, value, best) => (course.endless ? value > best : value < best);
+
 export class Save {
   constructor() {
     const data = read();
+    this.blank = !data.settings;
     this.settings = { ...DEFAULT_SETTINGS, ...data.settings };
     this.records = data.records ?? {};
   }
@@ -21,10 +24,20 @@ export class Save {
     try { localStorage.setItem(KEY, JSON.stringify({ settings: this.settings, records: this.records })); } catch { /* private mode: play on without saving */ }
   }
 
+  // Takes in a save from somewhere else. Where both have a record, the better one stays.
+  adopt(other, courses) {
+    if (this.blank) this.settings = { ...DEFAULT_SETTINGS, ...other.settings };
+    for (const course of courses) {
+      const slot = slotOf(course), theirs = other.records?.[slot], ours = this.records[slot];
+      if (theirs && (!ours || improves(course, theirs.best, ours.best))) this.records[slot] = theirs;
+    }
+    this.write();
+  }
+
   // Returns the record before this run plus whether this run beat it.
   submit(course, value, splits, ghost) {
     const old = this.records[slotOf(course)];
-    const better = !old || (course.endless ? value > old.best : value < old.best);
+    const better = !old || improves(course, value, old.best);
     const medal = medalFor(course, value);
     if (better) this.records[slotOf(course)] = { best: value, medal, splits, ghost };
     else if (RANK.indexOf(medal) > RANK.indexOf(old.medal)) old.medal = medal;

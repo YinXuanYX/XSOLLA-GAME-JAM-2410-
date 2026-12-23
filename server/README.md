@@ -38,6 +38,14 @@ location /race {
 
 `Host` lets the server tell its own site from others. `X-Forwarded-For` lets it count connections for each visitor, and is only believed when it comes from this machine.
 
+## The old address
+
+The game moved from `aero.yinxuan.work` to `soar.yinxuan.work` in December 2026. Browsers keep saves per address, so on the first visit `src/game/moved.js` opens `saves.html` at the old address in a hidden frame and takes the player's records, settings and name from it.
+
+- The old address serves only `saves.html`, `saves.js` and `/race`, and redirects the rest.
+- `saves.html` needs `frame-ancestors https://soar.yinxuan.work`, and the new address needs `frame-src https://aero.yinxuan.work`.
+- Keep the old address and its certificate for as long as returning players should get their records.
+
 ## Install it once
 
 ```bash
