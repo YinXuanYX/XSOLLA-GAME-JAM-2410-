@@ -19,6 +19,12 @@ Everything is merged into `multiplayer`: `race/fast`, `polish/skyline`, `polish/
 7. **Second fresh review** of looks, play and the race mode, by someone who built none of it. The first is in `docs/reviews/`.
 8. `new Level` takes 1.3 to 1.9 s for maps 6 and 7 on a busy PC (limit 1.5 s). New vote pictures for maps 5 and 6 (`tools/pictures.mjs`).
 
+### Done since, on `wayfinding`
+
+- Arrow signs on every course but Stormcrown, which had its own. `src/world/waymarks/` holds one set for each place, `npm run signs` decides where they stand. Run it after every `npm run bake`: a sign that ends up in the line fails `tests/waymarks.test.mjs`. They cost 3 to 5% of a frame on High and nothing measurable on Low.
+- A small arrow over the player while the way on is out of view or they are stuck (`pointer.js`).
+- Maps 5, 6 and 7 in the solo menu. `tools/solo.mjs` flies them from the menu and back.
+
 ### Never tested
 
 The user's real phone, sound by ear, a deploy with nginx and systemd, Medium and Ultra pictures of the three new maps, memory after `dispose()` on the new decor.

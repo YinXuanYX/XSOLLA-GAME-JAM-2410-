@@ -21,17 +21,18 @@ float chevronGap(vec2 m) { return abs(alongWay(m) - clamp(floor(alongWay(m) + 0.
 const own = (body, extra = {}) => ({ flat: 0, uniforms: () => ({}), pars: WAY, body, ...extra });
 
 const RECIPES = {
-  // Gold leaf worn to a warm shine, with chevrons chased into it that catch a running light.
+  // Hammered gold, dark in the dents, with chevrons of blue enamel set between thin gold walls.
   wayGold: own(/* glsl */ `
-    vec4 b = tri(vW, n, 0.17), d = tri(vW, n, 0.9), f = tri(vW, n, 3.1);
-    float rub = smoothstep(0.42, 0.74, b.r * 0.6 + d.r * 0.4), cut = smoothstep(0.56, 0.48, chevronGap(vS));
-    float gem = step(0.55, abs(n.z)) * smoothstep(13.4, 12.6, abs(vS.x)) * step(abs(vS.y), 3.2 + 6.0 * step(1.0, vS.x)); cut *= gem;
-    // The chevrons are cells of blue enamel between gold walls.
-    vec3 enamel = mix(vec3(0.004, 0.018, 0.120), vec3(0.012, 0.060, 0.300), b.r);
-    col = mix(mix(vec3(1.0, 0.62, 0.20), vec3(0.72, 0.38, 0.11), rub * 0.55) * (0.90 + 0.2 * d.b), enamel, cut);
-    metal = 1.0 - cut; rough = mix(0.24 + rub * 0.20 + (f.b - 0.5) * 0.10, 0.12, cut); bump = d.r * 0.010 + f.b * 0.003 - cut * 0.05;
-    float bead = smoothstep(0.62, 0.50, chevronGap(vS)) * (1.0 - cut) * gem;
-    glow = vec3(1.0, 0.50, 0.11) * (0.12 + 0.62 * gem * (1.0 - cut) + 1.6 * bead * (chevronPulse(vS) - 0.25)) + vec3(0.010, 0.085, 0.60) * cut * (chevronPulse(vS) - 0.2);`),
+    vec4 b = tri(vW, n, 0.17), d = tri(vW, n, 0.44), f = tri(vW, n, 2.3);
+    float gap = chevronGap(vS), gem = step(0.55, abs(n.z)) * smoothstep(13.4, 12.6, abs(vS.x)) * step(abs(vS.y), 3.2 + 6.0 * step(1.0, vS.x));
+    float cut = smoothstep(0.62, 0.56, gap) * gem, wall = smoothstep(0.10, 0.05, abs(gap - 0.68)) * gem, dent = smoothstep(0.30, 0.70, d.r), soot = smoothstep(0.50, 0.78, b.r * 0.6 + b.a * 0.45);
+    vec3 enamel = mix(vec3(0.003, 0.012, 0.085), vec3(0.010, 0.060, 0.270), smoothstep(0.30, 0.75, b.r * 0.6 + d.r * 0.4)) * (0.8 + 0.4 * f.r);
+    vec3 metalTone = mix(vec3(0.84, 0.43, 0.105), vec3(1.0, 0.60, 0.19), dent) * mix(1.0, 0.66, soot) + vec3(0.10, 0.07, 0.03) * wall;
+    col = mix(metalTone, enamel, cut);
+    metal = 1.0 - cut; rough = mix(mix(0.44, 0.25, dent) + soot * 0.16 - wall * 0.10, 0.34, cut);
+    slope = triSlope(vW, n, 0.30, 0.38, 0.0, 190.0) * (1.0 - cut * 0.85); bump = wall * 0.05 - cut * 0.03;
+    float lit = chevronPulse(vS) - 0.25;
+    glow = metalTone * vec3(1.0, 0.72, 0.42) * gem * (1.0 - cut) * (0.27 + 1.0 * lit) + vec3(0.004, 0.040, 0.30) * cut * (0.10 + 1.3 * lit);`),
   // Polished lapis: deep blue with paler clouds and flecks of pyrite.
   wayLapis: own(/* glsl */ `
     vec4 a = tri(vW, n, 0.10), b = tri(vW, n, 0.37), f = tri(vW, n, 1.6);
