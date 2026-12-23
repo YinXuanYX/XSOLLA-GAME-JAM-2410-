@@ -550,6 +550,18 @@ test('chat works in every phase, and nobody can flood it', () => {
   assert.equal(said().at(-1).text, 'still here', 'one flood does not silence the others');
 });
 
+test('a new host of a private lobby starts it themselves, even if they were ready as a guest', () => {
+  const t = table({ open: false, people: [1, 2, 3], bots: 'off' });
+  t.say(2, 'ready', { on: true });
+  t.room.leave(1);
+  assert.equal(t.player(2).ready, false);
+  t.say(3, 'ready', { on: true });
+  t.pass(10000);
+  assert.equal(t.room.phase, 'lobby', 'nobody pressed Start');
+  t.say(2, 'start');
+  assert.equal(t.room.phase, 'draw');
+});
+
 test('whoever joins or comes back reads what was said, also by people who left', () => {
   const t = table({ people: [1, 2], bots: 'off' });
   t.join(3);

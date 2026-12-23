@@ -59,8 +59,8 @@
 .ah-ui[data-screen="game"] .chat-log { flex: 0 1 auto; padding: 0; background: none; border: 0; font-size: 1.1rem; pointer-events: none; scrollbar-width: none; }
 .ah-ui[data-screen="game"] .chat-log li { width: fit-content; max-width: 100%; margin: .22rem 0 0 auto; padding: .24rem .7rem; background: var(--plate); }
 .ah-ui[data-screen="game"] .chat-log button { display: none; }
-.ah-ui[data-screen="game"] .chat[data-view="feed"] :is(.chat-log li:not(.is-fresh), .chat-log li:nth-last-child(n + 5), .chat-say) { display: none; }
-.ah-ui[data-screen="game"] .chat[data-view="panel"] .chat-log li:nth-last-child(n + 8) { display: none; }
+.ah-ui[data-screen="game"] .chat[data-view="feed"] :is(.chat-log li:not(.is-fresh), .chat-log li:nth-last-child(n + 5 of :not([hidden])), .chat-say) { display: none; }
+.ah-ui[data-screen="game"] .chat[data-view="panel"] .chat-log li:nth-last-child(n + 8 of :not([hidden])) { display: none; }
 .ah-ui[data-screen="game"] .chat-say { background: rgb(var(--ink) / .82); }
 .ah-ui[data-screen="game"] .chat-tip { position: absolute; right: 0; top: calc(100% + .5rem); align-items: center; gap: .5em; font: 600 1.1rem/1 var(--face); text-shadow: var(--loose-shadow); }
 .ah-ui[data-screen="game"][data-input="mouse"]:is([data-room="grid"], .is-watching) .chat[data-view="feed"] .chat-tip,
@@ -105,16 +105,17 @@
 
 .ah-ui[data-input="touch"] {
   & .emotes button { min-height: 44px; }
-  & .chat .link { min-height: 44px; }
+  & .chat .link { min-width: 44px; min-height: 44px; justify-content: center; }
+  & .chat-say input { min-height: 44px; }
   & .chat-log button { min-height: 44px; min-width: 60px; }
   &[data-screen="game"] .chat { right: calc(var(--safe-r) + 14px); top: calc(var(--safe-t) + 172px); bottom: auto; width: 196px; height: auto; }
   &[data-screen="game"] .chat-log { font-size: 13px; }
   &[data-screen="game"] .chat-log li { margin-top: 2px; padding: 2px 7px; }
-  &[data-screen="game"] .chat[data-view="feed"] .chat-log li:nth-last-child(n + 3) { display: none; }
+  &[data-screen="game"] .chat[data-view="feed"] .chat-log li:nth-last-child(n + 3 of :not([hidden])) { display: none; }
   &[data-screen="game"] .chat[data-view="feed"] .chat-log li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   &[data-screen="game"] .chat[data-view="panel"] { z-index: 2; inset: 0 0 auto; width: auto; padding: calc(var(--safe-t) + 6px) calc(var(--safe-r) + 14px) 8px calc(var(--safe-l) + 14px); background: rgb(var(--ink)); pointer-events: auto; }
   &[data-screen="game"] .chat[data-view="panel"] .chat-box { flex-direction: column-reverse; }
-  &[data-screen="game"] .chat[data-view="panel"] .chat-log li:nth-last-child(n + 4) { display: none; }
+  &[data-screen="game"] .chat[data-view="panel"] .chat-log li:nth-last-child(n + 4 of :not([hidden])) { display: none; }
   &[data-screen="game"] .chat[data-view="panel"] .chat-log li { margin-left: 0; background: none; }
   &[data-screen="game"] .chat[data-view="panel"] .chat-say { margin: 0; background: rgb(255 255 255 / .14); }
   &[data-screen="game"] .chat-say input { height: 44px; font-size: 16px; }
@@ -124,7 +125,7 @@
 /* On its side a phone has one line to spare, between the standings and the buttons. */
 @media (orientation: landscape) and (max-height: 500px) {
   .ah-ui[data-input="touch"][data-screen="game"] .chat[data-view="feed"] { top: calc(var(--safe-t) + 141px); }
-  .ah-ui[data-input="touch"][data-screen="game"] .chat[data-view="feed"] .chat-log li:not(:last-child) { display: none; }
+  .ah-ui[data-input="touch"][data-screen="game"] .chat[data-view="feed"] .chat-log li:nth-last-child(n + 2 of :not([hidden])) { display: none; }
 }
 @media (orientation: landscape) and (max-height: 345px) {
   .ah-ui[data-input="touch"][data-screen="game"] .chat[data-view="feed"] { top: calc(var(--safe-t) + 114px); }

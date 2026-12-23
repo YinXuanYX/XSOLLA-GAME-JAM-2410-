@@ -781,6 +781,7 @@ html {
   & .link { min-height: 44px; }
   & .course { opacity: 1; }
   & .entry { min-height: 44px; opacity: 1; }
+  & .main { min-width: 60px; }
   & .fps { left: 50%; top: auto; bottom: calc(var(--safe-b) + .5rem); transform: translateX(-50%); }
   & :is(.courses, .res-in, .sheet-rows) { pointer-events: auto; touch-action: pan-y; overscroll-behavior: contain; }
   & .touch-key { display: inline-block; vertical-align: middle; line-height: 0; }

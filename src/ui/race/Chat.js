@@ -49,7 +49,7 @@ export class Chat {
     this.$input.addEventListener('keydown', (e) => this.#key(e));
     this.$input.addEventListener('input', () => { this.$note.textContent = ''; });
     this.$input.addEventListener('focus', () => this.open());
-    this.$input.addEventListener('blur', () => { if (this.#flying) this.close(); });
+    this.$input.addEventListener('blur', () => { if (this.#flying) this.close(); else this.#paint(); });
     // On a mouse the hooks keep working while you type. On a touch screen a finger on the game means back to flying.
     addEventListener('pointerdown', (e) => { if (this.#flying && this.typing && e.pointerType === 'touch' && !this.el.contains(e.target)) this.close(); }, true);
     addEventListener('mousedown', (e) => { if (this.#flying && this.typing && !this.el.contains(e.target)) e.preventDefault(); }, true);
@@ -113,13 +113,13 @@ export class Chat {
   // Lines from the room. After a reconnect it repeats some, so the number decides what is new.
   // `me` is my id. Returns true when somebody else said something new.
   add(lines, me) {
-    const fresh = lines.filter((line) => line.n > this.#last && !this.#muted.has(line.id));
+    const fresh = lines.filter((line) => line.n > this.#last);
     // Several lines at once in an empty chat are what was said before you came. That is no news.
     const history = !this.#last && lines.length > 1;
     this.#last = Math.max(this.#last, ...lines.map((line) => line.n));
     for (const line of fresh) this.#line(line, me, history);
     if (history) return false;
-    const theirs = fresh.filter((line) => line.id !== me).length;
+    const theirs = fresh.filter((line) => line.id !== me && !this.#muted.has(line.id)).length;
     if (this.el.dataset.view === 'feed' && theirs) { this.#unread += theirs; this.#paint(); }
     return theirs > 0;
   }
@@ -166,8 +166,9 @@ export class Chat {
 
   #line({ id, name, color, text }, me, old) {
     const node = document.createElement('li'), who = document.createElement('b');
-    this.$latest.textContent = `${name}: ${text}`;
     node.dataset.from = id;
+    node.hidden = this.#muted.has(id);
+    if (!node.hidden) this.$latest.textContent = `${name}: ${text}`;
     node.classList.toggle('is-me', id === me);
     who.textContent = name;
     who.style.setProperty('--c', colourOf(color));
@@ -197,7 +198,7 @@ export class Chat {
     this.el.dataset.view = panel ? 'panel' : 'feed';
     this.el.classList.toggle('is-over', this.covers);
     this.$unread.textContent = this.#unread ? Math.min(99, this.#unread) : '';
-    this.$input.placeholder = this.docked ? 'Press T to chat' : 'Say something';
+    this.$input.placeholder = this.docked && !this.typing ? 'Press T to chat' : 'Say something';
   }
 }
 

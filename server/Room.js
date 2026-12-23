@@ -147,6 +147,7 @@ export class Room {
     this.round = 0;
     this.bots = 'mixed';
     this.last = null;
+    this.lead = undefined;      // the host as of the last word from the room
     this.lines = [];
     this.lastLine = 0;
     this.cup = { race: 0, over: false };
@@ -315,6 +316,12 @@ export class Room {
 
   // Returns whether there was anything new to say.
   #sync(now = this.now()) {
+    // The host of a private lobby starts it by hand. Whoever takes over must not bring along a `ready` they cannot take back.
+    const { host } = this;
+    if (host !== this.lead) {
+      if (host && this.lead && !this.open && this.phase === 'lobby') host.ready = false;
+      this.lead = host;
+    }
     if (this.phase === 'lobby' || this.phase === 'results') {
       const here = this.people.filter((p) => p.online);
       this.readyAt = here.length && here.every((p) => p.ready) ? this.readyAt ?? now : null;
