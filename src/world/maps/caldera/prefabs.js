@@ -1,28 +1,19 @@
-import { BufferAttribute } from 'three';
+import { BufferAttribute, BufferGeometry, Matrix4, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { prefab, registerPrefab } from '../../prefabs.js';
 import { rockArch } from '../../shapes.js';
 import * as S from './shapes.js';
 
-// On phones a whole piece is one draw, so each corner says what it is made of.
-const STUFF = { forgeStone: 0, forgeIron: 1, cinderRock: 2, cinderColumns: 3, lavaRun: 4, hotIron: 5, lavaTube: 6 };
-function tagged({ kind, geometry }) {
-  const g = geometry.index ? geometry.toNonIndexed() : geometry.clone(), n = g.attributes.position.count, was = g.attributes.uv, uv = new Float32Array(n * 2);
-  for (let i = 0; i < n; i++) {
-    const x = was?.getX(i) ?? 0;
-    uv[i * 2] = x > 9000 ? 4 : STUFF[kind];
-    uv[i * 2 + 1] = kind === 'hotIron' ? x : 0;
-  }
-  return g.setAttribute('uv', new BufferAttribute(uv, 2));
-}
-
-const layered = (meshes, extra) => { const light = mergeGeometries(meshes.map(tagged)); return { geometry: light, light: { kind: 'cinderPlain', geometry: light }, ...extra }; };
+// Phones draw the whole course from `lite`, see lite.js, so the usual stand-in for Low is empty.
+const NOTHING = { kind: 'cinderRock', geometry: new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(0), 3)) };
+const plain = ({ geometry }) => { const g = geometry.index ? geometry.toNonIndexed() : geometry.clone(); return g.deleteAttribute('uv'); };
+const layered = (meshes, extra) => ({ geometry: mergeGeometries(meshes.map(plain)), light: NOTHING, lite: meshes, ...extra });
 // Built twice: `parts` lists the layers, and the plain version of them is what you collide with.
 const forged = (parts, extra = {}) => ({ ...layered(S.plainly(parts), extra), meshes: parts() });
 const both = (build) => () => { const { stone, iron } = build(); return [{ kind: 'forgeStone', geometry: stone }, { kind: 'forgeIron', geometry: iron }]; };
 const metal = (build) => () => [{ kind: 'forgeIron', geometry: build() }];
-const rock = (kind, geometry, extra = {}, grain = 1.5, plain = 6.5) => ({
-  meshes: [{ kind, geometry }], geometry: S.coarsen(geometry, grain), light: { kind: 'cinderPlain', geometry: tagged({ kind, geometry: S.coarsen(geometry, plain) }) }, ...extra,
+const rock = (kind, geometry, extra = {}, grain = 1.5, simple = 6.5) => ({
+  meshes: [{ kind, geometry }], geometry: S.coarsen(geometry, grain), light: NOTHING, lite: [{ kind, geometry: S.coarsen(geometry, simple) }], ...extra,
 });
 
 const ROCK = { clearance: 15 }, COLUMNS = { clearance: 17 };
@@ -47,6 +38,12 @@ const RECIPES = {
   anvil: () => forged(metal(() => S.anvil({}))),
   hammer: () => forged(metal(() => S.hammer({}))),
   blade: () => forged(() => [{ kind: 'hotIron', geometry: S.blade({}) }]),
+  ribcage: () => forged(() => [{ kind: 'oldBone', geometry: S.ribcage({}) }]),
+  helm: () => forged(() => { const { iron, lava } = S.helm({}); return [{ kind: 'forgeIron', geometry: iron }, { kind: 'lavaRun', geometry: lava }]; }, { falls: S.HELM_FALLS }),
+  gauntlet: () => forged(metal(() => S.gauntlet())),
+  furnace1: () => forged(both(() => S.stack({ seed: 1 }))),
+  furnace2: () => forged(both(() => S.stack({ seed: 2, tall: 150, radius: 15, broken: 9 }))),
+  greatChain: () => forged(metal(() => S.greatChain())),
   anvilRock: () => rock('cinderRock', S.mesa({ seed: 5, radius: 104, depth: 66, squash: 0.62, rows: 14, flare: 0.3 }), {}, 2, 9),
   cinderRidge: () => rock('cinderRock', S.mesa({ seed: 7, radius: 112, depth: 74, squash: 0.30, rows: 30, flare: 0.26, step: 3.6, columns: 9, ragged: 1.9 }), ROCK, 2, 7),
   shelf: () => rock('cinderRock', S.mesa({ seed: 2, radius: 46, depth: 74, squash: 0.8 }), ROCK, 2, 5),
@@ -63,16 +60,13 @@ const RECIPES = {
 };
 for (const [name, build] of Object.entries(RECIPES)) registerPrefab(name, build);
 
-// `at` is how far along the tube a skylight opens, `turn` where on the roof. Lava pours through some of them.
+// `at` is how far along the tube a hole opens, `turn` where on the roof. Lava pours through some of them, and
+// two in the side look out over the lake.
 export const SKYLIGHTS = [{ at: 0.26, turn: 1.95, size: 13 }, { at: 0.48, turn: 1.25, size: 17 }, { at: 0.72, turn: 1.8, size: 12 }];
+const WINDOWS = [{ at: 0.375, turn: 3.05, size: 11 }, { at: 0.62, turn: 0.12, size: 12 }];
 export function registerTube(name, points, falls) {
-  registerPrefab(name, () => rock('lavaTube', S.tube({ seed: 3, points, skylights: SKYLIGHTS }), { falls }, 1.6, 7.5));
+  registerPrefab(name, () => rock('lavaTube', S.tube({ seed: 3, points, skylights: [...SKYLIGHTS, ...WINDOWS] }), { falls }, 1.6, 7.5));
 }
 
-// Rock far off to the sides, all in one piece.
-export function farRocks(list, low) {
-  return S.pack(list.map(([name, x, y, z, scale]) => {
-    const p = prefab(name), g = low ? S.coarsen(p.light.geometry, 9) : p.meshes[0].geometry.clone();
-    return S.move(g, x, y, z, 0, z * 0.7, 0, scale);
-  }));
-}
+// Rock far off to the sides, too far to reach.
+export const farRocks = (list) => list.map(([name, x, y, z, scale]) => ({ prefab: prefab(name), matrix: new Matrix4().makeRotationY(z * 0.7).scale(new Vector3(scale, scale, scale)).setPosition(x, y, z) }));

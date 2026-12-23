@@ -49,7 +49,7 @@ export class LevelView {
     this.signs = new SignLights(level);
     this.root.add(this.lanterns.group, this.gates.group, this.signs.group);
     this.fx.add(this.signs.glow, this.lanterns.halos, this.lanterns.beam, this.gates.membrane, this.motes.group);
-    this.tunnels = level.currents.map(c => windTunnel(level, c, detailTexture()));
+    this.tunnels = level.currents.filter((c) => c.show !== 0).map(c => windTunnel(level, c, detailTexture()));
     for (const mesh of this.tunnels) this.fx.add(mesh);
 
     this.mist = new Mist();
@@ -142,6 +142,26 @@ export class LevelView {
     if (this.blob) this.blob.visible = false;
     this.decor?.setQuality(q);
     this.#dress(q);
+  }
+
+  // Puts everything a preset can show into the scene at once and returns the way back.
+  // Scenery comes without copies, so its buffers travel but nothing of it is drawn.
+  reveal(q) {
+    const back = [], show = (mesh) => { if (!mesh.visible) { mesh.visible = true; back.push(mesh); } };
+    const { root } = this.batches, loose = this.batches.used(q).filter((mesh) => !mesh.parent);
+    for (const mesh of loose) { mesh.count = 0; root.add(mesh); show(mesh); }
+    for (const { group } of this.vistas) if (q.vistas > 0) {
+      show(group);
+      if (q.lod < Infinity) for (const m of group.children) m.geometry = simplify(m.userData.original, 1.8);
+    }
+    for (const { mesh } of this.falls) if (!q.flat) show(mesh);
+    for (const { bulbs, glow } of this.signs.items) { show(bulbs); show(glow); }
+    if (this.whale && !q.flat) { show(this.whale.object3D); if (!q.light) show(this.wake); }
+    for (const ship of this.ships) { show(ship.object3D); if (q.lod < Infinity) show(ship.far); }
+    return () => {
+      for (const mesh of back) mesh.visible = false;
+      for (const mesh of loose) mesh.removeFromParent();
+    };
   }
 
   // Gives every surface the material of a preset.

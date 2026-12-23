@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ATMOS } from '../../../render/atmosphere.js';
+import { TUBES } from './kit.js';
 
-const COLOURS = [[1, 1, 1], [0.86, 0.065, 0.36], [0.030, 0.60, 0.68], [1.0, 0.43, 0.09], [1.0, 0.64, 0.34]];
 const _v = new THREE.Vector3();
 
 // Every lamp of the city in world space: x, y, z, size, r, g, b, blink.
@@ -9,7 +9,7 @@ export function worldLamps(list) {
   const out = new Float32Array(list.length * 8);
   list.forEach(([matrix, [x, y, z, size, slot, power, blink], accent], i) => {
     _v.set(x, y, z).applyMatrix4(matrix);
-    const k = slot > 0 && slot < 4 ? ((slot - 1 + Math.floor(accent * 2.99)) % 3) + 1 : slot, c = COLOURS[k];
+    const k = slot > 0 && slot < 4 ? ((slot - 1 + Math.floor(accent * 2.99)) % 3) + 1 : slot, c = TUBES[k];
     out.set([_v.x, _v.y, _v.z, size * matrix.getMaxScaleOnAxis(), c[0] * power, c[1] * power, c[2] * power, blink], i * 8);
   });
   return out;
@@ -87,5 +87,7 @@ export class Glows {
     this.mesh.renderOrder = 2;
   }
 
-  setQuality(q) { this.uniforms.uReach.value = q.lod < Infinity ? 800 : q.detail ? 1700 : 1200; }
+  setQuality(q) { this.uniforms.uReach.value = q.light ? 300 : q.lod < Infinity ? 800 : q.detail ? 1700 : 1200; }
+
+  dispose() { this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
 }

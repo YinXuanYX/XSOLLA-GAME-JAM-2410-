@@ -8,7 +8,7 @@ import { billboards } from '../../markers.js';
 import { EMBER_GLSL, LAKE, LAVA } from './lava.js';
 import { spatterCone, oreBucket } from './shapes.js';
 
-const WARN = 0.62;
+const WARN = 0.62, PUFFS = 12;
 
 // The vents. Each swells and shakes just before it blows, then throws a column of fire. Both are drawn
 // from two numbers per vent: seconds since the last blast, and how far the next one has swollen.
@@ -75,7 +75,7 @@ export class Vents {
           float h = mix(base, top, up), a = atan(position.z, position.x);
           float n = texture2D(tDetail, vec2(a * 0.31831 * 0.5 + aId * 0.37, h * 0.011 - uClock.x * 0.95)).r, n2 = texture2D(tDetail, vec2(a * 0.31831, h * 0.037 - uClock.x * 2.3)).r;
           float wide = size.x * aShell.x * (0.36 + 0.62 * pow(up, 1.4) + 0.5 * smoothstep(0.08, 0.0, up)) * (1.0 - 0.55 * smoothstep(0.82, 1.0, up));
-          wide *= 1.0 + (n - 0.45) * 1.5 + (n2 - 0.45) * 0.7;
+          wide *= 1.0 + (n - 0.45) * 2.1 + (n2 - 0.45) * 1.2;
           vec3 p = vec3(position.x * wide, h, position.z * wide);
           vN = normalize(vec3(position.x, 0.15, position.z));
           vJ = vec4(up, n * 0.6 + n2 * 0.5, aShell.y, smoothstep(0.0, 0.08, x) * (1.0 - smoothstep(1.1, 2.3, x)));
@@ -92,15 +92,47 @@ export class Vents {
           #else
             float n2 = texture2D(tDetail, vec2(atan(vN.z, vN.x) * 1.9 + vJ.y * 0.3, vW.y * 0.063 - uClock.x * 2.7)).r;
           #endif
-          float body = smoothstep(0.02, 0.70, face) * smoothstep(mix(0.22, 1.02, vJ.x * vJ.x), mix(0.62, 1.20, vJ.x), n * 0.62 + n2 * 0.38 + vJ.y * 0.45) * vJ.w;
-          float T = mix(0.86, 1.1, vJ.z) - vJ.x * mix(0.42, 0.26, vJ.z) - (1.0 - face) * 0.14 + (n - 0.5) * 0.34 + (n2 - 0.5) * 0.36;
-          vec3 col = ember(max(T, 0.2));
+          // Torn into tongues with dark gaps, more of them the higher it gets. Only the heart of the core is white.
+          float tongue = n * 0.60 + n2 * 0.40 + vJ.y * 0.30, body = smoothstep(0.02, 0.60, face) * smoothstep(mix(0.44, 0.92, vJ.x), mix(0.62, 1.04, vJ.x), tongue) * vJ.w;
+          float T = mix(0.58, 0.97, vJ.z * face * face) - vJ.x * mix(0.20, 0.30, vJ.z) + (n - 0.5) * 0.62 + (n2 - 0.5) * 0.62;
+          vec3 col = ember(max(T, 0.16)); body *= smoothstep(8.0, 46.0, distance(cameraPosition, vW));
           #ifdef LIGHT
-            col *= 0.6;
+            col *= vec3(0.62, 0.44, 0.28);
           #endif
-          gl_FragColor = vec4(col * body * mix(0.62, 0.95, vJ.z), body * mix(0.55, 0.35, vJ.z));
+          gl_FragColor = vec4(col * body * mix(0.72, 0.95, vJ.z), body * mix(0.78, 0.45, vJ.z));
         }`,
     }));
+    // Ash the blast leaves behind: it rolls off the top, lit from below while there is still fire under it.
+    const puffs = new THREE.InstancedBufferGeometry(), N = n * PUFFS;
+    puffs.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    puffs.setIndex([0, 1, 2, 0, 2, 3]);
+    puffs.setAttribute('aId', new THREE.InstancedBufferAttribute(Float32Array.from({ length: N }, (_, i) => i % n), 1));
+    puffs.setAttribute('aSeed', new THREE.InstancedBufferAttribute(Float32Array.from({ length: N * 4 }, (_, i) => noise3(i * 5.17, i * 2.3, 1.5) * 0.7 + 0.5), 4));
+    puffs.instanceCount = N;
+    this.ash = new THREE.Mesh(puffs, new THREE.ShaderMaterial({
+      uniforms: { ...ATMOS, ...own, tDetail: { value: detailTexture() } }, transparent: true, depthWrite: false,
+      vertexShader: /* glsl */ `attribute vec4 aSeed; ${STATE} varying vec2 vQ; varying vec4 vK; varying vec3 vW;
+        void main() {
+          vec4 v = uVent[int(aId + 0.5)]; vec2 size = uSize[int(aId + 0.5)]; float born = 0.22 + aSeed.x * 0.75, age = v.y - born, life = 1.5 + aSeed.w;
+          vQ = position.xy; vK = vec4(aSeed.yz, 0.0, 0.0); vW = vec3(0.0); gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
+          if (age < 0.0 || age > life) return;
+          float k = age / life, turn = aSeed.y * 25.0, out1 = size.x * (0.35 + 1.1 * sqrt(k)) * (0.4 + aSeed.z);
+          vec3 p = vec3(v.x + cos(turn) * out1, ${LAKE.toFixed(1)} + size.y * mix(0.45, 1.05, aSeed.x) + 16.0 * sqrt(k) * (0.6 + aSeed.w), v.w + sin(turn) * out1);
+          vK.z = smoothstep(0.0, 0.10, k) * (1.0 - smoothstep(0.45, 1.0, k)) * smoothstep(8.0, 45.0, distance(cameraPosition, p)); vK.w = 1.0 - smoothstep(0.0, 1.5, v.y);
+          vec4 mv = viewMatrix * vec4(p, 1.0); mv.xy += position.xy * size.x * (0.55 + 1.15 * sqrt(k)); vW = p;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */ `varying vec2 vQ; varying vec4 vK; varying vec3 vW; uniform sampler2D tDetail;
+        ${SKY_GLSL}
+        void main() {
+          float r = length(vQ); if (r > 1.0) discard;
+          float n = texture2D(tDetail, vQ * 0.16 + vK.xy).r;
+          float a = smoothstep(0.42, 0.80, n + (1.0 - r) * 0.62 - 0.12) * smoothstep(1.0, 0.55, r) * vK.z * 0.80;
+          vec3 c = mix(vec3(0.030, 0.028, 0.031), vec3(0.115, 0.112, 0.125), clamp(n * 0.7 + vQ.y * 0.4, 0.0, 1.0)) + vec3(1.0, 0.28, 0.05) * clamp(0.45 - vQ.y * 0.7 + (n - 0.5), 0.0, 1.2) * (0.06 + 0.75 * vK.w);
+          gl_FragColor = vec4(c, a);
+        }`,
+    }));
+    this.ash.renderOrder = 2; this.ash.frustumCulled = false;
     this.shell = shells[0].index.count;
     this.jet.renderOrder = 3;
     for (const mesh of [this.bubble, this.jet]) mesh.frustumCulled = false;
@@ -108,14 +140,17 @@ export class Vents {
 
   // Seconds since this vent last blew and the clock time it did.
   update(time, race) {
-    this.pads.forEach(({ beat }, i) => {
-      const x = (((race + (beat?.phase ?? 0)) % beat.every) + beat.every) % beat.every;
-      this.state[i].y = x;
-      this.state[i].z = Math.max(0, 1 - (beat.every - x) / WARN);
+    this.pads.forEach((pad, i) => {
+      const { from, then } = { from: pad.beat.then?.from ?? Infinity, ...pad.beat }, { every, on, phase = 0 } = race >= from ? then : pad.beat, x = (((race + phase) % every) + every) % every, state = this.state[i];
+      // A vent that has not opened yet is only a glow, until just before the mountain goes.
+      if (!on) { state.y = 9; state.z = Math.max(0, 1 - (from - race) / 1.4); return; }
+      state.y = race >= from && race - from < x ? 9 : x;
+      state.z = Math.max(0, 1 - (every - x) / WARN);
     });
   }
 
   setQuality(q) {
+    this.ash.geometry.instanceCount = this.pads.length * (q.light ? 4 : PUFFS);
     this.jet.geometry.setDrawRange(q.light ? this.shell : 0, q.light ? this.shell : Infinity);
     for (const { material } of [this.bubble, this.jet]) {
       if (!!material.defines.LIGHT === !!q.light) continue;
@@ -128,7 +163,7 @@ export class Vents {
   dispose() {
     this.cones.geometry.dispose();
     this.cones.dispose();
-    for (const mesh of [this.bubble, this.jet]) { mesh.geometry.dispose(); mesh.material.dispose(); }
+    for (const mesh of [this.bubble, this.jet, this.ash]) { mesh.geometry.dispose(); mesh.material.dispose(); }
   }
 }
 

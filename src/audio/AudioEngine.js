@@ -61,6 +61,7 @@ export class AudioEngine {
     this.score.begin(this.mood, { fade: 0.8 });
     this.score.tick();
     if (!this.live) return;
+    this.mixer.bank.stock();
     // Keeps the music going on screens that do not run the game loop.
     setInterval(() => this.context.state === 'running' && this.score.tick(), 120);
     document.addEventListener('visibilitychange', () => {

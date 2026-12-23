@@ -5,6 +5,7 @@ import { Pass, target } from '../../../render/pass.js';
 import { cloudVolume, detailTexture } from '../../../render/textures.js';
 import { STREET } from './facade.js';
 import { VOLUME_GLSL } from './glows.js';
+import { ROAD } from './street.js';
 
 // Neon caught by the haze and the lit smog that hides the streets, marched at half size.
 const THICK = /* glsl */ `
@@ -12,11 +13,11 @@ precision highp sampler3D;
 varying vec2 vUv;
 uniform sampler2D tDetail, tDepth; uniform sampler3D tVolume; uniform mat4 uInvViewProj; uniform vec3 uEye; uniform float uSteps, uHaze;
 ${SKY_GLSL}${STREET}${VOLUME_GLSL}
-const float TOP = -30.0, FLOOR = -128.0;
+const float TOP = -34.0, FLOOR = ${ROAD.toFixed(1)};
 
 float thick(vec3 p, out float lid) {
   float swell = texture2D(tDetail, p.xz * 0.00115 + uClock.x * 0.0004).r, puff = texture(tVolume, vec3(p.xz * 0.0052 + uClock.x * 0.0009, p.y * 0.0075)).r;
-  lid = -92.0 + swell * 66.0 + (puff - 0.5) * 58.0;
+  lid = mix(-168.0, -62.0, smoothstep(0.47, 0.66, swell)) + (puff - 0.5) * 50.0;
   float curl = texture(tVolume, vec3(p.xz * 0.019 - uClock.x * 0.0012, p.y * 0.021)).g;
   return clamp((lid - p.y - curl * 9.0) / 13.0, 0.0, 1.0);
 }
@@ -27,7 +28,7 @@ void main() {
   float scene = texture2D(tDepth, vUv).r, jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
 
   vec3 haze = vec3(0.0);
-  float reach = min(scene, 380.0), past = 0.0;
+  float reach = min(scene, 300.0), past = 0.0;
   for (int i = 0; i < 14; i++) {
     if (float(i) >= uHaze) break;
     float k = (float(i) + 1.0) / uHaze, next = reach * k * k, t = mix(past, next, jitter);
@@ -36,7 +37,7 @@ void main() {
     haze += lightAt(p) * (next - past) * wisp * exp(-t * 0.0035);
     past = next;
   }
-  haze *= 0.0058;
+  haze *= 0.0030;
 
   float a = (TOP - eye.y) / d.y, b = (FLOOR - eye.y) / d.y, t0 = max(min(a, b), 0.0), t1 = min(max(a, b), min(scene, 3600.0));
   float trans = 1.0; vec3 smog = vec3(0.0);
@@ -48,9 +49,7 @@ void main() {
       float n = thick(p, lid);
       if (n > 0.001) {
         float k = 1.0 - exp(-n * dt * 0.075), depth = clamp((lid - p.y) / 40.0, 0.0, 1.0);
-        vec2 g = p.xz / 74.0 + texture2D(tDetail, p.xz * 0.0011).r * 1.6, e = abs(fract(g) - 0.5);
-        float street = smoothstep(0.30, 0.50, max(e.x, e.y));
-        vec3 up = cityTint(p.xz) * (0.012 + (0.16 + 1.9 * street) * pow(depth, 1.5)) + lightAt(p + vec3(0.0, 9.0, 0.0)) * 0.20;
+        vec3 up = mix(cityTint(p.xz), vec3(0.34, 0.33, 0.40), 0.45) * (0.010 + 0.24 * depth * depth) + lightAt(p + vec3(0.0, 9.0, 0.0)) * 0.10;
         vec3 c = up + mix(uMid, uHorizon, 0.5) * 0.55 * (1.0 - depth);
         sum += trans * k * c; mean += trans * k * t; weight += trans * k; trans *= 1.0 - k;
       }
@@ -156,22 +155,43 @@ export class Air {
   dispose() { this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.volume.dispose(); this.half?.dispose(); this.thick.material.dispose(); }
 }
 
-// Low has no depth to march through, so there the smog is a rolling sheet, coloured once per corner.
+// Low has no depth to march through, so there the smog is a rolling sheet, coloured once per corner. It lies
+// under the avenue and shows between the towers beyond it.
 export class SmogSheet {
   constructor() {
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1300, 1300, 40, 40).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800, 40, 40).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
       uniforms: { ...ATMOS, tDetail: { value: lightTexture() } },
-      vertexShader: /* glsl */ `varying vec2 vUv; varying vec3 vGlow, vTop; varying float vKeep; uniform sampler2D tDetail; uniform vec3 uHorizon, uMid, uClock; ${STREET}
+      vertexShader: /* glsl */ `varying vec2 vUv; varying vec3 vGlow, vTop; uniform sampler2D tDetail; uniform vec3 uHorizon, uClock; ${STREET}
         void main() {
-          vec3 p = position + vec3(floor(cameraPosition.x / 32.5) * 32.5, -62.0, floor(cameraPosition.z / 32.5) * 32.5); float swell = texture2D(tDetail, p.xz * 0.0015).r;
-          p.y += (swell - 0.5) * 40.0; vUv = p.xz * 0.0052 + uClock.x * 0.0008; vKeep = 1.0 - smoothstep(140.0, 480.0, distance(cameraPosition, p));
-          vGlow = cityTint(p.xz) * smoothstep(0.72, 0.30, swell) * 0.95 * vKeep; vTop = mix(uHorizon, mix(uMid, uHorizon, 0.5) * 0.7 + cityTint(p.xz) * 0.03, vKeep);
+          vec3 p = position + vec3(floor(cameraPosition.x / 45.0) * 45.0, -126.0, floor(cameraPosition.z / 45.0) * 45.0); float swell = texture2D(tDetail, p.xz * 0.0015).r, keep = exp(-distance(cameraPosition, p) * 0.0032);
+          vUv = p.xz * 0.0052 + uClock.x * 0.0008; vGlow = cityTint(p.xz) * smoothstep(0.72, 0.30, swell) * 0.20 * keep; vTop = mix(uHorizon + vec3(0.085, 0.040, 0.014), vec3(0.050, 0.034, 0.030), keep);
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
-      fragmentShader: 'varying vec2 vUv; varying vec3 vGlow, vTop; uniform sampler2D tDetail; void main() { float n = texture2D(tDetail, vUv).r; float open = smoothstep(0.66, 0.30, n); gl_FragColor = vec4(vTop * (0.75 + 0.5 * n) + vGlow * open * open, 1.0); }',
+      fragmentShader: 'varying vec2 vUv; varying vec3 vGlow, vTop; uniform sampler2D tDetail; void main() { float n = texture2D(tDetail, vUv).r, open = smoothstep(0.66, 0.30, n); gl_FragColor = vec4(vTop * (0.75 + 0.5 * n) + vGlow * open * open, 1.0); }',
     }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 800;
+  }
+
+  dispose() { this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+}
+
+// The night over the phone's city: low cloud lit from below. It is nearer than the plain sky, which it hides.
+export class NightDome {
+  constructor() {
+    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.ShaderMaterial({
+      uniforms: { ...ATMOS, tDetail: { value: lightTexture() } }, side: THREE.BackSide,
+      vertexShader: /* glsl */ `varying vec3 vD, vDeck, vTint; uniform sampler2D tDetail; uniform vec3 uHorizon, uMid, uZenith, uClock; ${STREET}
+        void main() {
+          vec3 d = position; float h = max(d.y, 0.0), low = exp(-h * 7.0); vD = d;
+          vDeck = mix(uZenith, uMid, exp(-h * 3.0)) * 0.75 + uHorizon * exp(-h * 9.0) * 0.8 + vec3(0.085, 0.040, 0.014) * exp(-h * 16.0) + uClock.y * vec3(0.4, 0.4, 0.7);
+          vTint = mix(cityTint((d.xz * (700.0 / (h + 0.2)) + cameraPosition.xz) * 0.45), vec3(0.5, 0.55, 0.85), 0.35) * (0.030 + 0.13 * low) * smoothstep(0.0, 0.10, d.y);
+          vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * d * 100.0, 1.0); gl_Position = vec4(p.xy, p.w * 0.99999, p.w);
+        }`,
+      fragmentShader: `varying vec3 vD, vDeck, vTint; uniform sampler2D tDetail; uniform vec3 uClock; void main() { float n = texture2D(tDetail, vD.xz * (0.20 / (abs(vD.y) + 0.12)) + uClock.x * 0.0011).r, under = smoothstep(0.66, 0.30, n); gl_FragColor = vec4(vDeck * (0.55 + 0.75 * n) + vTint * under * under, 1.0); }`,
+    }));
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 890;
   }
 
   dispose() { this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
