@@ -1,5 +1,6 @@
+import { cleanLook } from '../src/net/looks.js';
 import { BOT_LEVELS, CHAT, COLORS, CUP_RACES, MOTION, PHASES, RANDOM_MAP, SEATS, drawMap, mayChat, packMotion, unpackMotion } from '../src/net/protocol.js';
-import { BOT_NAMES, castBots } from './bots.js';
+import { BOT_NAMES, castBots, dressBot } from './bots.js';
 import { Race } from './Race.js';
 
 const READY_MS = 3000;    // from everyone being ready to the start
@@ -104,9 +105,12 @@ const PHASE = {
 
 const RACING = ['grid', 'race'];
 
+// In a race everyone wears their colour, so nobody else needs to know about `duo`.
+const worn = (look) => { const { skin, crest, scarf } = cleanLook(look); return { skin, crest, scarf }; };
+
 // What a player may say, and in which phases it means anything. Everything else is ignored.
 const HEARD = {
-  profile: { run(room, p, { name, color }) { p.name = name || p.name; room.tint(p, color); } },
+  profile: { run(room, p, { name, color, look }) { p.name = name || p.name; p.look = worn(look); room.tint(p, color); } },
   vote: { in: ['lobby'], run(room, p, { map }) { if (map === null || map === RANDOM_MAP || room.levels.maps.includes(map)) p.vote = map; } },
   ready: { in: ['lobby', 'results'], run(room, p, { on }) { p.ready = on; } },
   option: { run(room, p, { bots }) { if (p === room.host && BOT_LEVELS.includes(bots)) { room.bots = bots; room.crew(); } } },
@@ -162,16 +166,16 @@ export class Room {
   get host() { const { people } = this; return people.find((p) => p.online) ?? people[0]; }
 
   // `chatted` comes with the person, so that leaving and coming back does not start the count again.
-  #add(id, { name, color, bot = false, chatted = [] }) {
-    const p = { id, name, color: null, bot, ready: bot, vote: null, points: 0, wins: 0, online: true, racing: false, loaded: 0, emotedAt: 0, chatted, votesAt: null };
+  #add(id, { name, color, look, bot = false, chatted = [] }) {
+    const p = { id, name, color: null, look: worn(look), bot, ready: bot, vote: null, points: 0, wins: 0, online: true, racing: false, loaded: 0, emotedAt: 0, chatted, votesAt: null };
     this.players.set(id, p);
     this.tint(p, color);
     return p;
   }
 
-  join(id, { name, color, chatted }) {
+  join(id, { name, color, look, chatted }) {
     if (this.players.has(id)) return this.back(id);
-    this.#add(id, { name, color, chatted });
+    this.#add(id, { name, color, look, chatted });
     this.joinedAt = this.now();
     this.crew();
     this.#sync();
@@ -216,7 +220,7 @@ export class Room {
       const names = new Set([...this.players.values()].map((p) => p.name));
       let id = FIRST_BOT;
       while (this.players.has(id)) id++;
-      this.#add(id, { name: this.pick(BOT_NAMES.filter((name) => !names.has(name))), color: null, bot: true });
+      this.#add(id, { name: this.pick(BOT_NAMES.filter((name) => !names.has(name))), color: null, look: dressBot((list) => this.pick(list)), bot: true });
     }
     for (const p of bots) this.tint(p, p.color);
   }
@@ -309,7 +313,7 @@ export class Room {
     return {
       type: 'room', code, open, host: this.host?.id ?? null, phase, round, endsAt: PHASE[phase].ends(this),
       cup: { race: this.cup.race, of: CUP_RACES, over: this.cup.over }, bots, maps: this.levels.maps,
-      players: [...this.players.values()].map(({ id, name, color, bot, ready, vote, points, wins, online, racing }) => ({ id, name, color, bot, ready, vote, points, wins, online, racing })),
+      players: [...this.players.values()].map(({ id, name, color, look, bot, ready, vote, points, wins, online, racing }) => ({ id, name, color, look, bot, ready, vote, points, wins, online, racing })),
       map, tied, startAt, grid, results, awards,
     };
   }

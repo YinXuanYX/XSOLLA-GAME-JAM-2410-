@@ -50,7 +50,7 @@ The eight race maps below can be flown alone too, with medals and a ghost.
 
 ## Race your friends
 
-Press **Custom lobby** on the title screen. **Create** gives you a four-letter code and a link to share, **Join** takes a friend's code, and **Quick join** finds whoever is online. Up to eight people race at once and bots fill the empty seats, so it also works alone. **Ranked**, **Profile** and **Shop** are not built yet.
+Press **Custom lobby** on the title screen. **Create** gives you a four-letter code and a link to share, **Join** takes a friend's code, and **Quick join** finds whoever is online. Up to eight people race at once and bots fill the empty seats, so it also works alone. **Ranked** and **Shop** are not built yet.
 
 Everyone votes for the map and gets ready. The host starts it, or the clock when you came by **Quick join**. Then it is 3, 2, 1, go. Points add up over a cup of four races.
 
@@ -76,6 +76,12 @@ Everyone votes for the map and gets ready. The host starts it, or the clock when
 | Small Wonder | A house, and you are two centimetres tall | Four marbles roll at the pace of the medals. Hook a lantern on a string, hold on and ride it |
 
 `npm run dev` includes the race server. To host it, see `server/README.md`. `docs/MULTIPLAYER.md` has the design.
+
+## Your profile and the leaderboards
+
+Press **Profile** on the title screen for your name, your look and your best runs. The courier on the start platform wears what you pick. Drag to turn them, or press Q and E.
+
+**Sign in with Google** and all of it is there on every device, and your best runs go on the leaderboard of each map. Playing never needs an account. L opens the leaderboard from the course select and from the results, and so does a row of **Best runs**. `docs/ACCOUNTS.md` has the design.
 
 ## How it is built
 
@@ -133,6 +139,16 @@ This measures how long the cover stays up when the map changes, and whether the 
 ```bash
 npx vite build && npx vite preview --port 3105
 node tools/switch.mjs 7 9 --cpu 4
+```
+
+## Checking the profile and the leaderboards
+
+This plays both screens with keys, clicks and touch on ten screen sizes, against a pretend account. `dev/ui.html` shows each screen in each state, the options are at the top of `dev/ui.js` and `dev/accounts.js`.
+
+```bash
+NO_HMR=1 npx vite --port 3133 --strictPort
+node dev/account.check.mjs
+node dev/account.check.mjs real    # signs in and flies in the game itself, needs a graphics card
 ```
 
 ## Checking the races

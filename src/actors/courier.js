@@ -1,35 +1,12 @@
 import * as THREE from 'three';
 import { Loft, grid, tube, lathe, plate, onLoft, strap, block, place, map, flip } from './shapes.js';
 import { BONE_INDEX, SHOULDER, ELBOW_Y, WRIST_Y, HIP, KNEE_Y, ANKLE_Y, TAIL_ANGLES, TAIL_YS } from './skeleton.js';
+import { CLOTH, PAINT as M, PART, SIDE, accent, colour } from './paint.js';
+import { CROWNS } from './crests.js';
+import { simplify } from '../world/batches.js';
 
 const PI = Math.PI;
 const smooth = THREE.MathUtils.smoothstep;
-
-export const ACCENT = { L: 0xff3b4e, R: 0x2f9bff };
-// Dyed cloth is deeper than the painted metal, so sunlight does not bleach it to pink.
-export const CLOTH = { L: 0xdc1830, R: 0x1a6fe0 };
-
-// [colour, roughness, metalness, glow]
-const M = {
-  cream: [0xe9dcc3, 0.78, 0],
-  ivory: [0xf4ecdc, 0.7, 0],
-  sand: [0xbfa988, 0.82, 0],
-  slate: [0x36434f, 0.8, 0],
-  slateLight: [0x4b5b6e, 0.62, 0.1],
-  boot: [0x27303a, 0.55, 0],
-  rubber: [0x14181e, 0.9, 0],
-  leather: [0x6d4026, 0.55, 0],
-  leatherDark: [0x432b1d, 0.6, 0],
-  leatherLight: [0x86552f, 0.5, 0],
-  bronze: [0xc68a4a, 0.32, 0.9],
-  steel: [0x8d99a8, 0.3, 0.9],
-  visor: [0x9a4a08, 0.05, 0, 0.55],
-  core: [0xffb45a, 0.4, 0, 2.4],
-};
-const accent = (side, scale = 1, rough = 0.38, metal = 0.15, glow = 0) => {
-  const c = new THREE.Color(ACCENT[side]).multiplyScalar(scale);
-  return [c, rough, metal, glow];
-};
 
 class Builder {
   constructor() {
@@ -37,6 +14,7 @@ class Builder {
     this.nrm = [];
     this.col = [];
     this.surf = [];
+    this.part = [];
     this.skinI = [];
     this.skinW = [];
     this.idx = [];
@@ -46,7 +24,7 @@ class Builder {
   }
 
   /** skin is a bone name or fn(v) returning [name, weight, name, weight...]. Left names are swapped when mirrored. */
-  add(part, [color, rough, metal, glow = 0], skin) {
+  add(part, [of, color, rough, metal, glow = 0], skin) {
     if (this.mirror) flip(map(part, (v) => v.setX(-v.x)));
     const { pos, idx } = part;
     const g = new THREE.BufferGeometry();
@@ -62,6 +40,7 @@ class Builder {
       const c = flat || color(v);
       this.col.push(c.r, c.g, c.b);
       this.surf.push(rough, metal, glow, 1);
+      this.part.push(typeof of === 'function' ? of(v) : of);
       this.pushSkin(typeof skin === 'string' ? [skin, 1] : skin(v));
       this.groups.push(this.group);
     }
@@ -102,10 +81,10 @@ class Builder {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute('aSurf', new THREE.Float32BufferAttribute(this.surf, 4));
+    g.setAttribute('aPart', new THREE.Float32BufferAttribute(this.part, 1));
     g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.skinI, 4));
     g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.skinW, 4));
     g.setIndex(this.idx);
-    bakeOcclusion(g, this.groups);
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.6);
     return g;
   }
@@ -116,30 +95,24 @@ function degenerate(p, a, b, c) {
   return same(a, b) || same(b, c) || same(c, a);
 }
 
-/**
- * Short-range ambient occlusion per vertex, marched through a voxel copy of the rest pose.
- * Each arm is baked on its own, since the arms leave the body as soon as it moves.
- */
-function bakeOcclusion(geometry, groups) {
-  const surf = geometry.attributes.aSurf;
+// A voxel copy of the rest pose. It is high enough for the tallest crest.
+const CELL = 0.01, SIZE = [88, 212, 84], LOW = [-0.44, -0.04, -0.4];
+const REACH = 0.19;   // how far from a vertex its shading can notice something
+const slot = (x, y, z) => {
+  const i = ((x - LOW[0]) / CELL) | 0;
+  const j = ((y - LOW[1]) / CELL) | 0;
+  const k = ((z - LOW[2]) / CELL) | 0;
+  return i < 0 || j < 0 || k < 0 || i >= SIZE[0] || j >= SIZE[1] || k >= SIZE[2] ? 0 : 1 + i + SIZE[0] * (j + SIZE[1] * k);
+};
+
+function fill(solid, geometry, groups) {
   const pos = geometry.attributes.position.array;
-  const nrm = geometry.attributes.normal;
   const index = geometry.index.array;
-  const cell = 0.01;
-  const size = [88, 194, 84];
-  const low = [-0.44, -0.04, -0.4];
-  const slot = (x, y, z) => {
-    const i = ((x - low[0]) / cell) | 0;
-    const j = ((y - low[1]) / cell) | 0;
-    const k = ((z - low[2]) / cell) | 0;
-    return i < 0 || j < 0 || k < 0 || i >= size[0] || j >= size[1] || k >= size[2] ? 0 : 1 + i + size[0] * (j + size[1] * k);
-  };
-  const solid = new Uint8Array(1 + size[0] * size[1] * size[2]);
   for (let t = 0; t < index.length; t += 3) {
     const [a, b, c] = [index[t] * 3, index[t + 1] * 3, index[t + 2] * 3];
     const bit = 1 << groups[index[t]];
     const span = Math.max(Math.hypot(pos[b] - pos[a], pos[b + 1] - pos[a + 1], pos[b + 2] - pos[a + 2]), Math.hypot(pos[c] - pos[a], pos[c + 1] - pos[a + 1], pos[c + 2] - pos[a + 2]));
-    const n = Math.max(1, Math.ceil(span / (cell * 0.8)));
+    const n = Math.max(1, Math.ceil(span / (CELL * 0.8)));
     for (let i = 0; i <= n; i++) {
       for (let j = 0; j <= n - i; j++) {
         const [u, v] = [i / n, j / n];
@@ -149,6 +122,17 @@ function bakeOcclusion(geometry, groups) {
     }
   }
   solid[0] = 0;
+  return solid;
+}
+
+/**
+ * Short-range ambient occlusion per vertex, marched through the voxels. `near` limits it to the vertices in a box.
+ * Each arm is baked on its own, since the arms leave the body as soon as it moves.
+ */
+function bakeOcclusion(geometry, groups, solid, near = null) {
+  const surf = geometry.attributes.aSurf;
+  const pos = geometry.attributes.position.array;
+  const nrm = geometry.attributes.normal;
   const rays = [];
   const count = 16;
   for (let i = 0; i < count; i++) {
@@ -160,6 +144,7 @@ function bakeOcclusion(geometry, groups) {
   const b = new THREE.Vector3();
   const d = new THREE.Vector3();
   for (let i = 0; i < surf.count; i++) {
+    if (near && !near.containsPoint(n.fromArray(pos, i * 3))) continue;
     const bit = 1 << groups[i];
     n.fromBufferAttribute(nrm, i);
     t.set(Math.abs(n.y) > 0.9 ? 1 : 0, Math.abs(n.y) > 0.9 ? 0 : 1, 0).cross(n).normalize();
@@ -318,10 +303,10 @@ function rim(placeFn, corner, radius, lift = 0.002, steps = 24) {
 
 function buildTorso(b) {
   const c = new THREE.Color();
-  const cream = new THREE.Color(M.cream[0]);
-  const ivory = new THREE.Color(M.ivory[0]);
-  const sand = new THREE.Color(M.sand[0]);
-  b.add(TORSO.mesh(28, 22), [(v) => {
+  const cream = colour('cream');
+  const ivory = colour('ivory');
+  const sand = colour('sand');
+  b.add(TORSO.mesh(28, 22), [PART.shell, (v) => {
     const a = Math.atan2(v.x, -v.z);
     const sidePanel = smooth(Math.abs(Math.abs(a) - 1.62), 0.3, 0.36);
     c.copy(sand).lerp(cream, Math.max(sidePanel, smooth(v.y, 1.34, 1.36)));
@@ -406,7 +391,7 @@ function buildNeck(b) {
     b.add(tube(pts, (t) => {
       const fold = 1 + 0.12 * Math.sin(t * PI * 2 * 9);
       return [0.026 * fold, 0.03 * fold];
-    }, { sides: 7, steps: 52, closed: true }), [CLOTH[side], 0.82, 0], 'chest');
+    }, { sides: 7, steps: 52, closed: true }), [SIDE[side], CLOTH[side], 0.82, 0], 'chest');
   });
 }
 
@@ -445,9 +430,9 @@ function buildCoat(b) {
   };
   b.both((side) => {
     const c = new THREE.Color();
-    const cream = new THREE.Color(M.cream[0]);
-    const ivory = new THREE.Color(M.ivory[0]);
-    b.add(flip(grid(nu, nv, (u, v, out) => surface(u, v, 0, out))), [(v) => c.copy(cream).lerp(ivory, smooth(v.y, 0.98, 0.7)), 0.8, 0], skin);
+    const cream = colour('cream');
+    const ivory = colour('ivory');
+    b.add(flip(grid(nu, nv, (u, v, out) => surface(u, v, 0, out))), [PART.shell, (v) => c.copy(cream).lerp(ivory, smooth(v.y, 0.98, 0.7)), 0.8, 0], skin);
     b.add(grid(nu, nv, (u, v, out) => surface(u, v, 0.006, out)), accent(side, 0.42, 0.85, 0), skin);
     const p = new THREE.Vector3();
     const border = [];
@@ -514,9 +499,9 @@ function buildBoot(b) {
 function buildArm(b, side) {
   b.group = side === 'L' ? 1 : 2;
   const c = new THREE.Color();
-  const cream = new THREE.Color(M.cream[0]);
-  const ivory = new THREE.Color(M.ivory[0]);
-  b.add(SLEEVE.mesh(14, 18), [(v) => c.copy(cream).lerp(ivory, smooth(v.y, 1.3, 1.42)), 0.78, 0], armSkin);
+  const cream = colour('cream');
+  const ivory = colour('ivory');
+  b.add(SLEEVE.mesh(14, 18), [PART.shell, (v) => c.copy(cream).lerp(ivory, smooth(v.y, 1.3, 1.42)), 0.78, 0], armSkin);
   b.add(strap(SLEEVE, [[-PI, 1.262], [-PI / 2, 1.262], [0, 1.262], [PI / 2, 1.262], [PI, 1.262]], 0.026, 0.004, 18), accent(side, 0.72, 0.75, 0), 'upperL');
   b.add(plate(onLoft(SLEEVE, PI, 1.155, 0.85, 0.045), { height: 0.007, dome: 0.005, corner: 3 }), M.leather, armSkin);
 
@@ -591,14 +576,15 @@ function buildHand(b) {
 
 function buildHead(b) {
   const c = new THREE.Color();
-  const ivory = new THREE.Color(M.ivory[0]);
-  const slate = new THREE.Color(M.slateLight[0]);
-  b.add(HELMET.mesh(28, 20), [(v) => {
-    // Dark jaw and nape under a light shell.
+  const ivory = colour('ivory');
+  const slate = colour('slateLight');
+  // Dark jaw and nape under a light shell.
+  const above = (v) => {
     const a = Math.abs(Math.atan2(v.x, -v.z));
     const line = 1.598 + 0.02 * smooth(a, 1.1, 1.7) - 0.014 * smooth(a, 2.2, PI);
-    return c.copy(slate).lerp(ivory, smooth(v.y, line - 0.002, line + 0.002));
-  }, 0.36, 0], 'head');
+    return smooth(v.y, line - 0.002, line + 0.002);
+  };
+  b.add(HELMET.mesh(28, 20), [(v) => (above(v) < 0.5 ? PART.suit : PART.shell), (v) => c.copy(slate).lerp(ivory, above(v)), 0.36, 0], 'head');
   // A trim covers the colour break.
   b.both(() => {
     b.add(strap(HELMET, [[0, 1.598], [-1.1, 1.598], [-1.7, 1.618], [-2.2, 1.618], [-PI, 1.604]], 0.008, 0.004, 14), M.bronze, 'head');
@@ -611,12 +597,12 @@ function buildHead(b) {
     b.add(strap(HELMET, [[-1.3, 1.66], [-1.9, 1.658], [-2.5, 1.65], [-PI, 1.647]], 0.03, 0.006, 12), M.leather, 'head');
   });
   b.add(plate(onLoft(HELMET, PI, 1.647, 0.18, 0.022), { height: 0.013, corner: 4 }), M.bronze, 'head');
-  // Crest along the midline.
-  const crest = [];
+  // Ridge along the midline.
+  const ridge = [];
   const p = new THREE.Vector3();
-  for (const k of [1.742, 1.757, 1.776, 1.795, 1.808]) crest.push(HELMET.point(0, k, 0.002, p).toArray());
-  for (const k of [1.804, 1.786, 1.76, 1.73, 1.7, 1.676]) crest.push(HELMET.point(PI, k, 0.002, p).toArray());
-  b.add(tube(crest, (t) => [0.011 * Math.sin(PI * Math.min(1, t * 1.05 + 0.02)) ** 0.5 + 0.002, 0.009], { sides: 6, steps: 20, up: new THREE.Vector3(1, 0, 0) }), M.bronze, 'head');
+  for (const k of [1.742, 1.757, 1.776, 1.795, 1.808]) ridge.push(HELMET.point(0, k, 0.002, p).toArray());
+  for (const k of [1.804, 1.786, 1.76, 1.73, 1.7, 1.676]) ridge.push(HELMET.point(PI, k, 0.002, p).toArray());
+  b.add(tube(ridge, (t) => [0.011 * Math.sin(PI * Math.min(1, t * 1.05 + 0.02)) ** 0.5 + 0.002, 0.009], { sides: 6, steps: 20, up: new THREE.Vector3(1, 0, 0) }), M.bronze, 'head');
   b.add(plate(onLoft(HELMET, 0, 1.576, 0.42, 0.013), { height: 0.008, corner: 4 }), M.boot, 'head');
 
   b.both((side) => {
@@ -624,20 +610,6 @@ function buildHead(b) {
     const cup = lathe([[0.044, -0.012], [0.044, 0.006], [0.039, 0.011], [0.034, 0.011], [0.033, 0.007], [0.022, 0.007], [0.021, 0.013], [0, 0.0165]], 12);
     b.add(place(cup, at, [0, 0, PI / 2]), M.bronze, 'head');
     b.add(place(lathe([[0.034, 0.006], [0.0335, 0.0095], [0.0215, 0.0095], [0.021, 0.006]], 14), at, [0, 0, PI / 2]), accent(side, 1, 0.4, 0.1, 0.5), 'head');
-    // Swept wings, the courier's mark.
-    [[0.185, 0.46, 0.056], [0.13, 0.12, 0.038]].forEach(([len, rise, width], i) => {
-      const y = 1.668 - i * 0.014;
-      const z = 0.012 + i * 0.008;
-      const sy = Math.sin(rise);
-      const sz = Math.cos(rise);
-      const pts = [0, 0.35, 0.7, 1].map((t) => [-0.116 - i * 0.003 - 0.026 * t * t, y + sy * len * t + 0.014 * t * t, z + sz * len * t]);
-      const wing = tube(pts, (t) => {
-        const w = width * (0.8 + 0.5 * t - 0.7 * t * t) * Math.sqrt(Math.max(0.002, 1 - t ** 3));
-        return [w * 0.5, 0.0055 * (1 - 0.7 * t)];
-      }, { sides: 6, steps: 8, up: new THREE.Vector3(0, 1, 0), caps: false });
-      const tip = new THREE.Color(ACCENT[side]).multiplyScalar(0.85);
-      b.add(wing, [(v) => c.copy(ivory).lerp(tip, smooth(v.z, z + sz * len * 0.6, z + sz * len * 0.62)), 0.45, 0.05], 'head');
-    });
   });
 }
 
@@ -668,11 +640,11 @@ function buildPack(b) {
   });
 }
 
-let cached = null;
+let bare = null;
+const crowned = new Map();
 
-/** The whole courier as one skinned geometry. Built once and shared by every avatar. */
-export function courierGeometry() {
-  if (cached) return cached;
+// The body without a crest. Its shading is the slow part, so it is done once.
+function body() {
   const b = new Builder();
   buildTorso(b);
   buildNeck(b);
@@ -684,6 +656,32 @@ export function courierGeometry() {
   });
   buildHead(b);
   buildPack(b);
-  cached = b.build();
-  return cached;
+  const geometry = b.build(), solid = fill(new Uint8Array(1 + SIZE[0] * SIZE[1] * SIZE[2]), geometry, b.groups);
+  bakeOcclusion(geometry, b.groups, solid);
+  return { geometry, solid, groups: b.groups };
+}
+
+function crown(crest) {
+  bare ??= body();
+  if (!CROWNS[crest]) return bare.geometry;
+  const b = new Builder();
+  CROWNS[crest](b, HELMET);
+  const top = b.build(), from = bare.geometry, count = from.attributes.position.count, g = new THREE.BufferGeometry();
+  for (const [name, { array, itemSize }] of Object.entries(from.attributes)) {
+    const joined = new array.constructor(array.length + top.attributes[name].array.length);
+    joined.set(array);
+    joined.set(top.attributes[name].array, array.length);
+    g.setAttribute(name, new THREE.BufferAttribute(joined, itemSize));
+  }
+  g.setIndex([...from.index.array, ...top.index.array.map((i) => i + count)]);
+  g.boundingSphere = from.boundingSphere.clone();
+  top.computeBoundingBox();
+  bakeOcclusion(g, [...bare.groups, ...b.groups], fill(bare.solid.slice(), top, b.groups), top.boundingBox.expandByScalar(REACH));
+  return g;
+}
+
+/** The whole courier as one skinned geometry, shared by every avatar with that crest. `cell` drops what is smaller, in metres. */
+export function courierGeometry(crest = 'wings', cell = 0) {
+  if (!crowned.has(crest)) crowned.set(crest, crown(crest));
+  return cell ? simplify(crowned.get(crest), cell) : crowned.get(crest);
 }

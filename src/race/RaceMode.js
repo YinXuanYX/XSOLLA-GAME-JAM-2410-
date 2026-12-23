@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp, smoothstep } from '../core/noise.js';
 import { Link } from '../net/Link.js';
-import { BOLT_REACH, COUNT_FROM, EMOTES, FLAG, LAST_CALL_MS, PHASES, TICK_HZ, cleanCode, cleanName } from '../net/protocol.js';
+import { BOLT_REACH, COUNT_FROM, EMOTES, FLAG, LAST_CALL_MS, PHASES, TICK_HZ, cleanCode } from '../net/protocol.js';
 import { COURSES } from '../world/courses.js';
 import { ItemFx, Relics, Wakes } from './fx.js';
 import { Podium } from './Podium.js';
@@ -17,19 +17,9 @@ const NEWS_MS = 1600;      // between two messages about who passed whom
 const PLATES = 3;          // name plates at once, the nearest ones
 const RANK_EVERY = 1 / 15; // seconds between two looks at the order of the field, on Low
 const ORDINAL = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
-const FIRST = ['Swift', 'Salty', 'Lucky', 'Quiet', 'Rowdy', 'Tiny', 'Brave', 'Sleepy', 'Stormy', 'Golden'];
-const LAST = ['Heron', 'Otter', 'Comet', 'Pilot', 'Gecko', 'Falcon', 'Kite', 'Mango', 'Fox', 'Lynx'];
-const PROFILE = 'soar.racer';
 const GOLD = new THREE.Color(0xffc66b), WHITE = new THREE.Color(1, 0.96, 0.88);
 const _v = new THREE.Vector3(), _eye = new THREE.Vector3(), _q = new THREE.Quaternion(), _look = new THREE.Matrix4(), _up = new THREE.Vector3(0, 1, 0);
 const LINGER = 1.4, NONE = new Uint8Array(256), STILL = new THREE.Vector3();
-const pick = (list) => list[Math.floor(Math.random() * list.length)];
-
-function readProfile() {
-  let saved = null;
-  try { saved = JSON.parse(localStorage.getItem(PROFILE)); } catch { /* private mode */ }
-  return { hooked: saved?.hooked ?? 0, name: cleanName(saved?.name) || `${pick(FIRST)} ${pick(LAST)}`, color: Number.isInteger(saved?.color) ? saved.color : Math.floor(Math.random() * 8) };
-}
 
 // Everything between the race server and the game. The server's room decides the phase, and each
 // phase says who owns the camera and what the local racer may do. `game` is the small surface
@@ -37,7 +27,8 @@ function readProfile() {
 export class RaceMode {
   constructor(game) {
     this.game = game;
-    this.profile = readProfile();
+    this.profile = game.profile;
+    this.profile.listen(() => this.#introduce());
     this.link = new Link({ onMessage: (m) => this.#hear(m), onMotion: (snaps) => this.#motion(snaps), onState: (state) => this.#linked(state) });
     this.room = null;
     this.stage = null;     // what the player is doing: null | 'intro' | 'grid' | 'race' | 'watch' | 'podium'
@@ -60,7 +51,7 @@ export class RaceMode {
   enter(code = null) {
     this.open = true;
     this.code = cleanCode(code) || null;
-    this.link.open(this.profile);
+    this.link.open(this.profile.wire);
     if (this.code) this.link.send('join', { code: this.code });
     this.#home();
   }
@@ -78,7 +69,7 @@ export class RaceMode {
   #home() {
     if (!this.open || this.room) return;
     const { state } = this.link;
-    this.game.ui.race.home({ profile: this.profile, link: state, error: this.error ?? (state === 'offline' ? 'The race server is not answering. Try again in a moment.' : null), code: this.code });
+    this.game.ui.race.home({ profile: this.profile.wire, link: state, error: this.error ?? (state === 'offline' ? 'The race server is not answering. Try again in a moment.' : null), code: this.code });
   }
 
   act(action, data = {}) {
@@ -92,13 +83,10 @@ export class RaceMode {
         link.send('leave');
         this.#out();
         return this.#home();
-      case 'profile':
-        this.profile = { ...this.profile, name: cleanName(data.name) || this.profile.name, color: data.color ?? this.profile.color };
-        this.#remember();
-        return link.send('profile', this.profile);
+      case 'profile': return this.profile.change({ name: data.name, color: data.color });
       case 'quick': case 'create': case 'join':
         this.#fill();
-        link.open(this.profile);
+        link.open(this.profile.wire);
         return link.send(action, data);
       case 'ready': this.#fill(); return link.send(action, data);
       case 'watch': return this.#follow(data.step);
@@ -109,7 +97,12 @@ export class RaceMode {
   // Phones only go full screen during a tap, and nobody taps as the race begins.
   #fill() { if (this.game.ui.input === 'touch') this.game.takeOver(); }
 
-  #remember() { try { localStorage.setItem(PROFILE, JSON.stringify(this.profile)); } catch { /* private mode */ } }
+  // A new name or look, picked here, on another screen or on another device.
+  #introduce() {
+    this.link.profile = this.profile.wire;
+    this.link.send('profile', this.link.profile);
+    this.#home();
+  }
 
   #quit() {
     this.link.close();
@@ -392,7 +385,7 @@ export class RaceMode {
       case 'near': return true; // the solo praise for a close call only gets in the way here
       case 'surge': this.surged = true; return true;
       case 'hook':
-        if (e.lantern && this.profile.hooked < LESSONS) { this.profile.hooked++; this.#remember(); }
+        if (e.lantern && this.profile.hooked < LESSONS) this.profile.change({ hooked: this.profile.hooked + 1 });
         this.idle0 = null;
         return false;
       case 'turn': ui.race.callout({ title: e.title, line: e.line, tone: 'bad' }); return false;

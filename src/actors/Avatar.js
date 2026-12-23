@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { courierGeometry } from './courier.js';
 import { createSkeleton, PELVIS_Y, SHOULDER, ELBOW_Y, WRIST_Y, HIP, KNEE_Y, ANKLE_Y } from './skeleton.js';
 import { createBodyMaterial, createClothMaterial, createGhostDepthMaterial, createGhostMaterial } from './materials.js';
-import { simplify } from '../world/batches.js';
+import { OUTFITS } from './skins.js';
+import { SCARVES, cleanLook } from '../net/looks.js';
+import { COLORS } from '../net/protocol.js';
 import { Scarf } from './Scarf.js';
 import { AirTrails } from './AirTrails.js';
 import { CH, CHANNELS, POSES, mixPose, springPose } from './poses.js';
@@ -60,6 +62,10 @@ export class Avatar {
     this.object3D.name = ghost ? 'courier-ghost' : 'courier';
     const { bones, skeleton } = createSkeleton();
     this.bones = bones;
+    this.look = cleanLook();
+    this.own = this.team = null;
+    this.cell = 0;
+    this.near = false;
     this.bodyMaterial = ghost ? createGhostMaterial() : createBodyMaterial();
     this.clothMaterial = ghost ? this.bodyMaterial : createClothMaterial();
     this.body = new THREE.SkinnedMesh(courierGeometry(), this.bodyMaterial);
@@ -144,6 +150,8 @@ export class Avatar {
   setQuality(q) {
     const segments = !q.light ? 0 : q.flat ? 6 : 10;
     this.light = q.light;
+    this.cell = !q.light ? 0 : q.flat ? 0.038 : 0.019;
+    this.#shape();
     // Coat tails hang still on Low.
     for (const { bone } of this.tails) {
       bone.matrixAutoUpdate = !q.light;
@@ -163,8 +171,6 @@ export class Avatar {
     old.parent?.add(scarf.mesh);
     old.removeFromParent();
     this.worldObjects[0] = scarf.mesh;
-    const source = courierGeometry();
-    for (const part of this.object3D.children) part.geometry = q.light ? simplify(source, q.flat ? 0.038 : 0.019) : source;
   }
 
   reset(position, yaw) {
@@ -200,13 +206,41 @@ export class Avatar {
     this.trails?.reset(this.wrists[0], this.wrists[1]);
   }
 
-  /** Dresses the courier in a racer's colour, or back in red and blue with null. */
+  /** Puts on a look from cleanLook. `color` is an index into COLORS, worn on the accents and the scarf of a look without `duo`. */
+  wear(look, color = 0) {
+    this.look = look;
+    this.own = look.duo ? null : new THREE.Color(COLORS[color]?.hex ?? COLORS[0].hex);
+    this.#shape();
+    // A ghost is only an outline, so there is nothing to dye.
+    if (this.ghost) return;
+    const { dye, finish } = OUTFITS[look.skin], { uniforms } = this.bodyMaterial.userData;
+    uniforms.uDye.value = dye;
+    uniforms.uFinish.value = finish;
+    this.clothMaterial.userData.uniforms.uWeave.value = SCARVES.findIndex((s) => s.id === look.scarf);
+    this.#tint();
+  }
+
+  /** Puts a racer's colour over the look, or with null goes back to what the player chose. */
   setTeam(color) {
-    for (const { userData } of [this.bodyMaterial, this.clothMaterial]) {
-      if (!userData.uniforms?.uTeam) continue;
-      if (color === null) userData.uniforms.uTeam.value.w = 0;
-      else { _c.set(color); userData.uniforms.uTeam.value.set(_c.r, _c.g, _c.b, 1); }
-    }
+    this.team = color === null ? null : new THREE.Color(color);
+    if (!this.ghost) this.#tint();
+  }
+
+  /** Low draws a rougher courier, made to be seen from behind in flight. Up close it wears all its parts. */
+  closeUp(on) {
+    this.near = on;
+    this.#shape();
+  }
+
+  #shape() {
+    const shape = courierGeometry(this.look.crest, this.near ? 0 : this.cell);
+    for (const part of this.object3D.children) part.geometry = shape;
+  }
+
+  #tint() {
+    const color = this.team ?? this.own, body = this.bodyMaterial.userData.uniforms;
+    for (const { uTeam } of [body, this.clothMaterial.userData.uniforms]) color ? uTeam.value.set(color.r, color.g, color.b, 1) : uTeam.value.set(0, 0, 0, 0);
+    body.uWash.value = this.team ? OUTFITS[this.look.skin].wash : 0;
   }
 
   setVisible(on) {
@@ -583,7 +617,6 @@ const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
 const _v = new THREE.Vector3();
-const _c = new THREE.Color();
 const _w = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _t = new THREE.Vector3();

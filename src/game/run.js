@@ -19,6 +19,10 @@ const FLING = {
 const LEAP = { least: 80, reach: 12 };
 const restOf = (l) => (l.swing ? SWING.rest : 1.4);
 
+// A gate counts from its plane on, ring or no ring, once the route has come near it: some routes pass the same place twice.
+// The server's referee asks the same, with some metres of `early` because it only sees 12 points a second.
+export const reached = (gate, position, s, early = 0) => _past.subVectors(position, gate.position).dot(gate.normal) >= -early && s >= gate.s - 60 - early;
+
 // One attempt at one course. No rendering, no DOM: the game, the bot and the tests all drive
 // this class through the same step(dt, input).
 export class Run {
@@ -397,10 +401,9 @@ export class Run {
     const { level, flight } = this;
     while (this.nextGate < level.gates.length) {
       const g = level.gates[this.nextGate];
-      const now = _to.subVectors(flight.position, g.position).dot(g.normal);
-      if (now < 0 || this.s < g.s - 60) return;
+      if (!reached(g, flight.position, this.s)) return;
       if (g.finish && level.course.waterline != null && flight.position.y <= level.course.waterline) return this.#die('fall');
-      const before = _dir.subVectors(flight.previous, g.position).dot(g.normal);
+      const now = _to.subVectors(flight.position, g.position).dot(g.normal), before = _dir.subVectors(flight.previous, g.position).dot(g.normal);
       const t = before < 0 ? before / (before - now) : 1;
       _dir.lerpVectors(flight.previous, flight.position, t);
       const hit = before < 0 && (_dir.distanceTo(g.position) < g.radius || g.also.some((o) => _dir.distanceTo(o.position) < o.radius));
@@ -524,6 +527,6 @@ function makeTarget() {
   return { kind: null, lantern: null, distance: 0, score: 0, point: new Vector3(), normal: new Vector3() };
 }
 
-const _to = new Vector3(), _dir = new Vector3(), _u = new Vector3(), _v = new Vector3();
+const _to = new Vector3(), _dir = new Vector3(), _u = new Vector3(), _v = new Vector3(), _past = new Vector3();
 const _y = new Vector3(0, 1, 0), _z = new Vector3(0, 0, 1);
 const _hit = { point: new Vector3(), normal: new Vector3(), distance: 0, item: null };

@@ -8,6 +8,10 @@ Thumbs.db
 *.tmp
 *.temp
 
+# Accounts while developing: the Google keys and the database
+server/google.json
+.data/
+
 # Test artifacts & screenshots
 coverage/
 .nyc_output/

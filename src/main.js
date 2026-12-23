@@ -26,6 +26,9 @@ import { ChaseCamera, Director, fovFor } from './game/camera.js';
 import { Effects } from './game/effects.js';
 import { Ghost, Recorder, Save, medalFor, nextMedal, slotOf } from './game/save.js';
 import { moveIn } from './game/moved.js';
+import { Profile } from './game/profile.js';
+import { Account } from './game/account.js';
+import { Wardrobe } from './game/wardrobe.js';
 import { Avatar } from './actors/Avatar.js';
 import { AudioEngine } from './audio/AudioEngine.js';
 import { UI } from './ui/UI.js';
@@ -58,6 +61,7 @@ const ghostAvatar = new Avatar({ ghost: true });
 const audio = new AudioEngine();
 const save = new Save();
 await moveIn(save, COURSE_LIST);
+const profile = new Profile();
 const recorder = new Recorder();
 const lightning = new Lightning();
 scene.add(effects.root, avatar.object3D, avatar.scarf.mesh);
@@ -85,7 +89,7 @@ const ui = new UI({
   onRestart: () => restart(),
   onResume: () => resume(),
   onMenu: () => menu(),
-  onSettings: (s) => { save.settings = { ...s }; save.write(); applySettings(); },
+  onSettings: (s) => save.change(s),
   onHover: (id) => { audio.uiMove(); if (state.mode === 'menu' && Number.isFinite(id)) queuePreview(id); },
   onSelect: () => { audio.unlock(); audio.uiSelect(); },
   onLook: (dx, dy) => {
@@ -96,8 +100,18 @@ const ui = new UI({
   },
   onPress: (action) => press(action),
   onRace: (action, data) => race.act(action, data),
+  onProfile: (action, data) => wardrobe[action](data),
 });
 ui.setInput(handheld ? 'touch' : 'mouse');
+const account = new Account({ save, profile, courses: COURSE_LIST, mouse: () => ui.input === 'mouse' });
+const wardrobe = new Wardrobe({ state, avatar, effects, camera, drawn, room: () => ui.profile.box, calm: matchMedia('(prefers-reduced-motion: reduce)') });
+ui.join({ profile, save, account, courses: COURSE_LIST });
+// Settings and records change here, in another tab or on another device.
+save.listen((what) => {
+  if (what === 'settings') applySettings();
+  else if (state.mode === 'menu') ui.showRecords(save.records);
+});
+profile.listen(() => { if (state.mode === 'menu') suitUp(); });
 
 const PRESS = { burst: () => { mouse.burst = true; }, item: () => { mouse.item = true; }, restart, gate: () => state.run.reset(), pause };
 const KEYS = { Space: 'burst', KeyR: 'restart', KeyF: 'gate', Escape: 'pause', KeyP: 'pause', KeyC: 'item' };
@@ -128,7 +142,7 @@ function applySettings() {
   if (adaptive !== state.adaptive) state.auto?.reset();
   state.adaptive = adaptive;
   const scale = adaptive ? state.auto?.probe?.scale ?? state.auto?.scale ?? 1 : 1;
-  const q = resolveQuality(s);
+  const q = resolveQuality(state.heldPreset ? { ...s, autoPreset: state.heldPreset } : s);
   if (!pipeline.w || scale !== pipeline.dynamic || Object.keys(q).some((key) => q[key] !== pipeline.quality[key])) {
     pipeline.dynamic = scale;
     if (q.light !== atmosphere.light) atmosphere.setLight(q);
@@ -172,6 +186,7 @@ function load(id) {
   state.view = null;
   state.auto?.reset();
   // A higher preset that is due starts here, before anything of the new map is built.
+  state.heldPreset = null;
   if (state.adaptive && state.auto) applySettings();
   if (!levels.has(id)) levels.set(id, new Level(COURSES[id], baked[id]));
   const level = levels.get(id);
@@ -311,6 +326,7 @@ function attract() {
   effects.reset();
   state.run.restart();
   state.pilot = new Pilot(state.run, { skill: 0.92, seed: Math.floor(Math.random() * 1e6) });
+  suitUp();
   avatar.reset(state.run.flight.position, state.level.spawnYaw);
   avatar.setVisible(true);
   ghostAvatar.setVisible(false);
@@ -325,8 +341,10 @@ function menu() {
   if (state.level?.endless || !state.level) load(1);
   attract();
   audio.setMood('menu');
-  ui.showMenu({ courses: COURSE_LIST, records: save.records, settings: save.settings });
+  showMenu();
 }
+
+function showMenu() { ui.showMenu({ courses: COURSE_LIST, records: save.records, settings: save.settings }); }
 
 async function play(id) {
   if (state.loading) return;
@@ -395,6 +413,9 @@ function lockPointer() {
   p?.catch?.(() => renderer.domElement.requestPointerLock()?.catch?.(() => {}));
 }
 
+// A crest worn for the first time takes up to 50 ms to build, so a look from another device waits for the next start.
+function suitUp() { for (const each of [avatar, ghostAvatar]) each.wear(profile.look, profile.color); }
+
 // Puts the current run on its start line with a clean picture.
 function stage() {
   const { run, level, view } = state;
@@ -410,6 +431,7 @@ function stage() {
   faceNext();
   camera.fov = fovFor(chase.settings.fov, camera.aspect);
   drawn.copy(run.flight.position);
+  suitUp();
   avatar.reset(drawn, level.spawnYaw);
   avatar.setVisible(true);
   state.ghost = null;
@@ -425,7 +447,8 @@ function restart() {
   stage();
   recorder.clear();
   const record = save.records[slotOf(level.course)];
-  state.ghost = record?.ghost ? new Ghost(record.ghost) : null;
+  // An Endless run only keeps its ghost for the server to check. Nobody flies against it.
+  state.ghost = record?.ghost && !level.endless ? new Ghost(record.ghost) : null;
   if (state.pilot) state.pilot = new Pilot(run, { skill: Number(params.get('auto')) || 1, seed: 5 });
   ghostAvatar.setVisible(Boolean(state.ghost));
   if (state.ghost) ghostAvatar.reset(drawn, level.spawnYaw);
@@ -554,11 +577,6 @@ function react(e) {
       break;
     }
     case 'zip': if (live) { audio.zip(e.side); chase.kick = Math.min(1, chase.kick + 0.5); ui.toast('On the string', 'flow'); } break;
-    case 'fling':
-      effects.ring(p, WHITE, 11, 0.45);
-      effects.spray(p, GOLD, { count: 26, speed: 16, size: 0.16, life: 0.6, gravity: 2, carry: _v.copy(v).multiplyScalar(0.8) });
-      if (live) { audio.fling(e.side); chase.kick = 1; chase.shake(0.25); }
-      break;
     case 'ignite': if (live) ui.toast(e.heat > 1 ? `Still burning ×${e.heat}` : 'On fire', 'flow'); break;
     case 'skim': if (live && !level.skim.fire) ui.toast('Skimming', 'flow'); break;
     case 'swell': if (live && !e.plan?.toll) { audio.thunder(0, 900); chase.shake(0.45); ui.toast('Here it comes', 'warn'); } break;
@@ -597,6 +615,12 @@ function react(e) {
     }
     case 'turn': if (live) { audio.thunder(0, 200); chase.shake(1); if (!race.active) ui.toast(e.title, 'warn'); } break;
     case 'fling':
+      if (e.side != null) {
+        effects.ring(p, WHITE, 11, 0.45);
+        effects.spray(p, GOLD, { count: 26, speed: 16, size: 0.16, life: 0.6, gravity: 2, carry: _v.copy(v).multiplyScalar(0.8) });
+        if (live) { audio.fling(e.side); chase.kick = 1; chase.shake(0.25); }
+        break;
+      }
       if (e.kind === 'snapped') { effects.spray(p, WHITE, { count: 14, speed: 12 }); if (live) { audio.crash(); chase.shake(0.3); ui.toast('The rope snapped', 'warn'); } break; }
       if (e.kind === 'early') break;
       effects.ring(p, GOLD, 13, 0.45);
@@ -639,8 +663,10 @@ function complete(e) {
   const { run, level } = state, { course } = level;
   const value = level.endless ? Math.round(e.distance) : run.time;
   const before = save.records[slotOf(course)];
-  const ghost = level.endless ? null : recorder.data.slice();
-  const { better, medal } = save.submit(course, value, run.splits.slice(), ghost);
+  // The autopilot is no player, so its runs stay out of accounts. Our own browser checks need them there.
+  const auto = Boolean(state.pilot) && !import.meta.env.DEV;
+  const { better, medal, run: flown } = save.submit(course, value, run.splits.slice(), recorder.data.slice(), auto);
+  const sent = account.finish(course, flown), placed = auto ? null : sent;
   const shown = level.endless ? medalFor(course, value) : medal;
   state.mode = 'finishing';
   state.slow = 0.22;
@@ -654,7 +680,7 @@ function complete(e) {
     const next = COURSE_LIST[(COURSE_LIST.findIndex((c) => c.id === course.id) + 1) % COURSE_LIST.length].id;
     ready(next);
     ui.showResults({
-      course, time: run.time, best: before?.best ?? null, isBest: better, medal: shown, nextMedal: nextMedal(course, value),
+      course, placed, time: run.time, best: before?.best ?? null, isBest: better, medal: shown, nextMedal: nextMedal(course, value),
       splits: run.splits.map((time, i) => ({ time, delta: before?.splits?.[i] === undefined ? null : time - before.splits[i] })),
       topSpeed: run.topSpeed, bestFlow: run.bestFlow, falls: run.falls, motes: run.motes, totalMotes: level.motes.length,
       distance: Math.round(run.farthest), nextCourseId: next,
@@ -757,10 +783,11 @@ function frame(dt) {
   if (state.mode === 'playing' && !state.pilot && !state.overlay) lookAlong(dt);
   const flown = race.before(dt);
   if (state.mode !== 'paused') {
-    if (flown) simulate(dt);
+    if (wardrobe.open) wardrobe.update(dt);
+    else if (flown) simulate(dt);
     for (const e of state.run.drain()) react(e);
   }
-  const { run, level, view } = state;
+  const { level, view } = state, run = wardrobe.run ?? state.run;
   const live = state.mode === 'playing' || state.mode === 'finishing' || state.mode === 'results';
   const step = state.mode === 'paused' ? 0 : dt * state.slow;
   const { flight } = run;
@@ -770,7 +797,7 @@ function frame(dt) {
   chase.up = level.upAt(run.s);
 
   if (state.mode === 'menu') {
-    director.update(dt, drawn, flight.velocity, level, run.s, state.time);
+    if (!wardrobe.open) director.update(dt, drawn, flight.velocity, level, run.s, state.time);
     if (run.state === 'finished' && (state.menuDone -= dt) < 0) attract();
   } else if (state.mode !== 'paused') {
     if (state.pilot) {
@@ -788,7 +815,7 @@ function frame(dt) {
   state.burst = Math.max(0, state.burst - step * 1.8);
   Object.assign(avatarState, { velocity: flight.velocity, yaw: chase.yaw, pitch: chase.pitch, hooks: flight.hooks, grounded: flight.grounded, flow: run.flow, burst: state.burst, over: state.mode === 'menu' ? Number(flight.up < 0) : chase.tipped });
   if (state.mode === 'menu') { avatarState.yaw = state.pilot.yaw; avatarState.pitch = state.pilot.pitch; }
-  if (step > 0 && avatar.object3D.visible && !(race.active && state.mode === 'results')) avatar.update(step, avatarState);
+  if (step > 0 && avatar.object3D.visible && !wardrobe.open && !(race.active && state.mode === 'results')) avatar.update(step, avatarState);
   race.camera(dt);
   if (state.ghost && live) {
     const on = state.ghost.sample(run.time, ghostP, ghostV) && ghostP.distanceTo(drawn) > 5;
@@ -798,7 +825,7 @@ function frame(dt) {
   if (run.rapid > 0 && step > 0) {
     effects.spray(_v.copy(drawn).setY(drawn.y - 1), WHITE, { count: Math.ceil(step * 240), speed: 7, size: 0.11, life: 0.28, carry: _dir.copy(flight.velocity).multiplyScalar(0.74) });
   }
-  effects.update(step, { muzzle: (side, out) => avatar.getMuzzle(side, out), hooks: flight.hooks, velocity: state.mode === 'menu' ? _zero : flight.velocity });
+  if (!wardrobe.open) effects.update(step, { muzzle: (side, out) => avatar.getMuzzle(side, out), hooks: flight.hooks, velocity: state.mode === 'menu' ? _zero : flight.velocity });
   PLAYER_UNIFORM.value.set([drawn.x, drawn.y - 1, drawn.z]);
   atmosphere.update(dt, state.time, camera, _v.copy(camera.position).addScaledVector(camera.getWorldDirection(_dir).setY(0).normalize(), atmosphere.shadowRadius * 0.62).setY(drawn.y - 8));
   view.guiding = state.mode === 'playing' && !state.overlay && (!race.active || race.flying);
@@ -860,7 +887,7 @@ function loop(now) {
     frames++;
     if (elapsed >= 500) {
       const { quality, autoPreset } = save.settings;
-      const preset = quality === 'auto' ? 'Auto · ' + tierName(autoPreset) : tierName(quality);
+      const preset = quality === 'auto' ? 'Auto · ' + tierName(state.heldPreset ?? autoPreset) : tierName(quality);
       fps.textContent = Math.round(frames * 1000 / elapsed) + ' FPS · ' + preset + ' · ' + gpuName;
       elapsed = frames = 0;
     }
@@ -868,10 +895,10 @@ function loop(now) {
   if (state.adaptive && state.mode === 'playing' && state.run.state === 'running' && document.visibilityState === 'visible') {
     const change = state.auto.sample(ms, state.limit === 'off' ? 0 : 1000 / Number(state.limit));
     if (change?.tier) {
-      save.settings.autoPreset = change.tier;
-      save.settings.autoScale = change.scale;
-      save.write();
-      // A higher preset builds new shaders, which would hold up the race. It comes with the next map.
+      // Saving calls applySettings immediately. Keep the current shaders until the next map.
+      if (change.later) state.heldPreset = save.settings.autoPreset;
+      else if (change.tier !== save.settings.autoPreset) state.heldPreset = null;
+      save.change({ autoPreset: change.tier, autoScale: change.scale });
       if (!change.later) applySettings();
     } else if (change) {
       pipeline.dynamic = change.scale;
@@ -1035,7 +1062,7 @@ function bench(id = 1, from = 200, n = 90) {
 }
 
 const race = new RaceMode({
-  state, ui, audio, chase, effects, avatar, camera, scene, pipeline, drawn, ready, load, stage, takeOver,
+  profile, state, ui, audio, chase, effects, avatar, camera, scene, pipeline, drawn, ready, load, stage, takeOver,
   // `?auto=0.8` lets a bot fly the local racer too. The race tests use it.
   run(run) {
     state.run = run;
@@ -1054,7 +1081,7 @@ const race = new RaceMode({
   compile: settle,
 });
 
-window.game = { race, bench, strike, lightning, state, play, menu, restart, seek, view, chase, pipeline, atmosphere, renderer, scene, camera, audio, ui, save, avatar, THREE };
+window.game = { race, bench, wardrobe, strike, lightning, state, play, menu, restart, seek, view, chase, pipeline, atmosphere, renderer, scene, camera, audio, ui, save, profile, account, avatar, THREE };
 
 function measureBoot() {
   const gl = renderer.getContext(), pixel = new Uint8Array(4), times = [];
@@ -1086,6 +1113,7 @@ if (softwareRenderer(gpu)) {
 const remembered = save.settings.autoGPU === gpu ? save.settings.autoPreset : null;
 save.settings.autoPreset = startingPreset(gpu, 15, remembered, handheld);
 applySettings();
+account.start();
 // Learn the display rate, but never wait on a tab that is in the background.
 const hz = await new Promise((done) => {
   const stamps = [];
@@ -1099,12 +1127,20 @@ const bootMs = !remembered && state.adaptive ? measureBoot() : 15;
 const initial = startingPreset(gpu, bootMs, remembered, handheld);
 const previousScale = remembered === initial ? save.settings.autoScale : 1;
 state.auto = new AutoQuality(initial, hz, [0.84, 0.72].includes(previousScale) ? previousScale : 1, handheld);
-Object.assign(save.settings, { autoGPU: gpu, autoPreset: initial, autoScale: state.auto.scale });
-if (state.adaptive) save.write();
+const found = { autoGPU: gpu, autoPreset: initial, autoScale: state.auto.scale };
+Object.assign(save.settings, found);
+if (state.adaptive) save.change(found);
 applySettings();
 if (params.has('course')) await play(Number(params.get('course')));
 else menu();
 if (params.has('room')) race.enter(params.get('room'));
+if (params.has('open')) {
+  // Back from Google in this tab. The account has read `signin` by now, so a reload starts clean.
+  ui.visit(params.get('open'));
+  const url = new URL(location.href);
+  for (const key of ['open', 'signin']) url.searchParams.delete(key);
+  history.replaceState(null, '', url);
+}
 document.getElementById('boot').classList.add('done');
 setTimeout(() => document.getElementById('boot')?.remove(), 900);
 // The worker that makes the maps gets going while the player looks at the menu.

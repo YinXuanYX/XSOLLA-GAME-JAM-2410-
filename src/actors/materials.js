@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { PART, PARTS } from './paint.js';
+import { OUTFITS } from './skins.js';
 
 const AMBIENT = /* glsl */ `
   // Without an environment map, metal and glass reflect the hemisphere light as a simple sky.
@@ -28,32 +30,52 @@ const WRINKLES = /* glsl */ `
   }
 `;
 
-/** Racers wear their own colour. It replaces the red and blue accents and washes the pale cloth. */
-export const TEAM_GLSL = /* glsl */ `
-  uniform vec4 uTeam; // colour, strength
-  vec3 teamed(vec3 c) {
-    float peak = max(c.r, c.b);
-    float accent = max(step(max(c.g, c.b) * 8.0, c.r), step(max(c.r, c.g) * 2.4, c.b)) * step(0.05, peak);
-    vec3 washed = mix(c, c * uTeam.rgb * 1.3, smoothstep(0.35, 0.55, c.b) * 0.62);
-    return mix(c, mix(washed, uTeam.rgb * peak * (c.b > c.r ? 0.8 : 1.15), accent), uTeam.a);
+// A racer's own colour goes on whatever is red or blue, as bright as the paint there. `uTeam` is that colour and its strength.
+export const ACCENT_GLSL = /* glsl */ `
+  attribute float aPart;
+  vec3 accented(vec3 c) { return mix(c, uTeam.rgb * (aPart > ${PART.left}.5 ? c.b * 0.8 : c.r * 1.15), uTeam.a); }
+`;
+// The whole courier: the skin's dye on each part, then the wash of a race on the pale cloth. The sand panels stay out of it.
+export const DRESS_GLSL = /* glsl */ `
+  ${ACCENT_GLSL}
+  float shine; // light of its own
+  vec3 dressed(vec3 c) {
+    int part = int(aPart);
+    vec4 dye = DYE(part);
+    shine = max(dye.a - 1.0, 0.0);
+    if (part >= ${PART.left}) return accented(c);
+    vec3 own = mix(c, dye.rgb * dot(c, vec3(0.3, 0.6, 0.1)), min(dye.a, 1.0));
+    return part == ${PART.shell} ? mix(own, own * uTeam.rgb * 1.3, smoothstep(0.35, 0.55, c.b) * uWash) : own;
   }
 `;
+// What one courier wears. Rivals on Low share a draw and look theirs up instead.
+export const WORN_GLSL = /* glsl */ `
+  uniform vec4 uTeam, uDye[${PARTS.length}];
+  uniform float uWash;
+  #define DYE(part) uDye[part]
+`;
+const noTeam = () => ({ value: new THREE.Vector4(0, 0, 0, 0) });
 
-/** Body material. aSurf carries roughness, metalness, glow and baked occlusion per vertex. */
+/** Body material. aSurf carries roughness, metalness, glow and baked occlusion per vertex, aPart what to dye it as. */
 export function createBodyMaterial() {
-  const uniforms = { uGlow: { value: 1 }, uRim: { value: 0.5 }, uDetail: { value: 0 }, uTeam: { value: new THREE.Vector4(0, 0, 0, 0) }, uAura: { value: 0 } };
+  const { dye, finish } = OUTFITS.courier;
+  const uniforms = { uGlow: { value: 1 }, uRim: { value: 0.5 }, uDetail: { value: 0 }, uTeam: noTeam(), uAura: { value: 0 }, uWash: { value: 0 }, uDye: { value: dye }, uFinish: { value: finish } };
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aSurf;\nvarying vec4 vSurf;\nvarying vec3 vRest;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf;\nvRest = position;');
+      .replace('#include <common>', `#include <common>\nattribute vec4 aSurf;\nvarying vec4 vSurf, vRest;\nuniform vec3 uFinish[${PARTS.length}];\n${WORN_GLSL + DRESS_GLSL}`)
+      .replace('#include <color_vertex>', `
+        vColor = dressed(color);
+        // Cloth stays cloth under any finish, so a golden coat keeps its folds.
+        vRest = vec4(position, smoothstep(0.45, 0.7, aSurf.x) * (1.0 - aSurf.y));
+        vec3 finish = uFinish[int(aPart)];
+        vSurf = vec4(aSurf.x * finish.x, clamp(aSurf.y + finish.y, 0.0, 1.0), aSurf.z * finish.z + shine, aSurf.w);`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec4 vSurf;\nvarying vec3 vRest;\nuniform float uGlow;\nuniform float uRim, uDetail, uAura;\n' + TEAM_GLSL)
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = teamed(diffuseColor.rgb);')
+      .replace('#include <common>', '#include <common>\nvarying vec4 vSurf, vRest;\nuniform vec4 uTeam;\nuniform float uGlow, uRim, uDetail, uAura;')
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${AMBIENT}\n${WRINKLES}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        float h = creases(vRest) * cloth * (1.0 + 0.55 * uDetail);
+        float h = creases(vRest.xyz) * cloth * (1.0 + 0.55 * uDetail);
         h += weave * cloth * uDetail * 0.00013;
         vec3 px = dFdx(-vViewPosition);
         vec3 py = dFdy(-vViewPosition);
@@ -64,7 +86,7 @@ export function createBodyMaterial() {
       .replace('#include <roughnessmap_fragment>', `
         float weave = sin(vRest.x * 900.0) * sin(vRest.y * 900.0) * sin(vRest.z * 900.0);
         float mottle = sin(vRest.x * 61.0 + sin(vRest.y * 47.0) * 2.0) * sin(vRest.z * 53.0 + vRest.y * 39.0);
-        float cloth = smoothstep(0.45, 0.7, vSurf.x) * (1.0 - vSurf.y);
+        float cloth = vRest.w;
         diffuseColor.rgb *= 1.0 + cloth * (0.05 * weave + 0.035 * mottle);
         float roughnessFactor = clamp(vSurf.x + 0.05 * mottle, 0.04, 1.0);`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y;')
@@ -111,27 +133,74 @@ export function createBodyMaterial() {
   return material;
 }
 
+// The patterns of the scarf, numbered as SCARVES in net/looks.js. p: x across from -1 to 1, y metres from the free end.
+// e: a pixel, in the same units. Pale thread stays under a third of the cloth, so from far off it is still red, blue or the racer's.
+export const WEAVES = /* glsl */ `
+  uniform int uWeave;
+  float within(float d, float size, float e) { return smoothstep(size + e, size - e, d); }
+  // x: pale thread, y: the same cloth in a deeper shade
+  vec2 weave(vec2 p, vec2 e) {
+    float x = abs(p.x);
+    // One stripe down the middle, and a fine one on either side in the shade beside it.
+    if (uWeave == 2) return vec2(max(within(x, 0.17, e.x), within(abs(x - 0.5), 0.045, e.x)), within(abs(x - 0.5), 0.17, e.x));
+    if (uWeave == 3) {
+      vec2 q = vec2(p.x * 2.2, p.y / 0.056), side = 0.5 - abs(fract(q) - 0.5);
+      vec2 crisp = smoothstep(vec2(0.0), e * vec2(2.2, 1.0 / 0.056), side);
+      float square = mix(0.5, mod(floor(q.x) + floor(q.y), 2.0), min(crisp.x, crisp.y)), pale = smoothstep(0.62, 0.30, p.y);
+      return square * vec2(pale, 1.0 - pale);
+    }
+    if (uWeave == 4) {
+      float row = p.y / 0.078, w = max(e.x * 0.085, e.y);
+      vec2 at = vec2((fract(p.x * 0.75 + 0.5 * mod(floor(row), 2.0)) - 0.5) * 0.113, (fract(row) - 0.5) * 0.078);
+      return vec2(within(length(at), 0.019, w), 0.0);
+    }
+    // Around the fire a racer's own colour goes deeper.
+    if (uWeave == 5) return vec2(0.0, 0.62 * uTeam.a * smoothstep(1.5, 0.4, p.y));
+    return vec2(0.0);
+  }
+  // Five tongues that lick up the cloth from its free end. x: the flame, y: its hot heart
+  vec2 blaze(vec2 p, vec2 e) {
+    vec2 fire = vec2(0.0);
+    for (int i = 0; i < 5; i++) {
+      float k = float(i), tip = 0.72 + 0.74 * fract(k * 0.618 + 0.31), x = abs(p.x - (k * 0.4 - 0.8) - 0.17 * sin(p.y * 8.0 + k * 2.4) * smoothstep(0.1, 0.7, p.y));
+      vec2 up = clamp((tip * vec2(1.0, 0.55) - p.y) / vec2(0.62, 0.4), 0.0, 1.0);
+      // Past its tip a tongue is thinner than nothing, or a line would run on to the neck.
+      fire = max(fire, smoothstep(vec2(e.x), vec2(-e.x), x - vec2(0.31, 0.16) * pow(up, vec2(0.8)) + 0.5 * step(up, vec2(0.0))));
+    }
+    return fire;
+  }
+  // Woven bands or another pattern on cloth of this colour, up to the hem. light: what already shines on that colour
+  vec3 patterned(vec3 color, vec2 p, vec3 light, out vec2 fire) {
+    float rim = abs(p.x), at = p.y - rim * 0.045, px = fwidth(p.y) + 1e-5, inside = 1.0 - smoothstep(0.86, 0.9, rim);
+    vec2 e = vec2(fwidth(p.x) + 1e-5, px), woven = weave(p, e);
+    fire = uWeave == 5 ? blaze(p, e) : vec2(0.0);
+    float bands = uWeave > 0 ? woven.x : smoothstep(0.022 + px, 0.022, abs(at - 0.3)) + smoothstep(0.009 + px, 0.009, abs(at - 0.36)) + smoothstep(0.009 + px, 0.009, abs(at - 0.24));
+    // Red burns orange, as fire does. A racer's own colour only burns lighter, or copper would pass for amber.
+    vec3 deep = color * 0.36, hot = color * 1.15 + mix(vec3(0.12, 0.26, 0.02), vec3(0.05), uTeam.a) * light;
+    vec3 heart = color * 0.9 + mix(vec3(0.52, 0.62, 0.26), vec3(0.24), uTeam.a) * light;
+    color = mix(color, deep, woven.y * inside);
+    color = mix(mix(color, hot, fire.x * inside), heart, fire.y * inside);
+    return mix(color, vec3(0.86, 0.78, 0.63) * light, min(1.0, bands) * inside);
+  }
+`;
+
 /** Scarf cloth. Light passes through it, and it glows from within as flow rises. */
 export function createClothMaterial() {
-  const uniforms = { uGlow: { value: 0 }, uTeam: { value: new THREE.Vector4(0, 0, 0, 0) } };
+  const uniforms = { uGlow: { value: 0 }, uTeam: noTeam(), uWeave: { value: 0 } };
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0, side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 aCloth;\nvarying vec2 vCloth;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCloth = aCloth;');
+      .replace('#include <common>', `#include <common>\nattribute vec2 aCloth;\nvarying vec2 vCloth;\nuniform vec4 uTeam;\n${ACCENT_GLSL}`)
+      .replace('#include <color_vertex>', 'vColor = accented(color);\nvCloth = aCloth;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vCloth;\nuniform float uGlow;\n' + TEAM_GLSL)
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = teamed(diffuseColor.rgb);')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vCloth;\nuniform vec4 uTeam;\nuniform float uGlow;\n' + WEAVES)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        // aCloth: x across from -1 to 1, y metres from the free end. Woven bands, a chevron and a stitched hem.
-        float rim = abs(vCloth.x);
-        float px = fwidth(vCloth.y) + 1e-5;
-        float at = vCloth.y - rim * 0.045;
-        float bands = smoothstep(0.022 + px, 0.022, abs(at - 0.3)) + smoothstep(0.009 + px, 0.009, abs(at - 0.36)) + smoothstep(0.009 + px, 0.009, abs(at - 0.24));
-        float hem = smoothstep(0.86, 0.9, rim);
-        float thread = (0.5 + 0.5 * sin(vCloth.y * 700.0)) * smoothstep(0.004, 0.001, px);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.78, 0.63), min(1.0, bands) * (1.0 - hem));
+        // aCloth: x across from -1 to 1, y metres from the free end. A pattern, and a stitched hem.
+        vec2 fire;
+        float hem = smoothstep(0.86, 0.9, abs(vCloth.x));
+        float thread = (0.5 + 0.5 * sin(vCloth.y * 700.0)) * smoothstep(0.004, 0.001, fwidth(vCloth.y) + 1e-5);
+        diffuseColor.rgb = patterned(diffuseColor.rgb, vCloth, vec3(1.0), fire);
         diffuseColor.rgb *= mix(1.0, 0.62, hem) * (1.0 - 0.06 * thread);`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         #if NUM_DIR_LIGHTS > 0
@@ -140,7 +209,7 @@ export function createClothMaterial() {
         #endif`)
       .replace('#include <opaque_fragment>', `
         float sheen = pow(1.0 - saturate(dot(normal, geometryViewDir)), 2.5);
-        outgoingLight += diffuseColor.rgb * (0.02 + sheen * 0.16 + uGlow * (0.3 + 1.1 * sheen));
+        outgoingLight += diffuseColor.rgb * (0.02 + 0.22 * fire.x + sheen * 0.16 + uGlow * (0.3 + 1.1 * sheen));
         #include <opaque_fragment>`);
   };
   material.customProgramCacheKey = () => 'courier-cloth';

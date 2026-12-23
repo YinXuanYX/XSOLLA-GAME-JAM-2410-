@@ -2,6 +2,7 @@ import { BOT_LEVELS, EMOTES, PHASES, RANDOM_MAP, SEATS } from '../../net/protoco
 import { calm, onChange } from '../Hud.js';
 import { keycap, slidersIcon } from '../art.js';
 import { escapeHtml } from '../format.js';
+import { face } from '../face.js';
 import { chip, colourOf, mapPicture, randomPicture, tick } from './art.js';
 import { lobbyNext, seating, secondsLeft, tally, voteChoices } from './logic.js';
 
@@ -21,7 +22,7 @@ const cardHtml = (id, course, i) => {
   <span class="map-mine">${tick()}Your vote</span></button>`;
 };
 
-const seatHtml = (p) => `<li class="seat" data-id="${Number(p.id)}">${chip(p)}<span class="seat-name"></span><span class="seat-tag"></span><span class="seat-emote"></span>
+const seatHtml = (p) => `<li class="seat" data-id="${Number(p.id)}"><i class="chip helm">${face(p)}</i><span class="seat-name"></span><span class="seat-tag"></span><span class="seat-emote"></span>
   <span class="seat-points"></span><span class="seat-ready" role="img">${tick()}</span></li>`;
 const openSeat = '<li class="seat is-free"><i class="chip"></i><span class="seat-name">Open seat</span></li>';
 const TURN_MS = 1500;
@@ -153,12 +154,12 @@ export class Lobby {
     this.$free.forEach((node, i) => { node.hidden = i >= free; });
     rows.forEach((p, i) => {
       let node = this.#seats.get(p.id);
-      const face = `${p.color} ${p.name}`;
-      if (!node || node.dataset.face !== face) {
+      const seen = `${p.color} ${p.look?.skin} ${p.look?.crest} ${p.name}`;
+      if (!node || node.dataset.face !== seen) {
         const fresh = document.createElement('ol');
         fresh.innerHTML = seatHtml(p);
         const next = fresh.firstElementChild;
-        next.dataset.face = face;
+        next.dataset.face = seen;
         if (node) node.replaceWith(next);
         else if (!this.#fresh && !calm.matches) next.animate([{ opacity: 0, transform: 'translateX(2rem)' }, {}], { duration: 380, easing: 'cubic-bezier(.12,.8,.2,1)' });
         this.#seats.set(p.id, node = next);

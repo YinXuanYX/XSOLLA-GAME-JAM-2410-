@@ -473,7 +473,7 @@ html {
   transition: transform .4s var(--out), opacity .22s, visibility 0s .22s;
   text-shadow: none;
 }
-.soar-ui.sheet-open .sheet { transform: none; opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 0s; }
+.soar-ui .sheet.on { transform: none; opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 0s; }
 /* The screen underneath clears so changes to the picture can be judged. */
 .soar-ui.sheet-open .screen.on { opacity: 0; }
 .soar-ui.editing :is(.screen.on, .sheet) { opacity: 0; visibility: hidden; }

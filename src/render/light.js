@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { TEAM_GLSL } from '../actors/materials.js';
+import { PARTS } from '../actors/paint.js';
+import { ACCENT_GLSL, DRESS_GLSL, WEAVES, WORN_GLSL } from '../actors/materials.js';
 import { ATMOS, LIGHT_AIR_GLSL } from './atmosphere.js';
 import { LIVE_GLSL, surfaceUniforms } from './surfaces.js';
 import { detailTexture } from './textures.js';
@@ -28,8 +29,8 @@ const colour = {
   whale: 'mix(vec3(0.16,0.52,0.66),vec3(0.018,0.09,0.18),smoothstep(-0.6,0.2,n.y))',
   plain: 'vec3(0.47,0.34,0.22)',
   painted: 'color.rgb',
-  body: 'teamed(color.rgb)',
-  cloth: 'teamed(color.rgb)',
+  body: 'dressed(color.rgb)',
+  cloth: 'accented(color.rgb)',
 };
 
 // How a surface looks on Low: a GLSL colour from `p` (world position), `n` (normal) and `t` (0..1 noise).
@@ -64,13 +65,19 @@ export function lightTexture() {
   return texture;
 }
 
-// Rivals are drawn in one go: `aWho` picks each one's place, colour and row of bones.
+// Rivals are drawn in one go: `aWho` picks each one's place, colour, dyes, crest and row of bones.
+// Their crests are all in the mesh, `aCrest` counts them from 1, and those that somebody else wears shrink to nothing.
 const CROWD = {
   pars: /* glsl */ `
       attribute float aWho;
       uniform vec4 uAt[SEATS], uTeams[SEATS];
       vec4 uTeam;
-      ${TEAM_GLSL.replace(/uniform vec4 uTeam;.*/, '')}`,
+      float uWash;`,
+  body: /* glsl */ `
+      attribute float aCrest;
+      uniform vec4 uDyes[SEATS * ${PARTS.length}];
+      uniform float uCrests[SEATS];
+      #define DYE(part) uDyes[int(aWho) * ${PARTS.length} + part]`,
   bones: /* glsl */ `
       uniform highp sampler2D tBones;
       const mat4 bindMatrix = mat4(1.0), bindMatrixInverse = mat4(1.0);
@@ -90,21 +97,23 @@ function materialFor(mesh, source, flat) {
   const attr = mesh.geometry.attributes;
   const kind = source.userData.kind?.replace(/^sign_.*/, 'sign') ?? (attr.aSurf ? 'body' : attr.aCloth ? 'cloth' : attr.aBend ? 'grass'
     : mesh.name === 'whale' ? 'whale' : source.map ? 'leaf' : attr.color ? 'painted' : 'plain');
-  const team = ['body', 'cloth'].includes(kind) && source.userData.uniforms?.uTeam;
-  const key = [source.userData.kind ?? kind, team && source.id, flat, mesh.isInstancedMesh, source.side, source.map?.id].join('/');
+  const worn = ['body', 'cloth'].includes(kind) && source.userData.uniforms;
+  const key = [source.userData.kind ?? kind, worn && source.id, flat, mesh.isInstancedMesh, source.side, source.map?.id].join('/');
   if (materials.has(key)) return materials.get(key);
   if (MAKERS.has(kind)) return materials.set(key, MAKERS.get(kind)(flat)).get(key);
   const textured = !flat && TEXTURED.has(kind);
   const material = build({
-    kind, textured, team, side: source.side,
-    uniforms: { map: { value: source.map }, tDetail: { value: textured ? lightTexture() : null }, ...source.userData.own, ...(team ? { uTeam: team } : {}) },
+    kind, textured, side: source.side,
+    uniforms: { map: { value: source.map }, tDetail: { value: textured ? lightTexture() : null }, ...source.userData.own, ...worn },
     vertexColors: !!attr.color && ['painted', 'body', 'cloth', 'leaf'].includes(kind),
   });
   materials.set(key, material);
   return material;
 }
 
-function build({ kind, textured, team = false, crowd = false, uniforms, ...options }) {
+function build({ kind, textured, crowd = false, uniforms, ...options }) {
+  const body = kind === 'body';
+  const woven = kind === 'cloth' && !crowd;   // rivals are too far off for a pattern
   const bright = BRIGHT.has(kind);
   const snow = ['grass', 'terrain', 'rock', 'leaf', 'marble'].includes(kind);
   const along = ALONG[kind], turf = kind === 'terrain';
@@ -114,7 +123,7 @@ function build({ kind, textured, team = false, crowd = false, uniforms, ...optio
     uniforms: { ...ATMOS, ...surfaceUniforms, ...uniforms },
     vertexShader: /* glsl */ `
       #include <common>
-      ${crowd ? CROWD.pars + (kind === 'body' ? CROWD.bones : '') : '#include <skinning_pars_vertex>'}
+      ${crowd ? CROWD.pars + (body ? CROWD.body + CROWD.bones : '') : `#include <skinning_pars_vertex>\n${body ? WORN_GLSL : kind === 'cloth' ? 'uniform vec4 uTeam;' : ''}`}
       uniform vec3 uGrassA,uGrassB,uRockA,uRockB,uLeafA,uLeafB,uMarble,uMarbleDark,uGlowCol;
       uniform vec3 uSunCol,uRange,uFogParams,uFillSky,uFillGround;
       uniform float uSnow;
@@ -124,13 +133,15 @@ function build({ kind, textured, team = false, crowd = false, uniforms, ...optio
       varying vec2 vTex;
       ${turf ? 'varying vec4 vTurf;' : ''}
       ${kind === 'sign' ? LIVE_GLSL : ''}
-      ${team ? TEAM_GLSL : ''}
+      ${body ? DRESS_GLSL : kind === 'cloth' ? ACCENT_GLSL : ''}
+      ${woven ? 'attribute vec2 aCloth; varying vec2 vCloth; varying vec3 vShine;' : ''}
       void main() {
-        ${crowd ? 'uTeam = uTeams[int(aWho)];' : ''}
+        ${crowd ? 'uTeam = vec4(uTeams[int(aWho)].rgb, 1.0); uWash = uTeams[int(aWho)].a;' : ''}
         #include <beginnormal_vertex>
         #include <skinbase_vertex>
         #include <skinnormal_vertex>
         #include <begin_vertex>
+        ${crowd && body ? 'if (aCrest > 0.5 && aCrest != uCrests[int(aWho)]) transformed = vec3(0.0);' : ''}
         #include <skinning_vertex>
         vec4 p = vec4(transformed,1.0);
         #ifdef USE_INSTANCING
@@ -141,11 +152,12 @@ function build({ kind, textured, team = false, crowd = false, uniforms, ...optio
         ${crowd ? 'p.xyz = p.xyz * uAt[int(aWho)].w + uAt[int(aWho)].xyz;' : ''}
         vec3 n = normalize(mat3(modelMatrix) * objectNormal);
         float t = 0.48 + 0.29 * sin(dot(p.xyz,vec3(0.21,0.38,0.07))) + 0.18 * n.x;
-        vec3 c = ${team || crowd ? colour[kind] : colour[kind].replace(/teamed\((.*)\)/, '$1')};
+        vec3 c = ${colour[kind]};
         ${snow ? white('c', 'n.y') : ''}
         float sun = max(0.0, dot(n,uSunDir));
         vec3 light = mix(uFillGround,uFillSky,n.y*0.5+0.5)${along ? ' * mix(0.62,1.0,smoothstep(-0.95,0.15,n.y))' : ''} + sun*uSunCol*0.31 + uClock.y;
-        ${kind === 'body' || kind === 'cloth' ? 'light += vec3(0.25);' : ''}
+        ${body ? 'light += vec3(0.25 + shine);' : kind === 'cloth' ? 'light += vec3(0.25);' : ''}
+        ${woven ? 'vCloth = aCloth; vShine = light;' : ''}
         vec3 ray = p.xyz - cameraPosition;
         float d = length(ray);
         float haze = mix(min(0.75,d*uFogParams.x*0.78),1.0,smoothstep(uRange.x,uRange.y,d));
@@ -163,9 +175,11 @@ function build({ kind, textured, team = false, crowd = false, uniforms, ...optio
       ${turf ? 'varying vec4 vTurf;' : ''}
       uniform sampler2D map, tDetail;
       ${kind === 'sign' ? 'uniform sampler2D tPools, tPlan; uniform vec4 uChase;' : ''}
+      ${woven ? `varying vec2 vCloth; varying vec3 vShine; uniform vec4 uTeam;${WEAVES}` : ''}
       void main() {
         ${kind === 'leaf' ? 'if (texture2D(map,vTex).a < 0.38) discard;' : ''}
         vec3 c = vLit;
+        ${woven ? 'vec2 fire; c = patterned(c, vCloth, vShine, fire);' : ''}
         ${textured ? `vec4 g = texture2D(tDetail,vTex); c *= ${GRAIN[kind === 'basalt' ? 'basalt' : along ? 'rock' : 'other']};` : ''}
         ${turf ? `c = mix(c, vTurf.rgb${textured ? ' * (0.60 + 0.55*g.r + 0.30*g.b)' : ''}, smoothstep(0.40,0.60,vTurf.a${textured ? ' + (g.b - 0.5)*0.5' : ''}));` : ''}
         ${kind === 'sign' ? `float lit = dot(texture2D(tPools,vTex),uChase);
