@@ -17,7 +17,7 @@ const IDS = Object.keys(COURSES).map(Number).filter(id => id !== 2);
 const HALF = 13.8, HIGH = 9.8;   // from the middle of an arrow to its tip, and to the corner of its head
 const VIEWS = [150, 120, 90, 60];  // metres before the bend from which a sign is judged
 // Rings that people miss most, from docs/RACE-LOG.md. They get a sign first.
-const MISSED = { 5: [3180, 2950], 6: [1948, 3110], 7: [1330, 1520], 9: [445] };
+const MISSED = { 5: [3180, 2950], 7: [1330, 1520], 9: [445] };
 
 function survey(id, baked) {
   const level = new Level(COURSES[id], baked, { waymarks: false }), { track, solids } = level, long = track.length;

@@ -43,6 +43,7 @@ export default {
   id: 6, name: 'Cinder Maw', biome: 'ember', endless: false, race: true, whale: false, birds: 0, mist: false,
   tagline: 'In through the mouth. Out through the top.',
   deathY: LAKE + 2, path, bakedByRace: true, sight: 620, signsFrom: 200,
+  walled: [mawAt, heartAt],   // rock on every side: no way to get lost, and no room for a sign
   // What the scenery needs to know about where you are: the shaft, the ash, and where the mountain lets go.
   mountain: { heart: heartAt, mouth: mouthAt, shore: shoreAt, ash: ASH },
   turn: { s: mouthAt + 30, title: 'The mountain erupts', line: 'Get off it before it all comes down' },
@@ -57,7 +58,7 @@ export default {
     { from: heartAt - 14, to: mouthAt + 56, radius: 80, show: 0, speed: 132, wild: true },
     { from: overAt + 40, to: shoreAt, radius: 52, show: 0, speed: 95 },
   ],
-  relics: [330, 760, 1160, 1690, 2440, 2900, 3420],
+  relics: [330, 760, 1160, 1690, 2440, 2900, 3445],
   skim: { y: LAKE, high: 12, fire: true },
   pads: [...vents, ...veils, heart],
   // Bombs thrown out with you. They fall the way you fall, and there is always one to hook.
@@ -80,7 +81,7 @@ export default {
     ['fang3', 640, 74, LAKE - track.at(640).y + 4, { yaw: 2, fixed: true }], ['organ3', 742, -86, LAKE - track.at(742).y - 2, { fixed: true }], ['fang1', 905, -88, LAKE - track.at(905).y - 4, { yaw: 1.7, tilt: 0.5, fixed: true }], ['organ2', 1010, 112, LAKE - track.at(1010).y - 16, { yaw: 2, fixed: true }],
     ['fang3', 1105, -80, LAKE - track.at(1105).y + 2, { yaw: 4, scale: 1.3, fixed: true }], ['ruin1', 1060, 52, LAKE + 2 - track.at(1060).y, { yaw: 0.6, fixed: true }], ['ruin2', 690, -76, LAKE + 2 - track.at(690).y, { yaw: 2.1, fixed: true }],
     // Through its ribs and into its mouth. The chain that was to hold it shut hangs loose.
-    ['ribcage', mawAt - 118, 0, -20, { fixed: true, scale: 1.3 }], world('greatChain', 10, 72, -1306, { yaw: 0.06 }),
+    ['ribcage', mawAt - 118, 0, -20, { fixed: true, scale: 1.6 }], world('greatChain', 10, 72, -1306, { yaw: 0.06 }),
     // Down the chute.
     onSlope('fang1', -2330, -80, 8, { yaw: 1.2, scale: 0.8 }), onSlope('fang3', -2372, 64, 6, { yaw: 0.4, scale: 1.2 }), ['rockArch1', chuteTop + 252, 0, -25, { frame: true, fixed: true }], onSlope('fang2', -2470, 76, 20, { yaw: 2.2, scale: 0.7 }), onSlope('fang3', -2500, -58, 6, { yaw: 3.1, scale: 1.3 }),
     // The hall of the smiths, home over the lake.

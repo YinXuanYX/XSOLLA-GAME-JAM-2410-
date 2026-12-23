@@ -13,7 +13,7 @@ export const CHUTE = { from: -2130, to: -2560, wide: 37 };       // the channel 
 export const ASH = 226;                                          // the ash lies this high, like a sea
 
 // The middle of the chute at `z`.
-export const chuteAt = (z) => { const k = clamp((CHUTE.from - z) / (CHUTE.from - CHUTE.to), 0, 1); return lerp(14, 0, k) + 34 * Math.sin(k * Math.PI * 2.1) * smoothstep(0, 0.18, k) * smoothstep(1, 0.75, k); };
+export const chuteAt = (z) => { const k = clamp((CHUTE.from - z) / (CHUTE.from - CHUTE.to), 0, 1); return lerp(14, 0, k) + 34 * Math.sin(k * Math.PI * 2.1) * smoothstep(0, 0.18, k) * smoothstep(1, 0.55, k); };
 
 const cone = (x, z, { x: cx, y, z: cz, lip }, reach, bend) => {
   const d = Math.hypot(x - cx, z - cz), h = y - LAKE;
