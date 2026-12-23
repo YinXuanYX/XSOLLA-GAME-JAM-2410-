@@ -9,7 +9,7 @@ const G = 9.8;
 
 // A rope of lava with real girth. `path(t)` gives a point, `side` its width direction, and time is
 // carried on the mesh so clots drop exactly as fast as they should.
-function rope({ path, side, width, thick, until, rows, spread = 0.35, reach = 1, around = 20 }) {
+function rope({ path, side, width, thick, until, rows, spread = 0.35, reach = 1, around = 20, phase = 0 }) {
   const position = [], normal = [], flow = [], index = [], p = new THREE.Vector3(), q = new THREE.Vector3(), out = new THREE.Vector3(), v = new THREE.Vector3();
   for (let k = 0; k <= rows; k++) {
     const f = k / rows, t = until * Math.pow(f, 0.72);
@@ -23,7 +23,7 @@ function rope({ path, side, width, thick, until, rows, spread = 0.35, reach = 1,
       position.push(p.x + side.x * c * w + out.x * s * h, p.y + side.y * c * w + out.y * s * h, p.z + side.z * c * w + out.z * s * h);
       _n.copy(side).multiplyScalar(c * h).addScaledVector(out, s * w).normalize();
       normal.push(_n.x, _n.y, _n.z);
-      flow.push(c * (reach > 2 ? 12.5 : w), t, f, reach);
+      flow.push(phase + c * (reach > 2 ? 12.5 : w), t, f, reach);
     }
   }
   for (let k = 0; k < rows; k++) for (let i = 0; i < around; i++) {
@@ -50,7 +50,7 @@ export class Falls {
       return { ...f, until, foot: path(until, new THREE.Vector3()), path };
     });
     const ropes = () => [
-      ...this.list.map(({ path, dir, width, thick, until }) => ({ path, side: new THREE.Vector3(-dir.z, 0, dir.x), width, thick: thick ?? 0.85 + width * 0.07, until, rows: 46 })),
+      ...this.list.map(({ path, dir, width, thick, until }, i) => ({ path, phase: i * 7.3, side: new THREE.Vector3(-dir.z, 0, dir.x), width, thick: thick ?? 0.85 + width * 0.07, until, rows: 46 })),
       ...runs.map(({ points, width, thick = 1.6, speed = 16 }) => {
         const curve = new THREE.CatmullRomCurve3(points), length = curve.getLength(), t0 = curve.getTangentAt(0.5);
         return { path: (t, out) => curve.getPointAt(Math.min(1, (t * speed) / length), out), side: new THREE.Vector3(-t0.z, 0, t0.x).normalize(), width, thick, until: length / speed, rows: 40, spread: 0.7, reach: 4 };
@@ -94,14 +94,17 @@ export class Falls {
           float a = texture2D(tDetail, vec2(x * 0.115, age * 0.16)).r, b = texture2D(tDetail, vec2(age * 0.045, x * 0.31 + a * 0.05)).a;
           float c = texture2D(tLava, vec2(x * 0.11 + b * 0.05, age * 0.36)).b, e = texture2D(tDetail, vec2(age * 0.11 + a * 0.2, x * 0.74)).a;
           float strand = b * 0.5 + e * 0.28 + c * 0.22;
-          if (vF.w < 2.0 && strand + a * 0.35 + vClot * 0.3 < mix(0.36, 0.68, smoothstep(0.12, 1.0, vF.z))) discard;
+          // What falls free tears into clots a few metres long, with gaps between them that open on the way down.
+          float lump = texture2D(tDetail, vec2(x * 0.075 + b * 0.10, age * 0.80 + a * 0.12)).r, bead = texture2D(tDetail, vec2(x * 0.21 + a * 0.2, age * 1.9)).r;
+          float whole = lump * 0.62 + bead * 0.38;
+          if (vF.w < 2.0 && strand * 0.55 + whole * 0.62 + vClot * 0.3 < mix(0.30, 0.60, smoothstep(0.05, 0.9, vF.z))) discard;
           vec3 v = normalize(cameraPosition - vW);
           float rim = 1.0 - abs(dot(normalize(vN), v));
           float skin = smoothstep(0.44, 0.62, strand + (a - 0.5) * 0.5);
           float T = mix(0.88, 0.64, vF.z) - skin * mix(0.34, 0.40, vF.z) - rim * rim * 0.16 + vClot * 0.22 + smoothstep(0.42, 0.30, strand) * 0.14;
           if (vF.w > 2.0) T = mix(0.86, 0.56, vF.z) - smoothstep(0.42, 0.60, a * 0.6 + b * 0.4) * 0.42 - smoothstep(5.0, 12.5, abs(vF.x)) * 0.42;
           float vein = texture2D(tDetail, vec2(age * 0.23 + c * 0.1, x * 1.65 + a * 0.3)).a, clot = texture2D(tDetail, vec2(x * 0.42, age * 0.95)).b;
-          if (vF.w < 2.0) T += (vein - 0.5) * 0.34 + (clot - 0.5) * 0.30 - smoothstep(0.55, 1.0, abs(vF.x) / (5.0 + vF.z * 3.0)) * 0.12;
+          if (vF.w < 2.0) T = mix(0.90, 0.72, vF.z) - smoothstep(0.40, 0.60, whole + (vein - 0.5) * 0.30) * 0.50 + (strand - 0.45) * 0.30 + (clot - 0.5) * 0.16 - rim * rim * 0.20;
           vec3 col = ember(max(T, 0.22));
           gl_FragColor = vec4(applyAir(col, cameraPosition, vW - cameraPosition), 1.0);
         }`,

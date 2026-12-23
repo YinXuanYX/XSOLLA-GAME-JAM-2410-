@@ -72,7 +72,7 @@ const shell = (geometry) => ({ meshes: [], geometry, light: NOTHING, lite: [] })
 export function registerMountain(veils) {
   registerPrefab('mountainSkin', () => shell(M.skin({ across: 44, step: 14, rough: 0 })));
   registerPrefab('mountainFace', () => ({ ...shell(mergeGeometries([M.face(5), M.teeth(5, 3)].map((geometry) => plain({ geometry })))), falls: M.TEARS }));
-  registerPrefab('throat', () => rock('lavaTube', S.tube({ seed: 3, points: M.throat(), radius: 30, flare: [0.42, 0] }), { falls: veils.flatMap(({ x, y, z }) => [[-4.6, 5.2, 0], [0.4, 3.4, 1.8], [4.4, 4.4, -1.2]].map(([side, width, back]) => ({ at: [x + side, y + 32, z + back], dir: [side * 0.02, 0, -1], width, thick: 1.5, speed: 0.6 }))) }, 1.6, 7.5));
+  registerPrefab('throat', () => rock('lavaTube', S.tube({ seed: 3, points: M.throat(), radius: 30, flare: [0.42, 0] }), { falls: veils.flatMap(({ x, y, z }) => [[-4.6, 5.2, 0], [0.4, 3.4, 1.8], [4.4, 4.4, -1.2]].map(([side, width, back]) => ({ at: [x + side, y + 42, z + back], dir: [side * 0.02, 0, -1], width, thick: 1.5, speed: 0.6 }))) }, 1.6, 7.5));
   registerPrefab('bottle', () => { const solid = M.bottle({ segs: 28, rows: 40, rough: 0.8 }); return { meshes: [{ kind: 'lavaTube', geometry: M.bottle() }], geometry: solid, light: NOTHING, lite: [{ kind: 'lavaTube', geometry: M.bottle({ segs: 34, rows: 40 }) }] }; });
 }
 
