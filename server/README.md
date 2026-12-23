@@ -113,6 +113,34 @@ sudo systemctl start soar-race
 
 Accounts that were deleted after that day are back then, and have to be deleted again.
 
+### Go back
+
+Keep the two files that change on the host before you switch accounts on:
+
+```bash
+sudo cp -a /etc/systemd/system/soar-race.service /root/soar-race.service.before-accounts
+sudo cp -a /etc/nginx/conf.d/soar.yinxuan.work.conf /root/soar.conf.before-accounts
+```
+
+From the smallest step to the largest. None of them loses a record, and after each the game can be played and raced as before.
+
+1. **Accounts misbehave.** Take the `/api/` block out of nginx, then `sudo nginx -t && sudo systemctl reload nginx`. No restart, so no race ends. The page plays on as if there were no accounts, and what players do meanwhile stays in their browsers and is sent once the block is back.
+2. **Only signing in misbehaves.** `sudo mv /etc/soar/google.json /etc/soar/google.json.off && sudo systemctl restart soar-race`. Nobody new gets in, and those who are signed in stay so.
+3. **The unit does not start.** Copy the old one back, `sudo systemctl daemon-reload && sudo systemctl restart soar-race`. Races run and sign-in is off.
+4. **The whole release.** Deploy the last release again with `tools/deploy.sh`, page and server together, because they have to agree on `VERSION`. It runs with the new unit too. It leaves `/var/lib/soar-race` alone and reads the saves the new page wrote.
+5. **The database is damaged.** Go back to a copy, as above under The database.
+
+Install the unit from git and not from a folder on Windows, where it has Windows line endings: `git show HEAD:server/soar-race.service | ssh user@host 'sudo tee /etc/systemd/system/soar-race.service >/dev/null'`.
+
+### When something is down
+
+| What | What players notice | Afterwards |
+| --- | --- | --- |
+| Google | Signing in brings them back to the game with a line that it did not work. Nothing else, because sessions are ours | Nothing to do |
+| The database cannot be opened, or Node is too old | The server starts without accounts, one line in the log. Flying and racing work | Put it right and restart |
+| The database is held by another program | Saving fails and the page tries again later. Reading and races go on, but each attempt to save holds the races up for half a second. So never leave a transaction open by hand | It goes on by itself |
+| The server or `/api/` | Everything but online races works, and results wait in the browser | The page tries again after 2 seconds, and at least every 5 minutes |
+
 ### Take a run off a board
 
 The first command shows the board of map 3 with the id of each player. The second takes that player's run off it. Both work while the server runs, and the same player cannot send a run as good as that one again.
@@ -134,6 +162,8 @@ node tools/load.mjs --rooms 6 --people 4 --seconds 60
 Six rooms of four people with bots, all racing: about 7% of one core and 170 MB at most (i5-13500HX, Node 25). Each player receives 6 KB a second.
 
 Accounts add about 3 MB when the server starts and 8 MB once a flight on every map has been checked. Checking one takes 2 to 5 ms.
+
+Building the maps is what takes memory. With ten race maps the whole server peaks at 278 MB, with a flight checked on all eleven maps or without accounts alike (Windows, Node 25, the flags of the unit). `MemoryHigh` in the unit is 300 MB, and Linux slows the server down above that, long before `MemoryMax` stops it at 400 MB. After a release with a new map look at `systemctl show soar-race -p MemoryPeak`.
 
 ## Limits
 
