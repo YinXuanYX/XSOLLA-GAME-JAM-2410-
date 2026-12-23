@@ -82,11 +82,10 @@ const ROUTES = [
     DELETE: { run: ({ store }, { player }) => { store.erase(player.id); return { status: 204, session: null }; } },
   } },
   { path: /^runs$/, on: {
-    POST: { rate: 'runs', run: async ({ store, log, turn }, { player, body, still }) => {
+    POST: { rate: 'runs', run: async ({ store, log }, { player, body, still }) => {
       const course = isObject(body) && courses.get(body.course), flight = course && flightIn(body);
       if (!flight) throw new No('bad');
       const level = await levelOf(course.id);
-      await turn();
       still();
       const why = judge(level, flight);
       if (why) log(`api: a flight on ${course.name} was refused, ${why}`);
@@ -140,7 +139,7 @@ const ROUTES = [
 // one nobody can sign in or change anything. `google` is what knows who somebody is, or null.
 export class Accounts {
   #rates;
-  #judging = Promise.resolve();
+  #turn = Promise.resolve();
   #tending;
   #grumbled = null;
 
@@ -171,7 +170,7 @@ export class Accounts {
       this.#pace('calls', addressOf(req));
       if (!rule) throw new No('nothing', route && { status: 405, headers: { allow: Object.keys(route.on).join(', ') } });
       await this.#guard(req, rule, call);
-      answer = await rule.run({ store: this.store, google: this.google, signIn: Boolean(this.google && origin), clean: this.clean, log: this.log, turn: () => this.#turn() }, call);
+      answer = await rule.run({ store: this.store, google: this.google, signIn: Boolean(this.google && origin), clean: this.clean, log: this.log }, call);
     } catch (error) {
       if (req.destroyed && !req.complete) return;   // they hung up
       const no = error instanceof No ? error : new No('oops');
@@ -199,8 +198,11 @@ export class Accounts {
     // Asked again after every wait: they may have signed out or deleted the account since.
     call.still = () => { if (!this.store.session(token)) throw new No('guest'); };
     if (reads) return;
-    call.body = await readBody(req, this.limits);
+    const bytes = await readBody(req, this.limits);
+    // One at a time from here, with a pause between them, so a pile of flights cannot hold up the races.
+    await (this.#turn = this.#turn.then(() => new Promise((done) => { setImmediate(done); })));
     call.still();
+    try { call.body = bytes && JSON.parse(bytes.toString('utf8')); } catch { throw new No('bad'); }
   }
 
   // On a clock that only goes forward, or setting the time of the machine would lock everybody out.
@@ -208,9 +210,6 @@ export class Accounts {
     const wait = this.#rates[name].wait(key, performance.now());
     if (wait) throw new No('often', { headers: { 'retry-after': String(wait) } });
   }
-
-  // Flights are judged one at a time with a pause between them, so a pile of them cannot hold up the races.
-  #turn() { return this.#judging = this.#judging.then(() => new Promise((done) => { setImmediate(done); })); }
 
   // What an error says can hold what somebody sent, so only its kind and its place go to the log.
   #oops(req, error) {
@@ -262,7 +261,7 @@ async function readBody(req, { body: most, patience }) {
       chunks.push(chunk);
     }
   } finally { clearTimeout(late); }
-  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new No('bad'); }
+  return Buffer.concat(chunks);
 }
 
 // __Host- keeps the cookies of other subdomains out, and browsers only take it over https.

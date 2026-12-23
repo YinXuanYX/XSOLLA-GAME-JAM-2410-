@@ -265,17 +265,19 @@ test('boards count seconds up and metres down, whoever was first wins a tie, and
   const full = await openSite({ limits: FREE });
   try {
     const { store } = full, players = Array.from({ length: 130 }, (_, i) => full.player(i, { name: `P${i}`, color: i % 8, look: cleanLook() })), DAY = 86400000;
-    // Player i flies i seconds, except that 40 ties with 39 a day before them.
+    // Player i flies 100 + i seconds, except that 60 to 69 all fly 160, the last of them first.
+    const tied = (i) => i >= 60 && i < 70;
     for (const [i, { id }] of players.entries()) {
-      full.skew = i === 40 ? -DAY : 0;
-      store.submit(id, timed, { value: i === 40 ? 139 : 100 + i, splits: [1], ghost: [1, 2, 3] });
+      full.skew = tied(i) ? -i * DAY : 0;
+      store.submit(id, timed, { value: tied(i) ? 160 : 100 + i, splits: [1], ghost: [1, 2, 3] });
       store.submit(id, endless, { value: 1000 + i, splits: [], ghost: [] });
     }
     full.skew = 0;
     const last = (await players[129].get(`/api/board/${timed.id}`)).json, { rows } = last;
     assert.equal(rows.length, 100);
     assert.deepEqual(rows.map((r) => r.place), Array.from({ length: 100 }, (_, i) => i + 1));
-    assert.deepEqual(rows.slice(38, 42).map((r) => [r.name, r.value]), [['P38', 138], ['P40', 139], ['P39', 139], ['P41', 141]]);
+    assert.deepEqual(rows.slice(59, 71).map((r) => r.name), ['P59', 'P69', 'P68', 'P67', 'P66', 'P65', 'P64', 'P63', 'P62', 'P61', 'P60', 'P70']);
+    for (const i of [59, 60, 64, 69, 70]) assert.equal((await players[i].get(`/api/board/${timed.id}`)).json.me.place, rows.find((r) => r.name === `P${i}`).place, `the own place of P${i}`);
     assert.deepEqual([last.me, last.of], [{ place: 130, value: 229 }, 130]);
     assert.deepEqual(Object.keys(rows[0]).sort(), ['at', 'color', 'id', 'look', 'name', 'place', 'value'], 'and nothing else about anybody');
     assert.ok(Math.abs(rows[0].at - Date.now()) < 60000);
