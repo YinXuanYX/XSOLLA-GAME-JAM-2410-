@@ -397,6 +397,11 @@ export class RaceMode {
         return false;
       case 'skim': ui.toast('Skimming', 'flow'); return true;
       case 'surf': ui.toast('On the wave', 'flow'); chase.kick = 1; return true;
+      case 'turn':
+        audio.thunder(0, 200);
+        chase.shake(1);
+        ui.race.callout({ title: e.title, line: e.line, tone: 'bad' });
+        return true;
       case 'pad':
         audio.burst();
         chase.kick = 1;

@@ -124,6 +124,8 @@ export class Racer extends Run {
     this.#throw();
     this.#skimmed(dt);
     this.#surf(dt);
+    const { turn } = this.level.course;
+    if (turn && this.time >= turn.at && this.time - dt < turn.at) this.emit('turn', turn);
   }
 
   // On the grid only gravity acts. Presses are remembered so an early one counts from the signal.

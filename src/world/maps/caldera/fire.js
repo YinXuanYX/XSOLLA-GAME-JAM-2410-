@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
 import { detailTexture } from '../../../render/textures.js';
 import { rng } from '../../../core/noise.js';
-import { EMBER_GLSL, LAKE } from './lava.js';
+import { EMBER_GLSL, LAKE, LAVA } from './lava.js';
 
 const quads = (count, attributes, seed) => {
   const g = new THREE.InstancedBufferGeometry(), r = rng(seed);
@@ -14,7 +14,7 @@ const quads = (count, attributes, seed) => {
   return g;
 };
 
-export const SITES = 12;
+export const SITES = 15;
 const PER = 230;
 
 // Every fountain, geyser and splash. A site is a place and how high it throws; the arcs are worked
@@ -105,17 +105,17 @@ export class Fountains {
   }
 }
 
-const BOMBS = 11, TRAIL = 42;
+const BOMBS = 20, CALM = 9, TRAIL = 42;
 
 // Bombs thrown from the cone, each dragging a trail of smoke across the sky.
 export class Bombs {
   constructor(vent) {
     const g = quads(BOMBS * TRAIL, [['aBomb', 2, (i, k) => (k ? i % TRAIL : Math.floor(i / TRAIL))]], 77);
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { ...ATMOS, tDetail: { value: detailTexture() }, uVent: { value: vent } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { ...ATMOS, tDetail: { value: detailTexture() }, uVent: { value: vent }, uRage: LAVA.uRage }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: /* glsl */ `
-        attribute vec4 aSeed; attribute vec2 aBomb; uniform vec3 uClock, uVent; varying vec2 vQ; varying vec4 vK; varying vec3 vW;
+        attribute vec4 aSeed; attribute vec2 aBomb; uniform vec3 uClock, uVent; uniform float uRage; varying vec2 vQ; varying vec4 vK; varying vec3 vW;
         float h(float n) { return fract(sin(n * 91.345) * 47453.5453); }
         void main() {
           float j = aBomb.x, k = aBomb.y / ${TRAIL.toFixed(1)}, T = 9.0 + 4.0 * h(j + 0.3), wait = 7.0 + 8.0 * h(j + 0.7);
@@ -125,7 +125,7 @@ export class Bombs {
           vec3 v = (to - uVent) / T; v.y += 4.9 * T;
           float back = k * 4.4, at = min(now, T) - back * (0.35 + 0.65 * smoothstep(0.0, 4.0, now)), old = now - at;
           vQ = position.xy; vK = vec4(k, aSeed.xy, 0.0); gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
-          if (at < 0.0 || old > 5.5) return;
+          if (at < 0.0 || old > 5.5 || (j > ${CALM - 0.5} && now > 14.0 * uRage)) return;
           vec3 p = uVent + v * at; p.y -= 4.9 * at * at;
           bool head = aBomb.y < 0.5;
           if (head && now > T) return;

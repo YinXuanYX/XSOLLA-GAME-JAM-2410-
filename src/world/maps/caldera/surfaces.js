@@ -2,18 +2,8 @@ import { LAVA, LIT_GLSL } from './lava.js';
 
 const own = { uniforms: () => LAVA, pars: LIT_GLSL, shade: true, flat: 0 };
 
-// Phones: one colour per corner, no light sums in the pixel. Cool daylight from above, the lake from below,
-// and a bright line where rock meets lava. `uv.x` says what the corner is made of, see prefabs.js.
-const AT = 'max(p.y + 34.0, 0.0)';
-const low = (albedo, reach = 22) => ({
-  bright: true, textured: true,
-  light: `(${albedo}) * (mix(vec3(0.15,0.17,0.24), vec3(0.62,0.74,1.0), smoothstep(-0.1, 1.0, n.y)) + max(0.0, dot(n, uSunDir)) * uSunCol * 0.34 + uClock.y)
-    + (${albedo}) * vec3(1.0,0.35,0.06) * (exp(-${AT} / ${reach.toFixed(1)}) * 7.5 + 0.35) * pow(0.5 - 0.5 * n.y, 1.5)
-    + vec3(1.15,0.30,0.02) * exp(-${AT} * 0.42)`,
-});
-const ROCKY = 'mix(vec3(0.034,0.033,0.040), vec3(0.125,0.122,0.130), smoothstep(0.45,0.9,n.y) * 0.85 + t * 0.15)';
-const PLAIN = `uv.x < 0.5 ? mix(vec3(0.052,0.048,0.052), vec3(0.088,0.086,0.094), smoothstep(0.5,0.95,n.y) * 0.8 + t * 0.25)
-  : uv.x < 1.5 ? mix(vec3(0.034,0.034,0.040), vec3(0.090,0.046,0.030), t) : ${ROCKY}`;
+// Phones draw the course from lite.js. Only the ore line still uses these.
+const low = (tone) => ({ light: `vec3(${tone}) * (0.6 + 0.4 * n.y) + vec3(1.0,0.33,0.05) * exp(-max(p.y + 34.0, 0.0) / 24.0) * (0.5 - 0.5 * n.y)`, bright: true });
 const mask = (from, to, value) => `smoothstep(${from.toFixed(2)}, ${to.toFixed(2)}, ${value})`;
 
 // Three sizes of broken rock: the cliff, the ledge you could stand on, the edge you could cut a hand on.
@@ -50,14 +40,11 @@ const FISSURES = /* glsl */ `
   glow += ember((0.90 - cavity * 0.75) * exp(-h * 0.95 + 0.30)) * smoothstep(5.0, 0.0, h);
 `;
 
-const plain = low(PLAIN);
 export default {
-  // Only ever drawn on Low and Ultra Low, where the colour below is all there is to it.
-  cinderPlain: { flat: 0, body: 'col = vec3(0.05);', ...plain, light: `uv.x > 4.5 && uv.x < 5.5 ? mix(vec3(0.10,0.05,0.04), vec3(1.4,0.60,0.10), exp(-uv.y * uv.y / 800.0)) : uv.x > 3.5 && uv.x < 4.5 ? vec3(1.3,0.50,0.06) : ${plain.light}` },
-  cinderRock: { ...own, ...low(ROCKY), body: /* glsl */ `${ROCK(1)}${ASH(0.54, 0.80)}
+  cinderRock: { ...own, ...low('0.05'), body: /* glsl */ `${ROCK(1)}${ASH(0.54, 0.80)}
     col = rock; glow = molten(vW, shade, rock, 1.0 - rough);
     ${FISSURES}` },
-  craterWall: { ...own, ...low(ROCKY, 60), body: /* glsl */ `${FACET(0.12)}
+  craterWall: { ...own, ...low('0.05'), body: /* glsl */ `${FACET(0.12)}
     float h = vW.y - LAKE;
     vec4 a = tri(vW, n, 0.0021), b = tri(vW, n, 0.011);
     vec3 push = vec3(0.0);
@@ -68,10 +55,24 @@ export default {
     shade = normalize(n + push);
     float ash = smoothstep(0.60, 0.92, n.y * 0.6 + shade.y * 0.4 + (b.r - 0.5) * 0.5);
     rock = mix(rock, uDirt * (0.22 + 0.3 * b.r), ash * 0.8); rough = 0.93;
-    col = rock; glow = molten(vW, shade, rock, 0.1);` },
-  lavaTube: { ...own, ...low(ROCKY), body: /* glsl */ `
+    col = rock; glow = molten(vW, shade, rock, 0.1) + rock * vec3(1.0, 0.34, 0.06) * vS.x * vS.x * 5.0;` },
+  // Charred bone, pale where it still shows.
+  oldBone: { ...own, ...low('0.1'), body: /* glsl */ `
+    float h = vW.y - LAKE, eye = distance(cameraPosition, vW);
+    vec4 a = tri(vW, n, 0.022), b = tri(vW, n, 0.11);
+    vec3 push = vec3(0.0);
+    vec4 r1 = relief(tCrust, vW, n, 0.045, push, 0.8), r2 = relief(tIron, vW, n, 0.19, push, 0.6 * smoothstep(160.0, 40.0, eye));
+    float cavity = r1.b * 0.55 + r2.b * 0.45, char = smoothstep(0.40, 0.66, a.r * 0.55 + b.r * 0.25 + 0.28 * exp(-h / 16.0) + (0.5 - cavity) * 0.5);
+    vec3 rock = mix(vec3(0.255, 0.245, 0.235), vec3(0.045, 0.042, 0.045), char * 0.92) * mix(0.35, 1.2, smoothstep(0.28, 0.66, cavity));
+    float split = smoothstep(0.10, 0.02, cracked(vW * vec3(1.0, 0.45, 1.0), n, 0.030) + (0.5 - cavity) * 0.05);
+    rock *= 1.0 - split * 0.75;
+    shade = normalize(n + push);
+    float ash = smoothstep(0.62, 0.9, n.y * 0.6 + shade.y * 0.4);
+    rock = mix(rock, uDirt * 0.75, ash * 0.7); rough = 0.8;
+    col = rock; glow = molten(vW, shade, rock, 0.3) + ember(split * exp(-h / 15.0) * 0.72);` },
+  lavaTube: { ...own, ...low('0.05'), body: /* glsl */ `
     float h = vW.y - LAKE, eye = distance(cameraPosition, vW), close = 1.0 - smoothstep(30.0, 120.0, eye);
-    vec4 a = tri(vW, n, 0.0105), b = tri(vW, n, 0.052), drip = tri(vW * vec3(1.0, 0.10, 1.0) + b.r * 0.6, n, 0.19);
+    vec4 a = tri(vW, n, 0.0105), b = tri(vW, n, 0.052), drip = tri(vW * vec3(1.0, 0.30, 1.0) + b.r * 0.6, n, 0.19);
     vec3 push = vec3(0.0);
     vec4 r1 = relief(tRock, vW, n, 0.024, push, 1.35), r2 = relief(tCrust, vW, n, 0.072, push, 1.05);
     if (close > 0.0) relief(tCrust, vW, n, 0.24, push, 0.7 * close);
@@ -79,12 +80,14 @@ export default {
     float ledge = smoothstep(0.80, 0.98, sin(vW.y * 1.15 + a.r * 5.0) * 0.5 + 0.5);
     vec3 rock = mix(uRockA, uRockB, smoothstep(0.3, 0.75, b.r * 0.5 + cavity * 0.5)) * mix(0.20, 1.30, smoothstep(0.26, 0.74, cavity));
     rock = mix(rock, uRockC, smoothstep(0.54, 0.72, a.a) * 0.5);
-    float glass = smoothstep(0.46, 0.62, drip.r + (r2.a - 0.5) * 0.3);
-    rock = mix(rock, vec3(0.012, 0.010, 0.011), glass * 0.8) * (1.0 + ledge * 0.5);
-    shade = normalize(n + push); rough = mix(0.85, 0.24, glass);
-    col = rock; glow = molten(vW, shade, rock * 0.85, 1.05 - rough);
-    ${FISSURES}` },
-  cinderColumns: { ...own, ...low(ROCKY), body: /* glsl */ `
+    float glass = smoothstep(0.46, 0.62, drip.r + (r2.a - 0.5) * 0.3) * (1.0 - vS.y);
+    rock = mix(rock, vec3(0.020, 0.018, 0.020), glass * 0.45) * (1.0 + ledge * 0.5) * (1.0 - 0.62 * vS.y);
+    shade = normalize(n + push); rough = mix(0.92, 0.55, glass);
+    col = rock; glow = molten(vW, shade, rock * 0.62, 1.05 - rough);
+    ${FISSURES}
+    float joint = vS.x * smoothstep(0.62, 0.40, cavity) + max(vS.x - 0.45, 0.0) * 0.5;
+    glow += ember(joint * 0.86) + rock * vec3(1.0, 0.32, 0.05) * vS.x * 2.4;` },
+  cinderColumns: { ...own, ...low('0.05'), body: /* glsl */ `
     float h = vW.y - LAKE, eye = distance(cameraPosition, vW);
     vec4 a = tri(vW, n, 0.017), b = tri(vW, n, 0.083);
     vec3 push = vec3(0.0);
@@ -103,7 +106,7 @@ export default {
     col = rock; glow = molten(vW, shade, rock, 1.0 - rough);
     glow += ember((0.95 - cavity * 0.8) * exp(-h * 0.55 + 0.35)) * smoothstep(8.0, 0.0, h);` },
   // Masonry. Blocks are drawn on the face in metres, then worn, chipped, shifted and stained.
-  forgeStone: { ...own, ...low(ROCKY), body: /* glsl */ `
+  forgeStone: { ...own, ...low('0.05'), body: /* glsl */ `
     float h = vW.y - LAKE, eye = distance(cameraPosition, vW), sharp = 1.0 - smoothstep(170.0, 420.0, eye);
     vec4 a = tri(vW, n, 0.018), b = tri(vW, n, 0.088);
     vec3 push = vec3(0.0);
@@ -135,7 +138,7 @@ export default {
     glow += ember(mortar * vein * 0.60);
     glow += ember((0.95 - cavity * 0.8) * exp(-h * 0.5 + 0.35)) * smoothstep(8.0, 0.0, h);
     if (vS.x > 9000.0) { col = vec3(0.02); glow = ember(0.46 + 0.07 * sin(uClock.x * 5.1 + vW.y + vW.x) * sin(uClock.x * 2.3 + vW.z)) * 1.2; }` },
-  forgeIron: { ...own, ...low(ROCKY), body: /* glsl */ `
+  forgeIron: { ...own, ...low('0.05'), body: /* glsl */ `
     float h = vW.y - LAKE, eye = distance(cameraPosition, vW);
     vec4 a = tri(vW, n, 0.03), b = tri(vW, n, 0.15);
     vec3 push = vec3(0.0);
@@ -154,14 +157,14 @@ export default {
     col = rock; glow = molten(vW, shade, rock * 1.1, 1.35 - rough);
     glow += ember(0.60 * exp(-max(h - 1.5, 0.0) / 4.0) * (0.55 + 0.9 * (1.0 - cavity)));` },
   // vS.x is metres along the blade from where the smith was working.
-  hotIron: { ...own, light: 'mix(vec3(0.10,0.07,0.06), vec3(1.3,0.62,0.12), exp(-uv.x * uv.x / 900.0))', bright: true, textured: true, body: /* glsl */ `
+  hotIron: { ...own, ...low('0.1'), body: /* glsl */ `
     vec3 push = vec3(0.0);
     vec4 a = tri(vW, n, 0.05), r1 = relief(tIron, vW, n, 0.13, push, 0.9), r2 = relief(tIron, vW, n, 0.47, push, 0.5);
     float heat = exp(-pow(abs(vS.x + (a.r - 0.5) * 12.0) / 36.0, 1.8)), flake = smoothstep(0.50, 0.62, r1.a * 0.5 + a.r * 0.35 + r2.a * 0.2);
     vec3 rock = mix(vec3(0.045, 0.046, 0.052), vec3(0.11, 0.055, 0.03), flake * 0.7) * mix(0.5, 1.3, r1.b);
     shade = normalize(n + push); metal = 0.7 * (1.0 - heat); rough = mix(0.42, 0.8, flake);
     col = rock * (1.0 - heat * 0.8); glow = molten(vW, shade, rock, 0.8) + ember(heat * mix(0.92, 0.50, flake) * mix(0.82, 1.06, r1.b));` },
-  lavaRun: { uniforms: () => LAVA, pars: LIT_GLSL, light: 'vec3(1.25,0.52,0.08)', bright: true, textured: true, flat: 0, body: /* glsl */ `
+  lavaRun: { uniforms: () => LAVA, pars: LIT_GLSL, light: 'vec3(1.25,0.52,0.08)', bright: true, flat: 0, body: /* glsl */ `
     float t = uClock.x;
     vec2 q = vec2(vS.x * 0.030, vS.y * 0.011 - t * 0.055);
     float a = texture2D(tDetail, q).a, b = texture2D(tDetail, q * vec2(2.1, 2.6) + a * 0.12 - vec2(0.0, t * 0.05)).r;

@@ -190,12 +190,27 @@ function compile(wait) {
   return Promise.all([renderer[method](scene, camera), renderer[method](loose, camera, scene), pipeline.fx.parent ? null : renderer[method](pipeline.fx, camera)]);
 }
 
-// Builds everything the map will show while the title card is up. The world stands still meanwhile, because
-// drawing with a shader that is not ready would block the page until it is.
+// Readies everything the map will show while it is still covered: first the shaders, with the world standing
+// still because drawing with one that is not ready blocks the page, then one frame that sends every mesh and
+// picture to the graphics card.
 async function settle() {
+  const { view } = state;
   state.frozen = true;
   await Promise.race([compile(true), new Promise((r) => setTimeout(r, 6000))]);
   state.frozen = false;
+  if (state.view !== view) return;
+  view.ready = pipeline.quality;
+  const hide = view.reveal(pipeline.quality), undo = [];
+  const show = (o) => {
+    if (!o.isMesh || !o.frustumCulled) return;
+    o.frustumCulled = false;
+    undo.push(o);
+  };
+  scene.traverseVisible(show);
+  pipeline.fx.traverseVisible(show);
+  pipeline.render(state.time);
+  for (const o of undo) o.frustumCulled = true;
+  hide();
 }
 
 // Builds the shaders of every biome behind the boot screen, so no course hitches on first sight.
@@ -269,6 +284,7 @@ async function play(id) {
     await ui.veil(true);
   }
   load(id);
+  if (state.view.ready !== pipeline.quality) await settle();
   state.loading = false;
   state.mode = 'playing';
   state.pilot = params.has('auto') ? new Pilot(state.run, { skill: Number(params.get('auto')) || 1, seed: 5 }) : null;
