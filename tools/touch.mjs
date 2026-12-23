@@ -483,7 +483,9 @@ async function fly(name) {
 if (android) {
   const port = 9344, at = new URL(url);
   adb('reverse', `tcp:${at.port}`, `tcp:${at.port}`);
-  adb('forward', `tcp:${port}`, 'localabstract:chrome_devtools_remote');
+  // A phone with cloned apps runs a second Chrome. The one that started later has its process number in the name of its door.
+  const pid = adb('shell', 'ps -A -o USER,PID,NAME').match(/u0_\S+\s+(\d+)\s+com\.android\.chrome\s/)?.[1], own = `chrome_devtools_remote_${pid}`;
+  adb('forward', `tcp:${port}`, `localabstract:${adb('shell', 'cat /proc/net/unix').includes(own) ? own : 'chrome_devtools_remote'}`);
   adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', url, 'com.android.chrome');
   await wait(3000);
   // Attach to the game's own tab only. The other tabs belong to whoever owns the phone.
