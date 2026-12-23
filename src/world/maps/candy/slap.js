@@ -14,9 +14,9 @@ const HALF = EVERY / 2, OUT = 76 * RAD, IN = -62 * RAD, COCK = 13 * RAD;
 export const LOW = 45, HIGH = 66;
 export const SHOULDER = new Vector3(KING.x + 42, 78, KING.z + 12);
 // Shoulder to elbow, elbow to wrist, wrist to the middle of the palm, and how thick the two halves of the arm are.
-export const ARM = { upper: 52, fore: 44, wrist: 17, thick: 9.5, thin: 7.5 };
+export const ARM = { upper: 52, fore: 44, wrist: 23, thick: 9.5, thin: 7.5 };
 // Half the size of the open hand: along the fingers, across them, and through the palm.
-export const HAND = { long: 19, wide: 12.5, deep: 4.6 };
+export const HAND = { long: 25, wide: 16, deep: 5.6 };
 const GRACE = 1.4;         // the player's own size and a little more
 const KICK = 64, LIFT = 20;   // metres a second
 
@@ -93,6 +93,8 @@ const _d = new Vector3(), _p = new Vector3(), _o = new Vector3(), pose = makePos
 export const SLAP = {
   from: reaches(-1955), to: reaches(-2125), warn: 270, title: 'King Crumble is awake', line: 'Over his palm. Under his backhand',
   at: slapAt,
+  // Where the arm comes by, for whoever puts something up near him.
+  sweep: () => Array.from({ length: 52 }, (_, i) => armAt((i / 52) * EVERY, makePose())).flatMap(({ palm, wrist, elbow, fingers }) => [palm.clone().addScaledVector(fingers, HAND.long), palm, wrist, elbow]),
   // Whether he hits somebody at `q`: null, or which way it throws them.
   blow(time, q, out) {
     armAt(time, pose);

@@ -49,7 +49,8 @@ class Full {
     const q = pipeline.quality;
     let shadow = null;
     if (q.shadow) { this.shadow ??= pipeline.sun.shadow.clone(); this.shadow.camera.copy(pipeline.sun.shadow.camera); this.shadow.updateMatrices(pipeline.sun); shadow = this.shadow.getFrustum(); }
-    this.batches.update(camera, shadow, q, Infinity, 0);
+    // Where the preset's wall of haze stands nothing behind it can be seen.
+    this.batches.update(camera, shadow, q, q.lod < Infinity ? q.distance : Infinity, 0);
   }
 
   dispose() {
