@@ -1,4 +1,4 @@
-# SLOP
+# SOAR
 
 Sling yourself through the sky with two grappling hooks. Runs in the browser on Three.js. Every model and texture is generated in code. The sounds and music are real recordings, credited in [CREDITS.md](CREDITS.md).
 
