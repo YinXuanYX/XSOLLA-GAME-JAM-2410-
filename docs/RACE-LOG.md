@@ -55,12 +55,15 @@ All five hit the usage limit at about 1:10 and were resumed at 5:47. Tell worker
 - No free text chat. Six emotes need no moderation.
 - The solo menu keeps its four courses. The new maps are reached through a race. A private room with bots off is solo practice.
 
+## Done since the reviews (Dec 23, second session)
+
+- `race/fast` merged. Close rock: slope texture. Podium steps are clear of the tables. Map 7 raced in real browsers, ok. `--trouble` ok on Low.
+- Low on the original courses: rock beds, basalt columns, haze in the colour of the sky behind it, a cloud sea lit from the sun's side, trees back (`groves`), no grey flash at rings. Same frame time as before (0.88 to 1.12x, `lowab.mjs` idea: many short alternating turns, mean of the best six).
+
 ## Improvement backlog
 
-- Close rock looks like a mosaic: the bump comes from screen derivatives of an 8 bit texture. A stored slope texture would fix it on every map.
 - Azure Teeth: falls at the needle, 2.6M triangles on shadow frames in the cave, low rock looks soft, sandbars look alike.
 - Neon Meridian: high is up to 1.36x course 1 at s=2400, the Cut is brown and plain, the crown's letter ring reads as a plain band, gate 2950 is often missed.
 - Cinder Maw: skimming takes a deliberate dive (line is 15 to 19 m up), ore buckets save little time, masonry on low is plain.
-- On a sideways phone the results tables cover part of the second and third podium steps.
 - Solo hero turned black when racer colours came in (fixed, tested). Look at solo again before the end.
 - Music comes back instead of staying calm when you pause while watching after your own finish.
