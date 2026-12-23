@@ -15,7 +15,7 @@ const colour = {
   statue: 'mix(uMarbleDark,uMarble,t)',
   copper: 'mix(vec3(0.75,0.34,0.12),vec3(0.13,0.35,0.36),t)',
   gold: 'vec3(1.0,0.58,0.17)',
-  glow: 'uGlowCol * 3.2',
+  glow: 'uGlowCol * uGlowCol * (1.7 + 1.8 * t)',
   steel: 'mix(vec3(0.13,0.15,0.17),vec3(0.27,0.14,0.08),t*t)',
   bronze: 'mix(vec3(0.40,0.23,0.11),vec3(0.16,0.17,0.13),t*t)',
   brass: 'vec3(0.8,0.5,0.2)',
