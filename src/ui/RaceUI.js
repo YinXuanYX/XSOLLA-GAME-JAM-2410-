@@ -1,12 +1,13 @@
 import './race.css';
 import { EMOTES } from '../net/protocol.js';
+import { Chat } from './race/Chat.js';
 import { Home } from './race/Home.js';
 import { Lobby } from './race/Lobby.js';
 import { RaceHud } from './race/RaceHud.js';
 import { Stage } from './race/Stage.js';
 import { Table } from './race/Table.js';
 import { watchPictures } from './race/art.js';
-import { boxToward } from './race/logic.js';
+import { boxToward, lobbyNext } from './race/logic.js';
 
 const SCREEN = { lobby: 'lobby', draw: 'stage', load: 'stage', grid: 'game', race: 'game', results: 'table' };
 const WAYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down' };
@@ -37,6 +38,10 @@ export class RaceUI {
     this.stage = new Stage();
     this.table = new Table();
     this.hud = new RaceHud();
+    this.chat = new Chat({
+      send: (text) => emit('chat', { text }),
+      leave: () => { if (host.screen !== 'game') host.focus(host.current ?? this.first ?? host.items()[0], true); },
+    });
     this.lost = Object.assign(document.createElement('p'), { className: 'race-lost', textContent: 'Connection lost. Trying again' });
     this.lost.setAttribute('role', 'status');
     addEventListener('resize', () => this.hud.measure());
@@ -45,7 +50,7 @@ export class RaceUI {
   // Places the screens in the page. UI calls it once.
   mount(root) {
     root.querySelector('.menu .logo').before(this.finder.el);
-    root.querySelector('.results').after(this.lobby.el, this.stage.el, this.table.el, this.lost);
+    root.querySelector('.results').after(this.lobby.el, this.stage.el, this.table.el, this.lost, this.chat.el);
     this.lobby.set.invite(this.#inviteLabel);
     watchPictures(root);
   }
@@ -62,6 +67,9 @@ export class RaceUI {
     const was = this.#room;
     this.#room = room;
     Object.assign(this.#context, context);
+    if (was && was.code !== room.code) this.chat.reset();
+    this.#host.root.dataset.room = '';
+    this.#news(was?.code === room.code ? was : null, room);
     for (const p of room.players) this.#known.set(p.id, p);
     this.finder.rest();
     this.link('online');
@@ -117,6 +125,9 @@ export class RaceUI {
 
   callout(message) { this.hud.callout(message); }
 
+  // Chat lines as the room sent them. Returns true when somebody else said something new.
+  say(lines) { return this.chat.add(lines, this.#context.me); }
+
   emote(id, index) {
     const at = { lobby: this.lobby, table: this.table }[this.#host.screen] ?? this.hud;
     at.emote(id, index);
@@ -140,7 +151,8 @@ export class RaceUI {
   // What the arrow keys can reach, or null when the screen is not one of these.
   items(screen, view) {
     if (screen === 'menu') return view === 'race' ? this.finder.items : null;
-    return { lobby: this.lobby, stage: this.stage, table: this.table }[screen]?.items ?? null;
+    const under = { lobby: this.lobby, stage: this.stage, table: this.table }[screen]?.items;
+    return under ? (this.chat.covers ? this.chat.items : [...under, ...this.chat.items]) : null;
   }
 
   act(act, { dataset }) {
@@ -153,12 +165,17 @@ export class RaceUI {
       case 'race-colour': return this.finder.colour(Number(dataset.colour));
       case 'race-vote': { const map = Number(dataset.map); return emit('vote', { map: me?.vote === map ? null : map }); }
       case 'race-ready': return emit('ready', { on: !me?.ready });
+      case 'race-go': return lobbyNext(room, this.#context.me).act === 'start' ? emit('start') : emit('ready', { on: !me?.ready });
       case 'race-bots': return emit('option', { bots: dataset.bots });
-      case 'race-start': return emit('start');
       case 'race-invite': return this.#invite();
       case 'race-emote': this.#tray(false); return this.#say(Number(dataset.emote));
       case 'race-watch': return emit('watch', { step: Number(dataset.step) });
       case 'race-leave': return this.#leave();
+      case 'chat-open': this.#tray(false); return this.chat.open();
+      case 'chat-close': return this.chat.close();
+      case 'chat-send': return this.chat.send();
+      case 'chat-mute': return this.chat.mute(Number(dataset.id), dataset.name);
+      case 'chat-unmute': return this.chat.unmute(Number(dataset.id));
     }
   }
 
@@ -169,7 +186,7 @@ export class RaceUI {
       if (e.code === 'Escape') { e.target.blur(); this.#host.focus(this.finder.first); return true; }
       if (e.code === 'Enter' || e.code === 'NumpadEnter') {
         if (e.target.name === 'code') this.finder.press('join');
-        else { e.target.blur(); this.#host.focus(this.finder.el.querySelector('.quick')); }
+        else { e.target.blur(); this.#host.focus(this.finder.first); }
         return true;
       }
       if (!e.code.startsWith('Arrow') || way === 'left' || way === 'right') return false;
@@ -181,17 +198,28 @@ export class RaceUI {
       return true;
     }
     if (e.repeat) return false;
-    if (e.code === 'Escape') { this.#host.select(); if (screen === 'menu') this.#back(); else this.#leave(); return true; }
-    if ((screen === 'lobby' || screen === 'table') && e.code === 'KeyR') { this.#host.select(); this.act('race-ready', this.#host.root); return true; }
-    return screen !== 'menu' && this.#emoteKey(e);
+    if (e.code === 'Escape') { this.#host.select(); if (screen === 'menu') this.#back(); else if (!this.chat.covers) this.#leave(); else this.chat.close(); return true; }
+    if (screen === 'menu') return false;
+    const press = { lobby: 'race-go', table: 'race-ready' }[screen];
+    if (press && e.code === 'KeyR') { this.#host.select(); this.act(press, this.#host.root); return true; }
+    return this.chatKey(e) || this.#emoteKey(e);
   }
 
   // Keys while flying. The game owns every other one.
   flightKey(e) {
-    if (e.repeat || !this.on) return false;
+    if (e.repeat || !this.on || this.chat.typing) return false;
+    if (['Enter', 'NumpadEnter'].includes(e.code)) { this.chat.open(); return true; }
     const way = WAYS[e.code];
     if (this.#watched !== null && (way === 'left' || way === 'right')) { this.#host.emit('watch', { step: way === 'left' ? -1 : 1 }); return true; }
-    return this.#emoteKey(e);
+    return this.chatKey(e) || this.#emoteKey(e);
+  }
+
+  // T opens the chat wherever there is a room.
+  chatKey(e) {
+    if (e.code !== 'KeyT' || e.repeat || !this.#room) return false;
+    this.chat.open();
+    if (!this.chat.typing) this.chat.$input.focus({ preventScroll: true });
+    return true;
   }
 
   openTray() { this.#tray(!this.hud.top.classList.contains('has-tray')); }
@@ -210,7 +238,16 @@ export class RaceUI {
     if (screen === 'lobby') this.#host.biome('');
     this.#calmDown();
     this.#host.go(screen);
-    this.#host.focus(this.first ?? this.#host.items()[0], true);
+    // Whoever is in the middle of a line keeps writing it.
+    if (!this.chat.typing) this.#host.focus(this.first ?? this.#host.items()[0], true);
+  }
+
+  // People who came and went since the last word from the room. Bots do that all the time, so they are not news.
+  #news(was, room) {
+    if (!was) return;
+    const here = (r) => new Set(r.players.filter((p) => !p.bot).map((p) => p.id)), before = here(was), now = here(room);
+    for (const p of room.players) if (now.has(p.id) && !before.has(p.id)) this.chat.tell(`${p.name} joined`);
+    for (const p of was.players) if (before.has(p.id) && !now.has(p.id)) this.chat.tell(`${p.name} left`);
   }
 
   #fly() { if (!['game', 'pause'].includes(this.#host.screen)) this.#host.fly(this.#course); }
@@ -246,6 +283,8 @@ export class RaceUI {
     this.#calmDown();
     this.finder.rest();
     this.link('online');
+    this.chat.reset();
+    delete this.#host.root.dataset.room;
     delete this.#host.root.dataset.race;
     this.#host.touch.setMode('solo');
   }

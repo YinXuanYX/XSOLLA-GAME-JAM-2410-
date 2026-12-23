@@ -1,7 +1,7 @@
 // Every race screen with a fake room. No server and no game.
 // race.html?screen=home|lobby|draw|tie|load|grid|race|results|cup|title|pause|live
 //   &bg=bright|dark|busy  &input=touch  &players=1..8  &long (long names)  &private  &host  &watch  &solo (untimed)
-//   &at=seconds into the phase  &hold (freeze the clock)  &speed=2 (live mode)
+//   &chat=0..8 (lines said so far, 5 by default)  &talk (the chat is open)  &at=seconds into the phase  &hold (freeze the clock)  &speed=2 (live mode)
 // window.preview has the ui, the room, a log of everything the UI reported, and `go(phase)`.
 import { UI } from '../src/ui/UI.js';
 import { BOT_LEVELS, LAST_CALL_MS, PHASES, POINTS, rollItem } from '../src/net/protocol.js';
@@ -68,6 +68,11 @@ const log = [];
 const player = (id) => people.find((p) => p.id === id);
 const send = () => ui.race.room(structuredClone(room), { me, now, courses: COURSES, invite: 'https://aero.example/#KITE' });
 
+const LINES = [[1, 'hey! first time on this one?'], [3, 'yep, go easy on us'], [me, 'Neon is the best map, trust me'], [2, 'gg'], [4, 'who took my relic'],
+  [3, 'that was me, sorry, not sorry. I will do it again as soon as I get the chance'], [1, 'one more?'], [5, 'WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW']];
+let lineNumber = 0;
+const say = (id, text) => { const p = player(id); if (p) ui.race.say([{ n: ++lineNumber, id, name: p.name, color: p.color, text }]); };
+
 const profile = { name: NAMES[1], color: 0 };
 let home = { profile, link: 'online', error: null, code: null };
 const REPLY = {
@@ -82,6 +87,7 @@ const REPLY = {
   start: () => go('draw'),
   leave: () => { running = false; ui.race.close(); },
   emote: ({ index }) => ui.race.emote(me, index),
+  chat: ({ text }) => say(me, text),
   watch: ({ step }) => { const ids = race.order.filter((id) => id !== me); race.watching = ids[(ids.indexOf(race.watching) + step + ids.length) % ids.length]; },
 };
 
@@ -194,6 +200,7 @@ function chatter() {
     if (i % 3 === 1) at(8 + i, () => { p.vote = 5; });
   });
   at(5, () => ui.race.emote(1, 0));
+  LINES.slice(0, 4).forEach(([id, text], i) => at(2 + i * 2.5, () => say(id, text)));
 }
 
 let STILL = null;
@@ -212,7 +219,7 @@ const open = {
   home: () => {
     open.title();
     home = { ...home, link: params.get('link') || 'online', error: has('error') ? 'That room is full' : null, code: params.get('code') };
-    document.querySelector('.to-race').click();
+    document.querySelector('[data-act="race-open"]').click();
   },
   lobby: () => { vote(5, 5, 7, 5, 6, 1, 7, 5); if (has('level')) vote(5, 7, 5, 7, 6, null, 1); if (has('fresh')) vote(); go('lobby', into(6)); },
   draw: () => { vote(5, 5, 7, 5, 6, 1, 7, 5); room.map = 5; go('draw', into(0)); },
@@ -246,7 +253,9 @@ let sky = params.get('bg') || 'bright';
 paint(sky);
 addEventListener('resize', () => paint(sky));
 open[screen]();
+if (screen !== 'live') for (const [id, text] of LINES.slice(0, number('chat', 5))) say(id, text);
+if (has('talk')) ui.race.chat.open();
 if (has('hold')) frozen = now();
 requestAnimationFrame(frame);
 
-window.preview = { ui, room, log, race, go, send, open, people, now, advance, paint: (name) => paint((sky = name)), pause: () => ui.showPause({ race: true }), set still(v) { STILL = v; }, get still() { return STILL; } };
+window.preview = { ui, room, log, say, race, go, send, open, people, now, advance, paint: (name) => paint((sky = name)), pause: () => ui.showPause({ race: true }), set still(v) { STILL = v; }, get still() { return STILL; } };

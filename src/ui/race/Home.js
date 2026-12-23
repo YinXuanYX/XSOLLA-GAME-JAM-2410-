@@ -5,7 +5,7 @@ import { colourOf, tick } from './art.js';
 const LINK = { connecting: 'Connecting', online: 'Online', offline: 'No connection' };
 const PLAY = ['quick', 'create', 'join'];
 
-// Where a player picks a name and a colour and finds a race. It is the third view of the title screen.
+// The ways into a lobby, and the name and colour everyone there will see. It is the third view of the title screen.
 export class Home {
   #emit;
   #given = {};
@@ -17,27 +17,27 @@ export class Home {
     this.el.className = 'race-home';
     this.el.innerHTML = `
       <div class="scrim race-home-scrim"></div>
-      <section class="find" aria-label="Find a race">
-        <button class="quick" data-act="race-quick">${keycap('Enter')}<span>Quick race</span></button>
-        <p class="find-line">Up to eight people. Bots fill the grid when there are fewer.</p>
-        <p class="find-error" role="alert"></p>
-        <div class="friends">
-          <h3>With friends</h3>
-          <button class="entry" data-act="race-create">Create a room</button>
-          <div class="join">
-            <label class="field code"><span class="field-label">Join with a code</span>
-              <input type="text" name="code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="Room code, four letters">
+      <section class="find" aria-label="Custom lobby">
+        <h2>Custom lobby</h2>
+        <p class="find-line">Race up to eight people. Bots fill the empty seats.</p>
+        <div class="doors">
+          <button class="door door-create" data-act="race-create"><b>Create</b><span>Open a lobby and share its code with friends.</span></button>
+          <div class="door door-join"><b>Join</b>
+            <label class="field code"><span class="field-label">Type a friend's code</span>
+              <input type="text" name="code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="Lobby code, four letters">
               <span class="code-boxes" aria-hidden="true">${'<i></i>'.repeat(CODE_LENGTH)}</span></label>
             <button class="link" data-act="race-join"><span>Join</span></button>
           </div>
+          <button class="door door-quick" data-act="race-quick"><b>Quick join</b><span>No code? Race whoever is online right now.</span></button>
         </div>
+        <p class="find-error" role="alert"></p>
       </section>
       <section class="you" aria-label="You">
         <label class="field name"><span class="field-label">Your name</span>
           <input type="text" name="name" maxlength="${NAME_LENGTH}" autocomplete="off" spellcheck="false" enterkeyhint="done"></label>
-        <p class="field-label swatch-label">Your colour <b></b></p>
+        <div class="tint"><p class="field-label swatch-label">Your colour <b></b></p>
         <div class="swatches" role="radiogroup" aria-label="Your colour">${COLORS.map(({ id, name }) =>
-          `<button class="swatch" role="radio" data-act="race-colour" data-colour="${id}" aria-label="${name}" style="--c:${colourOf(id)}"><i>${tick()}</i></button>`).join('')}</div>
+          `<button class="swatch" role="radio" data-act="race-colour" data-colour="${id}" aria-label="${name}" style="--c:${colourOf(id)}"><i>${tick()}</i></button>`).join('')}</div></div>
       </section>
       <footer class="race-home-foot"><button class="link" data-act="race-close">${keycap('Esc')}<span>Back</span></button><p class="link-state" role="status"></p></footer>`;
     const $ = (selector) => this.el.querySelector(selector);
@@ -99,7 +99,7 @@ export class Home {
   // Nothing is under way any more: a room opened, or the player went back.
   rest() { this.#busy(null); }
 
-  get first() { return this.el.querySelector(this.$code.value.length === CODE_LENGTH ? '[data-act="race-join"]' : '.quick'); }
+  get first() { return this.el.querySelector(this.$code.value.length === CODE_LENGTH ? '[data-act="race-join"]' : '.door-create'); }
   get items() { return [...this.el.querySelectorAll('button, input')]; }
 
   #busy(action) {

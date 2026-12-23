@@ -170,6 +170,7 @@ export class RaceMode {
       }
       case 'gate': return this.#gate(m);
       case 'finish': return this.#arrived(m);
+      case 'chat': if (this.room && ui.race.say(m.lines)) audio.uiMove(); return;
       case 'emote': if (EMOTES[m.index]) { ui.race.emote(m.id, m.index); if (m.id !== this.id) audio.uiMove(); } return;
     }
   }
@@ -526,7 +527,7 @@ export class RaceMode {
     if (id === this.id) {
       ui.race.callout({ title: ORDINAL[place] ?? `${place}th`, line: `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`, tone: place <= 3 ? 'good' : 'info' });
     } else if (first && this.stage === 'race' && !this.finished) {
-      ui.race.callout({ title: `${this.#name(id)} is home`, line: '30 seconds left', tone: 'info' });
+      ui.race.callout({ title: `${this.#name(id)} finished`, line: '30 seconds left', tone: 'info' });
       audio.lastCall();
     }
   }
