@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { detailTexture } from '../../../render/textures.js';
 import { rng } from '../../setpieces/util.js';
+import { made } from '../../../core/made.js';
 
 const N = 256;
-let kit = null;
 
 const texture = (data, type = THREE.UnsignedByteType) => {
   const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat, type);
@@ -16,11 +16,9 @@ const texture = (data, type = THREE.UnsignedByteType) => {
   return t;
 };
 
-let relief = null;
 // The game's detail texture has 256 steps, and up close a tall bump made from it shows them as contour lines.
 // This is the same pattern averaged down to finer numbers. R broad noise, G cracks, B grain.
-export function reliefTexture() {
-  if (relief) return relief;
+export const reliefTexture = () => made('relief', () => {
   const { data, width } = detailTexture().image, out = new Uint16Array(N * N * 4), k = width / N;
   let read = Float32Array.from({ length: N * N * 3 }, (_, i) => {
     const c = i % 3, n = (i - c) / 3, x = (n % N) * k, y = Math.floor(n / N) * k;
@@ -37,14 +35,13 @@ export function reliefTexture() {
     read = next;
   }
   for (let i = 0; i < N * N; i++) for (let c = 0; c < 3; c++) out[i * 4 + c] = THREE.DataUtils.toHalfFloat(read[i * 3 + c]);
-  return (relief = texture(out, THREE.HalfFloatType));
-}
+  return texture(out, THREE.HalfFloatType);
+});
 
 // Two tiling textures drawn from the same small sea.
 // waves: slope x, slope z, and their squares, so mip levels keep how rough the averaged water was.
 // light: R the caustic web that sea focuses on its floor, G height, B lacy foam.
-export function tiles() {
-  if (kit) return kit;
+export const tiles = () => made('sea tiles', () => {
   const r = rng(77), height = new Float32Array(N * N), sx = new Float32Array(N * N), sz = new Float32Array(N * N), wave = new Float32Array(N * 3);
   for (let i = 0; i < 110; i++) {
     const k = 2 + 34 * r() ** 1.7, a = (r() - 0.5) * 2.5 + (r() < 0.12 ? Math.PI * 0.6 : 0), kx = Math.round(Math.cos(a) * k), kz = Math.round(Math.sin(a) * k), long = Math.hypot(kx, kz);
@@ -94,16 +91,14 @@ export function tiles() {
     const foam = Math.max(0, 1 - (d2 - d1) * 3.4) ** 1.4 * 0.75 + Math.max(0, 1 - d1 * 2.6) * 0.35;
     light.set([byte(web[at] / 4 / 5), byte(height[at] * rise / 6 + 0.5), byte(foam), 255], at * 4);
   }
-  return (kit = { waves: texture(slopes), light: texture(light), slopes, web: light });
-}
+  return { waves: texture(slopes), light: texture(light), slopes, web: light };
+});
 
-let small = null;
 // Everything the sea needs on Low, in one read: slopes, foam lace, caustic light.
-export function smallTile() {
-  if (small) return small;
+export const smallTile = () => made('sea tile low', () => {
   const { slopes, web } = tiles(), out = new Uint8Array(N * N * 4);
   for (let i = 0; i < N * N; i++) out.set([slopes[i * 4], slopes[i * 4 + 1], web[i * 4 + 2], web[i * 4]], i * 4);
-  small = texture(out);
+  const small = texture(out);
   small.anisotropy = 1;
   return small;
-}
+});

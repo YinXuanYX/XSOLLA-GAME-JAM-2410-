@@ -4,6 +4,7 @@ import { COLORS } from '../core/constants.js';
 import { surface } from '../render/surfaces.js';
 import { join, crease } from './shapes.js';
 import { damp } from '../core/noise.js';
+import { made } from '../core/made.js';
 
 const RED = new THREE.Color(COLORS.LEFT), BLUE = new THREE.Color(COLORS.RIGHT), GOLD = new THREE.Color(COLORS.GOLD);
 export const sideColor = (side) => (side === 'left' ? RED : side === 'both' ? GOLD : BLUE);
@@ -93,7 +94,7 @@ export class Gates {
     this.group = new THREE.Group();
     const rings = level.gates.flatMap((gate, index) => [gate, ...gate.also].map(({ position, radius }) => ({ gate, index, position, radius })));
     const n = rings.length + 1;
-    this.shapes = [false, true].map((simple) => ({ frame: gateFrame(simple), rotor: gateRotor(simple) }));
+    this.shapes = [false, true].map((simple) => made(`gate ${simple}`, () => ({ frame: gateFrame(simple), rotor: gateRotor(simple) })));
     this.frames = new THREE.InstancedMesh(this.shapes[0].frame, surface('gold', true), n);
     this.rotors = new THREE.InstancedMesh(this.shapes[0].rotor, new THREE.MeshBasicMaterial(), n);
     this.rotors.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
