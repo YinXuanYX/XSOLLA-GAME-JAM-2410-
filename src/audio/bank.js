@@ -26,6 +26,7 @@ const rendered = new Map();
 const waiting = [];
 let worker = null;
 let warm = true;
+let over = false;
 
 function settle() {
   warm = true;
@@ -43,6 +44,7 @@ export function warmUp() {
   warm = false;
   worker.onmessage = ({ data }) => {
     if (data.done) {
+      over = true;
       worker.terminate();
       return;
     }
@@ -50,6 +52,7 @@ export function warmUp() {
     if (data.name === ESSENTIAL.at(-1)) settle();
   };
   worker.onerror = () => {
+    over = true;
     worker.terminate();
     settle();
   };
@@ -77,6 +80,17 @@ export class Bank {
       this.entries.set(name, entry);
     }
     return entry;
+  }
+
+  // Moves the finished samples over one at a time. A long one takes a few milliseconds on a phone,
+  // which should not fall on the moment the hook lands. The first copy is dropped, so nothing is kept twice.
+  stock() {
+    const name = RENDER_ORDER.find((n) => rendered.has(n));
+    if (name) {
+      this.get(name);
+      rendered.delete(name);
+    }
+    if (name || !over) setTimeout(() => this.stock(), 60);
   }
 
   // The nearest recorded pitch, with the playback rate that lands exactly on `midi`.
