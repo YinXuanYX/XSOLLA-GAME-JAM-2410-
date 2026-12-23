@@ -1,0 +1,65 @@
+// A name, a look, best runs and an account that only live in the page, for dev/ui.html. The names and runs are kept by the
+// game's own code. Only the server is pretend.
+//   &as=guest|in|asking|back|lost|cut|none|failed|ended   how the account stands. back: signed in and asking. cut: signed in without a line
+//   &rows=0..100  &mine=3|400|0 (not on it)   the leaderboard   &wait=ms or never (how slow it is)   &mute (it does not answer)
+//   &fresh (no runs yet)   &duo=0 (wears one colour)   &long (long names)
+import { Profile } from '../src/game/profile.js';
+import { Save, slotOf } from '../src/game/save.js';
+import { CRESTS, SCARVES, SKINS } from '../src/net/looks.js';
+
+export const AS = {
+  guest: ['out'], in: ['in', 'p3'], asking: ['asking'], back: ['asking', 'p3'], lost: ['lost'], cut: ['lost', 'p3'], none: ['none'], failed: ['out', null, 'google'], ended: ['out', null, 'ended'],
+};
+const NAMES = ['Kestrel', 'Mango Fox', 'Swift Heron', 'Rowdy Otter', 'Lynx', 'Tiny Comet', 'Quiet Gecko', 'Salty Pilot', 'Brave Kite', 'Stormy Falcon', 'Sleepy Mango', 'Lucky Lynx'];
+const LONG = ['WWWWWWWWWWWWWW', 'Maximilian Wmm', 'Jörg-Åke 1234', 'Mmmmmmmmmmmmmm'];
+const BEST = { 1: [36.42, 'gold'], '2b': [63.08, 'silver'], 4: [5230, 'author'], 5: [51.9, 'gold'], 6: [55.11, 'silver'], 8: [62.77, 'bronze'], 9: [49.31, 'gold'], 10: [58.02, 'silver'] };
+const box = (first) => { const kept = new Map(Object.entries(first)); return { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) }; };
+
+class Pretend {
+  #ears = new Set();
+  calls = [];
+
+  constructor({ profile, save, courses, params }) {
+    const [state, id = null, why = null] = AS[params.get('as')] ?? AS.guest;
+    Object.assign(this, { profile, save, courses, state, id, why, rows: Number(params.get('rows') ?? 8), mine: Number(params.get('mine') ?? 3), wait: Number(params.get('wait') ?? 0), mute: params.has('mute'), names: params.has('long') ? LONG : NAMES });
+  }
+
+  listen(ear) { this.#ears.add(ear); }
+  tell(what) { for (const ear of this.#ears) ear(what); }
+  become(as) { [this.state, this.id = null, this.why = null] = AS[as]; this.tell('state'); if (as === 'in') this.tell('places'); }
+  after(ms, run) { return new Promise((done) => setTimeout(() => done(run()), ms)); }
+
+  get of() { return Math.max(this.rows, this.mine); }
+  placeOf(course) { return this.id && this.mine && this.save.records[slotOf(course)] ? { place: this.mine, of: this.of } : null; }
+
+  signIn(place) { this.calls.push(['signIn', place]); return this.after(250, () => { this.become('asking'); return this.after(250, () => this.become('in')); }); }
+  signOut() { this.calls.push(['signOut']); this.become('guest'); return this.after(0, () => {}); }
+  erase() { this.calls.push(['erase']); return this.after(200, () => { if (this.mute) return false; this.become('guest'); return true; }); }
+  // The line comes back unless it is mute.
+  sync() { this.calls.push(['sync']); return this.after(200, () => { if (!this.mute && this.state === 'lost') this.become(this.id ? 'in' : 'guest'); }); }
+
+  board(course) {
+    this.calls.push(['board', course.id]);
+    if (!Number.isFinite(this.wait)) return new Promise(() => {});
+    return this.after(this.wait, () => (this.mute || this.state !== 'in' ? null : this.answer(course)));
+  }
+
+  answer(course) {
+    const mine = this.save.records[slotOf(course)] ? this.mine : 0, best = mine ? this.save.records[slotOf(course)].best : course.endless ? 5230 : 40;
+    const value = (place) => (course.endless ? best + (mine - place) * 311 : best + (place - mine) * 0.83);
+    const rows = Array.from({ length: Math.min(100, this.rows) }, (_, i) => {
+      const me = i + 1 === mine, { name, look, color } = this.profile;
+      return { place: i + 1, id: me ? this.id : `x${i}`, value: value(i + 1), at: 1.8e12, ...(me ? { name, look, color }
+        : { name: this.names[i % this.names.length], color: (i * 5 + 2) % 8, look: { skin: SKINS[(i * 3 + 7) % 8].id, crest: CRESTS[(i * 2 + 4) % 7].id, scarf: SCARVES[i % 6].id, duo: i % 3 === 0 } }) };
+    });
+    return { rows, me: mine ? { place: mine, value: best } : null, of: this.of };
+  }
+}
+
+export function makeOwners(params, courses) {
+  const color = 1, look = { skin: 'midnight', crest: 'horns', scarf: 'checks', duo: params.get('duo') !== '0' };
+  const records = params.has('fresh') ? {} : Object.fromEntries(Object.entries(BEST).map(([slot, [best, medal]]) => [slot, { best, medal, splits: [], ghost: [0, 0, 0] }]));
+  const profile = new Profile(box({ 'soar.racer': JSON.stringify({ name: params.has('long') ? 'Mmmmmmmmmmmmmm' : 'Swift Heron', color, look }) }));
+  const save = new Save(box({ 'soar.v5': JSON.stringify({ settings: {}, records }) }));
+  return { profile, save, courses, account: new Pretend({ profile, save, courses, params }) };
+}
