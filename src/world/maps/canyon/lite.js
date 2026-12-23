@@ -7,6 +7,7 @@ import { AIR } from '../lagoon/paint.js';
 import { crude } from '../lagoon/sdf.js';
 import { paint } from './craft.js';
 import { chunk } from './land.js';
+import { rock } from './rock.js';
 
 // Low and Ultra Low. Light, haze and the colours of the beds are worked out per corner, and the one texture read lays
 // the bands of the stone over them. Land further off than NEAR comes from one merged, crude copy.
@@ -125,4 +126,6 @@ const lump = (seed, x, y, z, r, [a, b, c]) => {
 };
 const GOLD = [0.62, 0.38, 0.04], SAGE = [0.27, 0.27, 0.15], OLIVE = [0.17, 0.19, 0.07];
 const tree = (seed) => mergeGeometries([paint(new THREE.CylinderGeometry(0.22, 0.42, 6.5, 5, 1, true).translate(0, 3.2, 0), [0.24, 0.17, 0.11]), lump(seed, 0, 8.2, 0, 3.6, GOLD), lump(seed + 3, 2.1, 7.2, 0.8, 2.4, GOLD), lump(seed + 5, -1.6, 7.0, -1.5, 2.5, GOLD)]);
-export const PLANTS = { treeA: () => tree(1), treeB: () => tree(2), treeC: () => tree(4), bushA: () => lump(3, 0, 0.55, 0, 1.55, SAGE), bushB: () => lump(8, 0, 0.55, 0, 1.55, OLIVE) };
+// One shape for each sort of thing, so a whole canyon of them is three draws.
+export const PLANTS = { tree: () => tree(1), bush: () => mergeGeometries([lump(3, 0, 0.5, 0, 1.35, SAGE), lump(8, 0.9, 0.3, 0.5, 0.9, OLIVE)]) }, ROCK = { rock: () => rock(3, 1) };
+export const sorted = (list, name) => list.map(([kind, e]) => [name ?? (kind.startsWith('tree') ? 'tree' : 'bush'), e]);

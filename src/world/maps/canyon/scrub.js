@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { surface } from '../../../render/surfaces.js';
 import { noise3, rng, smoothstep } from '../../../core/noise.js';
 import { land } from './land.js';
-import { DAM_AT, FINISH_AT, beside, gorge, track } from './route.js';
+import { rock } from './rock.js';
+import { DAM_AT, FINISH_AT, beside, track } from './route.js';
 
 // What grows here and what has fallen down. Cottonwoods turn gold along the water, junipers hold on to the ledges,
 // sage covers the sand.
@@ -65,22 +66,6 @@ export function sow() {
   return (sown = { plants, stones });
 }
 
-// A block that has come off a cliff: flat faces, corners knocked off.
-export function rock(seed, detail = 2) {
-  const r = rng(seed * 91), g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, v = new THREE.Vector3(), cuts = Array.from({ length: 9 }, () => [new THREE.Vector3(r() - 0.5, (r() - 0.5) * 0.9, r() - 0.5).normalize(), 0.52 + 0.34 * r()]);
-  const wide = 1.05 + 0.5 * r(), flat = 0.62 + 0.25 * r();
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i);
-    for (const [n, d] of cuts) { const over = v.dot(n) - d; if (over > 0) v.addScaledVector(n, -over * 0.92); }
-    v.multiplyScalar(1 + 0.05 * noise3(v.x * 3 + seed, v.y * 3, v.z * 3));
-    p.setXYZ(i, v.x * wide, v.y * flat, v.z);
-  }
-  g.computeVertexNormals(); g.deleteAttribute('uv');
-  const c = new Uint8Array(p.count * 4); for (let i = 0; i < p.count; i++) c.set([150 + 100 * smoothstep(-0.6, 0.5, p.getY(i)), 255, 38, 0], i * 4);
-  g.setAttribute('color', new THREE.BufferAttribute(c, 4, true));
-  return g;
-}
-
 const _f = new THREE.Frustum(), _v = new THREE.Matrix4(), CHUNK = 60;
 export const ROCKS = { rock1: () => rock(3), rock2: () => rock(4), rock3: () => rock(5) };
 // Many small things, packed into one draw per shape from the chunks in view. `share` is how many of them and `reach` how
@@ -116,4 +101,3 @@ export class Pack {
 
   dispose() { for (const m of this.meshes) { m.geometry.dispose(); m.dispose(); } }
 }
-export { gorge };

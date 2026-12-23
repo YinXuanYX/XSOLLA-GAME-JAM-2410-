@@ -100,8 +100,8 @@ export class Burst {
       const g = gorgeOf(born + 4 + 14 * d), wide = RIVER.wall(g) * 0.92, side = (c * 2 - 1) * wide, t = age * life;
       gorge.at(g, _p); gorge.right(g, _r); gorge.tangent(g, _t);
       if (Math.abs(_p.x - eye.x) + Math.abs(_p.z - eye.z) > 1300) return null;
-      const on = t * (46 + 44 * b), up = 5 + 6 * a + (6 + 17 * d) * t - 7.5 * t * t;
-      return { x: _p.x + _r.x * side + _t.x * on, y: Math.max(4 + 5 * a, up), z: _p.z + _r.z * side + _t.z * on, size: 5 + 9 * age + 5 * b, age, alpha: 0.62 * Math.min(1, age * 7) * (1 - age) ** 1.1, sun: 1 };
+      const on = t * (46 + 44 * b), up = 4 + 5 * a + (5 + 12 * d) * t - 7.5 * t * t;
+      return { x: _p.x + _r.x * side + _t.x * on, y: Math.max(4 + 5 * a, up), z: _p.z + _r.z * side + _t.z * on, size: 4.5 + 7.5 * age + 4 * b, age, alpha: 0.55 * Math.min(1, age * 7) * (1 - age) ** 1.1, sun: 1 };
     });
 
     this.mist.update(pipeline, ([a, b, c, d], i, n) => {

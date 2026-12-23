@@ -1,3 +1,3 @@
 import { fields } from './bot-field.mjs';
 
-await fields([5, 6, 7]);
+await fields([5, 6, 7, 8]);

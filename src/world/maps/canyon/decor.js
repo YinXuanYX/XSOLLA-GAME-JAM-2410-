@@ -5,7 +5,7 @@ import { CloudDome } from '../lagoon/sky.js';
 import { Burst } from './burst.js';
 import { lightLand } from './daylight.js';
 import { farButtes, farPlaces } from './distance.js';
-import { LiteLand, PLANTS } from './lite.js';
+import { LiteLand, PLANTS, ROCK, sorted } from './lite.js';
 import look from './look.js';
 import { mesaTop } from './mesa.js';
 import { Planes } from './planes.js';
@@ -17,8 +17,8 @@ import { Slot } from './slot.js';
 export function createDecor(level) {
   lightLand();
   const root = new Group(), fx = new Group(), sky = new CloudDome(), mesa = new Mesh(mesaTop(), surface('sandstone')), far = farButtes();
-  const river = new River(level), burst = new Burst(level), planes = new Planes(level), slot = new Slot(level), scree = new Pack(sow().stones, ROCKS, 'sandstone', (q) => ({ reach: q.light ? 110 : q.grass < 1 ? 190 : 300, share: q.flat ? 0.12 : q.light ? 0.28 : 1 })), parts = [sky, river, burst, planes, slot, scree];
-  let jungle = null, lite = null, lumps = null, light = false, shadow = null;
+  const river = new River(level), burst = new Burst(level), planes = new Planes(level), slot = new Slot(level), scree = new Pack(sow().stones, ROCKS, 'sandstone', (q) => ({ reach: q.grass < 1 ? 190 : 300, share: 1 })), parts = [sky, river, burst, planes, slot];
+  let jungle = null, lite = null, low = [], light = false, shadow = null;
   mesa.matrixAutoUpdate = false;
   root.add(sky.root, mesa, burst.root, planes.root, scree.root, ...far);
   fx.add(river.root, slot.fx, burst.fx, planes.fx);
@@ -29,10 +29,12 @@ export function createDecor(level) {
       if (!light && !jungle) { jungle = new Jungle(sow().plants, { tone: TONE, dress, rooms: false }); root.add(jungle.root); }
       if (light && !lite) {
         lite = new LiteLand(level, farPlaces());
-        lumps = new Pack(sow().plants, PLANTS, 'enamel', (p) => ({ reach: p.flat ? 170 : 250, share: p.flat ? 0.10 : 0.24 }));
-        root.add(lite.root, lumps.root);
+        low = [new Pack(sorted(sow().plants), PLANTS, 'enamel', (p) => ({ reach: p.flat ? 170 : 230, share: p.flat ? 0.10 : 0.22 })), new Pack(sorted(sow().stones, 'rock'), ROCK, 'sandstone', (p) => ({ reach: 110, share: p.flat ? 0.10 : 0.22 }))];
+        root.add(lite.root, ...low.map((pack) => pack.root));
       }
-      if (lite) { lite.root.visible = lumps.root.visible = light; if (light) { lite.setQuality(q); lumps.setQuality(q); } }
+      for (const part of lite ? [lite, ...low] : []) { part.root.visible = light; if (light) part.setQuality(q); }
+      scree.root.visible = !light;
+      if (!light) scree.setQuality(q);
       for (const mesh of far) mesh.visible = !light;
       if (jungle) { jungle.root.visible = !light; if (!light) jungle.setQuality(q); }
       for (const part of parts) part.setQuality(q);
@@ -44,8 +46,8 @@ export function createDecor(level) {
       burst.update(run, camera, pipeline);
       planes.update(run, camera, pipeline, time);
       slot.update(run, camera, pipeline, time);
+      if (light) { for (const pack of low) pack.update(camera); return; }
       scree.update(camera);
-      if (light) return lumps.update(camera);
       if (pipeline.quality.shadow) { shadow ??= pipeline.sun.shadow.clone(); shadow.camera.copy(pipeline.sun.shadow.camera); shadow.updateMatrices(pipeline.sun); }
       jungle.update(camera, pipeline.quality.shadow ? shadow.getFrustum() : null);
     },
@@ -53,7 +55,7 @@ export function createDecor(level) {
       for (const part of parts) part.dispose();
       jungle?.dispose();
       lite?.dispose();
-      lumps?.dispose();
+      for (const pack of [scree, ...low]) pack.dispose();
       for (const mesh of far) mesh.dispose();
     },
   };

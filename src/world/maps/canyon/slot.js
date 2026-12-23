@@ -74,6 +74,7 @@ export class Slot {
         gl_FragColor = vec4(applyAir(c, cameraPosition, vW - cameraPosition), body * 0.66 * smoothstep(300.0, 160.0, distance(cameraPosition, vW)));
       }`);
     this.beams.renderOrder = 4;
+    this.count = beams.length;
     this.dust = new Puffs(150, [1.0, 0.62, 0.36]);
     this.foot = falls.filter((_, i) => i % 2 === 0).map(({ to }) => to);
     this.devils = level.pads.filter((q) => q.kind === 'devil');
@@ -82,6 +83,7 @@ export class Slot {
 
   setQuality(q) {
     this.dust.setQuality(q);
+    this.beams.geometry.instanceCount = Math.ceil(this.count * (q.flat ? 0.22 : q.light ? 0.4 : 1));
     for (const { material } of [this.beams]) if (Boolean(material.defines.SOFT) !== !q.light) { if (q.light) delete material.defines.SOFT; else material.defines.SOFT = 1; material.needsUpdate = true; }
   }
 

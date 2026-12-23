@@ -24,8 +24,8 @@ export class Puffs {
         void main() {
           vec4 c = viewMatrix * vec4(aAt.xyz, 1.0); float a = aMood.y * 6.283 + aMood.x * 0.6, s = sin(a), k = cos(a);
           vQ = position.xy; vMood = aMood; vSize = aAt.w; vec2 q = mat2(k, s, -s, k) * position.xy; vW = aAt.xyz;
-          // A puff right in front of the eye would only be a grey sheet.
-          vMood.z *= smoothstep(aAt.w * 0.5, aAt.w * 2.2, -c.z);
+          // Whoever flies through the cloud still has to see where they are going.
+          vMood.z *= smoothstep(aAt.w * 1.2, aAt.w * 1.2 + 34.0, -c.z);
           gl_Position = projectionMatrix * (c + vec4(q * aAt.w, 0.0, 0.0)); if (vMood.z < 0.004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         }`,
       fragmentShader: /* glsl */ `
@@ -40,7 +40,7 @@ export class Puffs {
           #endif
           // Thick puffs are brightest on the side of the sun, and glow when it stands behind them.
           vec3 ray = vW - cameraPosition; float mu = max(dot(normalize(ray), uSunDir), 0.0), top = 0.62 + 0.5 * vQ.y * 0.6 + (n.r - 0.5) * 0.9;
-          vec3 c = uTint * (uSunCol * (0.14 * clamp(top, 0.0, 1.4) + 0.30 * pow(mu, 6.0)) * vMood.w + mix(uHorizon, uMid, 0.55) * 0.52);
+          vec3 c = uTint * (uSunCol * (0.14 * clamp(top, 0.0, 1.4) + 0.16 * pow(mu, 6.0)) * vMood.w + mix(uHorizon, uMid, 0.55) * 0.52);
           gl_FragColor = vec4(applyAir(c, cameraPosition, ray), a);
         }`,
     }));
