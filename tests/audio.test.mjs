@@ -7,7 +7,7 @@ import { SOUNDS, TRACKS } from '../src/audio/library.js';
 import { Music } from '../src/audio/music.js';
 import { gateNote, keyAt, moteNote } from '../src/audio/scale.js';
 
-const PLACES = ['menu', 'dawn', 'storm', 'night', 'neon', 'ember', 'tide', 'cosmos', 'gorge'];
+const PLACES = ['menu', 'dawn', 'storm', 'night', 'neon', 'ember', 'tide', 'cosmos', 'gorge', 'clock'];
 const KEYS = Array.from({ length: 12 }, (_, key) => key);
 // The five notes of a major pentatonic, written out by hand: C D E G A.
 const inKey = (key, midi) => [0, 2, 4, 7, 9].includes((midi - key + 120) % 12);
@@ -18,7 +18,7 @@ const CALLS = [
   ['update', NaN, { speed: NaN, state: 'nonsense' }], ['update', 0.016],
   ['hookFire', 'left'], ['hookHit', 'right', { sync: true }], ['hookHit', 'left'], ['hookRelease', 'left', 40],
   ['gate', 0, 10], ['mote', 3], ['burst'], ['nearMiss', 0.5], ['crash'], ['fall'], ['respawn'], ['finish', 'gold'],
-  ['thunder', 0.5, 400], ['uiMove'], ['uiSelect'], ['count', 3], ['count', 0], ['launch'], ['tow'], ['slingshot'], ['relic'], ['drawTick', 0.5],
+  ['thunder', 0.5, 400], ['toll', 300], ['uiMove'], ['uiSelect'], ['count', 3], ['count', 0], ['launch'], ['tow'], ['slingshot'], ['relic'], ['drawTick', 0.5],
   ['item', 'gale'], ['useItem', 'bolt', 0.4], ['struck', 'bolt'], ['blocked'], ['hit'], ['place', true], ['place', false], ['lastCall'], ['podium', 1], ['podium'],
 ];
 
@@ -26,7 +26,7 @@ const ITEMS = ['gale', 'bolt', 'pulse', 'ward'];
 const EFFECTS = [
   ...['left', 'right', undefined].flatMap((side) => [['hookFire', side], ['hookHit', side, true], ['hookHit', side, false], ...[0, 80, NaN].map((speed) => ['hookRelease', side, speed])]),
   ['gate', 0, 12], ['gate', 11, 12], ['gate', NaN, 0], ['mote', 0], ['mote', 1e6], ['burst'], ['nearMiss', 1], ['nearMiss', NaN], ['crash'], ['fall'], ['respawn'],
-  ['thunder', 0, 100], ['thunder', 2, 1500], ['thunder', NaN, NaN], ['uiMove'], ['uiSelect'], ['cheer', 0.5],
+  ['thunder', 0, 100], ['thunder', 2, 1500], ['thunder', NaN, NaN], ['toll', 0], ['toll', 9000], ['toll', NaN], ['uiMove'], ['uiSelect'], ['cheer', 0.5],
   ...[3, 2, 1, 0, NaN].map((n) => ['count', n]), ['launch'], ['tow'], ['slingshot'], ['relic'], ['blocked'], ['hit'], ['place', true], ['place', false], ['lastCall'],
   ...[0, 0.5, 1, 7, NaN].map((progress) => ['drawTick', progress]),
   ...[...ITEMS, 'unknown', undefined].flatMap((kind) => [['item', kind], ['struck', kind], ...[0, 0.5, 1, -3, undefined].map((near) => ['useItem', kind, near])]),

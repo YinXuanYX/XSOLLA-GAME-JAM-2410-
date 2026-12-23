@@ -119,6 +119,8 @@ export function rock(k, zone) {
   const inside = (i, j) => i >= 0 && j >= 0 && i < nx && j < nz && deep[at(i, j)] > 0 && deep[at(i + 1, j)] > 0 && deep[at(i, j + 1)] > 0 && deep[at(i + 1, j + 1)] > 0;
   const low = (n) => [px[n], ground, pz[n]], up = (n) => [px[n], top[n], pz[n]];
   const slope = (n) => { const w = nx + 1, l = top[n - 1] ?? top[n], r = top[n + 1] ?? top[n], b = top[n - w] ?? top[n], f = top[n + w] ?? top[n], s = 1 / (2 * CELL); return [(l - r) * s, 1, (b - f) * s]; };
+  // Halfway up a cliff the rock swells outwards, the same way for every face that meets there, so no corner gapes.
+  const waist = (n) => { const w = nx + 1, gx = (deep[n - 1] ?? deep[n]) - (deep[n + 1] ?? deep[n]), gz = (deep[n - w] ?? deep[n]) - (deep[n + w] ?? deep[n]), l = 3.5 / (Math.hypot(gx, gz) || 1); return [px[n] + gx * l, (ground + top[n]) / 2 + 3, pz[n] + gz * l]; };
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     if (!inside(i, j)) continue;
     const a = at(i, j), b = at(i + 1, j), c = at(i + 1, j + 1), d = at(i, j + 1), q = [a, b, c, d].map(low), uv = q.map((p) => [p[0], p[2]]);
@@ -129,7 +131,7 @@ export function rock(k, zone) {
     k.quad([d, c, b, a].map(up), [d, c, b, a].map((n) => [px[n], pz[n]]), { normals: [d, c, b, a].map(slope) });
     // Cliffs where it ends.
     for (const [di, dj, m, n] of [[0, -1, a, b], [1, 0, b, c], [0, 1, c, d], [-1, 0, d, a]]) if (!inside(i + di, j + dj)) {
-      const mid = [px[m], px[n]].map((_, e) => { const o = [m, n][e]; return [px[o] - di * -3.5, (ground + top[o]) / 2 + 3, pz[o] - dj * -3.5]; });
+      const mid = [m, n].map(waist);
       k.quad([low(m), low(n), mid[1], mid[0]].reverse(), [[0, 0], [CELL, 0], [CELL, 8], [0, 8]].reverse()).quad([mid[0], mid[1], up(n), up(m)].reverse(), [[0, 8], [CELL, 8], [CELL, 16], [0, 16]].reverse());
     }
   }

@@ -60,6 +60,8 @@ export const SOURCES = {
   ...freesound(180328, 'Soft Wind Blowing', 'Aeonemi'),
   ...freesound(332438, 'Rotor done', 'cabled_mess'),
   ...freesound(253628, 'Compressors #2', 'KingBowser'),
+  ...freesound(57070, 'sorana bells_uno_casa', 'dADDoiT'),
+  ...freesound(234268, 'Old Clock Chimes', 'NightVoice'),
 
   ...instrument('VCSL', 'Idiophones/Struck Idiophones/Hand Chimes', 'sus_C4_r01_main', 'sus_E4_r01_main', 'sus_G#4_r01_main', 'sus_C5_r01_main', 'sus_E5_r01_main', 'sus_G#5_r01_main', 'sus_C6_r01_main'),
   ...instrument('VCSL', 'Idiophones/Struck Idiophones/Glockenspiel', 'glock_medium_G5_01', 'glock_medium_C6_01', 'glock_medium_G6_01'),
@@ -163,6 +165,9 @@ export const SOUNDS = {
   marimba: { notes: Object.fromEntries([[65, 'F3'], [72, 'C4'], [79, 'G4'], [89, 'F5'], [96, 'C6']].map(([midi, name]) => [midi, [[`Marimba_hit_Outrigger_${name}_med_01`, 0, 1.4, { hp: 90, fadeOut: 0.9 }]]])) },
   bell: { notes: { 66: [['chimes_F#3_p_rr1', 0, 4, { fadeOut: 2.6 }]] } },
 
+  // One stroke from a bell tower in Tuscany, slowed until the bell weighs forty tons.
+  toll: { loud: -11, takes: [[[57070, 1.06, 5.2, { rate: 0.46, hp: 40, fadeOut: 6 }], ['gong_2_f', 0.02, 3.4, { gain: -8, rate: 0.5, lp: 420, fadeOut: 4 }]]] },
+
   // What each place sounds like when you stand still in it.
   placeDawn: { loop: 9, cross: 1.2, loud: -20, takes: [[[427085, 3.9, 10.3, { hp: 200 }]]] },
   placeStorm: { loop: 9, cross: 1.2, loud: -20, takes: [[[427549, 5.8, 10.3, { hp: 80 }]]] },
@@ -172,6 +177,8 @@ export const SOUNDS = {
   placeTide: { loop: 8, cross: 1.4, loud: -20, takes: [[[372020, 18, 9.5, { hp: 80 }]]] },
   // A rotor close to the microphone and the upper hum of a cooling plant: the engines of a very big ship.
   placeCosmos: { loop: 9, cross: 1.2, loud: -20, takes: [[[332438, 0.8, 10.3], [253628, 6, 10.3, { gain: 12, hp: 230 }]]] },
+  // A wall clock over a hundred years old, slowed to the pace of a tower's, in the evening wind. The loop is three swings of its pendulum.
+  placeClock: { loop: 5.137, cross: 0.5, loud: -20, takes: [[[234268, 0.02, 3.4, { gain: 16, rate: 0.6, hp: 120 }], [180328, 0.1, 5.7, { gain: -9, hp: 60 }]]] },
 };
 
 // By mood. A track with `then` hands over to that one when it ends, the others start again.

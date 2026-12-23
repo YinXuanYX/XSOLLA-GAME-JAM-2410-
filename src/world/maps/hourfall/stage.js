@@ -142,6 +142,8 @@ export function distant(k) {
     T.feet(q, 0);
     for (const m of T.everyBay) q.within(m, (p) => T.bay(p, 0));
     for (const m of T.corners) q.within(m, (p) => T.corner(p, 0));
+    // Floors behind its windows, or it reads as a cage against the sky.
+    q.within(new Matrix4().makeTranslation(T.towerAt.x, 0, T.towerAt.z), (p) => { stone(p, [0.085, 0.080, 0.078]); p.turned([[2, T.FOOT + 8], [62, T.FOOT + 8], [62, T.TOP]], 24, { solid: false }); });
     q.within(new Matrix4().makeTranslation(T.towerAt.x, T.TOP, T.towerAt.z), (p) => { p.use(M.SLATE, { tint: [0.14, 0.15, 0.18], w: 2, h: 1.6 }); p.skin([[66, 0], [48, 30], [20, 95], [1, 190]].map(([r, y]) => ngon(r, 12).map(([x, z]) => [x, y, z]).reverse()), { solid: false }); });
     q.within(T.faceFrame(), (p) => T.face(p, 0));
   });

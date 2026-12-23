@@ -42,7 +42,7 @@ export function house(k, { w, d, floors, top, seed, roof = TILE, arcade = false 
     k.ghost((q) => q.face([-half, 0, 0], [half, 0, 0], [half, GROUND, 0], [-half, GROUND, 0], o));
   } else { stone(k, PALE, { w: 1.5, h: 0.62 }); k.face([-half, 0, 0], [half, 0, 0], [half, GROUND, 0], [-half, GROUND, 0], o); }
   panes(k, seed); k.wall(-half, 0, half, 0, GROUND, eave, { solid: true }); k.wall(half, -d, -half, -d, 0, eave, { solid: true });
-  wash(k, seed); k.face([half, 0, 0], [half, 0, -d], [half, eave, -d], [half, eave, 0], o).face([-half, 0, -d], [-half, 0, 0], [-half, eave, 0], [-half, eave, -d], o);
+  panes(k, seed + 0.4, 4.3); k.wall(half, 0, half, -d, 0, eave, o); k.wall(-half, -d, -half, 0, 0, eave, o);
   if (detail) {
     stone(k, PALE, { w: 1.8, h: 0.5 });
     k.brick(0, GROUND + 0.1, 0.16, w + 0.1, 0.42, 0.34).brick(0, eave - 0.25, 0.34, w + 0.3, 0.6, 0.7);

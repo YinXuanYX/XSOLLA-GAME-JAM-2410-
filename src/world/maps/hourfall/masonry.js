@@ -99,7 +99,7 @@ const BODY = /* glsl */ `
     // Still water in a canal. u runs across from the middle, v along it, so what it mirrors can be worked out: the house
     // fronts on the far quay, their lit windows, and the sky above them.
     float t = uClock.x; vec2 w = (texture2D(tDetail, vS * 0.045 + vec2(t * 0.010, t * 0.006)).rb - 0.5) * 0.10 + (texture2D(tDetail, vS * 0.19 - vec2(t * 0.016, t * 0.022)).rb - 0.5) * 0.07 * close;
-    vec3 m = normalize(n + T * w.x + B * w.y), r = reflect(v, m); float across = dot(r, T), along = dot(r, B), high = max(0.02, dot(r, n)), way = ((across > 0.0 ? 35.0 : -35.0) - vS.x) / (abs(across) < 0.02 ? 0.02 * sign(across + 1e-4) : across), y = way * high, x = vS.y + way * along;
+    vec3 m = normalize(n + T * w.x + B * w.y), r = reflect(v, m); float across = dot(r, T), along = dot(r, B), high = max(0.02, dot(r, n)), side = across > 0.0 ? 1.0 : -1.0, way = max(0.0, 35.0 - side * vS.x) / max(abs(across), 0.02), y = way * high, x = vS.y + way * along;
     float plot = floor(x / 15.5), k = h1(plot + step(0.0, across) * 41.0), eave = 17.0 + 9.0 * k, gable = eave + 8.0 * (1.0 - abs(fract(x / 15.5) - 0.5) * 2.0); vec3 sky = mix(uHorizon, uMid, 0.35) * 0.80;
     vec2 cell = vec2(x / 2.9, y / 3.9), id = floor(cell), g = fract(cell); float pane = smoothstep(0.22, 0.30, g.x) * smoothstep(0.78, 0.70, g.x) * smoothstep(0.18, 0.26, g.y) * smoothstep(0.84, 0.76, g.y) * step(y, eave), lit = step(h2(id + 5.0), 0.62) * uNight;
     vec3 front = (y > eave ? vec3(0.22, 0.085, 0.05) : washOf(k) * 0.42) * (uHorizon * 0.30 + 0.05); front = mix(front, vec3(0.02), pane * 0.8) + vec3(1.0, 0.60, 0.25) * pane * lit * 0.95 + washOf(k) * vec3(1.0, 0.5, 0.19) * exp(-y / 8.0) * 0.20 * uNight;

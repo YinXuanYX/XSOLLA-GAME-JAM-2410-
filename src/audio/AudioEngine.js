@@ -4,7 +4,7 @@ import { Effects } from './effects.js';
 import { Mixer } from './mixer.js';
 import { Music } from './music.js';
 
-const MOODS = ['menu', 'dawn', 'storm', 'night', 'neon', 'ember', 'tide', 'cosmos', 'gorge'];
+const MOODS = ['menu', 'dawn', 'storm', 'night', 'neon', 'ember', 'tide', 'cosmos', 'gorge', 'clock'];
 const FINALES = { author: 'triumph', gold: 'triumph', silver: 'success', bronze: 'arrival' };
 const PODIUM = ['triumph', 'success', 'arrival'];
 
@@ -202,6 +202,10 @@ export class AudioEngine {
 
   thunder(delaySeconds, distance) {
     this.effects?.thunder(delaySeconds, distance);
+  }
+
+  toll(distance) {
+    this.effects?.toll(distance);
   }
 
   count(n) {

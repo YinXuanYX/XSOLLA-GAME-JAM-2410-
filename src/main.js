@@ -527,6 +527,7 @@ function react(e) {
       break;
     case 'skim': if (live) ui.toast('Skimming', 'flow'); break;
     case 'swell': if (live && !e.plan?.toll) { audio.thunder(0, 900); chase.shake(0.45); ui.toast('Here it comes', 'warn'); } break;
+    case 'toll': if (live) { const away = state.level.track.at(e.plan.from, _v).distanceTo(p); audio.toll(away); if (away < 420) chase.shake(0.35 * (1 - away / 420)); } break;
     case 'toss': if (live) { audio.crash(); chase.shake(0.5); ui.toast('Thrown back up', 'warn'); } effects.spray(p, WHITE, { count: 50, speed: 20, size: 0.3, life: 0.8, gravity: 14, carry: _v.copy(v).multiplyScalar(0.4) }); break;
     case 'surf': if (live) { ui.toast(e.plan?.toll ? 'Riding the bell' : 'On the wave', 'flow'); chase.kick = 1; } break;
     case 'rapid':
