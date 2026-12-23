@@ -25,7 +25,7 @@ Every other map is somewhere vast. This one is somewhere you know, and it is onl
 - **Marbles** are `rides` of kind `marble`. `marbles.js` puts them on a line of their own, down the run in the loft, two steps at a time down the stairs and over the floors. `PACE` has their times. They have to be the medals the game gives, which come from the time of the flown line, so a new bake means new numbers. `tests/house.test.mjs` says which.
 - **Strings** are in `course.strings`. A lantern on a string hangs beside a plain one of the same colour, so nobody has to ride. Hook it and it runs away with you at up to 97 m/s for as long as you hold on. It takes a second to warm up, so a short tug is worth no more than any lantern. At the end, or when you let go after 0.9 s, it throws you on. Where a string leaves the line, the ring there has a second one on the string.
   - Where a lantern is on its string belongs to whoever holds it (`racer.zip`), so nobody pulls it away from anybody else.
-  - The best bots take all three and win about a second and a half. Weaker ones leave some out or lose their grip.
+  - The best bots take all three and are home three and a half seconds sooner. Weaker ones leave some out or lose their grip, and win a second.
 - **Things that throw you** are `pads` of kinds `drum`, `toaster` and `strings`. The sound follows the kind, and the piano plays in the key of the song.
 
 ## How it looks like that
