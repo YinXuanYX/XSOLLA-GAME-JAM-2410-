@@ -78,7 +78,7 @@ Then deploy with `RACE_DIR` set. The script copies the server, installs what it 
 DEPLOY_HOST=user@host DEPLOY_DIR=/var/www/site RACE_DIR=/opt/soar-race tools/deploy.sh
 ```
 
-Never deploy with a `server/google.json` in the folder: the script copies all of `server`, and other users of the host could read it there.
+A `server/google.json` in the folder is left out, because other users of the host could read it there. The keys have their own place, see below.
 
 A restart ends the races that are on. Logs are in `journalctl -u soar-race`, one line for each problem.
 

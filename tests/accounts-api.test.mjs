@@ -81,7 +81,7 @@ test('a body full of __proto__ is only data', async () => {
 test('settings keep their kind and their size', async () => {
   const ann = site.player(23), settings = { fov: 1e999, master: '0.5', invertY: 1, haptics: false, music: 0.25, orientation: 'x'.repeat(100000), quality: 'ultra', junk: 'x'.repeat(100000) };
   assert.deepEqual((await ann.put({ settings })).json.settings, { haptics: false, music: 0.25 });
-  const loose = await openSite({ cleanSettings: (raw) => raw });
+  const loose = await openSite({ clean: (raw) => raw });
   try { assert.equal((await loose.player(1).put({ settings })).status, 400, 'too much is refused whatever cleaned it'); } finally { loose.close(); }
 });
 

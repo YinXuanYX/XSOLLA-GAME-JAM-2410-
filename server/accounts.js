@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import * as saves from '../src/game/save.js';
+import { cleanSettings } from '../src/game/save.js';
 import { cleanLook } from '../src/net/looks.js';
 import { COLORS, cleanName } from '../src/net/protocol.js';
 import { COURSE_LIST } from '../src/world/courses.js';
@@ -37,13 +37,6 @@ class No extends Error {
 const courses = new Map(COURSE_LIST.map((course) => [course.id, course]));
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isNumbers = (list, most, good) => Array.isArray(list) && list.length <= most && list.every(good);
-
-// Stands in until save.js has cleanSettings: only plain values of the kind the game starts with, and nothing about the device.
-const DEVICE = ['quality', 'fps', 'frameLimit', 'touchLayout'];
-function plainSettings(raw) {
-  const sane = (v, plain) => typeof v === typeof plain && (typeof v === 'boolean' || (typeof v === 'number' && Math.abs(v) <= 200) || (typeof v === 'string' && /^[a-z]{1,20}$/.test(v)));
-  return Object.fromEntries(Object.entries(saves.DEFAULT_SETTINGS).filter(([key, plain]) => !DEVICE.includes(key) && Object.hasOwn(raw, key) && sane(raw[key], plain)).map(([key]) => [key, raw[key]]));
-}
 
 // Each turns raw JSON into what is kept, or undefined to refuse it. A name is cut first, because cleaning a long one is slow,
 // and cleaned twice, because the first time may cut a letter in half.
@@ -143,9 +136,9 @@ export class Accounts {
   #tending;
   #grumbled = null;
 
-  constructor({ store, google = null, origin = null, cleanSettings = saves.cleanSettings ?? plainSettings, limits = {}, log = console.log }) {
+  constructor({ store, google = null, origin = null, clean = cleanSettings, limits = {}, log = console.log }) {
     const all = { ...LIMITS, ...limits };
-    Object.assign(this, { store, google, clean: cleanSettings, limits: all, log });
+    Object.assign(this, { store, google, clean, limits: all, log });
     this.originOf = typeof origin === 'function' ? origin : () => origin;
     this.#rates = Object.fromEntries(['calls', 'doors', 'player', 'runs'].map((name) => [name, new Rates(all[name])]));
     this.#tend();
