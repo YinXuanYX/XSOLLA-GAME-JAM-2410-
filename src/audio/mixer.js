@@ -1,8 +1,6 @@
-import { Bank } from './bank.js';
-
-const LIMITS = { music: 96, world: 30, ui: 6 };
-const LOW = { music: 40, world: 14, ui: 4 };
-const MINIMUM = { music: 26, world: 8, ui: 3 };
+const LIMITS = { world: 30, ui: 6 };
+const LOW = { world: 14, ui: 4 };
+const MINIMUM = { world: 8, ui: 3 };
 const SILENT = 0.001;
 
 export const glide = (param, value, tau, at) => param.setTargetAtTime(value, at, tau);
@@ -18,6 +16,23 @@ function ceilingCurve() {
   return curve;
 }
 
+// Open air with something large in the distance: a short scatter, then a soft tail that loses its top first.
+function outdoors(context) {
+  const seconds = 2.4;
+  const rate = context.sampleRate;
+  const buffer = context.createBuffer(2, Math.floor(seconds * rate), rate);
+  for (const channel of [0, 1]) {
+    const data = buffer.getChannelData(channel);
+    let soft = 0;
+    for (let i = 0; i < data.length; i++) {
+      const t = i / rate;
+      soft += (Math.random() * 2 - 1 - soft) * (0.08 + 0.5 * Math.exp(-t / 0.35));
+      data[i] = soft * (1 - Math.exp(-t / 0.03)) * Math.exp(-t / 0.45) * (1 - t / seconds);
+    }
+  }
+  return buffer;
+}
+
 function compressor(context, { threshold, knee, ratio, attack, release }) {
   const node = context.createDynamicsCompressor();
   node.threshold.value = threshold;
@@ -29,10 +44,10 @@ function compressor(context, { threshold, knee, ratio, attack, release }) {
 }
 
 export class Mixer {
-  constructor(context) {
+  constructor(context, bank) {
     this.context = context;
-    this.bank = new Bank(context);
-    this.voices = { music: new Set(), world: new Set(), ui: new Set() };
+    this.bank = bank;
+    this.voices = { world: new Set(), ui: new Set() };
 
     this.master = this.gain(1);
     this.curtain = this.gain(1);
@@ -47,13 +62,9 @@ export class Mixer {
     this.sum.connect(glue).connect(limiter).connect(trim).connect(halve).connect(ceiling).connect(this.master).connect(this.curtain).connect(context.destination);
 
     this.reverb = this.gain(1);
-    this.buildEcho();
-
     this.world = this.bus();
     this.ui = this.bus();
-    this.music = this.bus();
-    this.duckGain = this.music.dry.gain;
-    this.tone = [this.insertTone(this.music.dry), this.insertTone(this.music.verb)];
+    this.music = this.musicBus();
     this.volumes = { master: 1, music: 1, sfx: 1 };
   }
 
@@ -68,7 +79,7 @@ export class Mixer {
       this.room.delayTime.value = 0.067;
     } else {
       this.room = this.context.createConvolver();
-      this.room.buffer = this.bank.get('impulse').buffer;
+      this.room.buffer = outdoors(this.context);
     }
     this.reverb.connect(this.room).connect(this.gain(budget ? 0.26 : 0.9)).connect(this.sum);
   }
@@ -89,55 +100,24 @@ export class Mixer {
     return node;
   }
 
-  // A bus is three parallel lanes under one fader: dry, reverb send and echo send.
+  // A bus is a dry lane and a reverb send under one fader.
   bus() {
     const lanes = {};
-    for (const [lane, target] of [['dry', this.sum], ['verb', this.reverb], ['echo', this.echoIn]]) {
+    for (const [lane, target] of [['dry', this.sum], ['verb', this.reverb]]) {
       const input = this.gain(1);
       const fader = this.gain(1);
-      const hold = this.gain(1);
-      input.connect(hold).connect(fader).connect(target);
-      lanes[lane] = { input, gain: hold.gain, fader: fader.gain, hold };
+      input.connect(fader).connect(target);
+      lanes[lane] = { input, gain: input.gain, fader: fader.gain };
     }
     return lanes;
   }
 
-  insertTone({ input, hold }) {
-    const filter = this.filter('lowpass', 20000, -3);
-    input.disconnect();
-    input.connect(filter).connect(hold);
-    return filter.frequency;
-  }
-
-  // Ping-pong delay whose repeats darken as they go.
-  buildEcho() {
-    const { context } = this;
-    this.echoIn = this.gain(1);
-    this.echoOut = this.gain(0.8);
-    this.echoTimes = [];
-    const merge = context.createChannelMerger(2);
-    const [left, right] = [0, 1].map((side) => {
-      const delay = context.createDelay(2);
-      const damp = this.filter('bandpass', 1300, 0.35);
-      delay.connect(damp).connect(merge, 0, side);
-      this.echoTimes.push(delay.delayTime);
-      return { delay, damp };
-    });
-    this.echoIn.connect(left.delay);
-    left.damp.connect(this.gain(0.62)).connect(right.delay);
-    right.damp.connect(this.gain(0.62)).connect(left.delay);
-    merge.connect(this.echoOut).connect(this.sum);
-    this.echoOut.connect(this.gain(0.3)).connect(this.reverb);
-  }
-
-  // The repeats are muted while the delay length jumps, so the change is never heard as a pitch bend.
-  setEchoTime(seconds) {
-    const now = this.context.currentTime;
-    const { gain } = this.echoOut;
-    gain.cancelScheduledValues(now);
-    glide(gain, 0, 0.05, now);
-    glide(gain, 0.8, 0.15, now + 0.4);
-    this.echoTimes.forEach((time) => time.setValueAtTime(seconds, now + 0.35));
+  // A song brings its own room. It passes the tone filter, the lift with speed, the duck and the volume.
+  musicBus() {
+    const tone = this.filter('lowpass', 20000, -3);
+    const [lift, duck, fader] = [this.gain(1), this.gain(1), this.gain(1)];
+    tone.connect(lift).connect(duck).connect(fader).connect(this.sum);
+    return { input: tone, hz: tone.frequency, lift: lift.gain, duck: duck.gain, fader: fader.gain };
   }
 
   setVolumes({ master, music, sfx }) {
@@ -145,7 +125,7 @@ export class Mixer {
     const now = this.context.currentTime;
     // Squared, so the slider feels even to the ear.
     glide(this.master.gain, master * master, 0.03, now);
-    for (const lane of Object.values(this.music)) glide(lane.fader, music * music, 0.03, now);
+    glide(this.music.fader, music * music, 0.03, now);
     for (const bus of [this.world, this.ui]) for (const lane of Object.values(bus)) glide(lane.fader, sfx * sfx, 0.03, now);
   }
 
@@ -159,123 +139,86 @@ export class Mixer {
 
   setMusicTone(hz, level, tau) {
     const now = this.context.currentTime;
-    this.tone.forEach((frequency) => glide(frequency, hz, tau, now));
-    glide(this.music.verb.gain, level, tau, now);
-    glide(this.music.echo.gain, level, tau, now);
+    glide(this.music.hz, hz, tau, now);
     this.musicLevel = level;
-    this.duckGain.cancelScheduledValues(now);
-    glide(this.duckGain, level, tau, now);
+    this.music.duck.cancelScheduledValues(now);
+    glide(this.music.duck, level, tau, now);
+  }
+
+  // Music steps back a little when nothing is happening.
+  setDrive(energy) {
+    glide(this.music.lift, 0.74 + 0.26 * energy, 0.6, this.context.currentTime);
   }
 
   duck(depth, hold, recover, at = this.context.currentTime) {
     const level = this.musicLevel ?? 1;
-    this.duckGain.cancelScheduledValues(at);
-    glide(this.duckGain, level * (1 - depth), 0.012, at);
-    glide(this.duckGain, level, recover, at + hold);
+    this.music.duck.cancelScheduledValues(at);
+    glide(this.music.duck, level * (1 - depth), 0.012, at);
+    glide(this.music.duck, level, recover, at + hold);
   }
 
-  // Ends everything one owner has playing or queued, and frees its slots at once.
-  release(owner, at, tau = 0.02) {
-    for (const voice of this.voices.music) if (voice.owner === owner) voice.stop(at, tau);
-  }
-
-  // Plays one buffer through its own short chain, which is dropped when the sound ends.
-  // `filter` is a lowpass cutoff in Hz. A light budget keeps the share `spare` of the slots free of this sound.
+  // Plays one recording through its own short chain, which is dropped when the sound ends.
+  // `source` is a sound's name or an entry from the bank. `filter` is a lowpass cutoff in Hz.
   play(source, {
-    out, owner, kind = 'world', at = this.context.currentTime, rate = 1, gain = 1, pan = 0, panTo, verb = 0, echo = 0,
-    filter, attack = 0, length, release = 0.05, vibrato, spare = 0,
+    kind = 'world', at = this.context.currentTime, rate = 1, gain = 1, pan = 0, panTo, verb = 0, filter, length, release = 0.05,
   } = {}) {
     const { context } = this;
+    const entry = typeof source === 'string' ? this.bank.take(source) : source;
+    if (!entry) return;
     const voices = this.voices[kind];
     const start = Math.max(at, context.currentTime);
-    const limit = this.limits[kind] * (this.budget ? 1 - spare : 1);
-    if (voices.size >= limit) {
+    if (voices.size >= this.limits[kind]) {
       // `ended` events can arrive late, so clear out what has already finished before judging.
       for (const voice of voices) if (voice.end < context.currentTime) voices.delete(voice);
+      if (voices.size >= this.limits[kind]) voices.values().next().value.stop(start);
     }
-    if (voices.size >= limit) {
-      if (kind === 'music') return null;
-      voices.values().next().value.stop(start, 0.015);
-    }
-    const entry = typeof source === 'string' ? this.bank.get(source) : source;
     const speed = (entry.rate ?? 1) * rate;
     const node = context.createBufferSource();
     node.buffer = entry.buffer;
-    node.loop = entry.loop;
-    node.playbackRate.setValueAtTime(speed, start);
+    node.playbackRate.value = speed;
 
     const chain = [node];
     const add = (next) => {
-      chain[chain.length - 1].connect(next);
+      chain.at(-1).connect(next);
       chain.push(next);
       return next;
     };
-    if (filter && !this.budget) {
-      add(this.filter('lowpass', filter, -3));
-    }
-    const amp = add(this.gain(0));
-    const natural = entry.loop ? Infinity : entry.buffer.duration / speed;
-    const body = length ?? natural;
-    if (attack > 0) {
-      amp.gain.setValueAtTime(0, start);
-      amp.gain.linearRampToValueAtTime(gain, start + Math.min(attack, body * 0.9));
-    } else {
-      amp.gain.setValueAtTime(gain, start);
-    }
+    if (filter && !this.budget) add(this.filter('lowpass', filter, -3));
+    const amp = add(this.gain(gain));
+    const natural = (entry.buffer.duration - entry.start) / speed;
+    const body = Math.min(length ?? natural, natural);
     if (pan || panTo !== undefined) {
       const panner = add(context.createStereoPanner());
       panner.pan.setValueAtTime(pan, start);
       if (panTo !== undefined) panner.pan.linearRampToValueAtTime(panTo, start + body);
     }
-    const last = chain[chain.length - 1];
-    const lanes = out ?? this[kind];
-    last.connect(lanes.dry.input);
-    for (const [lane, level] of [['verb', verb], ['echo', echo]]) {
-      if (level > 0) {
-        const send = this.gain(level);
-        last.connect(send).connect(lanes[lane].input);
-        chain.push(send);
-      }
-    }
-    let wobble;
-    if (vibrato && !this.budget) {
-      wobble = context.createOscillator();
-      const depth = this.gain(0);
-      wobble.frequency.value = 5.1;
-      depth.gain.setValueAtTime(0, start + 0.25);
-      depth.gain.linearRampToValueAtTime(speed * vibrato, start + 0.8);
-      wobble.connect(depth).connect(node.playbackRate);
-      wobble.start(start);
-      chain.push(depth, wobble);
+    const last = chain.at(-1);
+    last.connect(this[kind].dry.input);
+    if (verb > 0) {
+      const send = this.gain(verb);
+      last.connect(send).connect(this[kind].verb.input);
+      chain.push(send);
     }
 
+    const tail = body < natural ? (release / 4) * -Math.log(SILENT) : 0;
     const voice = {
-      owner,
-      end: start + body + (body < natural ? (release / 4) * -Math.log(SILENT) : 0),
-      stop: (when, tau = release / 3) => {
+      end: start + body + tail,
+      stop: (when) => {
         voices.delete(voice);
-        // Holding keeps a note that is still swelling from snapping back to silence.
-        if (amp.gain.cancelAndHoldAtTime) amp.gain.cancelAndHoldAtTime(when);
-        else amp.gain.cancelScheduledValues(when);
-        glide(amp.gain, 0, tau, when);
-        node.stop(when + tau * 7);
+        amp.gain.cancelScheduledValues(when);
+        glide(amp.gain, 0, 0.015, when);
+        node.stop(when + 0.1);
       },
     };
     node.onended = () => {
       voices.delete(voice);
-      wobble?.stop();
       chain.forEach((n) => n.disconnect());
     };
-    // A random entry point makes every note of a looped ensemble a different take.
-    node.start(start, entry.loop ? Math.random() * entry.buffer.duration : 0);
-    if (body < natural) {
-      const end = start + body;
-      const tau = release / 4;
-      amp.gain.setValueAtTime(gain, end);
-      glide(amp.gain, 0, tau, end);
-      node.stop(end + tau * -Math.log(SILENT));
+    node.start(start, entry.start);
+    if (tail) {
+      glide(amp.gain, 0, release / 4, start + body);
+      node.stop(start + body + tail);
     }
     voices.add(voice);
-    return voice;
   }
 }
