@@ -54,6 +54,7 @@ html {
 .ah-ui[data-biome="neon"] { --ink: 14 11 44; }
 .ah-ui[data-biome="ember"] { --ink: 44 15 26; }
 .ah-ui[data-biome="tide"] { --ink: 5 44 66; }
+.ah-ui[data-biome="cosmos"] { --ink: 12 12 42; }
 
 .ah-ui *, .ah-ui *::before, .ah-ui *::after { box-sizing: border-box; }
 .ah-ui :is(h1, h2, h3, p, ul, ol, dl, dd) { margin: 0; padding: 0; font-weight: inherit; }
@@ -584,6 +585,7 @@ html {
 .ah-ui[data-biome="neon"] .veil { color: #41346f; }
 .ah-ui[data-biome="ember"] .veil { color: #6d3a3c; }
 .ah-ui[data-biome="tide"] .veil { color: #dff5ee; }
+.ah-ui[data-biome="cosmos"] .veil { color: #453a86; }
 .ah-ui .veil svg { display: block; width: 100%; height: 100%; filter: blur(1.6rem); }
 
 /* ---- entrances ---- */
