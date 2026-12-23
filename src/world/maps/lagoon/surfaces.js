@@ -24,8 +24,8 @@ const KARST = /* glsl */ `
   // Fine relief leaves before it gets smaller than a pixel.
   float near = 1.0 - smoothstep(0.02, 0.07, spot), middle = 1.0 - smoothstep(0.06, 0.26, spot), wide = 1.0 - smoothstep(0.35, 1.4, spot);
   vec4 a = tri(vW, n, 0.0105);
-  vec3 warped = vW + (soft(vW, n, 0.0105).rrb - 0.5) * vec3(7.0, 4.0, 7.0);
-  vec4 b = tri(warped * vec3(1.0, 0.36, 1.0), n, 0.047), d = tri(vW * vec3(1.0, 0.62, 1.0), n, 0.19);
+  vec3 warped = vW + (a.rrb - 0.5) * vec3(3.6, 2.4, 3.6), flat1 = vec3(1.0, 0.36, 1.0), flat2 = vec3(1.0, 0.62, 1.0);
+  vec4 b = tri(warped * flat1, n, 0.047), d = tri(vW * flat2, n, 0.19);
   float steep = 1.0 - smoothstep(0.25, 0.75, abs(n.y)), across = smoothstep(0.3, 0.7, n.x * n.x / (n.x * n.x + n.z * n.z + 1e-4));
   // Rain runs: long stains that start somewhere up the wall and fade on the way down.
   vec4 runA = mix(texture2D(tDetail, vec2(vW.x * 0.075, vW.y * 0.0052)), texture2D(tDetail, vec2(vW.z * 0.075 + 0.3, vW.y * 0.0052)), across);
@@ -42,18 +42,19 @@ const KARST = /* glsl */ `
   rock *= 1.0 - 0.22 * smoothstep(0.52, 0.72, runB.r) * steep;
   float crack = mix(1.0, smoothstep(0.0, 0.15, b.g), smoothstep(0.46, 0.62, a.a * 0.5 + b.r * 0.5) * 0.9);
   rock *= mix(0.74, 1.0, crack) * mix(0.80, 1.16, d.b) * mix(0.80, 1.12, d.r);
-  vec3 bs = soft(warped * vec3(1.0, 0.36, 1.0), n, 0.047), ds = soft(vW * vec3(1.0, 0.62, 1.0), n, 0.19);
-  bump = (crack * 0.16 + bs.r * 1.7) * wide + ds.r * 0.52 * middle;
+  bump = crack * 0.16 * wide;
+  if (wide > 0.0) slope = triSlope(warped * flat1, n, 0.047, 1.7, 0.0) * flat1 * wide;
+  if (middle > 0.0) slope += triSlope(vW * flat2, n, 0.19, 0.52, 0.0) * flat2 * middle;
   // Pockets the rain has eaten into the face, thick in some places and missing in others.
   float eaten = smoothstep(0.54, 0.74, a.r * 0.55 + b.a * 0.30 + a.b * 0.25) * steep, pocket = smoothstep(0.66, 0.90, soft(vW * vec3(1.0, 0.72, 1.0) + b.r * 2.0, n, 0.052).g) * eaten * mix(0.30, 1.0, middle) * wide;
   rock *= 1.0 - 0.52 * pocket; bump -= pocket * 0.55;
   if (near > 0.01) {
     vec4 grain = tri(warped, n, 0.71);
     rock *= 1.0 + (grain.r - 0.5) * 0.62 * near;
-    bump += soft(warped, n, 0.71).r * 0.115 * near;
+    slope += triSlope(warped, n, 0.71, 0.115, 0.0) * near;
   }
   // Plants take every shelf the rain can reach.
-  vec4 g = tri(vW, vec3(0.0, 1.0, 0.0), 0.021);
+  vec4 g = texture2D(tDetail, vW.xz * 0.021);
   float shelf = n.y + (b.r - 0.5) * 0.62 + (d.r - 0.5) * 0.26, lush = smoothstep(0.30, 0.52, shelf) * smoothstep(3.0, 7.5, vW.y + b.r * 4.0) * (1.0 - cave) * smoothstep(0.12, 0.4, open);
   vec3 plants = mix(vec3(0.022, 0.060, 0.012), vec3(0.105, 0.185, 0.030), smoothstep(0.3, 0.75, g.r * 0.6 + d.b * 0.5)) * mix(0.45, 1.15, d.r);
   if (open > 1.5) { lush = 1.0; plants *= 1.25; open = 0.75; }
@@ -64,7 +65,7 @@ const KARST = /* glsl */ `
   col = mix(col, vec3(0.46, 0.44, 0.38) * (0.55 + 0.7 * d.b), smoothstep(0.5, 0.95, tide) * smoothstep(1.75, 1.1, tide) * 0.55);
   float wet = smoothstep(1.3, 0.2, tide);
   rough = mix(mix(0.90, 0.97, lush), 0.34, wet); rough = mix(rough, 0.55, black * 0.6 + cave * 0.5);
-  bump *= mix(1.0, 0.5, lush);
+  bump *= mix(1.0, 0.5, lush); slope *= mix(1.0, 0.5, lush);
   col *= mix(0.24, 1.0, smoothstep(0.02, 0.85, open)) * mix(1.0, 0.30, cave);
   // Light thrown up from the water: gold dancing under the ledges outside, blue-green in the cave.
   float low = exp(-max(vW.y, 0.0) * mix(0.17, 0.075, cave));
