@@ -9,13 +9,13 @@ blank.needsUpdate = true;
 const none = new THREE.DataArrayTexture(new Uint8Array(4 * 16).fill(200), 1, 1, 16);
 none.needsUpdate = true;
 // The stack of materials and the light picture. decor.js fills them in, and every room shares them.
-export const shared = { tStuff: { value: none }, tBaked: { value: blank } };
+export const shared = { tStuff: { value: none }, tBaked: { value: blank }, tArt: { value: null } };
 
 // Reads what each face is made of from its corners. \`gBaked\` is how much sun the light picture saw here, \`gStain\` the colour
 // of glass on its way, \`gShut\` how closed in the place is.
 const PARS = /* glsl */ `
 varying vec4 vMat, vTint; varying vec2 vLight;
-uniform mediump sampler2DArray tStuff; uniform sampler2D tBaked; uniform vec3 uBoxMin, uBoxMax, uBoxAt; uniform float uMirror;
+uniform mediump sampler2DArray tStuff; uniform sampler2D tBaked, tArt; uniform vec3 uBoxMin, uBoxMax, uBoxAt; uniform float uMirror;
 float gBaked, gShut; vec3 gStain;
 ${SUN_GLSL} ${STAINED_GLSL}
 float shadowReach(vec4 c) { vec3 q = c.xyz / c.w; vec2 e = abs(q.xy - 0.5); return smoothstep(0.495, 0.43, max(e.x, e.y)) * step(q.z, 1.0); }
@@ -69,6 +69,7 @@ const BODY = /* glsl */ `
   else if (kind == ${M.TILE} && size > 1.5) { vec2 k = tiled(vS, vec2(34.0), 0.0), id = floor(vS / 34.0); float dark = mod(id.x + id.y, 2.0), joint = smoothstep(0.40, 0.20, k.x); col = mix(col, vec3(0.070, 0.115, 0.095), dark) * (0.90 + 0.18 * k.y) * (0.92 + 0.16 * broad.r); col = mix(col, vec3(0.24, 0.22, 0.19), joint); rough = mix(rough, 0.9, joint); }
   else if (kind == ${M.STONE} && size > 0.5) { vec2 k = tiled(vS, vec2(74.0, 48.0), 0.37); col *= (0.82 + 0.3 * k.y) * mix(0.42, 1.0, smoothstep(0.2, 1.3, k.x)); }
   else if (kind == ${M.PAPER} && size > 0.5) col *= 0.80 + 0.22 * hs1(floor(vS.x * 5.0) + seed * 91.0) * smoothstep(0.5, 0.05, spot) + 0.10 * smoothstep(0.05, 0.5, spot);
+  else if (kind == ${M.ART}) { vec2 cell = vec2(mod(size, 4.0), floor(size / 4.0)); col = texture2D(tArt, (cell + clamp(vec2(vS.x, 1.0 - vS.y), 0.006, 0.994)) / 4.0).rgb; col *= col * (0.9 + 0.2 * share.r); rough = 0.75; }
   if (kind == ${M.GLOW}) { glow = tint * size * 0.4; col = tint * 0.2; }
   // Which way the pattern runs, in the world. Flat faces give the same answer in every pixel.
   vec3 px = dFdx(vW), py = dFdy(vW), ry = cross(py, n), rx = cross(n, px); float det = dot(px, ry);

@@ -3,6 +3,8 @@ import { ATMOS } from '../../../render/atmosphere.js';
 import { Pass, target } from '../../../render/pass.js';
 import light from './light.webp';
 import sun from './sun.webp';
+import { Beams, Garden, greatWindow } from './air.js';
+import { artSheet } from './art.js';
 import { house } from './rooms.js';
 import { roomMaterial, shared } from './material.js';
 import { GROUND, HALL, HIGH, KITCHEN, LOFT, PARLOUR, UP } from './plan.js';
@@ -33,12 +35,19 @@ export class Decor {
       this.root.add(mesh);
       return [name, mesh];
     }));
+    this.beams = new Beams();
+    this.garden = new Garden();
+    this.window = greatWindow();
+    this.root.add(this.window, this.garden.mesh);
+    this.fx.add(this.beams.mesh);
+    shared.tArt.value ??= artSheet();
     this.ready = Promise.all([load(light), load(sun)]).then((pair) => { this.pair = pair; });
   }
 
   setQuality(q) {
     this.light = Boolean(q.light);
     this.near = q.lod < Infinity ? q.distance : 0;
+    this.beams.setQuality(q);
     this.#air(false);
   }
 
@@ -79,7 +88,9 @@ export class Decor {
   update(dt, time, run, camera, pipeline) {
     this.#air(true);
     if (!stack) { stack = drawStuff(pipeline.renderer, 1024); shared.tStuff.value = stack.texture; }
+    this.garden.paint(pipeline.renderer, this.light ? 256 : 512);
     if (this.pair) this.#light(pipeline.renderer);
+    this.beams.update(pipeline);
     if (this.baked && !this.mirrored && !this.light) this.#mirror(pipeline);
   }
 
@@ -87,6 +98,10 @@ export class Decor {
     this.#air(false);
     this.mirrors?.forEach((m) => m.dispose());
     this.baked?.dispose();
+    this.beams.dispose();
+    this.garden.dispose();
+    this.window.geometry.dispose();
+    this.window.material.dispose();
   }
 }
 export { HIGH };

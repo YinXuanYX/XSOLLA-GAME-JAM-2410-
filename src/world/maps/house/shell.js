@@ -111,7 +111,8 @@ export function loft(k) {
     k.sheet(gable, [], (x, y) => [-x, y0 + y, z1]);
     // Under the floor of the loft the same wall goes on down to the hall.
     k.use(M.PAINT, { tint: CREAM, density: 3 });
-    k.sheet([[-x1, 0], [-WELL.x, 0], [-WELL.x, -(y0 - CEILING)], [WELL.x, -(y0 - CEILING)], [WELL.x, 0], [x1, 0], [x1, knee], [flat, y1 - y0], [-flat, y1 - y0], [-x1, knee]].map(([x, y]) => [x, y]), [stainedHole(w, y0)], (x, y) => [x, y0 + y, z0]);
+    const round = arched(w.w, w.h, 0, w.at[1] - w.h / 2 - y0, 22).slice(2).reverse(), low = CEILING - y0;
+    k.sheet([[-x1, 0], [-WELL.x, 0], [-WELL.x, low], [-w.w / 2, low], ...round, [w.w / 2, low], [WELL.x, low], [WELL.x, 0], [x1, 0], [x1, knee], [flat, y1 - y0], [-flat, y1 - y0], [-x1, knee]], [], (x, y) => [x, y0 + y, z0]);
   });
   // Rafters and tie beams.
   k.use(M.WOOD, { tint: WALNUT.map((c) => c * 1.7), gloss: 0.25, density: 4 });
@@ -125,7 +126,6 @@ export function loft(k) {
   for (const s of [-1, 1]) k.mould([[0, 0], [2, 0], [2, 10], [1.2, 12], [0, 12]], [s * x1, y0, z0], [s * x1, y0, z1], [-s, 0, 0]);
   for (const w of WINDOWS) if (w.room === 'loft' && w.kind === 'roof') sash(k, w);
 }
-const stainedHole = (w, y0) => arched(w.w, w.h, 0, w.at[1] - w.h / 2 - y0, 22).filter((_, i) => i > 1).concat([[-w.w / 2, -24], [w.w / 2, -24]]);
 const beam = (x, y, z, roll) => new Matrix4().makeRotationZ(roll).setPosition(x, y, z);
 
 // ---- the stairs ----
