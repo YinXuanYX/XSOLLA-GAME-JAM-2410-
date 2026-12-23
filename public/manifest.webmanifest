@@ -1,6 +1,6 @@
 {
-  "name": "SOAR",
-  "short_name": "SOAR",
+  "name": "SLOP",
+  "short_name": "SLOP",
   "description": "Sling yourself through the sky with two grappling hooks.",
   "start_url": "./",
   "scope": "./",
