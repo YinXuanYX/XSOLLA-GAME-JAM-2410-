@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { Vector3 } from 'three';
-import course from '../src/world/maps/skyline/course.js';
+import course, { EXPRESS } from '../src/world/maps/skyline/course.js';
+import { Racer } from '../src/race/Racer.js';
 import { Level } from '../src/world/level.js';
 
 const baked = JSON.parse(readFileSync(new URL('../src/world/maps/skyline/baked.json', import.meta.url), 'utf8'));
@@ -38,6 +39,20 @@ test('rides leave before the next one enters and never touch a wall', () => {
   for (const { from, to, r, u, speed, every, kind } of level.rides) {
     assert.ok(every * speed > to - from, `${kind} at ${from} jumps back while someone may be hooked`);
     for (let s = from; s <= to; s += 6) assert.ok(solids.nearest(track.place(s, r, u, p), 2.5) === Infinity, `${kind} hits a wall at ${s}`);
+  }
+});
+
+test('the night express comes once, fills the last straight while the field arrives, and is gone', () => {
+  const run = new Racer(level), hooks = (time) => { run.time = time; run.carry(); return run.rides.filter((r) => r.plan.kind === 'express' && !r.out).map((r) => r.s); };
+  const { from, to, first, hooks: n, gap, speed } = EXPRESS, last = first + ((n - 1) * gap) / speed;
+  assert.deepEqual(hooks(first - 1), []);
+  assert.deepEqual(hooks(last + (to - from) / speed + 1), []);
+  assert.deepEqual(hooks(first + 200), []);
+  // Wherever you are on the straight, a hook hangs within reach ahead or is about to overtake you.
+  for (let t = first + (to - from) / speed; t < last; t += 0.37) {
+    const s = hooks(t).sort((a, b) => a - b);
+    assert.ok(s.length >= 3, `${s.length} hooks at ${t.toFixed(1)} s`);
+    s.forEach((v, i) => i && assert.ok(Math.abs(v - s[i - 1] - gap) < 0.5));
   }
 });
 
