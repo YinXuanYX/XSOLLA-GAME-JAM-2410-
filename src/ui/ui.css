@@ -22,7 +22,7 @@ html {
   --edge: 5rem;
   --edge-l: max(var(--edge), var(--safe-l) + 1.2rem);
   --edge-r: max(var(--edge), var(--safe-r) + 1.2rem);
-  --logo: 52rem;
+  --logo: 36rem;
   --logo-top: calc(var(--safe-t) + 2.6rem);
   --type-shadow: 0 .05em .1em rgb(var(--ink) / .45), 0 0 .7em rgb(var(--ink) / .4);
   /* For small type that floats with no scrim behind it. */
@@ -186,7 +186,7 @@ html {
   transition: transform .6s var(--out);
 }
 .ah-ui .menu[data-view="title"] .logo { transform: scale(var(--logo-title, .76)); }
-.ah-ui .menu:not([data-view="title"]) .logo { transform: scale(.36); }
+.ah-ui .menu:not([data-view="title"]) .logo { transform: scale(.27); }
 .ah-ui .logo-art { display: block; width: 100%; overflow: visible; filter: drop-shadow(0 .15rem .6rem rgb(var(--ink) / .38)); }
 .ah-ui .logo-type { fill: #fff; }
 .ah-ui .logo-red { fill: var(--red); }
@@ -653,11 +653,11 @@ html {
 @media (orientation: portrait) {
   .ah-ui {
     --edge: 1.8rem;
-    --logo: calc(100vw - var(--edge-l) - var(--edge-r));
+    --logo: calc((100vw - var(--edge-l) - var(--edge-r)) * .72);
     --logo-top: calc(var(--safe-t) + 1.5rem);
     --logo-title: 1;
   }
-  .ah-ui .menu:not([data-view="title"]) .logo { transform: scale(.42); }
+  .ah-ui .menu:not([data-view="title"]) .logo { transform: scale(.3); }
   .ah-ui .menu[data-view="title"] .logo { top: calc(var(--safe-t) + 4.8rem); }
   .ah-ui .home { right: var(--edge-r); bottom: calc(var(--safe-b) + 4.2rem); }
   .ah-ui .main-line { font-size: 1.1rem; }
@@ -720,7 +720,7 @@ html {
   .ah-ui .actions { right: var(--edge-r); bottom: calc(var(--safe-b) + 1.2rem); gap: 1.6rem; }
 }
 @media (orientation: portrait) and (min-width: 601px) {
-  .ah-ui .menu:not([data-view="title"]) .logo { transform: scale(.28); }
+  .ah-ui .menu:not([data-view="title"]) .logo { transform: scale(.2); }
 }
 @media (orientation: portrait) and (max-width: 600px) {
   .ah-ui .turn { display: block; position: absolute; left: var(--edge-l); bottom: calc(var(--safe-b) + 1.8rem); }
@@ -732,11 +732,11 @@ html {
 @media (orientation: landscape) and (max-height: 500px) {
   .ah-ui {
     --edge: 2.6rem;
-    --logo: min(48rem, 100vw - var(--edge-l) - var(--edge-r));
+    --logo: min(32rem, 100vw - var(--edge-l) - var(--edge-r));
     --logo-top: calc(var(--safe-t) + 1.2rem);
     --logo-title: .56;
   }
-  .ah-ui .menu:not([data-view="title"]) .logo { transform: scale(.36); }
+  .ah-ui .menu:not([data-view="title"]) .logo { transform: scale(.28); }
   .ah-ui .home { bottom: calc(var(--safe-b) + .5rem); }
   .ah-ui .main { height: max(44px, 3.3rem); font-size: 2.3rem; }
   .ah-ui .main-line { min-height: 0; margin-top: .1rem; font-size: 1.05rem; }
