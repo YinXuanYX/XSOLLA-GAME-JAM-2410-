@@ -3,6 +3,7 @@
 // node tools/touch.mjs [screens controls editor fly] [--out directory] [--url http://localhost:3105/] [--jobs 3]
 // --jobs is how many browsers are open at once.
 // --android runs in Chrome on a connected Android device. Set ANDROID_SERIAL when several are attached.
+// With a cloned Chrome on the phone set CHROME_SOCKET to the one on the screen, see `adb shell cat /proc/net/unix | grep devtools`.
 import puppeteer from 'puppeteer-core';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -483,7 +484,7 @@ async function fly(name) {
 if (android) {
   const port = 9344, at = new URL(url);
   adb('reverse', `tcp:${at.port}`, `tcp:${at.port}`);
-  adb('forward', `tcp:${port}`, 'localabstract:chrome_devtools_remote');
+  adb('forward', `tcp:${port}`, `localabstract:${process.env.CHROME_SOCKET ?? 'chrome_devtools_remote'}`);
   adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', url, 'com.android.chrome');
   await wait(3000);
   // Attach to the game's own tab only. The other tabs belong to whoever owns the phone.

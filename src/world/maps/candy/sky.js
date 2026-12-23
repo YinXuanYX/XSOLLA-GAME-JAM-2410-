@@ -159,27 +159,41 @@ export class Sky {
     const { defines } = this.mesh.material, light = Boolean(q.light);
     this.want = { size: q.flat ? 512 : light ? 768 : q.detail ? 1536 : 1024, clouds: light ? 512 : q.samples ? 1024 : 768, steps: light ? 80 : q.samples ? 150 : 110, light };
     if (Boolean(defines.LIGHT) !== light) { if (light) defines.LIGHT = 1; else delete defines.LIGHT; this.mesh.material.needsUpdate = true; }
+    this.#mix();
   }
 
-  // Painting needs a renderer, so it waits for the first frame.
-  paint(renderer, mood) {
+  // The two shaders the sky is painted with. They are made ahead of the painting, so that the game can ready them behind
+  // the cover with all the others. Each keeps its own `uFace`.
+  #mix() {
     const { size, clouds, steps, light } = this.want, key = `${size}/${clouds}/${light}`;
-    if (this.done === key) return;
-    this.done = key;
+    if (this.key === key) return;
+    this.key = key;
+    this.#wash();
+    const colours = { uLit: { value: new THREE.Vector3(1.04, 0.86, 0.82) }, uPink: { value: new THREE.Vector3(1.0, 0.53, 0.67) }, uShade: { value: new THREE.Vector3(0.60, 0.36, 0.76) } }, common = { ...ATMOS, ...colours, tVolume: { value: cloudVolume() } };
+    const brush = (uniforms, fragmentShader, defines = {}) => new THREE.ShaderMaterial({ uniforms: { ...common, uFace: { value: 0 }, ...uniforms }, vertexShader: QUAD, fragmentShader, defines, depthTest: false, depthWrite: false, fog: false });
+    // Eight bits hold the square root. The bigger presets keep the light itself.
+    this.brushes = [brush({ uSteps: { value: steps } }, CLOUDS), brush({ tClouds: { value: null }, uTexel: { value: 1.6 / clouds } }, PAINT, { 'ENCODE(c)': light ? `sqrt(clamp((c) / ${LIMIT.toFixed(2)}, 0.0, 1.0))` : 'min(c, vec3(24.0))' })];
+  }
+
+  #wash() { for (const brush of this.brushes ?? []) brush.dispose(); this.brushes = null; }
+
+  // Painting needs a renderer, so it waits for the first frame.
+  paint(renderer) {
+    if (!this.brushes) return;
+    const { size, clouds, light } = this.want, [sky, icing] = this.brushes;
     const cube = (wide, o) => new THREE.WebGLCubeRenderTarget(wide, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
-    const colours = { uLit: { value: new THREE.Vector3(1.04, 0.86, 0.82) }, uPink: { value: new THREE.Vector3(1.0, 0.53, 0.67) }, uShade: { value: new THREE.Vector3(0.60, 0.36, 0.76) } }, common = { ...ATMOS, ...colours, tVolume: { value: cloudVolume() }, uFace: { value: 0 } };
     const raw = cube(clouds), next = cube(size, light ? { type: THREE.UnsignedByteType } : { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     const scene = new THREE.Scene(), eye = new THREE.Camera(), quad = new THREE.Mesh(triangle()), was = renderer.getRenderTarget();
     quad.frustumCulled = false;
     scene.add(quad);
-    const draw = (target, uniforms, fragmentShader, strips, defines = {}) => {
+    const draw = (target, brush, strips) => {
       const { texture } = target, mips = texture.generateMipmaps;
-      quad.material = new THREE.ShaderMaterial({ uniforms, vertexShader: QUAD, fragmentShader, defines, depthTest: false, depthWrite: false, fog: false });
+      quad.material = brush;
       texture.generateMipmaps = false;
       // In strips, so that a slow card never sits on one long draw.
       target.scissorTest = true;
       for (let face = 0; face < 6; face++) for (let i = 0; i < strips; i++) {
-        uniforms.uFace.value = face;
+        brush.uniforms.uFace.value = face;
         target.scissor.set(0, (i * target.width) / strips, target.width, target.width / strips);
         texture.generateMipmaps = mips && face === 5 && i === strips - 1;
         renderer.setRenderTarget(target, face);
@@ -187,11 +201,11 @@ export class Sky {
       }
       target.scissorTest = false;
       texture.generateMipmaps = mips;
-      quad.material.dispose();
     };
-    draw(raw, { ...common, uSteps: { value: steps } }, CLOUDS, 4);
-    // Eight bits hold the square root. The bigger presets keep the light itself.
-    draw(next, { ...common, tClouds: { value: raw.texture }, uTexel: { value: 1.6 / clouds } }, PAINT, 1, { 'ENCODE(c)': light ? `sqrt(clamp((c) / ${LIMIT.toFixed(2)}, 0.0, 1.0))` : 'min(c, vec3(24.0))' });
+    draw(raw, sky, 4);
+    icing.uniforms.tClouds.value = raw.texture;
+    draw(next, icing, 1);
+    this.#wash();
     renderer.setRenderTarget(was);
     raw.dispose();
     quad.geometry.dispose();
@@ -207,6 +221,7 @@ export class Sky {
   }
 
   dispose() {
+    this.#wash();
     this.target?.dispose();
     dome.value = null;
     this.mesh.geometry.dispose();
