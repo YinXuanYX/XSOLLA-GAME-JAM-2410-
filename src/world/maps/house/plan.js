@@ -16,6 +16,8 @@ export const HALL = { min: [-640, 0, -1010], max: [100, CEILING, -870] };
 export const KITCHEN = { min: [-760, 0, -1440], max: [-380, CEILING, -1030] };
 export const PARLOUR = { min: [-1200, 0, -2060], max: [-400, HIGH, -1460] };
 export const GROUND = -14;
+// A lamp like a star hangs on a long chain over the stairs, and a table for the birds stands beyond the finish.
+export const STAR = { x: 0, y: UP + 28, z: -704 }, PERCH = { x: -858, z: -2352 };
 
 // Ways through the walls: where along the wall, how wide and how high.
 export const DOORS = { kitchen: { x: -565, w: 128, h: 186 }, arch: { x: -560, w: 190, h: 194 }, garden: { x: -890, w: 184, h: 206 } };
@@ -40,5 +42,7 @@ export const OPEN = [{ room: 'parlour', kind: 'door', at: [DOORS.garden.x, DOORS
 // What everyone stands on at the start: the lid of the toy chest.
 export const CHEST = { x: 0, z: 44, w: 96, d: 58, top: UP + 56 };
 export const TABLE = { x: -560, z: -1238, w: 84, d: 186, top: 60 };
+// It stands at the far end of the breakfast table and throws out toast.
+export const TOASTER = { x: -536, y: 60.4, z: -1303 };
 // The grand piano, keys towards us. `rim` is the height of its case.
 export const PIANO = { x: -896, front: -1702, w: 134, long: 226, keys: 58, rim: 80, strings: 71 };

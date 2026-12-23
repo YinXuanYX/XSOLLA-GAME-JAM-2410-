@@ -1,6 +1,6 @@
 import { rng } from '../../../core/noise.js';
 import { M, TAU, V, pose } from './kit.js';
-import { CEILING, HALL, STEP, UP, WELL } from './plan.js';
+import { CEILING, HALL, LOFT, STAR, STEP, UP, WELL } from './plan.js';
 import { BLUE, IVORY, RED, TEAL, YELLOW, book, brass, framed, leaves, pot, wood } from './things.js';
 
 // The stairs and the hall. Coats, boots, a lamp somebody left on, and pictures of places far away.
@@ -128,5 +128,17 @@ export function hallThings(k) {
   k.use(M.RUG, { tint: [0.30, 0.19, 0.09], density: 3 }); k.box(66, 0, -940, 38, 1.3, 62, { bevel: 0.4 });
 }
 
-export const STAIR_THINGS = [carpet, handrails], HALL_THINGS = [console_, coats, boots, hallThings];
+// A star of brass and glass on a chain from the roof.
+export function star(k) {
+  k.at(STAR.x, STAR.y, STAR.z, 0.3, () => {
+    brass(k, 0.8); const top = LOFT.max[1] - STAR.y; k.tube([[0, 17, 0], [0, top, 0]], 0.5, 6); k.at(0, top - 4, 0, 0, () => k.turned([[0.01, 0], [6, 0.8], [7, 4]], 16)); k.turned([[1.6, 13], [2.6, 15], [0.8, 18]], 12);
+    // Twelve points round a ball, each a slim pyramid of lit glass between brass edges.
+    const gold = (1 + Math.sqrt(5)) / 2, tips = [[0, 1, gold], [0, -1, gold], [0, 1, -gold], [0, -1, -gold], [1, gold, 0], [-1, gold, 0], [1, -gold, 0], [-1, -gold, 0], [gold, 0, 1], [-gold, 0, 1], [gold, 0, -1], [-gold, 0, -1]].map((p) => V(...p).normalize());
+    k.firm(() => tips.forEach((t) => { const x = V().crossVectors(t, Math.abs(t.y) > 0.8 ? V(1) : V(0, 1)).normalize(), y = V().crossVectors(t, x), base = [0, 1, 2, 3, 4].map((i) => { const a = (i / 5) * TAU; return t.clone().multiplyScalar(5.4).addScaledVector(x, Math.cos(a) * 4.2).addScaledVector(y, Math.sin(a) * 4.2).toArray(); }), tip = t.clone().multiplyScalar(19).toArray(); k.use(M.GLOW, { tint: [1.0, 0.70, 0.34], size: 7, density: 4 }); for (let i = 0; i < 5; i++) { const p = base[i], q = base[(i + 1) % 5]; k.patch([[p, q], [tip, tip]]); } }));
+    k.trim(() => tips.forEach((t) => { brass(k, 0.8); const x = V().crossVectors(t, Math.abs(t.y) > 0.8 ? V(1) : V(0, 1)).normalize(), y = V().crossVectors(t, x); for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU; k.tube([t.clone().multiplyScalar(5.4).addScaledVector(x, Math.cos(a) * 4.3).addScaledVector(y, Math.sin(a) * 4.3).toArray(), t.clone().multiplyScalar(19.2).toArray()], 0.28, 4); } }));
+    k.lamp(0, 0, 0, 15, [1.0, 0.70, 0.40], 2600);
+  });
+}
+
+export const STAIR_THINGS = [carpet, handrails, star], HALL_THINGS = [console_, coats, boots, hallThings];
 export { MAHOGANY, V, leg };

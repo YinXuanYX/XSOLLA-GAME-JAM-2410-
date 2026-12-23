@@ -1,6 +1,6 @@
 import { rng } from '../../../core/noise.js';
 import { M, TAU, pose } from './kit.js';
-import { DOORS, GROUND, HIGH, PARLOUR, WINDOWS } from './plan.js';
+import { DOORS, GROUND, HIGH, PARLOUR, PERCH, WINDOWS } from './plan.js';
 import { lamp } from './passage.js';
 import { piano, stool } from './piano.js';
 import { GREEN, IVORY, PLUM, ROSE, TEAL, YELLOW, brass, framed, leaves, pile, pot, row, shelves, wood } from './things.js';
@@ -129,7 +129,6 @@ export const PARLOUR_THINGS = [rug, sofas, table, hearth, drapes, parlourThings,
 
 // ---- outside ----
 
-export const PERCH = { x: -858, z: -2352 };
 export function terrace(k) {
   const z = PARLOUR.min[2], r = rng(21);
   k.firm(() => {

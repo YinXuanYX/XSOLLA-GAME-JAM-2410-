@@ -1,6 +1,6 @@
 import { rng } from '../../../core/noise.js';
 import { M, TAU, pose } from './kit.js';
-import { CEILING, KITCHEN, TABLE } from './plan.js';
+import { CEILING, KITCHEN, TABLE, TOASTER } from './plan.js';
 import { BLUE, GREEN, ORANGE, RED, YELLOW, book, brass, framed, leaves, pot, wood } from './things.js';
 import { DRAWINGS } from './art.names.js';
 
@@ -67,7 +67,7 @@ export function breakfast(k) {
       k.at(18, 0, 66, 0.2, () => { wood(k, [0.52, 0.32, 0.15], 0.35); k.firm(() => { k.box(0, 0, 0, 27, 1.7, 40, { bevel: 0.7 }); k.at(0, 1.7, 2, 0, () => loaf(k)); }); metal(k); k.at(-10.4, 1.8, 2, 0.06, () => { k.box(0, 0.1, -5, 2.4, 0.3, 20, { bevel: 0.12 }); wood(k, [0.16, 0.08, 0.04], 0.6); k.box(0, 0, 11, 2.4, 1.5, 11, { bevel: 0.5 }); }); });
       // The fruit bowl.
       k.at(-14, 0, -88, 0, () => { wood(k, [0.42, 0.22, 0.10], 0.6); k.firm(() => k.turned([[0.01, 0.6], [6, 0], [6.6, 0.8], [11, 5], [13.5, 9.6], [12.6, 9.8], [9.8, 5.6], [0.01, 2]], 30, { crease: 1.0 })); for (const [a, b, c, r, t] of [[-4, 4.6, 3, 4, RED], [4.6, 4.8, 2.4, 4.2, [0.40, 0.46, 0.06]], [0.4, 4.6, -5, 4, ORANGE], [0.6, 10.6, 0.8, 4, [0.62, 0.10, 0.04]]]) k.at(a, b, c, a, () => k.firm(() => apple(k, r, t))); });
-      k.at(31, 0, -78, 0, () => k.firm(() => bottle(k, 3.9, 27, [0.045, 0.095, 0.035])));
+      k.at(33, 0, -44, 0, () => k.firm(() => bottle(k, 3.9, 27, [0.045, 0.095, 0.035])));
       k.at(-33, 0, 78, 0.3, () => { k.use(M.PAPER, { tint: [0.72, 0.70, 0.62], density: 2 }); k.box(0, 0, 0, 19, 0.7, 27, { bevel: 0.2 }); k.use(M.PAPER, { tint: [0.10, 0.10, 0.10], density: 3 }); for (let i = 0; i < 9; i++) k.box((i % 2) * 4.4 - 2.2, 0.72, -9 + i * 2.2, 7.4, 0.04, 0.7); });
       for (const [a, b, c] of [[10, 4, 1], [12.6, 7, 2], [8.4, 8.6, 0.3], [-14, 24, 0.6], [15, 54, 2.2]]) k.at(a, 0, b, c, () => { k.use(M.RUG, { tint: [0.66, 0.48, 0.26], density: 3 }); k.box(0, 0, 0, 0.7, 0.45, 0.6, { bevel: 0.15 }); });
     });
@@ -139,6 +139,13 @@ export function counters(k) {
   });
 }
 
+export function toaster(k) {
+  k.at(TOASTER.x, TOASTER.y, TOASTER.z, 1.35, () => {
+    k.firm(() => { metal(k, [0.80, 0.80, 0.78], 0.95); k.cushion(0, 1, 0, 25, 14.6, 14, 0.12, 9); });
+    k.use(M.LACQUER, { tint: [0.012, 0.012, 0.014] }); k.box(0, 0, 0, 25.6, 1.8, 14.6, { bevel: 0.7 }); for (const z of [-2.6, 2.6]) k.box(0, 15.0, z, 17, 0.8, 2.5, { bevel: 0.2 }); k.box(12.9, 8.4, 0, 1.6, 1.8, 4.4, { bevel: 0.5 }); k.at(12.8, 4, 0, 0, () => k.within(pose(0, 0, 0, 0, 0, -Math.PI / 2), () => k.turned([[2.2, 0], [2.0, 1.4], [0.01, 1.5]], 16)));
+  });
+}
+
 export function kitchenThings(k) {
   // A lamp with an enamel shade hangs low over the table.
   k.at(TABLE.x, CEILING, TABLE.z, 0, () => { brass(k); k.turned([[0.01, -3], [6, -2.4], [7, 0]], 18); k.tube([[0, 0, 0], [0, -36, 0]], 0.6, 6); const e = [[3, -34], [4, -37], [8, -40], [24, -52], [25, -53.4]]; k.use(M.GLOSS, { tint: [0.10, 0.24, 0.20], gloss: 0.9, density: 2 }); k.firm(() => k.turned([...e].reverse(), 36, { crease: 9 })); k.use(M.GLOW, { tint: [0.95, 0.80, 0.56], size: 4 }); k.turned(e.map(([r, y]) => [r * 0.985, y - 0.4]).reverse(), 36, { crease: 9, inward: true }); k.use(M.GLOW, { tint: [1.0, 0.74, 0.44], size: 25 }); k.ball(0, -47, 0, 4.4, 16); k.lamp(0, -54, 0, 9, [1.0, 0.72, 0.42], 1500); });
@@ -148,4 +155,4 @@ export function kitchenThings(k) {
   k.at(TABLE.x + 24, 0, TABLE.z + 116, 0.8, () => k.firm(() => spoon(k, 17)));
 }
 
-export const KITCHEN_THINGS = [breakfast, chairs, counters, kitchenThings];
+export const KITCHEN_THINGS = [breakfast, chairs, counters, toaster, kitchenThings];

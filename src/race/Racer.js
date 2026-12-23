@@ -4,6 +4,7 @@ import { SIDES } from '../core/flight.js';
 import { ADRIFT, ITEMS, JAM_SECONDS } from '../net/protocol.js';
 import { Run } from '../game/run.js';
 import { clamp, lerp, smoothstep } from '../core/noise.js';
+import { RULES } from '../world/maps/rules.js';
 
 const RIVAL_CONE = Math.cos((7 * Math.PI) / 180);
 const RIVAL_RANGE = 95, TOW_SECONDS = 1.6, TOW_REST = 2;
@@ -78,6 +79,8 @@ export class Racer extends Run {
     // Each racer keeps their own copy, because the server's rooms share one level.
     this.rides = this.level.rides.map((plan, i) => ({ id: `ride${i}`, plan, position: new Vector3(), velocity: new Vector3(), s: 0, out: true }));
     this.waves = this.level.waves.map((plan) => ({ plan, s: 0, out: true, on: 0, ahead: Infinity }));
+    this.rules = RULES[this.level.course.biome];
+    this.rules?.restart(this);
   }
 
   // `first` and `last` bound the race time at which one may set out, for things that come by once.
@@ -85,6 +88,7 @@ export class Racer extends Run {
   carry() {
     const { track } = this.level;
     for (const ride of this.rides) {
+      if (this.rules?.move?.(ride, this.time, this.level)) continue;
       const { from, to, r = 0, u = 0, speed, every, phase = 0, first = -Infinity, last = Infinity } = ride.plan, since = (((this.time + phase) % every) + every) % every, entered = this.time - since;
       ride.s = from + since * speed;
       ride.out = ride.s > to || entered < first - 0.01 || entered > last + 0.01;
@@ -162,6 +166,7 @@ export class Racer extends Run {
     this.#surf(dt);
     this.#rapids(dt, input);
     this.#toss();
+    this.rules?.step(this, dt);
     const { turn } = this.level.course;
     if (turn && this.time >= turn.at && this.time - dt < turn.at) this.emit('turn', turn);
   }
