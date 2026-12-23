@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { Pass, target } from '../../../render/pass.js';
+import { LAKE } from './route.js';
 
-export const LAKE = -34;
+export { LAKE };
 export const FIRES = 6;
 
 // Shared by the lake, the falls and every rock, so one write lights them all.
@@ -10,6 +11,7 @@ export const LAVA = {
   uFire: { value: Array.from({ length: FIRES }, () => new THREE.Vector4()) }, // x, bottom, top, z of a column of light
   uFirePower: { value: new Float32Array(FIRES) },
   uRage: { value: 0 }, // 0 while the mountain only breathes, 1 once it erupts
+  uAbove: { value: 0 }, // 0 under the ash, 1 over it
 };
 
 // `t` runs from barely glowing to white hot.

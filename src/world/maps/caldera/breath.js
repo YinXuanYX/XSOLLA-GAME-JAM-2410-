@@ -4,20 +4,23 @@ import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
 import { surface } from '../../../render/surfaces.js';
 import { detailTexture } from '../../../render/textures.js';
 import { noise3 } from '../../../core/noise.js';
-import { billboards } from '../../markers.js';
 import { EMBER_GLSL, LAKE, LAVA } from './lava.js';
-import { spatterCone, oreBucket } from './shapes.js';
+import { spatterCone } from './shapes.js';
 
-const WARN = 0.62, PUFFS = 12;
+const PUFFS = 12, SPENT = 2.3;
 
-// The vents. Each swells and shakes just before it blows, then throws a column of fire. Both are drawn
-// from two numbers per vent: seconds since the last blast, and how far the next one has swollen.
+// Whoever flies here: you, or whoever you watch, and everyone you race.
+export const racers = (run) => [run.flight, ...(run.rivals ?? []).filter((r) => !r.out)];
+
+// The vents. Each burns like a torch and swells as somebody comes down on it. Then it bursts under them and throws a
+// column of fire. All of it is drawn from two numbers per vent: seconds since the last blast, and how far it has swollen.
 export class Vents {
   constructor(level) {
-    const n = Math.max(1, level.pads.length);
-    this.pads = level.pads;
+    this.pads = level.pads.map((pad, index) => ({ ...pad, index })).filter((pad) => pad.kind === 'vent');
+    const n = this.pads.length;
     this.state = Array.from({ length: n }, () => new THREE.Vector4(0, 9, 0, 0)); // x, since, swell, z
-    this.size = Array.from({ length: n }, (_, i) => new THREE.Vector2(this.pads[i]?.radius ?? 9, 34 + (this.pads[i]?.lift ?? 0) * 1.15));
+    this.size = this.pads.map(({ radius }) => new THREE.Vector2(radius, 72));
+    this.last = new Float32Array(n).fill(-99);
     this.pads.forEach((p, i) => { this.state[i].x = p.position.x; this.state[i].w = p.position.z; });
     const ids = new THREE.InstancedBufferAttribute(Float32Array.from({ length: n }, (_, i) => i), 1), own = { uVent: { value: this.state }, uSize: { value: this.size } };
     const copies = (g) => {
@@ -70,15 +73,15 @@ export class Vents {
         void main() {
           vec4 v = uVent[int(aId + 0.5)]; vec2 size = uSize[int(aId + 0.5)]; float x = v.y;
           vJ = vec4(0.0); vN = vec3(0.0, 1.0, 0.0); vW = vec3(0.0); gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
-          if (x > 2.3) return;
-          float up = position.y, top = size.y * (1.0 - exp(-x * 6.5)) * (1.0 + 0.22 * x), base = size.y * 1.1 * smoothstep(0.85, 2.3, x);
+          float up = position.y, torch = smoothstep(1.5, 2.3, x), top = size.y * (1.0 - exp(-x * 6.5)) * (1.0 + 0.22 * x), base = size.y * 1.1 * smoothstep(0.85, 2.3, x);
+          if (x > 2.3) { base = 0.0; top = size.y * (0.30 + 0.16 * v.z) * (0.92 + 0.08 * sin(uClock.x * 5.3 + aId * 2.0)); }
           float h = mix(base, top, up), a = atan(position.z, position.x);
           float n = texture2D(tDetail, vec2(a * 0.31831 * 0.5 + aId * 0.37, h * 0.011 - uClock.x * 0.95)).r, n2 = texture2D(tDetail, vec2(a * 0.31831, h * 0.037 - uClock.x * 2.3)).r;
           float wide = size.x * aShell.x * (0.36 + 0.62 * pow(up, 1.4) + 0.5 * smoothstep(0.08, 0.0, up)) * (1.0 - 0.55 * smoothstep(0.82, 1.0, up));
           wide *= 1.0 + (n - 0.45) * 2.1 + (n2 - 0.45) * 1.2;
           vec3 p = vec3(position.x * wide, h, position.z * wide);
           vN = normalize(vec3(position.x, 0.15, position.z));
-          vJ = vec4(up, n * 0.6 + n2 * 0.5, aShell.y, smoothstep(0.0, 0.08, x) * (1.0 - smoothstep(1.1, 2.3, x)));
+          vJ = vec4(up, n * 0.6 + n2 * 0.5, aShell.y, x > 2.3 ? smoothstep(2.3, 3.1, x) * 0.9 : smoothstep(0.0, 0.08, x) * (1.0 - smoothstep(1.1, 2.3, x)));
           vW = p + vec3(v.x, ${(LAKE + 1).toFixed(1)}, v.w);
           gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
         }`,
@@ -138,14 +141,21 @@ export class Vents {
     for (const mesh of [this.bubble, this.jet]) mesh.frustumCulled = false;
   }
 
-  // Seconds since this vent last blew and the clock time it did.
-  update(time, race) {
+  update(time, run) {
+    const all = racers(run);
     this.pads.forEach((pad, i) => {
-      const { from, then } = { from: pad.beat.then?.from ?? Infinity, ...pad.beat }, { every, on, phase = 0 } = race >= from ? then : pad.beat, x = (((race + phase) % every) + every) % every, state = this.state[i];
-      // A vent that has not opened yet is only a glow, until just before the mountain goes.
-      if (!on) { state.y = 9; state.z = Math.max(0, 1 - (from - race) / 1.4); return; }
-      state.y = race >= from && race - from < x ? 9 : x;
-      state.z = Math.max(0, 1 - (every - x) / WARN);
+      let near = Infinity;
+      all.forEach(({ position: p }, k) => {
+        const d = Math.hypot(p.x - pad.position.x, p.z - pad.position.z);
+        near = Math.min(near, d);
+        // Rivals tell us where they are, not what threw them.
+        if (k && d < pad.radius && time - this.last[i] > 1.2) this.last[i] = time;
+      });
+      const mine = run.padAt?.[pad.index] ?? -9;
+      if (mine >= 0 && run.time - mine < SPENT) this.last[i] = Math.max(this.last[i], time - (run.time - mine));
+      const state = this.state[i], since = time - this.last[i];
+      state.y = since < 0 || since > 90 ? 90 : since;
+      state.z += (THREE.MathUtils.smoothstep(170 - near, 0, 140) * Number(state.y > SPENT) - state.z) * 0.2;
     });
   }
 
@@ -165,51 +175,6 @@ export class Vents {
     this.cones.dispose();
     for (const mesh of [this.bubble, this.jet, this.ash]) { mesh.geometry.dispose(); mesh.material.dispose(); }
   }
-}
-
-const BEACON = 'void main() { float r = length(vQ); if (r > 1.0) discard; gl_FragColor = vec4(vTint.rgb * (pow(1.0 - r, 2.6) * 0.6 + exp(-r * r * 30.0) * 0.7) * vTint.a, 1.0); }';
-
-// The ore line: a cable the length of the hall and the buckets that run on it.
-export class OreLine {
-  constructor(level) {
-    this.root = new THREE.Group();
-    this.plans = level.rides;
-    // Buckets on the same line share one cable.
-    const lines = [...new Map(this.plans.map((p) => [`${p.from} ${p.r} ${p.u}`, p])).values()];
-    const parts = lines.map(({ from, to, r, u }) => {
-      const points = Array.from({ length: 40 }, (_, i) => { const s = from - 24 + ((to - from + 48) * i) / 39; return level.track.place(s, r, u + 9.4 + 0.8 * Math.sin(i * 0.9)).clone(); });
-      return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 160, 0.34, 6);
-    });
-    this.cable = new THREE.Mesh(parts.length ? mergeGeometries(parts) : new THREE.BufferGeometry(), surface('forgeIron'));
-    const { iron, ore } = oreBucket();
-    this.geometries = [this.cable.geometry, iron, ore];
-    this.buckets = this.plans.map(() => {
-      const g = new THREE.Group();
-      g.add(new THREE.Mesh(iron, surface('forgeIron')), new THREE.Mesh(ore, surface('lavaRun')));
-      g.traverse((o) => { o.castShadow = o.isMesh; });
-      return g;
-    });
-    this.root.add(this.cable, ...this.buckets);
-    this.glow = billboards(Math.max(1, this.plans.length), BEACON);
-    this.plans.forEach((_, i) => this.glow.geometry.attributes.aTint.setXYZW(i, 1.0, 0.66, 0.24, 0));
-  }
-
-  update(time, run) {
-    const { aPos, aTint, aSize } = this.glow.geometry.attributes;
-    this.buckets.forEach((bucket, i) => {
-      const ride = run.rides?.[i], shown = Boolean(ride) && !ride.out && ride.s > this.plans[i].from;
-      if (shown !== bucket.visible) { aTint.setW(i, shown ? 1 : 0); aTint.needsUpdate = true; }
-      bucket.visible = shown;
-      if (!shown) return;
-      bucket.position.copy(ride.position);
-      bucket.rotation.set(Math.sin(time * 1.7) * 0.07, Math.atan2(ride.velocity.x, ride.velocity.z), Math.sin(time * 2.3) * 0.09, 'YXZ');
-      aPos.setXYZ(i, ride.position.x, ride.position.y, ride.position.z);
-      aSize.setXY(i, 9, 0.016);
-      aPos.needsUpdate = aSize.needsUpdate = true;
-    });
-  }
-
-  dispose() { for (const g of this.geometries) g.dispose(); }
 }
 
 const POINTS = 20, EACH = 12;

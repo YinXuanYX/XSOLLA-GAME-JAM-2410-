@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, noise3, ridged3, smoothstep, worley3 } from '../../../core/noise.js';
 import { polygonize, smax, smin, ellipsoid, limb } from '../../setpieces/sculpt.js';
-import { HEART, LAKE, MAW, MOUTH, ground, track } from './route.js';
+import { CHUTE, HEART, LAKE, MAW, MOUTH, chuteAt, ground, track } from './route.js';
 
 const TAU = Math.PI * 2;
 const indexed = (position, index, uv) => {
@@ -25,7 +25,8 @@ export function skin({ from = SOUTH, to = NORTH, across = 92, step = 5.6, rough 
   for (let j = 0; j <= rows; j++) for (let i = 0; i <= across; i++) {
     const x = warp(i), z = lerp(from, to, j / rows), y = ground(x, z, rough);
     position.push(x, y, z);
-    uv.push(0, 0);
+    const river = Math.exp(-(((x - chuteAt(z)) / 19) ** 2)) * smoothstep(CHUTE.from + 90, CHUTE.from + 20, z) * smoothstep(CHUTE.to - 70, CHUTE.to, z), lip = smoothstep(66, 34, Math.hypot(x - MOUTH.x, z - MOUTH.z));
+    uv.push(Math.max(river, lip * 0.8), 0);
   }
   const at = (k) => position.slice(k * 3, k * 3 + 3);
   const open = (a, b, c) => {

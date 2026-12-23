@@ -315,7 +315,8 @@ export class Pipeline {
     this.clouds?.setMood(mood);
     if (this.sea) {
       this.sea.visible = this.cloudy;
-      const { uLit, uShade } = this.sea.material.uniforms;
+      const { uLit, uShade, uLift } = this.sea.material.uniforms;
+      uLift.value = mood.cloudLift ?? 0;
       uLit.value.fromArray(mood.cloudLit);
       uShade.value.fromArray(mood.cloudShade);
     }
