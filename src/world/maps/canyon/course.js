@@ -21,16 +21,16 @@ export default {
   tagline: 'The dam will not hold.', deathY: 1.7, sight: 430,
   path,
   lanterns: [
-    ...beat(62, 400, 67.6, { start: 'left' }), { s: 466, side: 'right', r: 6, u: 10 },
-    ...beat(600, 1182, 58.2, { start: 'left', r: 6, u: 14 }), ...beat(1240, 1304, 64, { start: 'left', r: 7 }),
+    ...beat(62, 400, 67.6, { start: 'left' }), { s: 466, side: 'left', r: 6, u: 10 },
+    ...beat(600, 1182, 58.2, { start: 'right', r: 6, u: 14 }), ...beat(1240, 1304, 64, { start: 'left', r: 7 }),
     // Through the bends they hang near the line. Further in, they slide across your view faster than you can turn.
-    ...beat(1364, 1724, 60, { start: 'left', r: 4, u: 14 }), ...beat(1784, 2114, 66, { start: 'left', r: 8, u: 12 }),
-    ...beat(2174, 2714, 60, { start: 'right', r: 0.5, u: 12 }), ...beat(2776, 3436, 66, { start: 'left', r: 8, u: 12 }),
+    ...beat(1364, 1724, 60, { start: 'left', r: 4, u: 14 }), ...beat(1784, 2114, 66, { start: 'right', r: 8, u: 12 }),
+    ...beat(2174, 2714, 60, { start: 'right', r: 0.5, u: 12 }), ...beat(2776, 3436, 66, { start: 'right', r: 8, u: 12 }),
   ],
   // Each ring stands just past a lantern, so whoever starts again from it has the next one a good hook's length ahead.
   gates: [
-    { s: 235 }, { s: 445, radius: 16 }, { s: 662, radius: 15 }, { s: 836, radius: 15 }, { s: 1068, radius: 15 }, { s: 1250, radius: 17 }, { s: 1490, radius: 20 }, { s: 1732, radius: 19 },
-    { s: 1922, radius: 16 }, { s: 2120, radius: 17 }, { s: 2360, radius: 18 }, { s: 2602, radius: 18 }, { s: 2848, radius: 16 }, { s: 3046, radius: 16 }, { s: 3244, radius: 16 }, { s: -14, finish: true, radius: 21 },
+    { s: 235 }, { s: 445, radius: 16 }, { s: 662, u: -3, radius: 17 }, { s: 836, radius: 15 }, { s: 1068, radius: 15 }, { s: 1250, radius: 17 }, { s: 1490, radius: 20 }, { s: 1732, radius: 19 },
+    { s: 1922, radius: 16 }, { s: 2120, r: 6, u: -3, radius: 20 }, { s: 2360, radius: 18 }, { s: 2602, radius: 18 }, { s: 2848, radius: 16 }, { s: 3046, radius: 16 }, { s: 3244, radius: 16 }, { s: -14, finish: true, radius: 21 },
   ],
   currents: [{ from: 470, to: 596, radius: 30, speed: 90 }],
   relics: [330, 760, 1160, 1790, 2060, 2540, 2960, 3190],
@@ -42,11 +42,11 @@ export default {
   pads: [
     devil(140, 24, { beat: { every: 7, on: 4.2, phase: 2.6 } }), devil(262, -26, { beat: { every: 7, on: 4.2, phase: 0.8 } }), devil(388, 20, { beat: { every: 7, on: 4.2, phase: 6 } }),
     // The outlets at the foot of the dam open in turn. Their spray lifts whoever has come round too low.
-    valve(1478, -12, { beat: { every: 5, on: 2.8, phase: 0 } }), valve(1572, -12, { beat: { every: 5, on: 2.8, phase: 3.8 } }), valve(1666, -12, { beat: { every: 5, on: 2.8, phase: 2.5 } }),
+    valve(1499, -12, { beat: { every: 5, on: 2.8, phase: 0 } }), valve(1565, -12, { beat: { every: 5, on: 2.8, phase: 3.8 } }), valve(1631, -12, { beat: { every: 5, on: 2.8, phase: 2.5 } }),
   ],
   rides: [
-    { kind: 'plane', from: 24, to: 432, r: -20, u: 20, speed: 72, every: 11, phase: 9.4 },
-    { kind: 'plane', from: 1760, to: 3290, r: 17, u: 15, speed: 74, every: 11, phase: 4 },
+    { kind: 'plane', from: 24, to: 432, r: -28, u: 32, speed: 72, every: 11, phase: 9.4 },
+    { kind: 'plane', from: 1760, to: 3290, r: 13, u: 8, speed: 74, every: 11, phase: 4 },
   ],
   hints: [
     { s: 0, text: 'Planes <b>pull</b>. Hook one and it slings you ahead.' }, { s: 400, text: 'Down into the crack.' },
@@ -56,7 +56,7 @@ export default {
     ...LAND.map(stretch),
     fixed('overlook', 0, [-360, MESA, 0]),
     // The open mesa.
-    stands('goblin1', 92, 42, { yaw: 0.6 }), stands('goblin2', 118, -46, { yaw: 2.2 }), stands('goblin3', 168, 30, { yaw: 1.2 }), stands('goblin1', 196, -58, { yaw: 3.6, scale: 1.25 }), stands('goblin2', 232, 54, { yaw: 4.4, scale: 1.15 }), stands('goblin3', 268, -34, { yaw: 5.1 }),
+    stands('goblin1', 92, 42, { yaw: 0.6 }), stands('goblin2', 118, -46, { yaw: 2.2 }), stands('goblin3', 168, 30, { yaw: 1.2 }), stands('goblin1', 196, -58, { yaw: 3.6, scale: 1.25 }), stands('goblin2', 232, 54, { yaw: 4.4, scale: 1.15 }), stands('goblin3', 280, -66, { yaw: 5.1 }),
     ['delicate', 322, 0, MESA - track.at(322).y - 1, { frame: true, fixed: true }], stands('goblin3', 356, 44, { yaw: 2.4, scale: 1.3 }), stands('goblin2', 372, -50, { yaw: 0.4 }), stands('goblin1', 418, 60, { yaw: 1.7 }),
     fixed('mitten', 200, [-590, MESA - 4, -330], { yaw: 0.35 }), fixed('sisters', 300, [-150, MESA - 4, -330], { yaw: -0.5 }), fixed('table', 60, [-600, MESA - 6, 60], { yaw: 1.1 }), fixed('table', 640, [-90, MESA - 5, -700], { yaw: 0.3 }),
     fixed('sisters', 760, [-560, MESA - 4, -780], { yaw: 1.4, scale: 1.15 }), fixed('mitten', 1080, [-440, MESA - 4, -1190], { yaw: 2.2, scale: 1.1 }), fixed('mitten', 40, [-150, MESA - 5, 70], { yaw: -0.9 }),

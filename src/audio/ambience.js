@@ -1,7 +1,7 @@
 import { glide } from './mixer.js';
 
 // What you hear standing still. The menu hangs over the first island.
-const PLACES = { menu: 'placeDawn', dawn: 'placeDawn', storm: 'placeStorm', night: 'placeNight', neon: 'placeNeon', ember: 'placeEmber', tide: 'placeTide' };
+const PLACES = { menu: 'placeDawn', dawn: 'placeDawn', storm: 'placeStorm', night: 'placeNight', neon: 'placeNeon', ember: 'placeEmber', tide: 'placeTide', gorge: 'placeNight' };
 const PLACE_LEVEL = { placeDawn: 0.1, placeStorm: 0.17, placeNight: 0.2, placeNeon: 0.15, placeEmber: 0.2, placeTide: 0.18 };
 
 // Everything that sounds all the time. The nodes are built once and only their parameters move.

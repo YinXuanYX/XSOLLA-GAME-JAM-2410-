@@ -135,8 +135,10 @@ const WASH_J = WASH_ROWS.length - 1;
 // The water that cut the slot swung from side to side as it went down, so both walls lean the same way at any height.
 const swing = (a, t) => (5.5 * Math.sin(a * 0.041 + t * 2.6) + 3.5 * Math.sin(a * 0.093 - t * 3.4 + 1)) * smoothstep(0.05, 0.4, t) * smoothstep(1.08, 0.8, t);
 const slotWidth = (a, side, t) => {
-  const mouth = smoothstep(MOUTH_AT - 90, MOUTH_AT, a), belly = 15.5 + 5 * smoothstep(0, 0.3, t) - 11 * smoothstep(0.52, 0.86, t) + 9 * smoothstep(0.9, 1, t) + 2.5 * Math.sin(a * 0.019 + side);
-  return belly + mouth * 9 * (1 - 0.4 * t);
+  const mouth = smoothstep(MOUTH_AT - 90, MOUTH_AT, a), belly = 17.5 + 5 * smoothstep(0, 0.3, t) - 12 * smoothstep(0.52, 0.86, t) + 9 * smoothstep(0.9, 1, t) + 2.5 * Math.sin(a * 0.019 + side);
+  // A little more room where the dive levels out and in the last bend, where everybody cuts in close.
+  const room = 4.5 * Math.exp(-(((a - 815) / 48) ** 2)) + 4 * Math.exp(-(((a - 1238) / 42) ** 2));
+  return belly + mouth * 9 * (1 - 0.4 * t) + room;
 };
 const washRow = (a, side, j, name, t, frame) => {
   const slot = slotAmount(a), o = side * 5.1 + 60, k = frame.bend * side;

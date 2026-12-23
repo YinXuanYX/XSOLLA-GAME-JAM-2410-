@@ -11,6 +11,7 @@ All music is by [Scott Buckley](https://www.scottbuckley.com.au), released under
 - [Goliath](https://www.scottbuckley.com.au/library/goliath/)
 - [Ignis](https://www.scottbuckley.com.au/library/ignis/)
 - [Jubilee](https://www.scottbuckley.com.au/library/jubilee/)
+- [Race The Sun](https://www.scottbuckley.com.au/library/race-the-sun/)
 - [Ride The Wind](https://www.scottbuckley.com.au/library/ride-the-wind/)
 - [Simulacra](https://www.scottbuckley.com.au/library/simulacra/)
 - [The Miracle of Flight](https://www.scottbuckley.com.au/library/the-miracle-of-flight/)

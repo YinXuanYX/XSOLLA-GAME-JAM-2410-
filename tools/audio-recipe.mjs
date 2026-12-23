@@ -78,6 +78,7 @@ export const SOURCES = {
   ...buckley('Simulacra', 'simulacra', 'library/wp-content/uploads/2025/03/Simulacra.mp3'),
   ...buckley('Ignis', 'ignis', 'library/wp-content/uploads/2024/01/Ignis.mp3'),
   ...buckley('Ride The Wind', 'ride-the-wind', 'library/wp-content/uploads/2025/01/RideTheWind.mp3'),
+  ...buckley('Race The Sun', 'race-the-sun', 'library/wp-content/uploads/2022/04/sb_racethesun.mp3'),
   ...buckley('Victor Lux', 'victor-lux', 'library/wp-content/uploads/2023/05/VictorLux.mp3'),
   ...buckley('Jubilee', 'jubilee', 'wp-content/audio/sb_jubilee.mp3'),
   ...buckley('Born Of The Sky', 'born-of-the-sky', 'library/wp-content/uploads/2025/08/BornOfTheSky.mp3'),
@@ -177,6 +178,7 @@ export const MUSIC = {
   neon: { source: 'Simulacra', from: 0, to: 233.8 },
   ember: { source: 'Ignis', from: 0.2, to: 191.5 },
   tide: { source: 'Ride The Wind', from: 43.5, to: 269.8, fadeIn: 0.5 },
+  gorge: { source: 'Race The Sun', from: 40.1, to: 272, fadeIn: 0.3 },
   // The closing bars of three pieces and the quiet end of a fourth, for how well it went.
   triumph: { source: 'Victor Lux', from: 189.36, to: 202, then: 'menu' },
   success: { source: 'Jubilee', from: 116.9, to: 133.5, then: 'menu' },

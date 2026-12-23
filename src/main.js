@@ -493,6 +493,7 @@ function react(e) {
       effects.spray(p, WHITE, { count: 36, speed: 22, size: 0.18, life: 0.6, gravity: 0, carry: _v.copy(v).multiplyScalar(0.8) });
       break;
     case 'skim': if (live) ui.toast('Skimming', 'flow'); break;
+    case 'swell': if (live) { audio.thunder(0, 900); chase.shake(0.45); ui.toast('Here it comes', 'warn'); } break;
     case 'surf': if (live) { ui.toast('On the wave', 'flow'); chase.kick = 1; } break;
     case 'turn': if (live) { audio.thunder(0, 200); chase.shake(1); if (!race.active) ui.toast(e.title, 'warn'); } break;
     case 'leap': if (live) audio.hookRelease('left', 50); effects.ring(p, WHITE, 5, 0.35); break;

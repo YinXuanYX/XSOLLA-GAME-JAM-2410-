@@ -100,7 +100,7 @@ function works(b) {
   // Outlet pipes: a round mouth in a block at the foot of the face.
   for (const a of OUTLETS) { const p = onDam(a, 5, face(5) - 2.5), out = V(-Math.sin(a), 0, Math.cos(a)); b.beam(p.clone().addScaledVector(out, -7), p.clone().addScaledVector(out, 3), 11, 11, 0.85, 0); b.beam(p.clone().addScaledVector(out, 2.9), p.clone().addScaledVector(out, 3.3), 6, 6, 0.6, DARK); }
 }
-export const OUTLETS = [-0.60, 0.0, 0.60];
+export const OUTLETS = [-0.41, 0.0, 0.41];
 
 export function damPrefab() {
   const full = shell(true), broken = shell(false);

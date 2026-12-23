@@ -18,7 +18,7 @@ const WARD_SECONDS = 12;
 const RIDE = { range: 105, cone: Math.cos((10 * Math.PI) / 180), seconds: 2.6, boost: 20, over: 18 };
 const PAD_REST = 1.6;
 const SKIM = { speed: 45, flow: 0.35, over: 6 };
-const WAVE = { flow: 0.2, high: 30 };
+const WAVE = { flow: 0.2, high: 30, warn: 150 };
 
 // Whether something that works on a beat is on at `time`: { every, on, phase }, all in seconds.
 // `then: { from, every, on, phase }` is another beat it changes to later in the race.
@@ -68,7 +68,7 @@ export class Racer extends Run {
     this.skim = 0;
     // Each racer keeps their own copy, because the server's rooms share one level.
     this.rides = this.level.rides.map((plan, i) => ({ id: `ride${i}`, plan, position: new Vector3(), velocity: new Vector3(), s: 0, out: true }));
-    this.waves = this.level.waves.map((plan) => ({ plan, s: 0, out: true, on: 0 }));
+    this.waves = this.level.waves.map((plan) => ({ plan, s: 0, out: true, on: 0, ahead: Infinity }));
   }
 
   // `first` and `last` bound the race time at which one may set out, for things that come by once.
@@ -316,6 +316,9 @@ export class Racer extends Run {
     const { flight, level } = this;
     for (const wave of this.waves) {
       const { length = 60, high = WAVE.high, push = 20, over = 14 } = wave.plan, ahead = this.s - wave.s;
+      // You hear it before it has you.
+      if (!wave.out && ahead < WAVE.warn && wave.ahead >= WAVE.warn && ahead > 0) this.emit('swell');
+      wave.ahead = wave.out ? Infinity : ahead;
       const on = !wave.out && ahead > -8 && ahead < length && flight.position.y - (wave.plan.y ?? 0) < high;
       const before = wave.on;
       wave.on = on ? Math.min(1, before + dt * 4) : Math.max(0, before - dt * 2);

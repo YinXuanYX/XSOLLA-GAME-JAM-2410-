@@ -48,6 +48,7 @@ export const TRACKS = {
   neon: { title: "Simulacra", keys: [[0,2],[109,11],[127,0],[177,4]] },
   ember: { title: "Ignis", keys: [[0,8],[174,5]] },
   tide: { title: "Ride The Wind", keys: [[0,4],[76,9],[146,6],[150,2],[209,6]] },
+  gorge: { title: "Race The Sun", keys: [[0,9],[43,7],[188,9],[210,7]] },
   triumph: { title: "Victor Lux", then: 'menu', keys: [[0,0]] },
   success: { title: "Jubilee", then: 'menu', keys: [[0,5]] },
   arrival: { title: "Born Of The Sky", then: 'menu', keys: [[0,4]] },

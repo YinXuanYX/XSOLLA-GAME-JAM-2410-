@@ -4,7 +4,7 @@ import { Effects } from './effects.js';
 import { Mixer } from './mixer.js';
 import { Music } from './music.js';
 
-const MOODS = ['menu', 'dawn', 'storm', 'night', 'neon', 'ember', 'tide'];
+const MOODS = ['menu', 'dawn', 'storm', 'night', 'neon', 'ember', 'tide', 'gorge'];
 const FINALES = { author: 'triumph', gold: 'triumph', silver: 'success', bronze: 'arrival' };
 const PODIUM = ['triumph', 'success', 'arrival'];
 

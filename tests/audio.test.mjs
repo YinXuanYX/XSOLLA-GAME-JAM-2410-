@@ -7,7 +7,7 @@ import { SOUNDS, TRACKS } from '../src/audio/library.js';
 import { Music } from '../src/audio/music.js';
 import { gateNote, keyAt, moteNote } from '../src/audio/scale.js';
 
-const PLACES = ['menu', 'dawn', 'storm', 'night', 'neon', 'ember', 'tide'];
+const PLACES = ['menu', 'dawn', 'storm', 'night', 'neon', 'ember', 'tide', 'gorge'];
 const KEYS = Array.from({ length: 12 }, (_, key) => key);
 // The five notes of a major pentatonic, written out by hand: C D E G A.
 const inKey = (key, midi) => [0, 2, 4, 7, 9].includes((midi - key + 120) % 12);

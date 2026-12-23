@@ -10,7 +10,7 @@ const arc = (cx, cz, r, from, to, y0, y1, steps) => Array.from({ length: steps +
 
 // The horseshoe: the river leaves its line, goes round three sides of a butte and comes back.
 export const BUTTE = { x: 236, z: -700, r: 128 };
-export const DAM = { x: 50, z: -1440 };
+export const DAM = { x: 50, z: -1452 };
 
 // The line everyone flies. North over the mesa and down the slot, round in front of the dam, then south with the river.
 export const path = [

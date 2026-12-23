@@ -114,7 +114,7 @@ const RECIPES = {
 // Low: one colour for each corner, one draw for a whole arrow.
 const PAINT = {
   stone: [0.72, 0.66, 0.56], blue: [0.020, 0.075, 0.36], gold: [1.0, 0.60, 0.17], rock: [0.20, 0.25, 0.36], crystal: [0.05, 0.42, 0.85], cabinet: [0.055, 0.060, 0.080], tube: [1.0, 0.50, 0.10], iron: [0.050, 0.046, 0.050],
-  lava: [1.4, 0.52, 0.07], paint: [0.88, 0.235, 0.045], wood: [0.36, 0.29, 0.21], rope: [0.36, 0.29, 0.18], steel: [0.20, 0.19, 0.19], earth: [0.11, 0.10, 0.12], cyan: [0.08, 0.85, 1.15], cream: [0.95, 0.89, 0.74],
+  lava: [1.4, 0.52, 0.07], paint: [0.88, 0.235, 0.045], wood: [0.36, 0.29, 0.21], rope: [0.36, 0.29, 0.18], steel: [0.20, 0.19, 0.19], earth: [0.11, 0.10, 0.12], cyan: [0.08, 0.85, 1.15], cream: [0.95, 0.89, 0.74], teal: [0.015, 0.190, 0.200],
 };
 // How much of the colour is its own light at rest, and how much more the running light adds.
 const SHINE = { gold: [0.12, 0.8], crystal: [0.5, 1.7], tube: [0.45, 1.7], lava: [0.9, 0.7], cyan: [1, 0], cream: [0.05, 0.5] };
