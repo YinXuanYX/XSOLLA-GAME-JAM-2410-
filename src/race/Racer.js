@@ -28,6 +28,9 @@ export function onBeat(beat, time) {
   return (((time + phase) % every) + every) % every < on;
 }
 const START = { early: -0.18, late: 0.22, boost: 26, over: 16 };
+// How hard things fall on this map, 1 being usual, and what a lighter map gives back where no wind is worked out.
+const gravityOf = (run) => run.level.course.gravity ?? 1;
+const ease = (run) => { const g = gravityOf(run); return g === 1 ? null : run.field.set(0, FLIGHT.GRAVITY * (1 - g), 0); };
 
 // A run flown against others. It adds the grid, rivals you can hook, slipstream and relics.
 // Flight itself is untouched. The game and the server's bots both drive this class.
@@ -136,7 +139,7 @@ export class Racer extends Run {
     this.clock += dt;
     this.carry();
     for (const side of SIDES) this.pressed[side] = input[side] ? (this.pressed[side] ?? 0) - dt : null;
-    this.flight.step(dt, _still);
+    this.flight.step(dt, _still, ease(this));
   }
 
   // The last ring before the line fills the Burst of everyone but the leader, so it is never over early.
@@ -151,8 +154,8 @@ export class Racer extends Run {
   #glide(dt) {
     const { flight } = this;
     this.clock += dt;
-    flight.velocity.multiplyScalar(Math.exp(-0.7 * dt)).y += FLIGHT.GRAVITY * 0.85 * dt;
-    flight.step(dt, _still);
+    flight.velocity.multiplyScalar(Math.exp(-0.7 * dt)).y += FLIGHT.GRAVITY * gravityOf(this) * 0.85 * dt;
+    flight.step(dt, _still, ease(this));
   }
 
   // Reads the hooks fired in this step: tows, and the perfect start.
@@ -227,7 +230,7 @@ export class Racer extends Run {
     const { flight, level } = this;
     level.track.tangent(this.s + 10, _dir).lerp(_to.copy(flight.velocity).normalize(), 0.25).normalize();
     flight.velocity.addScaledVector(_dir, GALE.push * dt);
-    flight.velocity.y += FLIGHT.GRAVITY * 0.6 * dt;
+    flight.velocity.y += FLIGHT.GRAVITY * gravityOf(this) * 0.6 * dt;
     flight.overdrive = Math.max(flight.overdrive, GALE.over);
   }
 
