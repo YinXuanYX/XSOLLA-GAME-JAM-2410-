@@ -27,7 +27,7 @@ const room = (left, top, width, height) => ({ left, top, width, height });
 function open(level = dawn, box = room(616, 0, 664, 720), [wide, high] = [1280, 720], still = false) {
   Object.assign(globalThis, { innerWidth: wide, innerHeight: high });
   const camera = new PerspectiveCamera(62, wide / high, 0.3, 6000), log = [], run = new Run(level), avatar = {
-    reset: (position, yaw) => log.push(['reset', position.clone(), yaw]), setVisible: (on) => log.push(['visible', on]), update: (dt, now) => { avatar.now = { ...now }; },
+    reset: (position, yaw) => log.push(['reset', position.clone(), yaw]), setVisible: (on) => log.push(['visible', on]), update: (dt, now) => { avatar.now = { ...now }; }, closeUp: (on) => { avatar.near = on; },
   };
   const state = { level, run, pilot: null }, effects = { root: { visible: true }, fx: { visible: true } }, drawn = new Vector3();
   const wardrobe = new Wardrobe({ state, avatar, effects, camera, drawn, room: () => box, calm: { matches: still } });
@@ -88,11 +88,12 @@ test('without motion there is no spin and no swing', () => {
 test('leaving goes on with the flight', () => {
   const { wardrobe, state, avatar, effects, log, wait } = open(), { flight } = state.run, at = flight.position.clone(), { clock } = state.run;
   assert.ok(!effects.root.visible && !effects.fx.visible, 'its ropes are put away');
+  assert.equal(avatar.near, true, 'and the courier has all its parts');
   wait(2);
   assert.ok(state.run.clock === clock && flight.position.equals(at), 'the flight waits');
   assert.ok(wardrobe.run.clock > 3.9, 'while the world goes on');
   wardrobe.leave();
-  assert.ok(effects.root.visible && effects.fx.visible && !wardrobe.open && !wardrobe.run);
+  assert.ok(effects.root.visible && effects.fx.visible && !wardrobe.open && !wardrobe.run && !avatar.near);
   assert.deepEqual(log.at(-1), ['visible', true]);
   assert.ok(log.at(-2)[1].equals(at) && avatar.now.position.equals(at));
   state.run.state = 'dead';

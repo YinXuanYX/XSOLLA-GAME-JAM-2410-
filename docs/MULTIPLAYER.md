@@ -204,7 +204,7 @@ face({ look, color })             // src/ui/face.js: the helmet from the front a
 
 - `paint.js` lists the parts of a courier: shell, suit, trim, boots, metal, visor, core, left and right. Every vertex carries its part in `aPart`. A skin in `skins.js` dyes the parts and can change their finish, and the shader keeps the lighter and darker paint within a part apart.
 - `crests.js` builds what goes on the helmet. The body and its shading are made once, about 0.2 s. A crest adds its own triangles behind those of the body and shades only what is near it, 20 to 50 ms.
-- Scarf patterns are drawn in the cloth shader, `WEAVES` in `materials.js`, numbered as in `SCARVES`. Low leaves them out.
+- Scarf patterns are drawn in the cloth shader, `WEAVES` in `materials.js`, numbered as in `SCARVES`. On Low only your own scarf has them, not those of rivals.
 - Skins, crests and patterns are uniforms and geometry, never new shaders, and the courier stays one draw. On Low all rivals share one mesh that has the crests of everyone in the race.
 - `dev/avatar.html` shows any look in any pose and light, and contact sheets over all of them. The options are at the top of `dev/avatar.js`.
 

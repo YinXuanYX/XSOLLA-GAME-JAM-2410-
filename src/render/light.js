@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PARTS } from '../actors/paint.js';
-import { ACCENT_GLSL, DRESS_GLSL, WORN_GLSL } from '../actors/materials.js';
+import { ACCENT_GLSL, DRESS_GLSL, WEAVES, WORN_GLSL } from '../actors/materials.js';
 import { ATMOS, LIGHT_AIR_GLSL } from './atmosphere.js';
 import { LIVE_GLSL, surfaceUniforms } from './surfaces.js';
 import { detailTexture } from './textures.js';
@@ -113,6 +113,7 @@ function materialFor(mesh, source, flat) {
 
 function build({ kind, textured, crowd = false, uniforms, ...options }) {
   const body = kind === 'body';
+  const woven = kind === 'cloth' && !crowd;   // rivals are too far off for a pattern
   const bright = BRIGHT.has(kind);
   const snow = ['grass', 'terrain', 'rock', 'leaf', 'marble'].includes(kind);
   const along = ALONG[kind], turf = kind === 'terrain';
@@ -133,6 +134,7 @@ function build({ kind, textured, crowd = false, uniforms, ...options }) {
       ${turf ? 'varying vec4 vTurf;' : ''}
       ${kind === 'sign' ? LIVE_GLSL : ''}
       ${body ? DRESS_GLSL : kind === 'cloth' ? ACCENT_GLSL : ''}
+      ${woven ? 'attribute vec2 aCloth; varying vec2 vCloth; varying vec3 vShine;' : ''}
       void main() {
         ${crowd ? 'uTeam = vec4(uTeams[int(aWho)].rgb, 1.0); uWash = uTeams[int(aWho)].a;' : ''}
         #include <beginnormal_vertex>
@@ -155,6 +157,7 @@ function build({ kind, textured, crowd = false, uniforms, ...options }) {
         float sun = max(0.0, dot(n,uSunDir));
         vec3 light = mix(uFillGround,uFillSky,n.y*0.5+0.5)${along ? ' * mix(0.62,1.0,smoothstep(-0.95,0.15,n.y))' : ''} + sun*uSunCol*0.31 + uClock.y;
         ${body ? 'light += vec3(0.25 + shine);' : kind === 'cloth' ? 'light += vec3(0.25);' : ''}
+        ${woven ? 'vCloth = aCloth; vShine = light;' : ''}
         vec3 ray = p.xyz - cameraPosition;
         float d = length(ray);
         float haze = mix(min(0.75,d*uFogParams.x*0.78),1.0,smoothstep(uRange.x,uRange.y,d));
@@ -172,9 +175,11 @@ function build({ kind, textured, crowd = false, uniforms, ...options }) {
       ${turf ? 'varying vec4 vTurf;' : ''}
       uniform sampler2D map, tDetail;
       ${kind === 'sign' ? 'uniform sampler2D tPools, tPlan; uniform vec4 uChase;' : ''}
+      ${woven ? `varying vec2 vCloth; varying vec3 vShine; uniform vec4 uTeam;${WEAVES}` : ''}
       void main() {
         ${kind === 'leaf' ? 'if (texture2D(map,vTex).a < 0.38) discard;' : ''}
         vec3 c = vLit;
+        ${woven ? 'vec2 fire; c = patterned(c, vCloth, vShine, fire);' : ''}
         ${textured ? `vec4 g = texture2D(tDetail,vTex); c *= ${GRAIN[kind === 'basalt' ? 'basalt' : along ? 'rock' : 'other']};` : ''}
         ${turf ? `c = mix(c, vTurf.rgb${textured ? ' * (0.60 + 0.55*g.r + 0.30*g.b)' : ''}, smoothstep(0.40,0.60,vTurf.a${textured ? ' + (g.b - 0.5)*0.5' : ''}));` : ''}
         ${kind === 'sign' ? `float lit = dot(texture2D(tPools,vTex),uChase);

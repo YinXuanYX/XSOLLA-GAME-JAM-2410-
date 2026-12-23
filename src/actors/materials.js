@@ -135,7 +135,7 @@ export function createBodyMaterial() {
 
 // The patterns of the scarf, numbered as SCARVES in net/looks.js. p: x across from -1 to 1, y metres from the free end.
 // e: a pixel, in the same units. Pale thread stays under a third of the cloth, so from far off it is still red, blue or the racer's.
-const WEAVES = /* glsl */ `
+export const WEAVES = /* glsl */ `
   uniform int uWeave;
   float within(float d, float size, float e) { return smoothstep(size + e, size - e, d); }
   // x: pale thread, y: the same cloth in a deeper shade
@@ -169,6 +169,19 @@ const WEAVES = /* glsl */ `
     }
     return fire;
   }
+  // Woven bands or another pattern on cloth of this colour, up to the hem. light: what already shines on that colour
+  vec3 patterned(vec3 color, vec2 p, vec3 light, out vec2 fire) {
+    float rim = abs(p.x), at = p.y - rim * 0.045, px = fwidth(p.y) + 1e-5, inside = 1.0 - smoothstep(0.86, 0.9, rim);
+    vec2 e = vec2(fwidth(p.x) + 1e-5, px), woven = weave(p, e);
+    fire = uWeave == 5 ? blaze(p, e) : vec2(0.0);
+    float bands = uWeave > 0 ? woven.x : smoothstep(0.022 + px, 0.022, abs(at - 0.3)) + smoothstep(0.009 + px, 0.009, abs(at - 0.36)) + smoothstep(0.009 + px, 0.009, abs(at - 0.24));
+    // Red burns orange, as fire does. A racer's own colour only burns lighter, or copper would pass for amber.
+    vec3 deep = color * 0.36, hot = color * 1.15 + mix(vec3(0.12, 0.26, 0.02), vec3(0.05), uTeam.a) * light;
+    vec3 heart = color * 0.9 + mix(vec3(0.52, 0.62, 0.26), vec3(0.24), uTeam.a) * light;
+    color = mix(color, deep, woven.y * inside);
+    color = mix(mix(color, hot, fire.x * inside), heart, fire.y * inside);
+    return mix(color, vec3(0.86, 0.78, 0.63) * light, min(1.0, bands) * inside);
+  }
 `;
 
 /** Scarf cloth. Light passes through it, and it glows from within as flow rises. */
@@ -183,21 +196,11 @@ export function createClothMaterial() {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vCloth;\nuniform vec4 uTeam;\nuniform float uGlow;\n' + WEAVES)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        // aCloth: x across from -1 to 1, y metres from the free end. Woven bands or another pattern, and a stitched hem.
-        float rim = abs(vCloth.x);
-        float px = fwidth(vCloth.y) + 1e-5;
-        float at = vCloth.y - rim * 0.045;
-        vec2 cell = vec2(fwidth(vCloth.x) + 1e-5, px), fire = uWeave == 5 ? blaze(vCloth, cell) : vec2(0.0);
-        vec2 woven = weave(vCloth, cell);
-        float bands = uWeave > 0 ? woven.x : smoothstep(0.022 + px, 0.022, abs(at - 0.3)) + smoothstep(0.009 + px, 0.009, abs(at - 0.36)) + smoothstep(0.009 + px, 0.009, abs(at - 0.24));
-        float hem = smoothstep(0.86, 0.9, rim);
-        float thread = (0.5 + 0.5 * sin(vCloth.y * 700.0)) * smoothstep(0.004, 0.001, px);
-        // Red burns orange, as fire does. A racer's own colour only burns lighter, or copper would pass for amber.
-        vec3 deep = diffuseColor.rgb * 0.36, hot = diffuseColor.rgb * 1.15 + mix(vec3(0.12, 0.26, 0.02), vec3(0.05), uTeam.a);
-        vec3 heart = diffuseColor.rgb * 0.9 + mix(vec3(0.52, 0.62, 0.26), vec3(0.24), uTeam.a);
-        diffuseColor.rgb = mix(diffuseColor.rgb, deep, woven.y * (1.0 - hem));
-        diffuseColor.rgb = mix(mix(diffuseColor.rgb, hot, fire.x * (1.0 - hem)), heart, fire.y * (1.0 - hem));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.78, 0.63), min(1.0, bands) * (1.0 - hem));
+        // aCloth: x across from -1 to 1, y metres from the free end. A pattern, and a stitched hem.
+        vec2 fire;
+        float hem = smoothstep(0.86, 0.9, abs(vCloth.x));
+        float thread = (0.5 + 0.5 * sin(vCloth.y * 700.0)) * smoothstep(0.004, 0.001, fwidth(vCloth.y) + 1e-5);
+        diffuseColor.rgb = patterned(diffuseColor.rgb, vCloth, vec3(1.0), fire);
         diffuseColor.rgb *= mix(1.0, 0.62, hem) * (1.0 - 0.06 * thread);`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         #if NUM_DIR_LIGHTS > 0

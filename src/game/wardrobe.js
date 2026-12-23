@@ -40,6 +40,7 @@ export class Wardrobe {
     this.open = true;
     this.#level = null;
     this.#turned = this.#burst = this.#linger = this.#swing.at = this.#swing.speed = 0;
+    this.avatar.closeUp(true);
     this.#hide(true);
   }
 
@@ -47,6 +48,7 @@ export class Wardrobe {
     if (!this.open) return;
     this.open = false;
     this.run = null;
+    this.avatar.closeUp(false);
     this.#hide(false);
     const { avatar, state: { run, pilot } } = this, { flight } = run, { velocity } = flight;
     const now = { position: flight.position, velocity, yaw: pilot?.yaw ?? 0, hooks: flight.hooks, grounded: flight.grounded, flow: run.flow };

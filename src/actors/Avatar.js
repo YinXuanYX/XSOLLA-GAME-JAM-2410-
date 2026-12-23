@@ -65,6 +65,7 @@ export class Avatar {
     this.look = cleanLook();
     this.own = this.team = null;
     this.cell = 0;
+    this.near = false;
     this.bodyMaterial = ghost ? createGhostMaterial() : createBodyMaterial();
     this.clothMaterial = ghost ? this.bodyMaterial : createClothMaterial();
     this.body = new THREE.SkinnedMesh(courierGeometry(), this.bodyMaterial);
@@ -225,8 +226,14 @@ export class Avatar {
     if (!this.ghost) this.#tint();
   }
 
+  /** Low draws a rougher courier, made to be seen from behind in flight. Up close it wears all its parts. */
+  closeUp(on) {
+    this.near = on;
+    this.#shape();
+  }
+
   #shape() {
-    const shape = courierGeometry(this.look.crest, this.cell);
+    const shape = courierGeometry(this.look.crest, this.near ? 0 : this.cell);
     for (const part of this.object3D.children) part.geometry = shape;
   }
 

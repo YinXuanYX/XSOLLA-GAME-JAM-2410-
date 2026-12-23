@@ -12,6 +12,7 @@ import { CRESTS, SCARVES, SKINS, cleanLook } from '../src/net/looks.js';
 import { COLORS, MOTION, VERSION, packMotion, unpackMotion } from '../src/net/protocol.js';
 import { Crowd } from '../src/race/Crowd.js';
 import { Rivals } from '../src/race/Rivals.js';
+import { crowdMaterial, setLightMaterial } from '../src/render/light.js';
 import { resolveQuality } from '../src/render/quality.js';
 import { face } from '../src/ui/face.js';
 import { Hub } from '../server/Hub.js';
@@ -140,6 +141,26 @@ test('rivals on Low share one mesh that has everyone\'s crest and knows whose is
   }
   for (let i = 0; i < field.length; i++) assert.deepEqual(crowd.dyes.slice(i * PARTS.length * 4, (i + 1) * PARTS.length * 4), OUTFITS[field[i].look.skin].dye);
   assert.ok(crowd.scarves.geometry.attributes.aPart.array.every((p) => p === PART.left || p === PART.right));
+});
+
+test('on Low your own scarf has its pattern, and up close you have all your parts', () => {
+  const low = resolveQuality({ quality: 'low' }), avatar = new Avatar({}), { mesh } = avatar.scarf;
+  avatar.wear(cleanLook({ scarf: 'flame' }), 0);
+  setLightMaterial(mesh, low);
+  assert.match(mesh.material.fragmentShader, /patterned\(c, vCloth/);
+  assert.equal(mesh.material.uniforms.uWeave.value, SCARVES.findIndex(({ id }) => id === 'flame'));
+  assert.ok(mesh.geometry.attributes.aCloth, 'and the cloth knows where on it a point is');
+  assert.doesNotMatch(crowdMaterial('cloth', 8, {}).fragmentShader, /patterned/, 'rivals are too far off for one');
+
+  avatar.setQuality(low);
+  const rough = avatar.body.geometry;
+  avatar.closeUp(true);
+  assert.equal(avatar.body.geometry, courierGeometry('wings'));
+  avatar.wear(cleanLook({ crest: 'halo' }), 0);
+  assert.equal(avatar.body.geometry, courierGeometry('halo'), 'also after a change of crest');
+  avatar.wear(cleanLook(), 0);
+  avatar.closeUp(false);
+  assert.equal(avatar.body.geometry, rough);
 });
 
 test('a look reaches the other players', () => {
