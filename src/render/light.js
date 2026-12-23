@@ -207,19 +207,19 @@ export function createSea(flat) {
   const geometry = new THREE.PlaneGeometry(2400, 2400, flat ? 1 : 72, flat ? 1 : 72).rotateX(-Math.PI / 2);
   const uniforms = {
     ...ATMOS, tNoise: { value: lightTexture() },
-    uLit: { value: new THREE.Vector3() }, uShade: { value: new THREE.Vector3() },
+    uLit: { value: new THREE.Vector3() }, uShade: { value: new THREE.Vector3() }, uLift: { value: 0 },
   };
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
     uniforms,
     vertexShader: /* glsl */ `
-      varying vec3 vP;
+      varying vec3 vP; uniform float uLift;
       ${flat ? '' : `uniform sampler2D tNoise;
       varying vec4 vAir;
       varying float vBulk;
       ${LIGHT_AIR_GLSL}
       float bank(vec2 at) { return texture2D(tNoise,at*0.0015 + uClock.x*0.00012).r; }`}
       void main() {
-        vec3 p = position + vec3(cameraPosition.x,-36.0,cameraPosition.z);
+        vec3 p = position + vec3(cameraPosition.x,uLift - 36.0,cameraPosition.z);
         ${flat ? '' : `float high = bank(p.xz);
         p.y += (high - 0.5) * 29.0;
         // Lit where the bank falls away toward the sun, dark behind it.

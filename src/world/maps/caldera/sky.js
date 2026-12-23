@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
 import { cloudVolume, detailTexture } from '../../../render/textures.js';
 import { Pass, target } from '../../../render/pass.js';
+import { made } from '../../../core/made.js';
 import { worley3 } from '../../../core/noise.js';
 import { EMBER_GLSL, LAVA } from './lava.js';
 
@@ -9,7 +10,7 @@ const FRAG = /* glsl */ `
 precision highp sampler3D;
 varying vec3 vDir; varying vec2 vUv;
 uniform sampler2D tDetail; uniform sampler3D tVolume;
-uniform vec3 uEye, uVent, uHole; uniform vec4 uBolt; uniform float uSteps, uRage;
+uniform vec3 uEye, uVent, uHole; uniform vec4 uBolt; uniform float uSteps, uRage, uAbove;
 ${SKY_GLSL}${EMBER_GLSL}
 const float TALL = 2700.0, WIDE = 2500.0, HIGH = 2500.0;
 vec2 spine(float h) { float k = h / 1000.0; return vec2(95.0, 60.0) * k * k; }
@@ -54,16 +55,23 @@ void main() {
     vec2 toward = normalize(uHole.xz / (uHole.y + 0.13) - p) * 0.24;
     float lee = texture2D(tDetail, (p + toward) * 0.121 + (n1 - 0.5) * 0.16 + wind * 1.7).r * 0.5 + texture2D(tDetail, (p + toward * 0.4) * 0.33 + (n2 - 0.5) * 0.2 + wind * 3.0).r * 0.3;
     float relief = (n2 * 0.5 + n3 * 0.3) - lee;
-    float cover = 1.0 - smoothstep(0.875, 0.965, gap + (n3 - 0.5) * 0.11);
+    float cover = (1.0 - smoothstep(0.875, 0.965, gap + (n3 - 0.5) * 0.11)) * (1.0 - uAbove);
     vec3 ash = mix(vec3(0.016, 0.017, 0.023), vec3(0.082, 0.083, 0.098), smoothstep(0.36, 0.64, body));
     float silver = smoothstep(0.50, 0.86, gap);
     ash += vec3(0.31, 0.36, 0.46) * (silver * silver * 0.50 + 0.030) * clamp(0.45 + relief * 5.0, 0.0, 1.6);
     ash += vec3(1.0, 0.22, 0.045) * smoothstep(0.62, 0.36, body) * (exp(-up * 4.6) * (0.20 + 0.75 * pow(side, 3.0)) + 0.034 + uRage * (0.10 + 0.55 * exp(-up * 2.2) * (0.35 + 0.65 * side)));
     ash += uClock.y * vec3(0.55, 0.60, 0.95) * pow(side, 6.0) * (0.3 + body) * exp(-abs(up - 0.35) * 3.0);
-    float wisp = smoothstep(0.50, 0.70, n2 * 0.35 + n3 * 0.40 + n4 * 0.25) * (1.0 - cover);
+    float wisp = smoothstep(0.50, 0.70, n2 * 0.35 + n3 * 0.40 + n4 * 0.25) * (1.0 - cover) * (1.0 - uAbove);
     c = mix(c, vec3(0.15, 0.165, 0.20) + vec3(0.26, 0.31, 0.40) * clamp(0.4 + relief * 5.0, 0.0, 1.2), wisp * 0.75);
     c = mix(c, ash, cover * smoothstep(-0.01, 0.085, d.y + (n2 - 0.5) * 0.05));
-  c += vec3(0.95, 0.24, 0.05) * exp(-abs(d.y) * 13.0) * (0.10 + 0.50 * pow(side, 5.0)) * (1.0 + 1.4 * uRage);
+  c += vec3(0.95, 0.24, 0.05) * exp(-abs(d.y) * 13.0) * (0.10 + 0.50 * pow(side, 5.0)) * (1.0 + 1.4 * uRage) * (1.0 - uAbove);
+  // Over the ash: clean air, the low sun, and ice cloud that still catches it.
+  if (uAbove > 0.0) {
+    float mu = max(dot(d, uSunDir), 0.0), high = smoothstep(0.02, 0.22, d.y);
+    vec2 q = d.xz / (up + 0.10); float veil = smoothstep(0.46, 0.80, texture2D(tDetail, vec2(q.x * 0.30 + q.y * 0.10, q.y * 0.055) + n1 * 0.12 + wind).r * 0.6 + n3 * 0.42);
+    c = mix(c, uAirGlow * (0.42 + 1.1 * pow(mu, 5.0)) + uMid * 0.75, veil * high * 0.55 * uAbove);
+    c += (uSunCol * smoothstep(0.99945, 0.99975, mu) * 5.0 + uAirGlow * (pow(mu, 700.0) * 2.4 + pow(mu, 40.0) * 0.55)) * uAbove;
+  }
 
   #ifndef PANORAMA
   // The eruption column.
@@ -89,8 +97,8 @@ void main() {
             float under = clamp((dn - puff(w - vec3(0.0, r * 0.30, 0.0), 1.0)) / (r * 0.30) * 0.9 + 0.30, 0.0, 1.2);
             float near = exp(-w.y / (230.0 + 330.0 * uRage)), k = 1.0 - exp(-dn * 0.055);
             vec3 lit = vec3(0.017, 0.016, 0.019) + vec3(0.110, 0.122, 0.150) * open * open;
-            lit += vec3(1.0, 0.27, 0.055) * under * under * (near * 2.6 + exp(-w.y / 900.0) * (0.34 + 0.9 * uRage));
-            lit += ember(0.92 * near * near) * 0.45;
+            lit += vec3(1.0, 0.27, 0.055) * under * under * (near * 2.6 + exp(-w.y / 900.0) * (0.34 + 0.9 * uRage)) * (1.0 - 0.80 * uAbove);
+            lit += ember(0.92 * near * near) * 0.45 * (1.0 - 0.90 * uAbove) + uAbove * (uSunCol * 0.075 * clamp((dn - puff(w + uSunDir * r * 0.30, 1.0)) / (r * 0.30) * 0.9 + 0.25, 0.0, 1.2) + uMid * 0.07);
             vec3 z = w - vec3(uBolt.x, uBolt.y, uBolt.z);
             lit += vec3(0.62, 0.60, 1.0) * uBolt.w * (1.1 * exp(-dot(z, z) / 90000.0) + 0.06);
             col += lit * k * (1.0 - alpha); rise += w.y * k * (1.0 - alpha); alpha += k * (1.0 - alpha);
@@ -100,7 +108,7 @@ void main() {
       // The top thins out into the ash it feeds.
       float thin = 1.0 - smoothstep(1000.0, 2350.0, rise / max(alpha, 0.001)) * 0.94;
       col *= thin; alpha *= thin;
-      float haze = 0.30;
+      float haze = 0.30 - 0.14 * uAbove;
       vec3 air = skyBase(normalize(vec3(d.x, up * 0.45, d.z)));
       portrait = vec4(col / max(alpha, 0.001) * (1.0 - haze) + air * haze, alpha);
       c = mix(c, portrait.rgb, alpha);
@@ -125,12 +133,15 @@ void main() {
 // Phones look at two pictures of the same sky: a panorama without the eruption, and the eruption on its
 // own card so it still grows as you fly toward it.
 const PLAIN = /* glsl */ `
-varying vec3 vDir; uniform sampler2D tPanorama; uniform vec3 uClock; uniform float uRage;
+varying vec3 vDir; uniform sampler2D tPanorama; uniform vec3 uClock, uHorizon, uMid, uZenith, uSunDir, uAirGlow; uniform float uRage, uAbove;
 void main() {
   vec3 d = normalize(vDir);
   vec3 c = texture2D(tPanorama, vec2(0.5 + atan(d.x, d.z) * 0.15915494, sqrt(max(d.y, 0.0)))).rgb;
   float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
   c = mix(c, vec3(0.72, 0.120, 0.028) * (0.30 + 2.4 * dot(c, vec3(0.4))), uRage * (0.45 + 0.45 * exp(-max(d.y, 0.0) * 3.0)));
+  float h = max(d.y, 0.0), mu = max(dot(d, uSunDir), 0.0);
+  vec3 clear = mix(mix(uHorizon, uMid, smoothstep(0.0, 0.24, h)), uZenith, smoothstep(0.14, 0.8, h)) + uAirGlow * (0.44 * pow(mu, 7.0) + 0.9 * pow(mu, 90.0)) + smoothstep(0.9994, 0.9998, mu);
+  c = mix(c, clear, uAbove);
   gl_FragColor = vec4(c + uClock.y * 0.10 + dither * 0.006, 1.0);
 }`;
 
@@ -152,7 +163,7 @@ export class EmberSky {
   constructor(vent, hole) {
     this.uniforms = {
       ...ATMOS, tDetail: { value: detailTexture() }, tVolume: { value: null }, uInvViewProj: { value: new THREE.Matrix4() },
-      uEye: { value: new THREE.Vector3() }, uVent: { value: vent }, uHole: { value: hole }, uBolt: { value: new THREE.Vector4() }, uSteps: { value: 34 }, uRage: LAVA.uRage,
+      uEye: { value: new THREE.Vector3() }, uVent: { value: vent }, uHole: { value: hole }, uBolt: { value: new THREE.Vector4() }, uSteps: { value: 34 }, uRage: LAVA.uRage, uAbove: LAVA.uAbove,
     };
     const vertexShader = (z) => /* glsl */ `
       uniform mat4 uInvViewProj; uniform vec3 uEye; varying vec3 vDir; varying vec2 vUv;
@@ -187,24 +198,26 @@ export class EmberSky {
     if (!q.light) this.uniforms.tVolume.value = cloudVolume();
   }
 
-  bake(renderer) {
+  // Two pictures for phones, and the brushes that paint them. See `brushes` in lava.js.
+  brushes() { return Object.fromEntries(['PANORAMA', 'PORTRAIT'].map((way) => [way, new Pass(FRAG, this.uniforms, { defines: { [way]: 1 } })])); }
+
+  bake(renderer, brush) {
     if (this.pictures.tPanorama.value) return;
-    const before = renderer.getRenderTarget(), eye = this.uniforms.uEye.value.clone(), { uVent, uEye, uSteps, tVolume } = this.uniforms, puffs = smallVolume();
+    const before = renderer.getRenderTarget(), eye = this.uniforms.uEye.value.clone(), { uVent, uEye, uSteps, tVolume } = this.uniforms, puffs = made('caldera puffs', smallVolume);
     tVolume.value = puffs;
-    this.made = [[1024, 256, 'PANORAMA'], [384, 384, 'PORTRAIT']].map(([w, h, way]) => {
-      const map = target(w, h), pass = new Pass(FRAG, this.uniforms, { defines: { [way]: 1 } });
+    this.maps = [[1024, 256, 'PANORAMA'], [384, 384, 'PORTRAIT']].map(([w, h, way]) => {
+      const map = target(w, h);
       map.texture.wrapS = way === 'PANORAMA' ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
       uSteps.value = 60;
       uEye.value.set(uVent.value.x, uVent.value.y + 260, uVent.value.z + 2600);
-      pass.render(renderer, map);
-      pass.material.dispose();
+      brush[way].render(renderer, map);
       return map;
     });
     uEye.value.copy(eye);
     puffs.dispose();
     tVolume.value = null;
-    this.pictures.tPanorama.value = this.made[0].texture;
-    this.pictures.tPortrait.value = this.made[1].texture;
+    this.pictures.tPanorama.value = this.maps[0].texture;
+    this.pictures.tPortrait.value = this.maps[1].texture;
     renderer.setRenderTarget(before);
   }
 
@@ -225,6 +238,6 @@ export class EmberSky {
   dispose() {
     for (const mesh of [this.mesh, this.card]) mesh.geometry.dispose();
     for (const material of [this.full, this.plain, this.card.material]) material.dispose();
-    for (const map of this.made ?? []) map.dispose();
+    for (const map of this.maps ?? []) map.dispose();
   }
 }

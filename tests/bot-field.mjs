@@ -44,7 +44,7 @@ export async function fields(ids) {
         const { times, leap } = field(id, skill);
         assert.ok(times.every((t) => t !== null), `${skill}: ${times}`);
         assert.ok(times.at(-1) - times[0] > 1, `a field is spread out, not a train: ${times}`);
-        assert.ok(leap < 8, `nobody is moved by anything but flying: ${leap} m in one tick`);
+        assert.ok(leap < (levels.get(id).course.currents?.some((c) => c.wild) ? 10 : 8), `nobody is moved by anything but flying: ${leap} m in one tick`);
         return times;
       });
       assert.ok(middle(easy) > middle(hard), `easy ${easy}, hard ${hard}`);

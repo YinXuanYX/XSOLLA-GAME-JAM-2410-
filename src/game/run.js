@@ -240,6 +240,8 @@ export class Run {
   #wind() {
     const { level, flight } = this, g = level.course.gravity ?? 1;
     this.inCurrent = null;
+    // Only a `wild` wind carries you past the hard cap, and only while it has you.
+    flight.overdrive = Math.min(flight.overdrive, FLIGHT.HARD_CAP - FLIGHT.CAP);
     for (const c of level.currents) {
       if (this.s < c.from || this.s > c.to) continue;
       const off = level.flown(this.s + 6, _to).sub(flight.position);
@@ -247,9 +249,11 @@ export class Run {
       this.inCurrent = c;
       level.track.tangent(this.s, _dir);
       const along = flight.velocity.dot(_dir);
-      this.field.copy(_dir).multiplyScalar(clamp(c.speed - along, 0, 30) * 2.4).addScaledVector(off, 1.3);
+      this.field.copy(_dir).multiplyScalar(clamp(c.speed - along, 0, 30) * 2.4).addScaledVector(off, c.wild ? 9 : 1.3);
+      // It holds you in its middle, so you do not swing from wall to wall.
+      if (c.wild) this.field.addScaledVector(flight.velocity, -5).addScaledVector(_dir, along * 5);
       this.field.y += FLIGHT.GRAVITY * (1 - g) + FLIGHT.GRAVITY * g * 0.55;
-      flight.overdrive = Math.max(flight.overdrive, Math.min(c.speed - FLIGHT.CAP, FLIGHT.HARD_CAP - FLIGHT.CAP));
+      flight.overdrive = Math.max(flight.overdrive, (c.wild ? c.speed : Math.min(c.speed, FLIGHT.HARD_CAP)) - FLIGHT.CAP);
       return this.field;
     }
     return g === 1 ? null : this.field.set(0, FLIGHT.GRAVITY * (1 - g), 0);

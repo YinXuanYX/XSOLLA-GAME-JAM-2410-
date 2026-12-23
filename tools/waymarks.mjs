@@ -17,7 +17,7 @@ const IDS = Object.keys(COURSES).map(Number).filter(id => id !== 2);
 const HALF = 13.8, HIGH = 9.8;   // from the middle of an arrow to its tip, and to the corner of its head
 const VIEWS = [150, 120, 90, 60];  // metres before the bend from which a sign is judged
 // Rings that people miss most, from docs/RACE-LOG.md. They get a sign first.
-const MISSED = { 5: [3180, 2950], 6: [1948, 3110], 7: [1330, 1520], 9: [445] };
+const MISSED = { 5: [3180, 2950], 7: [1330, 1520], 9: [445] };
 
 function survey(id, baked) {
   const level = new Level(COURSES[id], baked, { waymarks: false }), { track, solids } = level, long = track.length;
@@ -49,6 +49,7 @@ function survey(id, baked) {
 
   const spacing = level.endless ? 420 : 185, filler = level.endless ? 900 : 300, done = [];
   for (const want of wants) {
+    if (want.s < (level.course.signsFrom ?? 0)) continue;   // some places are best seen without a sign in front
     const gap = Math.min(...done.map((d) => Math.abs(d.s - want.s)), Infinity);
     if (gap < (want.weight < 10 ? filler : spacing) || (level.endless && want.weight < 10)) continue;
     const spot = place(want);
@@ -59,7 +60,7 @@ function survey(id, baked) {
   function place(want) {
     const eyes = VIEWS.map((v) => ({ v, eye: line(want.s - v).add(new Vector3(0, 1.4, 0)), way: line(want.s - v + 45).sub(line(want.s - v)).normalize() }));
     const face = eyes[2].eye, ahead = line(want.s).sub(line(want.s - 70)).normalize(), flat = ahead.clone().setY(0).normalize(), right = new Vector3().crossVectors(flat, UP).normalize();
-    const base = want.ring ? want.ring.position.clone() : line(want.s), set = SETS[setAt(level.course, want.s)];
+    const base = want.ring ? want.ring.position.clone() : line(want.s), kind = SETS[setAt(level.course, want.s)], set = base.y > (kind.floats ?? Infinity) ? { ...kind, slim: 0, air: 0, ground: null, room: 26 } : kind;
     let best = null;
     const inLeaves = (spot) => { const at = new Vector3(spot.x, spot.y, spot.z), side = new Vector3(Math.cos(spot.yaw), 0, -Math.sin(spot.yaw)); return eyes.slice(0, 4).filter(({ eye }) => [0, -0.7, 0.7].some((k) => leafy(eye, at.clone().addScaledVector(side, k * HALF * spot.scale).add(new Vector3(0, -5 * spot.scale, 0))))).length; };
     for (const scale of set.scales ?? [2.0, 1.65, 1.3, 1.0]) {
@@ -76,7 +77,7 @@ function survey(id, baked) {
     return best && { s: Math.round(want.s), kind: want.kind, weight: want.weight, ...best };
 
     function judge(at, scale) {
-      const reach = HALF * scale, clear = HIGH * scale + 9;   // the ball round the middle; the tips come later
+      const reach = HALF * scale, clear = HIGH * scale + (set.room ?? 9);   // the ball round the middle; the tips come later
       // Cheap tests first. The pole must miss the line as well as the arrow.
       const back = new Vector3().subVectors(face, at).setY(0).normalize(), foot = at.clone().addScaledVector(back, set.back * scale), slim = set.slim * scale;
       for (const { p, s } of points) {
