@@ -129,7 +129,7 @@ class Bin {
 
 // ---- light, the same as in surfaces.js, worked out per corner ----
 
-const mix = (a, b, t) => a + (b - a) * t, _a = [0, 0, 0], _b = [0, 0, 0], _l = [0, 0, 0], KEY = [2.7, 2.5, 2.2];
+const mix = (a, b, t) => a + (b - a) * t, _a = [0, 0, 0], _b = [0, 0, 0], _l = [0, 0, 0], KEY = [1.95, 1.82, 1.62];
 function light(x, y, z, nx, ny, nz, indoor, lampAt) {
   _l[0] = _l[1] = _l[2] = 0;
   if (lampAt) {
@@ -205,7 +205,7 @@ function bakeRock(bin, geometry, matrix, lampAt, crystal) {
       if (crystal) { const k = 0.40 + 0.75 * Math.max(0, _n.x * SUN[0] + _n.y * SUN[1] + _n.z * SUN[2]) + 0.35 * Math.abs(_n.y), c = crystal; bin.put(x, y, z, 0, 0, c[0] * k, c[1] * k, c[2] * k, SOLID); continue; }
       _m.copy(_n).multiplyScalar(0.62).addScaledVector(_q[j], 0.5).normalize();
       const l = light(x, y, z, _m.x, _m.y, _m.z, false, lampAt), [u, v] = ax > ay && ax > az ? [z, y] : ay > az ? [x, z] : [x, y];
-      bin.put(x, y, z, u / SPAN[STONE], v / SPAN[STONE], 0.150 * l[0], 0.132 * l[1], 0.134 * l[2], STONE + 16 * 5);
+      bin.put(x, y, z, u / SPAN[STONE], v / SPAN[STONE], 0.195 * l[0], 0.172 * l[1], 0.172 * l[2], STONE + 16 * 5);
     }
     bin.index.push(first, first + 1, first + 2);
   }
