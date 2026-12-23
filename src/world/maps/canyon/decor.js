@@ -4,7 +4,7 @@ import { Jungle } from '../lagoon/jungle.js';
 import { CloudDome } from '../lagoon/sky.js';
 import { Burst } from './burst.js';
 import { lightLand } from './daylight.js';
-import { farButtes, farPlaces } from './distance.js';
+import { SKYLINE, farButtes, farPlaces } from './distance.js';
 import { LiteLand, PLANTS, ROCK, sorted } from './lite.js';
 import look from './look.js';
 import { mesaTop } from './mesa.js';
@@ -16,7 +16,7 @@ import { Slot } from './slot.js';
 // Everything on the map that the player cannot touch.
 export function createDecor(level) {
   lightLand(level.placements);
-  const root = new Group(), fx = new Group(), sky = new CloudDome(), mesa = new Mesh(mesaTop(), surface('sandstone')), far = farButtes();
+  const root = new Group(), fx = new Group(), sky = new CloudDome(SKYLINE), mesa = new Mesh(mesaTop(), surface('sandstone')), far = farButtes();
   const river = new River(level), burst = new Burst(level), planes = new Planes(level), slot = new Slot(level), scree = new Pack(sow().stones, ROCKS, 'sandstone', (q) => ({ reach: q.grass < 1 ? 190 : 300, share: 1 })), parts = [sky, river, burst, planes, slot];
   let jungle = null, lite = null, low = [], light = false, shadow = null;
   mesa.matrixAutoUpdate = false;

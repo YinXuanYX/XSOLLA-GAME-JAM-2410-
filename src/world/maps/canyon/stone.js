@@ -37,7 +37,7 @@ const block = (x, y, z, { x: cx = 0, z: cz = 0, a, b, h, lean = 0.1 }) => {
   return smax((Math.cbrt(u * u * u + w * w * w) - 1) * Math.min(a, b) * k, y - h, 6);
 };
 // The slope of fallen rock every butte stands in.
-const skirt = (x, y, z, wide, deep, high) => (Math.hypot(x / wide, z / deep) - (1 - clamp(y / high, -0.3, 1.2) * 0.72)) * Math.min(wide, deep) * 0.62;
+const skirt = (x, y, z, wide, deep, high) => Math.max((Math.hypot(x / wide, z / deep) - (1 - clamp(y / high, -0.3, 1.2) * 0.72)) * Math.min(wide, deep) * 0.62, y - high * 1.2);
 
 const butte = (seed, blocks, { wide, deep, high, cell = 3.3 }) => () => piece({
   seed, cell, strength: 1.2, box: 6, lod: 420, min: [-wide - 12, -9, -deep - 12], max: [wide + 12, Math.max(...blocks.map((b) => b.h)) + 10, deep + 12],
@@ -86,7 +86,7 @@ const span = (seed, { wide, high, thick, deep, out, top, cell, bow = 0 }) => () 
 export const PAD_Y = 30.6;
 const overlook = () => {
   const p = piece({
-    seed: 9, cell: 2.3, strength: 0.9, rough: 0.7, box: 4, min: [-62, -10, -34], max: [62, 54, 78],
+    seed: 9, cell: 2.3, strength: 0.9, rough: 0.7, box: 4, min: [-62, -10, -34], max: [62, 68, 82],
     plain: (x, y, z) => {
       const tongue = smax((Math.hypot(x / 25, (z - 8) / 31) - 1) * 25 - (PAD_Y - y) * 0.16, y - PAD_Y, 2.5), behind = block(x, y, z, { x: 6, z: 56, a: 36, b: 15, h: 47, lean: 0.2 }), shoulder = block(x, y, z, { x: -34, z: 34, a: 17, b: 14, h: 21 });
       return smin(smin(tongue, behind, 5), smin(shoulder, skirt(x, y, z - 24, 56, 50, 16), 5), 5);
