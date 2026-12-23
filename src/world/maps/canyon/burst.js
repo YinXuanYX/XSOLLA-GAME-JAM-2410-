@@ -6,6 +6,7 @@ import { onBeat } from '../../../race/Racer.js';
 import { tiles } from '../lagoon/tiles.js';
 import { HUB, plug } from './dam.js';
 import { RIVER } from './land.js';
+import { PLUG } from './lite.js';
 import { gorgeOf } from './river.js';
 import { gorge } from './route.js';
 import { Puffs } from './spray.js';
@@ -22,7 +23,7 @@ export class Burst {
     this.at = this.waves[0]?.at ?? Infinity;
     this.root = new THREE.Group();
     this.fx = new THREE.Group();
-    const own = this.own = { uSince: { value: -1 }, uStrain: { value: 0 } };
+    const own = this.own = PLUG;
 
     const stone = surface('damPlug').clone(), base = surface('damPlug').onBeforeCompile;
     stone.onBeforeCompile = (shader, renderer) => {

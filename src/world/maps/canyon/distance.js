@@ -9,11 +9,13 @@ const FAR = [
   ['mitten', 900, -2250, 2.6, 2.3], ['sisters', 1350, -1350, 1.0, 2.2], ['table', 1900, -700, 0.2, 2.5], ['mitten', 1500, 60, 2.9, 2.2], ['sisters', 1000, 420, 0.7, 1.7], ['mitten', -1700, 900, 0.9, 2.3], ['table', -950, 1150, 2.4, 2.0], ['mitten', 2400, -1900, 1.4, 3.0], ['sisters', -2300, -1300, 0.6, 2.8],
 ];
 
+export const farPlaces = () => FAR.map(([name, x, z, yaw, scale]) => ({ prefab: prefab(name), matrix: new Matrix4().compose(new Vector3(x, MESA - 14, z), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw), new Vector3(scale, scale, scale)) }));
+
 export function farButtes() {
-  const at = new Vector3(), q = new Quaternion(), up = new Vector3(0, 1, 0), size = new Vector3();
+  const places = farPlaces();
   return ['mitten', 'table', 'sisters'].map((name) => {
-    const list = FAR.filter(([n]) => n === name), mesh = new InstancedMesh(prefab(name).far[0], surface('sandstone', true), list.length);
-    list.forEach(([, x, z, yaw, scale], i) => mesh.setMatrixAt(i, new Matrix4().compose(at.set(x, MESA - 14, z), q.setFromAxisAngle(up, yaw), size.setScalar(scale))));
+    const list = places.filter((p) => p.prefab === prefab(name)), mesh = new InstancedMesh(prefab(name).far[0], surface('sandstone', true), list.length);
+    list.forEach(({ matrix }, i) => mesh.setMatrixAt(i, matrix));
     mesh.frustumCulled = mesh.matrixAutoUpdate = false;
     return mesh;
   });

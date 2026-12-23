@@ -1,3 +1,5 @@
+import { PLUG, plain } from './lite.js';
+
 // Where the shadow map has nothing to say, the sun that `daylight.js` worked out takes over.
 const pars = /* glsl */ `
 float hash1(float x) { return fract(sin(x * 91.17 + 4.1) * 43758.5453); }
@@ -128,18 +130,18 @@ const SILK = /* glsl */ `
 `;
 
 export const surfaces = {
-  enamel: { flat: 0, body: ENAMEL, colors: true, light: 'vec3(0.6,0.3,0.2)' },
-  silk: { flat: 0, body: SILK, colors: true, light: 'vec3(0.7,0.4,0.2)' },
+  enamel: { flat: 0, body: ENAMEL, colors: true, light: 'vec3(0.6,0.3,0.2)', make: (flat) => plain('paint', flat) },
+  silk: { flat: 0, body: SILK, colors: true, light: 'vec3(0.7,0.4,0.2)', make: (flat) => plain('paint', flat, { silk: true }) },
   concrete: {
     flat: 0, body: CONCRETE, pars: `#define HUB_X 50.0\n${pars}`, colors: true, sunlight: 'sunHere(vColor.g)', ambient: 'mix(0.3, 1.0, vColor.r)',
-    light: 'vec3(0.42,0.38,0.32)',
+    light: 'vec3(0.42,0.38,0.32)', make: (flat) => plain('concrete', flat),
   },
   damPlug: {
-    flat: 0, body: CONCRETE, pars: `#define HUB_X 50.0\n#define STRAIN\nuniform float uStrain;\n${pars}`, colors: true, uniforms: () => ({ uStrain: { value: 0 }, uBurst: { value: -1 } }), sunlight: 'sunHere(vColor.g)', ambient: 'mix(0.3, 1.0, vColor.r)',
-    light: 'vec3(0.42,0.38,0.32)',
+    flat: 0, body: CONCRETE, pars: `#define HUB_X 50.0\n#define STRAIN\nuniform float uStrain;\n${pars}`, colors: true, uniforms: () => PLUG, sunlight: 'sunHere(vColor.g)', ambient: 'mix(0.3, 1.0, vColor.r)',
+    light: 'vec3(0.42,0.38,0.32)', make: (flat) => plain('concrete', flat, { fly: true }),
   },
   sandstone: {
     flat: 0.12, body: STONE, pars, colors: true, sunlight: 'sunHere(vColor.g)', ambient: 'mix(0.10, 1.0, vColor.r)',
-    light: 'vec3(0.6,0.3,0.15)',
+    light: 'vec3(0.6,0.3,0.15)', make: (flat) => plain('sandstone', flat),
   },
 };

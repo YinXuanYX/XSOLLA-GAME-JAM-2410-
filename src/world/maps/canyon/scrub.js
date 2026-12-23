@@ -82,21 +82,24 @@ export function rock(seed, detail = 2) {
 }
 
 const _f = new THREE.Frustum(), _v = new THREE.Matrix4(), CHUNK = 60;
-// Loose stones, packed into one draw per shape from the chunks in view.
-export class Scree {
-  constructor(stones) {
+export const ROCKS = { rock1: () => rock(3), rock2: () => rock(4), rock3: () => rock(5) };
+// Many small things, packed into one draw per shape from the chunks in view. `share` is how many of them and `reach` how
+// far, for a preset.
+export class Pack {
+  constructor(stones, shapes, kind, plan) {
     this.root = new THREE.Group();
-    this.names = ['rock1', 'rock2', 'rock3'];
+    this.plan = plan;
+    this.names = Object.keys(shapes);
     const chunks = new Map(), totals = {};
     for (const [name, e] of stones) {
       const key = `${Math.floor(e[12] / CHUNK)},${Math.floor(e[14] / CHUNK)}`, c = chunks.get(key) ?? { box: new THREE.Box3(), kinds: {} };
       chunks.set(key, c); c.box.expandByPoint(new THREE.Vector3(e[12], e[13], e[14])); (c.kinds[name] ??= []).push(...e); totals[name] = (totals[name] ?? 0) + 1;
     }
     this.chunks = [...chunks.values()].map((c) => { const sphere = c.box.getBoundingSphere(new THREE.Sphere()); sphere.radius += 4; return { sphere, seen: false, kinds: this.names.map((n) => Float32Array.from(c.kinds[n] ?? [])) }; });
-    this.meshes = this.names.map((name, i) => { const mesh = new THREE.InstancedMesh(rock(i + 3), surface('sandstone', true), totals[name] ?? 1); mesh.frustumCulled = mesh.matrixAutoUpdate = false; mesh.receiveShadow = mesh.castShadow = true; mesh.count = 0; this.root.add(mesh); return mesh; });
+    this.meshes = this.names.map((name) => { const mesh = new THREE.InstancedMesh(shapes[name](), surface(kind, true), totals[name] ?? 1); mesh.frustumCulled = mesh.matrixAutoUpdate = false; mesh.receiveShadow = mesh.castShadow = true; mesh.count = 0; this.root.add(mesh); return mesh; });
   }
 
-  setQuality(q) { this.reach = q.light ? 130 : q.grass < 1 ? 190 : 300; this.share = q.flat ? 0.3 : q.light ? 0.5 : 1; for (const c of this.chunks) c.seen = null; for (const m of this.meshes) m.castShadow = q.shadow > 1024; }
+  setQuality(q) { Object.assign(this, this.plan(q)); for (const c of this.chunks) c.seen = null; for (const m of this.meshes) m.castShadow = q.shadow > 1024; }
 
   update(camera) {
     _f.setFromProjectionMatrix(_v.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));

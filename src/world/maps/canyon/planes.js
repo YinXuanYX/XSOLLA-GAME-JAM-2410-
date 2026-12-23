@@ -33,7 +33,7 @@ export class Planes {
     const { track } = this, at = (d, v) => track.place(Math.max(0, Math.min(track.length, d)), r, u, v);
     at(s, _p); at(s + 14, _a); at(s - 14, _b);
     const go = _c.subVectors(_a, _b).normalize(), bend = _a.add(_b).multiplyScalar(0.5).sub(_p), side = _b.crossVectors(go, UP).normalize();
-    const lean = Math.max(-1.1, Math.min(1.1, bend.dot(side) * 1.5)) + 0.09 * Math.sin(time * 1.9 + from), up = _a.copy(UP).multiplyScalar(Math.cos(lean)).addScaledVector(side, Math.sin(lean));
+    const lean = Math.max(-0.8, Math.min(0.8, bend.dot(side) * 1.1)) + 0.09 * Math.sin(time * 1.9 + from), up = _a.copy(UP).multiplyScalar(Math.cos(lean)).addScaledVector(side, Math.sin(lean));
     const right = side.crossVectors(go, up).normalize(); up.crossVectors(right, go);
     out.makeBasis(right, up, go.negate()).setPosition(_p.x, _p.y + 0.5 * Math.sin(time * 1.3 + from), _p.z);
     return out;

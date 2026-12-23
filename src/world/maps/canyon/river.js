@@ -202,11 +202,11 @@ void main() {
   vec4 a = texture2D(tTile, vec2(vFlow.y * 0.034, vFlow.x * 0.024 - t * mix(0.10, 0.34, mud)));
   vec2 m = (a.xy - 0.5) * mix(0.45, 1.1, max(mud, land.a)); vec3 dir = normalize(vW - cameraPosition), N = normalize(vUp + vec3(-m.x, 0.0, -m.y)), R = reflect(dir, N);
   float graze = 1.0 - max(dot(N, -dir), 0.0), f = 0.02 + 0.62 * graze * graze * graze * graze, depth = land.b * 8.0, sun = mix(0.30, 1.0, land.r);
-  vec3 c = mix(vec3(0.62, 0.36, 0.19) * exp(-depth * 1.1), vec3(0.030, 0.245, 0.215), 1.0 - exp(-depth * 0.75)) * (0.35 + 0.9 * sun);
+  vec3 c = mix(vec3(0.62, 0.36, 0.19) * exp(-depth * 1.1), mix(vec3(0.026, 0.190, 0.158), vec3(0.008, 0.105, 0.105), min(1.0, depth * 0.2)), 1.0 - exp(-depth * 0.85)) * (0.35 + 0.9 * sun);
   c = mix(c, mix(vec3(0.20, 0.080, 0.036), vec3(0.46, 0.235, 0.125), a.b) * (0.45 + 1.1 * sun), mud);
   c = mix(c, mix(vec3(0.34, 0.15, 0.075) * (0.5 + sun), mix(uHorizon, uMid, 0.5), smoothstep(0.15, 0.6, R.y + land.g * 0.3)), f * mix(1.0, 0.4, mud));
   float g = max(dot(R, uSunDir), 0.0); g *= g; g *= g; g *= g; g *= g; g *= g; g *= g; c += uSunCol * g * 0.5 * land.r;
-  float foam = max(smoothstep(0.62, 0.95, a.b + land.a * 0.30) * land.a * (1.0 - mud), smoothstep(1.0 - white * 0.95, 1.4 - white * 0.8, a.b * 0.9 + white * 0.4));
+  float foam = max(smoothstep(0.72, 1.05, a.b + land.a * 0.30) * land.a * (1.0 - mud), smoothstep(1.0 - white * 0.95, 1.4 - white * 0.8, a.b * 0.9 + white * 0.4));
   c = mix(c, mix(vec3(0.95), vec3(0.86, 0.66, 0.48), mud) * (0.35 + 0.85 * sun), min(0.92, foam));
   gl_FragColor = vec4(c * vAir.a + vAir.rgb, 1.0);
 }`;

@@ -52,8 +52,9 @@ const inward = (out, k) => {
   return out < free ? out : free + r * 0.33 * (1 - Math.exp(-(out - free) / (r * 0.33)));
 };
 
+// An even number of rows, so that every fourth one still meets in the middle and at both edges.
 const GORGE_ROWS = [
-  ...spread('bed', 5, 0), ...spread('bank', 7), ...spread('low', 14), ...spread('bench', 3), ...spread('high', 23), ...spread('rim', 4), ...spread('top', 7),
+  ...spread('bed', 5, 0), ...spread('bank', 7), ...spread('low', 14), ...spread('bench', 4), ...spread('high', 23), ...spread('rim', 4), ...spread('top', 7),
 ];
 function spread(name, n, from = 1) { return Array.from({ length: n + (from ? 0 : 1) }, (_, i) => [name, (i + from) / n]); }
 
