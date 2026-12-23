@@ -39,7 +39,7 @@ The flight constants did not change. Bots fly the nine older maps exactly as bef
 
 ## What the bots say
 
-`node tools/stages.mjs` prints this for any change. Median of 12 flights each.
+`node tools/stages.mjs` prints this again after any change. Each number is the average of 12 flights.
 
 | Stage | Expert | Beginner | Verdict |
 | --- | --- | --- | --- |
