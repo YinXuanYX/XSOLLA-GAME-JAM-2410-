@@ -33,24 +33,25 @@ float density(vec3 p, float lod) {
   float bulk = textureLod(tVolume, p * 0.00031 + vec3(0.0, 0.2, 0.0), lod).r;
   float knots = textureLod(tVolume, p * 0.00092 + bulk * 0.05, lod).r;
   float curls = textureLod(tVolume, p * 0.0033, lod).g;
-  float d = hull + (bulk - 0.56) * 1.30 + (knots - 0.55) * 0.85 - (1.0 - curls) * 0.26;
-  return clamp(d * 3.2, 0.0, 1.0);
+  float d = hull + (bulk - 0.56) * 1.30 + (knots - 0.55) * 0.85 - (1.0 - curls) * 0.34;
+  return clamp(d * 1.9, 0.0, 1.0);
 }
 float h11(float x) { return fract(sin(x * 127.1 + 11.3) * 43758.5453); }
 // Rows of teeth too far away to be worth building, each paler than the one before.
 vec4 teeth(float a, float y) {
   vec4 sum = vec4(0.0);
-  for (int k = 0; k < 3; k++) {
-    float n = float(k), cells = 34.0 + n * 21.0, u = a * 0.15915494 * cells + n * 7.3, top = 0.0, side = 0.0;
+  for (int k = 0; k < 4; k++) {
+    float n = float(k), cells = 26.0 + n * 17.0, u = a * 0.15915494 * cells + n * 7.3, top = 0.0, side = 0.0;
     for (int i = -1; i <= 1; i++) {
       float id = floor(u) + float(i), wrap = mod(id, cells), r1 = h11(wrap + n * 40.0), r2 = h11(wrap * 1.7 + n * 13.0), x = (u - id - 0.5 - (r1 - 0.5) * 0.6) / (0.24 + 0.34 * r2);
-      float notchy = 0.10 * sin(u * 23.0 + r1 * 30.0) + 0.06 * sin(u * 61.0), h = step(0.22, r2) * (0.35 + 0.65 * h11(wrap * 3.1 + n)) * (1.0 - pow(min(1.0, abs(x)), 2.6)) * (1.0 + notchy);
+      float notchy = 0.10 * sin(u * 23.0 + r1 * 30.0) + 0.06 * sin(u * 61.0), h = step(0.22, r2) * (0.35 + 0.65 * h11(wrap * 3.1 + n)) * (1.0 - pow(min(1.0, abs(x)), 3.4)) * (1.0 + notchy);
       if (h > top) { top = h; side = x; }
     }
-    top *= 0.070 - n * 0.016;
-    float cover = smoothstep(0.0012, -0.0012, y - top) * (1.0 - sum.a);
+    top *= 0.082 - n * 0.015;
+    // The foot of each row is lost in sea haze.
+    float cover = smoothstep(0.0014, -0.0014, y - top) * smoothstep(-0.001, 0.017 - n * 0.002, y) * (1.0 - sum.a);
     float sunward = smoothstep(-0.8, 0.8, side * sign(sin(a - atan(uSunDir.x, -uSunDir.z)) * -1.0));
-    vec3 c = mix(mix(vec3(0.075, 0.115, 0.085), vec3(0.27, 0.27, 0.235), sunward * 0.7 + 0.2 * sin(u * 37.0)), uHorizon * 0.96 + uMid * 0.06, 0.52 + n * 0.17 + 0.16 * smoothstep(0.02, 0.0, y));
+    vec3 c = mix(mix(vec3(0.075, 0.115, 0.085), vec3(0.27, 0.27, 0.235), sunward * 0.7 + 0.2 * sin(u * 37.0)), uHorizon * 0.96 + uMid * 0.06, 0.50 + n * 0.125 + 0.22 * smoothstep(0.028, 0.0, y));
     sum += vec4(c * cover, cover);
   }
   return sum;

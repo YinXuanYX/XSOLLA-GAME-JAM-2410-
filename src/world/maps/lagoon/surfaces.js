@@ -88,18 +88,18 @@ const SEABED = /* glsl */ `
   sand = mix(sand, vec3(0.075, 0.115, 0.030), shade * smoothstep(0.46, 0.62, b.r) * smoothstep(0.7, 1.6, vW.y) * 0.85);
   bump += shade * near * g.g * 0.06;
   // Reef: dark heads of coral with colour in them, thick where the slow noise says so.
-  float patchy = a.r * 0.62 + b.r * 0.46 + d.r * 0.16, reef = smoothstep(0.60, 0.70, patchy) * smoothstep(0.9, 2.2, deep) * vS.y;
+  float patchy = a.r * 0.66 + b.r * 0.42 + (d.r - 0.5) * 0.30 + 0.08, reef = smoothstep(0.615, 0.70, patchy) * smoothstep(0.9, 2.2, deep) * vS.y;
   vec3 coral = mix(vec3(0.075, 0.085, 0.045), vec3(0.23, 0.155, 0.085), d.r);
   coral = mix(coral, vec3(0.40, 0.15, 0.17), smoothstep(0.62, 0.78, texture2D(tDetail, vW.xz * 0.077 + 0.6).r) * 0.7);
   coral = mix(coral, vec3(0.13, 0.20, 0.30), smoothstep(0.62, 0.78, texture2D(tDetail, vW.xz * 0.061 + 0.1).a) * 0.6);
   coral *= 0.45 + 1.05 * d.g * (0.6 + 0.7 * g.r);
   float weed = smoothstep(0.55, 0.68, texture2D(tDetail, vW.xz * 0.011 + 0.55).r + (d.a - 0.5) * 0.3) * smoothstep(1.4, 3.0, deep) * (1.0 - reef);
-  col = mix(sand, vec3(0.085, 0.125, 0.045) * (0.6 + 0.8 * d.a), weed * 0.72);
+  col = mix(sand, vec3(0.085, 0.125, 0.045) * (0.6 + 0.8 * d.a), weed * 0.55);
   col = mix(col, coral, reef);
   bump += reef * (d.g * 0.5 * near + b.r * 0.8);
   // Wet sand near the edge, dry and pale higher up.
-  float wet = smoothstep(0.75, 0.12, vW.y + (b.r - 0.5) * 0.35);
-  col *= mix(1.12, 0.66, wet * step(-0.4, vW.y)) * mix(0.35, 1.0, vS.x);
+  float wet = smoothstep(0.80, 0.26, vW.y + (b.r - 0.5) * 0.45);
+  col *= mix(1.12, 0.50, wet * smoothstep(-1.2, 0.1, vW.y)) * mix(0.35, 1.0, vS.x);
   col = mix(col, col * vec3(0.86, 0.90, 0.84), smoothstep(0.62, 0.78, b.a) * 0.4);
   rough = mix(0.96, 0.38, wet);
   // Caustics fall with the sun, so they follow the shadows.

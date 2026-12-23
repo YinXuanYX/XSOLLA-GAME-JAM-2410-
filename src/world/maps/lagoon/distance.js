@@ -53,16 +53,26 @@ export function spots() {
 export class Horizon {
   constructor() {
     this.root = new THREE.Group();
-    const lists = Array.from({ length: KINDS.length * 2 }, () => []);
-    for (const { name, matrix, close } of spots()) lists[KINDS.indexOf(name) + (close ? KINDS.length : 0)].push(matrix);
     this.planted = spots().filter((s) => s.close).map(({ name, matrix }) => ({ prefab: prefab(name), matrix }));
-    lists.forEach((list, i) => {
-      if (!list.length) return;
-      const mesh = new THREE.InstancedMesh(far(KINDS[i % KINDS.length], i >= KINDS.length), surface('karst', true), list.length);
-      list.forEach((at, k) => mesh.setMatrixAt(k, at));
+    this.groups = KINDS.flatMap((name) => [false, true].map((close) => {
+      const list = spots().filter((s) => s.name === name && s.close === close);
+      if (!list.length) return null;
+      const mesh = new THREE.InstancedMesh(far(name, close), surface('karst', true), list.length), ball = prefab(name).geometry.boundingSphere;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
       this.root.add(mesh);
-    });
+      return { mesh, list: list.map(({ matrix }) => ({ data: matrix.elements, ball: ball.clone().applyMatrix4(matrix) })) };
+    })).filter(Boolean);
+  }
+
+  update(frustum) {
+    for (const { mesh, list } of this.groups) {
+      let n = 0;
+      for (const { data, ball } of list) if (frustum.intersectsSphere(ball)) mesh.instanceMatrix.array.set(data, n++ * 16);
+      mesh.count = n;
+      mesh.visible = n > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   dispose() { for (const mesh of this.root.children) { mesh.geometry.dispose(); mesh.dispose(); } }

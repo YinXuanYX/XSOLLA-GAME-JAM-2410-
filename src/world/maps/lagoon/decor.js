@@ -53,7 +53,7 @@ export function createDecor(level) {
       if (light) return lite.update(eye);
       full.water.update(camera, pipeline, sky.texture, spray);
       if (pipeline.quality.shadow) { shadow ??= pipeline.sun.shadow.clone(); shadow.camera.copy(pipeline.sun.shadow.camera); shadow.updateMatrices(pipeline.sun); }
-      full.jungle.update(camera, pipeline.quality.shadow ? shadow.getFrustum() : null);
+      full.horizon.update(full.jungle.update(camera, pipeline.quality.shadow ? shadow.getFrustum() : null));
     },
     dispose() {
       for (const part of shared) part.dispose();

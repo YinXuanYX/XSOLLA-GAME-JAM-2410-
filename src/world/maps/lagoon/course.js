@@ -44,7 +44,7 @@ export default {
     jet(3028, -19, { kick: 18, lift: 25, column: 22, radius: 8, beat: { every: 3.6, on: 1.6 } }), jet(3028, 19, { kick: 18, lift: 25, column: 22, radius: 8, beat: { every: 3.6, on: 1.6, phase: 1.8 } }),
   ],
   rides: [
-    { kind: 'kite', from: 205, to: 452, r: -26, u: 4, speed: 46, every: 9, phase: 5.6 },
+    { kind: 'kite', from: 205, to: 452, r: -28, u: 20, speed: 66, every: 9, phase: 5.6 },
     { kind: 'pod', from: 2236, to: 2830, r: 35, u: -1.4, speed: 52, every: 12.5, phase: 5 },
     { kind: 'pod', from: 2570, to: 2830, r: -99, u: -1.2, speed: 44, every: 6.5, phase: 2 },
   ],
