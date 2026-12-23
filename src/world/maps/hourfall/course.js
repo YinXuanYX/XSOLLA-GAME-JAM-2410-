@@ -24,7 +24,8 @@ const rings = Array.from({ length: 7 }, (_, i) => {
 
 // The way home parts here. High: a swing round the Earth. Low: a second dial, small and far off the line, that skips it.
 const FORK = S.face + 300;
-export const BELL = { from: moon2.to + 206, at: 80, every: 5.2, speed: 112 };
+// The bell strikes from here on, just before the fastest arrive. Its strokes run down the last straight two at a time.
+export const BELL = { from: moon2.to + 206, at: 80.6, every: 2.8, speed: 112 };
 
 let all = null;
 export default {
@@ -58,7 +59,7 @@ export default {
   currents: [{ from: S.under - 70, to: S.floor + 1, radius: 80, show: 0, speed: 80, drawn: true, hold: 0.7 }],
   dials: [{ s: FORK, r: -58, u: -57, radius: 10, to: moon1.to + 30 }],
   pads: rings,
-  waves: [{ from: BELL.from, to: track.length + 40, speed: BELL.speed, at: BELL.at, every: BELL.every, length: 46, high: 900, push: 26, over: 20, toll: true }],
+  waves: [0, 1].map((n) => ({ from: BELL.from, to: track.length + 40, speed: BELL.speed, at: BELL.at + n * BELL.every, every: BELL.every * 2, length: 80, high: 900, push: 26, over: 20, toll: true })),
   hands: HANDS,
   relics: [280, planet2.to + 120, S.out + 300, S.over + 100, saturn.to + 320, S.face + 190, S.flop + 90, moon2.to + 160].map(at),
   podium: { ahead: END.ahead, u: END.u + 0.02 },

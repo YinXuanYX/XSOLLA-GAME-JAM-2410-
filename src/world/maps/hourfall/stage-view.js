@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { built, levels, reaches, solo } from './build.js';
+import { BELL } from './course.js';
 import { Herd, Single } from './herd.js';
 import { TAU, brass, iron } from './mason.js';
 import { Rings, Tolls, dial, glass, sand, veil } from './portals.js';
@@ -67,9 +68,9 @@ export class Stage {
     this.glass = glass();
     this.sand = sand();
     this.rings = new Rings(level.pads);
-    this.tolls = new Tolls(track, level.course.waves[0]);
+    this.tolls = level.course.waves.map((plan) => new Tolls(track, plan));
     this.root.add(this.rings.mesh);
-    this.fx.add(this.sand.root, this.glass, this.tolls.mesh);
+    this.fx.add(this.sand.root, this.glass, ...this.tolls.map((t) => t.mesh));
   }
 
   update({ run, time, eye, frustum, q }) {
@@ -80,8 +81,8 @@ export class Stage {
     // The veil's inner ring tips over and over, as you are about to.
     this.turns.forEach(({ inner }, i) => { inner.rotation.x = time * (i % 2 ? -0.7 : 0.7); });
     this.rings.update(run, time);
-    this.tolls.update(run);
-    const { at, every } = this.tolls.plan, since = run.time - at + every * 2, beat = since > 0 ? ((since % every) / every) * TAU : 0, loud = since > 0 ? Math.min(1, since / every) : 0;
+    for (const toll of this.tolls) toll.update(run);
+    const { at, every } = BELL, since = run.time - at + every * 2, beat = since > 0 ? ((since % every) / every) * TAU : 0, loud = since > 0 ? Math.min(1, since / every) : 0;
     this.bell.rotation.x = Math.sin(beat + 0.5) * 0.42 * loud;
     this.clapper.rotation.x = Math.sin(beat - 0.25) * 0.60 * loud;
     const near = Math.hypot(eye.x - GLASS.x, eye.z - GLASS.z) < 900;
@@ -90,7 +91,7 @@ export class Stage {
   }
 
   dispose() {
-    for (const p of [...this.singles, this.far, this.rings, this.tolls]) p.dispose();
+    for (const p of [...this.singles, this.far, this.rings, ...this.tolls]) p.dispose();
     for (const root of [this.root, this.fx]) root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material.isShaderMaterial) o.material.dispose(); } });
   }
 }
