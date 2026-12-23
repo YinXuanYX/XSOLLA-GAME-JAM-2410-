@@ -196,7 +196,9 @@ function compile(wait) {
   // Scenery joins the scene when it comes into view, which is too late to build its shaders.
   const loose = new THREE.Group();
   if (state.view) loose.children.push(...[...state.view.batches.batches.values()].map((b) => b.mesh), ...state.view.batches.grass);
-  return Promise.all([renderer[method](scene, camera), renderer[method](loose, camera, scene), pipeline.fx.parent ? null : renderer[method](pipeline.fx, camera)]);
+  return Promise.all([renderer[method](scene, camera), renderer[method](loose, camera, scene), pipeline.fx.parent ? null : renderer[method](pipeline.fx, camera),
+    // What a map paints its own textures with, before it can show anything.
+    state.view?.decor?.paint ? renderer[method](state.view.decor.paint, camera) : null]);
 }
 
 // Readies everything the map will show while it is still covered: first the shaders, with the world standing

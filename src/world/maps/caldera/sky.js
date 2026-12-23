@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
 import { cloudVolume, detailTexture } from '../../../render/textures.js';
 import { Pass, target } from '../../../render/pass.js';
+import { made } from '../../../core/made.js';
 import { worley3 } from '../../../core/noise.js';
 import { EMBER_GLSL, LAVA } from './lava.js';
 
@@ -197,24 +198,26 @@ export class EmberSky {
     if (!q.light) this.uniforms.tVolume.value = cloudVolume();
   }
 
-  bake(renderer) {
+  // Two pictures for phones, and the brushes that paint them. See `brushes` in lava.js.
+  brushes() { return Object.fromEntries(['PANORAMA', 'PORTRAIT'].map((way) => [way, new Pass(FRAG, this.uniforms, { defines: { [way]: 1 } })])); }
+
+  bake(renderer, brush) {
     if (this.pictures.tPanorama.value) return;
-    const before = renderer.getRenderTarget(), eye = this.uniforms.uEye.value.clone(), { uVent, uEye, uSteps, tVolume } = this.uniforms, puffs = smallVolume();
+    const before = renderer.getRenderTarget(), eye = this.uniforms.uEye.value.clone(), { uVent, uEye, uSteps, tVolume } = this.uniforms, puffs = made('caldera puffs', smallVolume);
     tVolume.value = puffs;
-    this.made = [[1024, 256, 'PANORAMA'], [384, 384, 'PORTRAIT']].map(([w, h, way]) => {
-      const map = target(w, h), pass = new Pass(FRAG, this.uniforms, { defines: { [way]: 1 } });
+    this.maps = [[1024, 256, 'PANORAMA'], [384, 384, 'PORTRAIT']].map(([w, h, way]) => {
+      const map = target(w, h);
       map.texture.wrapS = way === 'PANORAMA' ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
       uSteps.value = 60;
       uEye.value.set(uVent.value.x, uVent.value.y + 260, uVent.value.z + 2600);
-      pass.render(renderer, map);
-      pass.material.dispose();
+      brush[way].render(renderer, map);
       return map;
     });
     uEye.value.copy(eye);
     puffs.dispose();
     tVolume.value = null;
-    this.pictures.tPanorama.value = this.made[0].texture;
-    this.pictures.tPortrait.value = this.made[1].texture;
+    this.pictures.tPanorama.value = this.maps[0].texture;
+    this.pictures.tPortrait.value = this.maps[1].texture;
     renderer.setRenderTarget(before);
   }
 
@@ -235,6 +238,6 @@ export class EmberSky {
   dispose() {
     for (const mesh of [this.mesh, this.card]) mesh.geometry.dispose();
     for (const material of [this.full, this.plain, this.card.material]) material.dispose();
-    for (const map of this.made ?? []) map.dispose();
+    for (const map of this.maps ?? []) map.dispose();
   }
 }

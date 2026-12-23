@@ -238,22 +238,26 @@ void main() {
 const TILE = { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping };
 const MIPS = { ...TILE, type: THREE.UnsignedByteType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter };
 
+// The brushes for the textures below. They are made ahead, so that their shaders can be readied while the map is still
+// covered. Compiling them on first use would hold the page up for seconds.
+export function brushes(light) {
+  if (light) return { plates: new Pass(SIMPLE), stone: new Pass(STONE) };
+  return { plates: new Pass(PLATES), tCrust: new Pass(SKIN), tRock: new Pass(ROCK), tIron: new Pass(IRON), slope: new Pass(SLOPE, { tMap: null, uTexel: 1, uDeep: 1 }) };
+}
+
 // Draws every texture the place needs once, on the graphics card. RG hold the slope, B how proud a spot
 // stands of what is round it, A the second channel of the drawing.
-export function bakeTextures(renderer, light) {
+export function bakeTextures(renderer, light, brush) {
   const before = renderer.getRenderTarget(), made = [], size = light ? 1024 : 2048;
-  const draw = (source, size, options, uniforms) => {
-    const map = target(size, size, options), pass = new Pass(source, uniforms);
-    pass.render(renderer, map);
-    pass.material.dispose();
-    return map;
-  };
-  const plates = draw(light ? SIMPLE : PLATES, size, { ...MIPS, anisotropy: light ? 4 : 12 });
+  const draw = (pass, size, options) => { const map = target(size, size, options); pass.render(renderer, map); return map; };
+  const plates = draw(brush.plates, size, { ...MIPS, anisotropy: light ? 4 : 12 });
   made.push(plates);
   LAVA.tLava.value = plates.texture;
-  if (light) { const stone = draw(STONE, size, { ...MIPS, anisotropy: 4 }); made.push(stone); LAVA.tStone.value = stone.texture; }
-  if (!light) for (const [name, source, px, deep] of [['tCrust', SKIN, 1024, 0.055], ['tRock', ROCK, 2048, 0.060], ['tIron', IRON, 1024, 0.030]]) {
-    const height = draw(source, px, TILE), map = draw(SLOPE, px, { ...MIPS, anisotropy: 8 }, { tMap: height.texture, uTexel: 1 / px, uDeep: deep });
+  if (light) { const stone = draw(brush.stone, size, { ...MIPS, anisotropy: 4 }); made.push(stone); LAVA.tStone.value = stone.texture; }
+  if (!light) for (const [name, px, deep] of [['tCrust', 1024, 0.055], ['tRock', 2048, 0.060], ['tIron', 1024, 0.030]]) {
+    const height = draw(brush[name], px, TILE), { uniforms: u } = brush.slope;
+    u.tMap.value = height.texture; u.uTexel.value = 1 / px; u.uDeep.value = deep;
+    const map = draw(brush.slope, px, { ...MIPS, anisotropy: 8 });
     height.dispose();
     made.push(map);
     LAVA[name].value = map.texture;

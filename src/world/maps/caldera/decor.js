@@ -7,7 +7,7 @@ import { Bombs, Draft, Fountains, SITES, Sparks } from './fire.js';
 import { Falls } from './falls.js';
 import { Lake } from './lake.js';
 import { EmberSky } from './sky.js';
-import { FIRES, LAKE, LAVA, bakeTextures } from './lava.js';
+import { FIRES, LAKE, LAVA, bakeTextures, brushes } from './lava.js';
 import { farRocks } from './prefabs.js';
 import { coarsen } from './shapes.js';
 import { Haze, Smoke } from './smoke.js';
@@ -19,6 +19,7 @@ import { made } from '../../../core/made.js';
 
 const HOLE = new THREE.Vector3(0.46, 0.66, -0.76).normalize();
 const JETS = [1, 2, 3], SHADES = 48;
+const DOT = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0], 3));
 const DIM = [0.105, 0.066, 0.066], OPEN = [5000, 6000, 0], RED = [0.42, 0.125, 0.070];
 
 export class Decor {
@@ -30,6 +31,7 @@ export class Decor {
     this.air = MOODS.ember;
     this.root = new THREE.Group();
     this.fx = new THREE.Group();
+    this.paint = new THREE.Group();   // never drawn, only there so that the game can ready these shaders too
     const sheets = this.sheets = made('caldera spills', spills), vents = level.pads.filter((p) => p.kind === 'vent');
     this.falls = new Falls(level.placements.flatMap(({ prefab, matrix, scale }) => (prefab.falls ?? []).map((f) => ({
       at: new THREE.Vector3(...f.at).applyMatrix4(matrix), dir: new THREE.Vector3(...f.dir).transformDirection(matrix).setY(0).normalize(),
@@ -83,9 +85,20 @@ export class Decor {
     this.draft.mesh.geometry.instanceCount = Math.round(this.draft.count * q.particles);
     this.smoke.mesh.geometry.instanceCount = q.particles < 1 ? Math.round(this.smoke.count * 0.7) : this.smoke.count;
     this.sparks.mesh.geometry.instanceCount = Math.round(this.sparks.count * (q.light ? 0.12 : q.particles));
-    if (this.light !== !!q.light) { this.light = !!q.light; this.stale = true; }
+    if (this.light !== !!q.light) {
+      this.light = !!q.light;
+      this.#putAway();
+      this.brush = { ...brushes(this.light), ...(this.light ? this.sky.brushes() : {}) };
+      this.paint.add(...Object.values(this.brush).map(({ material }) => new THREE.Mesh(DOT, material)));
+    }
     this.#clearAir();
     this.near = q.lod < Infinity ? q.distance : 0;
+  }
+
+  #putAway() {
+    for (const { material } of Object.values(this.brush ?? {})) material.dispose();
+    this.paint.clear();
+    this.brush = null;
   }
 
   // Only the version a preset needs is ever built.
@@ -109,11 +122,11 @@ export class Decor {
   update(dt, time, run, camera, pipeline) {
     this.#rise(run, camera.position, pipeline);
     this.#rage(time, run);
-    if (this.stale) {
-      this.stale = false;
+    if (this.brush) {
       this.unbake?.();
-      this.unbake = bakeTextures(pipeline.renderer, this.light);
-      if (this.light) this.sky.bake(pipeline.renderer);
+      this.unbake = bakeTextures(pipeline.renderer, this.light, this.brush);
+      if (this.light) this.sky.bake(pipeline.renderer, this.brush);
+      this.#putAway();
     }
     this.sky.update(dt, camera);
     this.sparks.uniforms.uVel.value.copy(run.flight.velocity);
@@ -227,6 +240,7 @@ export class Decor {
     this.#clearAir();
     for (const part of [this.lake, this.river, this.falls, this.sky, this.crater, this.lite, this.vents, this.shot, this.hooks]) part?.dispose();
     this.unbake?.();
+    this.#putAway();
     LAVA.uFirePower.value.fill(0);
     LAVA.uRage.value = LAVA.uAbove.value = 0;
   }
