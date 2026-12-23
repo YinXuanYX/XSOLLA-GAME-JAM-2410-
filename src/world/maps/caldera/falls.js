@@ -4,11 +4,11 @@ import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
 import { detailTexture } from '../../../render/textures.js';
 import { EMBER_GLSL, LAKE, LAVA } from './lava.js';
 
-const G = 9.8, AROUND = 20;
+const G = 9.8;
 
 // A rope of lava with real girth. `path(t)` gives a point, `side` its width direction, and time is
 // carried on the mesh so clots drop exactly as fast as they should.
-function rope({ path, side, width, thick, until, rows, spread = 0.35, reach = 1 }) {
+function rope({ path, side, width, thick, until, rows, spread = 0.35, reach = 1, around = 20 }) {
   const position = [], normal = [], flow = [], index = [], p = new THREE.Vector3(), q = new THREE.Vector3(), out = new THREE.Vector3(), v = new THREE.Vector3();
   for (let k = 0; k <= rows; k++) {
     const f = k / rows, t = until * Math.pow(f, 0.72);
@@ -17,16 +17,16 @@ function rope({ path, side, width, thick, until, rows, spread = 0.35, reach = 1 
     out.crossVectors(side, v).normalize();
     if (out.y < 0) out.negate();
     const w = (width / 2) * (1 + spread * f), h = thick * (1 - 0.2 * f);
-    for (let i = 0; i <= AROUND; i++) {
-      const a = (i / AROUND) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+    for (let i = 0; i <= around; i++) {
+      const a = (i / around) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
       position.push(p.x + side.x * c * w + out.x * s * h, p.y + side.y * c * w + out.y * s * h, p.z + side.z * c * w + out.z * s * h);
       _n.copy(side).multiplyScalar(c * h).addScaledVector(out, s * w).normalize();
       normal.push(_n.x, _n.y, _n.z);
       flow.push(c * w, t, f, reach);
     }
   }
-  for (let k = 0; k < rows; k++) for (let i = 0; i < AROUND; i++) {
-    const a = k * (AROUND + 1) + i, b = a + AROUND + 1;
+  for (let k = 0; k < rows; k++) for (let i = 0; i < around; i++) {
+    const a = k * (around + 1) + i, b = a + around + 1;
     index.push(a, a + 1, b, b, a + 1, b + 1);
   }
   const g = new THREE.BufferGeometry();
@@ -40,22 +40,24 @@ function rope({ path, side, width, thick, until, rows, spread = 0.35, reach = 1 
 // `falls`: { at, dir, width, speed } in world space. `runs`: streams that hug a slope, as lists of points.
 export class Falls {
   constructor(falls, runs = []) {
-    const parts = [];
+    const parts = [], simple = [], add = (o) => { parts.push(rope(o)); simple.push(rope({ ...o, rows: o.rows >> 1, around: 8 })); };
     this.list = falls.map((f) => {
       const until = (Math.sqrt(f.lift ** 2 + 2 * G * (f.at.y - LAKE + 1.5)) + f.lift) / G, side = new THREE.Vector3(-f.dir.z, 0, f.dir.x);
       const path = (t, out) => out.copy(f.at).addScaledVector(f.dir, f.speed * t).setY(f.at.y + f.lift * t - 0.5 * G * t * t);
-      parts.push(rope({ path, side, width: f.width, thick: f.thick ?? 0.85 + f.width * 0.07, until, rows: 46 }));
+      add({ path, side, width: f.width, thick: f.thick ?? 0.85 + f.width * 0.07, until, rows: 46 });
       const foot = path(until, new THREE.Vector3());
       return { ...f, until, foot, path };
     });
     for (const { points, width, thick = 1.6, speed = 16 } of runs) {
       const curve = new THREE.CatmullRomCurve3(points), length = curve.getLength(), t0 = curve.getTangentAt(0.5);
-      parts.push(rope({
+      add({
         path: (t, out) => curve.getPointAt(Math.min(1, (t * speed) / length), out), side: new THREE.Vector3(-t0.z, 0, t0.x).normalize(),
         width, thick, until: length / speed, rows: 40, spread: 0.7, reach: 4,
-      }));
+      });
     }
-    this.mesh = new THREE.Mesh(mergeGeometries(parts), new THREE.ShaderMaterial({
+    this.full = mergeGeometries(parts); this.simple = mergeGeometries(simple);
+    for (const g of [...parts, ...simple]) g.dispose();
+    this.mesh = new THREE.Mesh(this.full, new THREE.ShaderMaterial({
       uniforms: { ...ATMOS, tDetail: { value: detailTexture() }, tLava: LAVA.tLava },
       vertexShader: /* glsl */ `
         attribute vec4 aFlow; varying vec4 vF; varying vec3 vW, vN; varying float vClot;
@@ -66,7 +68,7 @@ export class Falls {
             float w = aFlow.y * 3.1 - uClock.x * 3.1 / aFlow.w; vClot = 0.12 * sin(w * 2.3 + aFlow.x * 0.5) + 0.07 * sin(w * 5.1 + aFlow.x); vW = p; vN = normal;
             p += normal * vClot * 4.0 * smoothstep(0.02, 0.5, aFlow.z) * min(aFlow.w, 2.0);
             // The plain crater wall is coarser than the one these streams were laid on.
-            if (aFlow.w > 2.0) p += normalize(cameraPosition - p) * 24.0;
+            if (aFlow.w > 2.0) p += (cameraPosition - p) * 0.022;
             gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); return;
           #endif
           float age = (aFlow.y - uClock.x) / aFlow.w, free = smoothstep(0.02, 0.5, aFlow.z);
@@ -108,6 +110,7 @@ export class Falls {
 
   setQuality(q) {
     const { material } = this.mesh;
+    this.mesh.geometry = q.light ? this.simple : this.full;
     if (!!material.defines.LIGHT === !!q.light) return;
     if (q.light) material.defines.LIGHT = 1;
     else delete material.defines.LIGHT;
@@ -115,7 +118,8 @@ export class Falls {
   }
 
   dispose() {
-    this.mesh.geometry.dispose();
+    this.full.dispose();
+    this.simple.dispose();
     this.mesh.material.dispose();
   }
 }

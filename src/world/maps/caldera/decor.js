@@ -8,8 +8,10 @@ import { Lake } from './lake.js';
 import { EmberSky } from './sky.js';
 import { FIRES, LAKE, LAVA, bakeTextures } from './lava.js';
 import { SKYLIGHTS, farRocks } from './prefabs.js';
+import { coarsen } from './shapes.js';
 import { Haze, Shafts, Smoke } from './smoke.js';
-import { Crater, VENT, runs } from './wall.js';
+import { Lite } from './lite.js';
+import { Crater, VENT, plainCrater, runs } from './wall.js';
 
 const HOLE = new THREE.Vector3(0.46, 0.66, -0.76).normalize();
 const JETS = [1, 2, 3];
@@ -29,7 +31,6 @@ export class Decor {
       ...level.pads.map(({ position: p, radius }) => ({ x: p.x, z: p.z, reach: radius * 2.7 })),
     ]);
     this.sky = new EmberSky(VENT, HOLE);
-    this.crater = new Crater();
     this.fountains = new Fountains();
     this.bombs = new Bombs(VENT);
     this.sparks = new Sparks();
@@ -44,7 +45,7 @@ export class Decor {
       const s = from + (to - from) * at;
       return { at: level.track.place(s, Math.cos(turn) * 34, 6 + Math.sin(turn) * 34).clone(), size };
     }), HOLE);
-    this.root.add(this.lake.mesh, this.falls.mesh, this.crater.root, this.vents.cones, this.vents.bubble, this.ore.root, this.sky.mesh, this.sky.card);
+    this.root.add(this.lake.mesh, this.falls.mesh, this.vents.cones, this.vents.bubble, this.ore.root, this.sky.mesh, this.sky.card);
     this.fx.add(this.haze.mesh, this.shafts.mesh, this.bombs.mesh, this.fountains.mesh, this.smoke.mesh, this.sparks.mesh, this.draft.mesh, this.vents.jet, this.ore.glow, this.wake.mesh);
     // Every column of light in the place: falls first, then the vents that are blowing.
     this.lights = this.falls.list.map((f) => ({ x: f.foot.x * 0.4 + f.at.x * 0.6, y0: LAKE, y1: f.at.y, z: f.foot.z * 0.4 + f.at.z * 0.6, power: 430 * f.width ** 0.7, d: 0 }));
@@ -68,7 +69,7 @@ export class Decor {
     this.lake.setQuality(q);
     this.falls.setQuality(q);
     this.fountains.setQuality(q);
-    this.crater.setQuality(Boolean(q.light), farRocks(this.level.course.distant, q.light));
+    this.#rocks(Boolean(q.light));
     this.sky.setQuality(q);
     this.vents.setQuality(q);
     this.haze.mesh.visible = this.shafts.mesh.visible = this.smoke.mesh.visible = this.bombs.mesh.visible = !q.light;
@@ -80,6 +81,23 @@ export class Decor {
     if (this.light !== !!q.light) { this.light = !!q.light; this.stale = true; }
     this.#clearAir();
     this.near = q.lod < Infinity ? q.distance : 0;
+  }
+
+  // Only the version a preset needs is ever built.
+  #rocks(light) {
+    const { level, vents } = this, far = farRocks(level.course.distant);
+    if (light && !this.lite) {
+      const m = new THREE.Matrix4(), cones = level.pads.map((p, i) => ({ kind: 'cinderRock', geometry: vents.cones.geometry, matrix: vents.cones.getMatrixAt(i, m) ?? m.clone(), s: p.s }));
+      const pieces = level.placements.flatMap(({ prefab, matrix, item }) => { const s = level.track.project(item.sphere.center, 0, 0, level.track.length); return prefab.lite.map((part) => ({ ...part, matrix, s })); });
+      const back = [...plainCrater().map((geometry) => ({ kind: 'craterWall', geometry, matrix: new THREE.Matrix4(), s: null })), ...far.map(({ prefab, matrix }) => ({ kind: 'cinderRock', geometry: coarsen(prefab.lite[0].geometry, 9), matrix, s: null }))];
+      this.lite = new Lite([...pieces, ...cones, ...back], this.lights.slice(0, this.falls.list.length));
+      for (const { geometry } of back) geometry.dispose();
+      this.root.add(this.lite.root);
+    }
+    if (!light && !this.crater) this.root.add((this.crater = new Crater(far)).root);
+    if (this.lite) this.lite.root.visible = light;
+    if (this.crater) this.crater.root.visible = !light;
+    vents.cones.visible = !light;
   }
 
   update(dt, time, run, camera, pipeline) {
@@ -100,7 +118,7 @@ export class Decor {
     this.haze.uniforms.uSkim.value = run.skim ?? 0;
     this.lake.uniforms.uBreath.value = run.time;
     this.#warm(run.skim ?? 0, pipeline);
-    this.#shine(time, camera.position);
+    if (this.light) this.#flash(camera.position); else this.#shine(time, camera.position);
   }
 
   // The crater and the cone stay in view at every quality, so only phones fade things out early, and they
@@ -149,9 +167,16 @@ export class Decor {
     }
   }
 
+  // Phones only get the light of the three nearest blasts. The rest is in the corners already.
+  #flash(eye) {
+    this.lite.update(eye);
+    const near = this.jets.filter((j) => j.power > 0).sort((a, b) => (a.x - eye.x) ** 2 + (a.z - eye.z) ** 2 - (b.x - eye.x) ** 2 - (b.z - eye.z) ** 2);
+    this.lite.uniforms.uBlast.value.forEach((b, i) => { const j = near[i]; j ? b.set(j.x, j.y1, j.z, j.power * 0.32) : b.set(0, 0, 0, 0); });
+  }
+
   dispose() {
     this.#clearAir();
-    for (const part of [this.lake, this.falls, this.sky, this.crater, this.vents, this.ore]) part.dispose();
+    for (const part of [this.lake, this.falls, this.sky, this.crater, this.lite, this.vents, this.ore]) part?.dispose();
     this.unbake?.();
     LAVA.uFirePower.value.fill(0);
   }
