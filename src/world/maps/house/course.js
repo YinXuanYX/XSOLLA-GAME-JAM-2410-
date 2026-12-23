@@ -29,7 +29,7 @@ export default {
   path,
   lanterns: [
     ...beat(62, S.stairs - 24, 69.4),
-    ...beat(S.foot + 74, S.turn - 20, 62, { start: 'right', r: 6, u: 13 }),
+    ...beat(S.foot + 74, S.turn - 14, (S.turn - S.foot - 96) / 6, { start: 'right', r: 6, u: 13 }),
     ...beat(S.turn + 46, S.arch + 10, 64, { start: 'left', r: 6, u: 14 }),
     ...beat(S.arch + 70, S.piano - 10, 60, { start: 'right', r: 5, u: 14 }),
     ...beat(S.piano + 50, L - 20, 66, { start: 'left', r: 6, u: 12 }),
@@ -38,12 +38,12 @@ export default {
   strings,
   // Where a string runs beside the line there is a second ring on it.
   gates: [
-    { s: 225 }, { s: 432, r: -8, u: -3, radius: 18 }, { s: S.stairs - 14, u: -5, radius: 20 }, { s: S.foot - 16, u: 5, radius: 19 }, { s: S.hall + 20, r: 10, radius: 15 }, { s: S.hall + 215 }, { s: S.kitchen + 6, radius: 18 },
-    { s: S.kitchen + 210, also: [{ r: -35, u: -2, radius: 14 }] }, { s: S.arch - 4, radius: 18 }, { s: S.arch + 190, r: 10, u: -3, radius: 15 }, { s: S.piano - 40, radius: 16 }, { s: S.tail + 14, r: 3, u: 2, radius: 16 },
+    { s: 225 }, { s: 432, r: -8, u: -3, radius: 18 }, { s: S.stairs - 14, u: -5, radius: 20 }, { s: S.foot - 16, r: -3, u: 15, radius: 19 }, { s: S.hall + 20, r: 8, u: -4, radius: 17 }, { s: S.hall + 215 }, { s: S.kitchen + 6, radius: 18 },
+    { s: S.kitchen + 210, also: [{ r: -35, u: -2, radius: 14 }] }, { s: S.arch - 4, radius: 18 }, { s: S.arch + 190, r: 8, u: -8, radius: 16 }, { s: S.piano - 40, radius: 16 }, { s: S.tail + 14, r: 3, u: 2, radius: 16 },
     { s: S.door + 4, radius: 18, also: [{ r: 24, u: 9, radius: 15 }] }, { s: -14, finish: true, radius: 21 },
   ],
   currents: [{ from: S.stairs + 8, to: S.foot - 6, radius: 74, show: 0, speed: 88 }],
-  relics: [330, 560, 1190, 1440, 1840, 2190, 2700, 2960],
+  relics: [330, 560, 1265, 1440, 1840, 2190, 2700, 2960],
   rides: [
     ...MARBLES.map((which) => ({ kind: 'marble', which, from: 0, to: L, speed: 0, every: 1000, seconds: 2.4, floor: 16 })),
     { kind: 'plane', from: 30, to: 545, r: 17, u: 20, speed: 98, every: 6.5, phase: 5.2 },
@@ -59,5 +59,7 @@ export default {
     { s: S.stairs - 60, text: 'Let go. The draught takes you down.' }, { s: S.piano - 150, text: 'In under the lid. The <b>strings</b> throw you, and every one is a note.' },
   ],
   props: Object.keys(ROOMS).map((name) => [`hs_${name}`, 0, 0, 0, { world: [0, 0, 0] }]),
+  // Out on the lawn beside the bird table, which stands where a podium usually does.
+  podium: { ahead: 62, r: -95 },
   medals: PACE,
 };

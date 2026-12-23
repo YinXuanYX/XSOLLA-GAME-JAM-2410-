@@ -4,7 +4,8 @@ import { FOOT, GROUND, STEP, UP, WELL } from './plan.js';
 // Four marbles roll through the whole house, each at the pace of one medal. See the gold one ahead of you and you know
 // where you stand. They follow the wooden run through the loft, hop down the stairs and roll on over the floors.
 export const RADIUS = 6;
-export const PACE = { author: 38, gold: 44, silver: 56, bronze: 80 };
+// The game sets the medals of a map from the time of its flown line (`main.js`). These have to be the same: a test compares them.
+export const PACE = { author: 43.8, gold: 50.9, silver: 64.6, bronze: 95.9 };
 export const MARBLES = Object.keys(PACE);
 
 // The run through the loft: the bed of the groove, from the funnel by the chest to the top of the stairs.

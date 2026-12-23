@@ -120,6 +120,39 @@ export class Effects {
     this.run('chime', [top], { delay: 0.33, gain: 0.55, verb: 0.35 });
   }
 
+  // Most things that throw you are a blast of air. The ones in the house have a voice of their own.
+  pad(kind, note) {
+    const { mixer } = this, i = Math.max(0, Math.floor(note) || 0);
+    if (kind === 'drum') {
+      mixer.play('tom', { gain: 1.5, rate: this.vary(0.03), verb: 0.2 });
+      mixer.play('boom', { gain: 0.8, rate: 0.8, verb: 0.2 });
+    } else if (kind === 'toaster') {
+      mixer.play('toaster', { gain: 1.4, rate: this.vary(0.03), verb: 0.15 });
+      mixer.play('gust', { gain: 1.1, rate: 1.1, verb: 0.15 });
+      this.run('glock', this.tones(91, 1), { delay: 0.05, gain: 0.5, verb: 0.3 });
+    } else if (kind === 'strings') {
+      // A full chord that fits the song, a step higher on every string you land on.
+      const chord = scale(this.music.key, 48, 96).slice(Math.min(i, 4) * 2);
+      this.run('piano', [0, 3, 5, 7, 10].map((k) => chord[k]), { every: 0.018, gain: 0.75, fade: 0.08, verb: 0.35 });
+      mixer.play('gust', { gain: 0.8, rate: 1.2 * this.vary(0.04), verb: 0.2 });
+    } else return this.burst();
+    mixer.duck(0.45, 0.16, 0.4);
+  }
+
+  // A hook that runs away along a string, and what comes after its end.
+  zip(side) {
+    const { pan } = SIDES[side] ?? SIDES.right;
+    this.mixer.play('zip', { gain: 1, rate: this.vary(0.05), pan, verb: 0.12 });
+    this.run('marimba', this.tones(72, 4), { every: 0.05, gain: 0.34, verb: 0.15 });
+  }
+
+  fling(side) {
+    const { pan } = SIDES[side] ?? SIDES.right;
+    this.mixer.play('gust', { gain: 1.2, rate: 1.35, pan, panTo: -pan, verb: 0.15 });
+    this.run('chime', this.tones(79, 2), { every: 0.06, gain: 0.42, verb: 0.3 });
+    this.mixer.duck(0.22, 0.1, 0.25);
+  }
+
   crash() {
     this.mixer.play('crash', { gain: 1.6, rate: this.vary(0.05), verb: 0.2 });
     this.mixer.duck(0.6, 0.25, 0.5);

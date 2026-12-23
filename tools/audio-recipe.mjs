@@ -68,6 +68,11 @@ export const SOURCES = {
   ...freesound(273466, 'Big door creak', 'jemburyturner'),
   ...freesound(398495, 'wind chimes - rough', 'Anthousai'),
   ...freesound(411761, 'Water Bubbles and Gurgles', 'Jamsponge'),
+  ...freesound(418229, 'Spring loaded release', 'KieranKeegan'),
+  ...freesound(347788, 'Open and close kitchen drawer', 'ZoraGr'),
+  ...freesound(393457, 'ZIPPER 1', 'rafaelawho'),
+  ...freesound(414469, 'Old clock ticking', 'giddster'),
+  ...freesound(413566, 'Refrigerator Hum', 'p0lter'),
 
   ...instrument('VCSL', 'Idiophones/Struck Idiophones/Hand Chimes', 'sus_C4_r01_main', 'sus_E4_r01_main', 'sus_G#4_r01_main', 'sus_C5_r01_main', 'sus_E5_r01_main', 'sus_G#5_r01_main', 'sus_C6_r01_main'),
   ...instrument('VCSL', 'Idiophones/Struck Idiophones/Glockenspiel', 'glock_medium_G5_01', 'glock_medium_C6_01', 'glock_medium_G6_01'),
@@ -79,6 +84,9 @@ export const SOURCES = {
   ...instrument('VCSL', 'Idiophones/Struck Idiophones/Gong 1', 'gong_2_f'),
   ...instrument('VCSL', 'Idiophones/Struck Idiophones/Woodblock', 'wood_click_pp_rr1', 'wood_click_pp_rr2', 'wood_click_pp_rr3', 'wood_click_mp'),
   ...instrument('VCSL', 'Membranophones/Struck Membranophones/Bass Drum 2', 'bassdrum_hit_ff'),
+  ...instrument('VCSL', 'Membranophones/Struck Membranophones/Tom 1/Mallet', 'TomH_HitM_v4_rr1_Mid', 'TomH_HitM_v4_rr2_Mid'),
+  ...instrument('VCSL', 'Membranophones/Struck Membranophones/Legacy Snares/OldSnare', 'snare_f1', 'snare_f2'),
+  ...instrument('VCSL', 'Chordophones/Zithers/Grand Piano, Steinway B/Sus', ...['C2', 'G#2', 'E3', 'C4', 'G#4', 'E5'].map((note) => `JHPiano_Sus_Close_${note}_vl4_rr1`)),
   ...instrument('VSCO-2-CE', 'VSCO 1 Percussion/drums/other/ethnic/giant/sticks', 'EthnicLargeSticks_hit_mf_1', 'EthnicLargeSticks_hit_f_1', 'EthnicLargeSticks_hit_fff_1'),
 
   ...buckley('The Miracle of Flight', 'the-miracle-of-flight', 'library/wp-content/uploads/2020/08/sb_themiracleofflight.mp3'),
@@ -91,6 +99,7 @@ export const SOURCES = {
   ...buckley('Starfire', 'starfire', 'library/wp-content/uploads/2026/01/Starfire.mp3'),
   ...buckley('Race The Sun', 'race-the-sun', 'library/wp-content/uploads/2022/04/sb_racethesun.mp3'),
   ...buckley('Tomorrow', 'tomorrow', 'wp-content/audio/sb_tomorrow.mp3'),
+  ...buckley('Call To Adventure', 'call-to-adventure', 'library/wp-content/uploads/2023/01/CallToAdventure.mp3'),
   ...buckley('Victor Lux', 'victor-lux', 'library/wp-content/uploads/2023/05/VictorLux.mp3'),
   ...buckley('Jubilee', 'jubilee', 'wp-content/audio/sb_jubilee.mp3'),
   ...buckley('Born Of The Sky', 'born-of-the-sky', 'library/wp-content/uploads/2025/08/BornOfTheSky.mp3'),
@@ -170,6 +179,13 @@ export const SOUNDS = {
     [[326954, 9.48, 0.36, { gain: 5, rate: 0.62, fadeOut: 0.3 }], [326954, 0.84, 0.25, { gain: -5, rate: 0.86, hp: 600, fadeOut: 0.12 }], [180764, 0.2, 0.8, { gain: -4, rate: 0.57, fadeOut: 0.8 }], [346692, 0.46, 0.5, { gain: 3, rate: 0.62, fadeOut: 0.35 }], ['bassdrum_hit_ff', 0, 1.2, { gain: -3, rate: 0.92, hp: 38, fadeOut: 0.8 }], [398764, 0.16, 1.3, { gain: 18, at: 0.09, hp: 250, fadeOut: 0.8 }]],
   ] },
 
+  // A toy drum as big as a dance floor, with the loose wires under it rattling.
+  tom: { takes: ['1', '2'].map((n) => [[`TomH_HitM_v4_rr${n}_Mid`, 0, 1.5, { rate: 0.8, fadeOut: 0.9 }], [`snare_f${n}`, 0, 0.7, { gain: -9, rate: 0.85, fadeOut: 0.4 }]]) },
+  // The catch lets go, the spring flies up and the wires jump in their slots.
+  toaster: { takes: [[[418229, 0.36, 0.6, { gain: 22, rate: 0.8, fadeOut: 0.3 }], [386218, 0, 0.6, { gain: -9, at: 0.02, fadeOut: 0.35 }], [347788, 1.36, 0.55, { gain: -4, at: 0.05, hp: 300, fadeOut: 0.35 }]]] },
+  // A zip pulled fast: a hook that runs away along a string.
+  zip: { takes: [[[393457, 0.08, 0.62, { gain: 4, rate: 0.9, fadeOut: 0.2 }], [386172, 0.08, 0.9, { gain: -9, rate: 1.3, fadeOut: 0.4 }]]] },
+
   // An arc welder striking.
   spark: { takes: [[[396240, 0.12, 0.8, { fadeOut: 0.3 }]], [[396240, 1.56, 0.45, { fadeOut: 0.2 }], [396240, 0.94, 0.25, { at: 0.12, fadeOut: 0.1 }]]] },
   pulse: { takes: [[['bassdrum_hit_ff', 0, 1.6, { hp: 45, fadeOut: 0.9 }], ['gong_2_f', 0.02, 2.2, { gain: -3, rate: 0.8, lp: 1200, fadeOut: 1.4 }], [249809, 1.72, 0.8, { declick: true, gain: -4, hp: 70, treble: 4, fadeOut: 0.3 }]]] },
@@ -187,6 +203,8 @@ export const SOUNDS = {
   // The bars were tuned 12 to 16 cents sharp.
   glock: { notes: { 91: [['glock_medium_G5_01', 0, 2.4, { rate: cents(-12), fadeOut: 1.6 }]], 96: [['glock_medium_C6_01', 0, 2.4, { rate: cents(-15), fadeOut: 1.6 }]], 103: [['glock_medium_G6_01', 0, 2, { rate: cents(-16), fadeOut: 1.4 }]] } },
   marimba: { notes: Object.fromEntries([[65, 'F3'], [72, 'C4'], [79, 'G4'], [89, 'F5'], [96, 'C6']].map(([midi, name]) => [midi, [[`Marimba_hit_Outrigger_${name}_med_01`, 0, 1.4, { hp: 90, fadeOut: 0.9 }]]])) },
+  // A grand with the pedal down.
+  piano: { notes: Object.fromEntries([[36, 'C2'], [44, 'G#2'], [52, 'E3'], [60, 'C4'], [68, 'G#4'], [76, 'E5']].map(([midi, name]) => [midi, [[`JHPiano_Sus_Close_${name}_vl4_rr1`, 0, 3.4, { fadeOut: 2.2 }]]])) },
   bell: { notes: { 66: [['chimes_F#3_p_rr1', 0, 4, { fadeOut: 2.6 }]] } },
 
   // What each place sounds like when you stand still in it.
@@ -198,6 +216,8 @@ export const SOUNDS = {
   placeTide: { loop: 8, cross: 1.4, loud: -20, takes: [[[372020, 18, 9.5, { hp: 80 }]]] },
   // A rotor close to the microphone and the upper hum of a cooling plant: the engines of a very big ship.
   placeCosmos: { loop: 9, cross: 1.2, loud: -20, takes: [[[332438, 0.8, 10.3], [253628, 6, 10.3, { gain: 12, hp: 230 }]]] },
+  // A quiet house: the clock on the wall, the fridge two rooms away and birds behind the glass. Ten ticks and tocks long.
+  placeHome: { loop: 8.55, cross: 0.6, loud: -20, takes: [[[414469, 0.9, 9.2, { hp: 120 }], [413566, 1, 9.2, { gain: -4, lp: 700 }], [427085, 3.9, 9.2, { gain: -19, hp: 900, lp: 5200 }]]] },
   // Soft wind, chimes on it from a long way off, and soda that never stops rising.
   placeCandy: { loop: 12, cross: 1.2, loud: -20, takes: [[[180328, 0.1, 8.7, { hp: 60, fadeOut: 2.2 }], [180328, 1.9, 6.9, { hp: 60, at: 6.4, fadeIn: 1.6 }], [398495, 8.5, 13.3, { gain: -1, hp: 900, lp: 4200 }], [411761, 5.6, 13.3, { gain: -10, hp: 260 }]]] },
 };
@@ -216,6 +236,8 @@ export const MUSIC = {
   gorge: { source: 'Race The Sun', from: 40.1, to: 272, fadeIn: 0.3 },
   // From the run up into its first big chord to the end of its last one.
   candy: { source: 'Tomorrow', from: 12.72, to: 150.4, fadeIn: 0.1 },
+  // From the climb out of its quiet middle to the last big chord.
+  home: { source: 'Call To Adventure', from: 104.6, to: 213, fadeIn: 0.3 },
   // The closing bars of three pieces and the quiet end of a fourth, for how well it went.
   triumph: { source: 'Victor Lux', from: 189.36, to: 202, then: 'menu' },
   success: { source: 'Jubilee', from: 116.9, to: 133.5, then: 'menu' },

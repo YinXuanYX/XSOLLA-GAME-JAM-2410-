@@ -2,8 +2,6 @@ import * as THREE from 'three';
 import { made } from '../../../core/made.js';
 import { ATMOS } from '../../../render/atmosphere.js';
 import { Pass, target } from '../../../render/pass.js';
-import light from './light.webp';
-import sun from './sun.webp';
 import { Beams, Garden, greatWindow, readyGarden } from './air.js';
 import { artSheet } from './art.js';
 import { house } from './rooms.js';
@@ -19,6 +17,7 @@ const BOXES = {
   loft: { ...LOFT, eye: [30, UP + 84, -300] }, stairs: { min: [-230, 0, LOFT.min[2]], max: [230, LOFT.max[1], -500], eye: [0, 200, -760] }, hall: { ...HALL, eye: [-250, 66, -940] },
   kitchen: { ...KITCHEN, eye: [-560, 104, -1230] }, parlour: { ...PARLOUR, eye: [-790, 92, -1650] }, garden: { min: [-3000, GROUND, -4000], max: [1500, 1600, -2060], eye: [-880, 90, -2200] },
 };
+const light = new URL('./light.webp', import.meta.url).href, sun = new URL('./sun.webp', import.meta.url).href;
 let built = null, stack = null, fine = false;
 
 // Two pictures in one: light from all around in the colours, and how much sun gets there in the last channel.

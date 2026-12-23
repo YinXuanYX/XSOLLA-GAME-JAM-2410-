@@ -520,10 +520,16 @@ function react(e) {
     case 'tow': if (live) audio.tow(); break;
     case 'slingshot': if (live) { audio.slingshot(); chase.kick = 1; chase.shake(0.2 + e.power * 0.3); ui.toast(e.power > 0.8 ? 'Full slingshot' : 'Slingshot', 'near'); } effects.ring(p, WHITE, 9 + e.power * 7, 0.4); break;
     case 'pad':
-      if (live) { audio.burst(); chase.kick = 1; chase.shake(0.35); }
+      if (live) { audio.pad(e.pad.kind, e.pad.note); chase.kick = 1; chase.shake(0.35); }
       state.burst = 1;
       effects.ring(p, WHITE, 14, 0.5);
       effects.spray(p, WHITE, { count: 36, speed: 22, size: 0.18, life: 0.6, gravity: 0, carry: _v.copy(v).multiplyScalar(0.8) });
+      break;
+    case 'zip': if (live) { audio.zip(e.side); chase.kick = Math.min(1, chase.kick + 0.5); ui.toast('On the string', 'flow'); } break;
+    case 'fling':
+      effects.ring(p, WHITE, 11, 0.45);
+      effects.spray(p, GOLD, { count: 26, speed: 16, size: 0.16, life: 0.6, gravity: 2, carry: _v.copy(v).multiplyScalar(0.8) });
+      if (live) { audio.fling(e.side); chase.kick = 1; chase.shake(0.25); }
       break;
     case 'skim': if (live) ui.toast('Skimming', 'flow'); break;
     case 'swell': if (live) { audio.thunder(0, 900); chase.shake(0.45); ui.toast('Here it comes', 'warn'); } break;

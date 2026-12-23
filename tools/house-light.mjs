@@ -16,7 +16,8 @@ try {
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log(`[${m.type()}]`, m.text().slice(0, 1500)));
   await page.goto(`http://localhost:${opt('port', 3105)}/dev/house-light.html?rays=${opt('rays', 512)}`, { waitUntil: 'load' });
   await Promise.race([broken, page.waitForFunction(() => window.baked, { timeout: 60000 })]);
-  const { light, sun, said } = await Promise.race([broken, page.evaluate(() => window.baked)]);
+  const { light, sun, said, stamp } = await Promise.race([broken, page.evaluate(() => window.baked)]);
   for (const [name, url] of Object.entries({ light, sun })) { const file = Buffer.from(url.split(',')[1], 'base64'); writeFileSync(new URL(`${name}.webp`, out), file); console.log(`${name}.webp ${Math.round(file.length / 1024)} KB`); }
+  writeFileSync(new URL('light.json', out), `${JSON.stringify({ stamp })}\n`);
   console.log(said.join('\n'));
 } finally { await browser.close(); }

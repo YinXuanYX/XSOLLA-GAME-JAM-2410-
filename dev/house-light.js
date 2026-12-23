@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { BVHShaderGLSL, MeshBVH, MeshBVHUniformStruct, SAH } from 'three-mesh-bvh';
 import { Pass, target } from '../src/render/pass.js';
 import { M } from '../src/world/maps/house/kit.js';
-import { house } from '../src/world/maps/house/rooms.js';
+import { house, stampOf } from '../src/world/maps/house/rooms.js';
 import { RANGE, SKY_GAIN, SKY_GLSL, STAINED_GLSL, SUN_GLSL } from '../src/world/maps/house/daylight.js';
 
 const info = document.getElementById('info'), said = [], say = (line) => { said.push(line); info.textContent = said.join(' | '); };
@@ -13,7 +13,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'h
 renderer.debug.checkShaderErrors = true; renderer.autoClear = false;
 for (const name of ['EXT_color_buffer_float', 'EXT_float_blend', 'OES_texture_float_linear']) if (!gl.getExtension(name)) say(`${name} is missing`);
 
-const { rooms, lamps, blind, wide, high } = house(), list = Object.values(rooms), shown = list.reduce((n, g) => n + g.attributes.position.count, 0), count = shown + blind.length / 3;
+const built = house(), { rooms, lamps, blind, wide, high } = built, list = Object.values(rooms), shown = list.reduce((n, g) => n + g.attributes.position.count, 0), count = shown + blind.length / 3;
 say(`${wide}x${high}, ${count} corners`);
 
 // Every room in one geometry, and what the tracer has to know about each corner as pictures.
@@ -151,6 +151,6 @@ async function bake() {
   const code = (v) => Math.round(255 * Math.sqrt(Math.min(1, Math.max(0, v) / RANGE)));
   const a = paint((i) => { const p = i * 4, lum = (l[p] + l[p + 1] + l[p + 2]) / 3; peak = Math.max(peak, lum); if (lum > 0) { all += lum; used++; } return [code(l[p]), code(l[p + 1]), code(l[p + 2])]; }), b = paint((i) => { const v = Math.round(255 * Math.min(1, s[i * 4])); return [v, v, v]; });
   document.body.append(a, b); say(`done in ${((performance.now() - start) / 1000).toFixed(1)} s, brightest ${peak.toFixed(1)}, average ${(all / used).toFixed(2)}, ${Math.round((used / n) * 100)}% used`);
-  return { light: a.toDataURL('image/webp', 0.92), sun: b.toDataURL('image/webp', 0.9), wide, high, said };
+  return { light: a.toDataURL('image/webp', 0.92), sun: b.toDataURL('image/webp', 0.9), wide, high, said, stamp: stampOf(built) };
 }
 window.baked = bake();
