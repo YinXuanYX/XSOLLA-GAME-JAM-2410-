@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Vector3 } from 'three';
 import { FLIGHT } from '../src/core/constants.js';
+import { Pilot } from '../src/game/pilot.js';
 import { Racer, onBeat } from '../src/race/Racer.js';
 import { COURSES } from '../src/world/courses.js';
 import { Level } from '../src/world/level.js';
@@ -56,8 +57,27 @@ test('the flood carries whoever is low on its front, and leaves the water higher
   const speedAfter = (y) => { const run = racerAt(s, y, there); for (let i = 0; i < 60; i++) run.step(FLIGHT.STEP, still()); return Math.hypot(run.flight.velocity.x, run.flight.velocity.z); };
   assert.ok(speedAfter(24) > speedAfter(wave.high + 25) + 5, 'the front does not carry anybody');
   assert.equal(racerAt(s, 24, wave.at - 1).floor, level.deathY);
-  assert.ok(racerAt(s, 24, there + 3).floor > level.deathY + 3, 'the water has not risen');
+  assert.ok(racerAt(s, 24, there + 3).floor > level.deathY + wave.depth * 0.9, 'the water has not risen');
   assert.equal(racerAt(800, 90, 60).floor, level.deathY, 'the flood climbed into the slot');
+});
+
+// The first version of the flood gave the leaders a lift and drowned the people behind them.
+test('the flood helps the slow at least as much as the fast', () => {
+  const finish = (skill, waves) => {
+    const wet = { ...level, waves, gridAt: (...a) => level.gridAt(...a), lanternAt: (...a) => level.lanternAt(...a), lanternsNear: (...a) => level.lanternsNear(...a), flown: (...a) => level.flown(...a) };
+    let sum = 0;
+    for (let seed = 0; seed < 14; seed++) {
+      const run = new Racer(wet, { slot: seed % 8 }), pilot = new Pilot(run, { skill, seed: seed * 61 + 3 });
+      for (let i = 0; i < 120; i++) run.step(FLIGHT.STEP, pilot.step(FLIGHT.STEP));
+      run.begin();
+      while (run.time < 150 && run.state !== 'finished') run.step(FLIGHT.STEP, pilot.step(FLIGHT.STEP));
+      sum += run.time;
+    }
+    return sum / 14;
+  };
+  const gain = (skill) => finish(skill, []) - finish(skill, level.waves), expert = gain(1), beginner = gain(0.1);
+  assert.ok(expert > 0.5 && beginner > 0.5, `expert gains ${expert.toFixed(1)} s, beginner ${beginner.toFixed(1)} s`);
+  assert.ok(beginner > expert - 0.5, `the flood is for the leaders: ${expert.toFixed(1)} s against ${beginner.toFixed(1)} s`);
 });
 
 test('the line stays well above the flood', () => {

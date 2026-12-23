@@ -79,7 +79,7 @@ float wob(float r, float t) { return 4.5 * sin(r * 0.085 + t * 1.7) + 2.6 * sin(
 float roll(float s, float r, float t) { float q = s - t * 26.0; return sin(q * 0.19 + 2.2 * sin(r * 0.071)) * sin(r * 0.16 + q * 0.043) + 0.55 * sin(q * 0.41 + r * 0.23) * sin(r * 0.37 - q * 0.17) + 0.3 * sin(q * 0.83 - r * 0.61); }
 vec3 floodAt(float s, float r, float t) {
   vec3 o = vec3(0.0); float lumps = roll(s, r, t);
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 4; i++) {
     float d = uFronts[i] - s + wob(r, t + float(i) * 9.0);
     if (d < -14.0) continue;
     float face = smoothstep(-9.0, 3.5, d), body = exp(-max(d - 3.5, 0.0) / 30.0), stir = exp(-max(d, 0.0) / 210.0);
@@ -220,7 +220,7 @@ export class River {
   constructor(level) {
     this.plans = level.waves;
     this.root = new THREE.Group();
-    this.fronts = new THREE.Vector4(-1e6, -1e6, -1e6, 0);
+    this.fronts = new THREE.Vector4(-1e6, -1e6, -1e6, -1e6);
     this.shared = { ...ATMOS, uFronts: { value: this.fronts }, uDepth: { value: this.plans[0]?.depth ?? 0 }, tChart: { value: riverChart() } };
   }
 

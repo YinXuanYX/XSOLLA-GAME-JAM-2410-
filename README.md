@@ -66,7 +66,7 @@ Everyone votes for the map and gets ready. The host starts it, or the clock when
 | Neon Meridian | A megacity at night, above its own smog | Hook the maglev, chain the boost rings |
 | Cinder Maw | A live volcano at dusk | Geysers blow on a beat and throw you onto a faster line |
 | Azure Teeth | Limestone towers in a clear bay | Skim the water for Flow, ride the blowholes |
-| Vermilion Rush | A red rock canyon in late sun, below an old dam | The dam breaks 23 seconds in. Stay low and its flood carries you |
+| Vermilion Rush | A red rock canyon in late sun, below an old dam | The dam breaks 25 seconds in. Stay low and its flood carries you |
 
 `npm run dev` includes the race server. To host it, see `server/README.md`. `docs/MULTIPLAYER.md` has the design.
 

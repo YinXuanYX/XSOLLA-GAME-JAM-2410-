@@ -15,7 +15,7 @@ const stands = (name, s, r, o = {}) => { const p = track.place(s, r, 0); return 
 
 const devil = (s, r, o) => ({ kind: 'devil', s, r, u: MESA - 2 - track.at(s).y, column: 52, radius: 9, kick: 24, lift: 9, ...o });
 const valve = (s, r, o) => ({ kind: 'valve', s, r, u: -track.at(s).y, column: 62, radius: 12, kick: 20, lift: 24, ...o });
-const surge = (at) => ({ from: 1590, to: 3460, speed: 93, at, y: 0, high: 36, length: 66, push: 22, over: 14, depth: 4.5 });
+const surge = (at) => ({ from: 1590, to: 3460, speed: 93, at, y: 0, high: 44, length: 90, push: 30, over: 17, depth: 3 });
 
 export default {
   id: 8, name: 'Vermilion Rush', biome: 'gorge', endless: false, race: true, whale: false, birds: 2, mist: false,
@@ -35,11 +35,11 @@ export default {
   ],
   currents: [{ from: 470, to: 596, radius: 30, speed: 90 }],
   relics: [330, 760, 1160, 1790, 2060, 2540, 2960, 3190],
-  // The dam goes while the leaders are in the first bend. Its flood runs a little faster than anyone can fly, so it
-  // reaches the leader near the line and everybody else sooner, and whoever stays low on its front is carried along.
-  // What is left of the dam comes down in two more surges.
-  waves: [surge(23), surge(37), surge(51)],
-  turn: { at: 23, title: 'The dam is gone', line: 'Stay low and ride the flood' },
+  // The dam goes when the leaders have a good start on it. Its flood runs a little faster than anyone can fly, so it
+  // reaches them on the last straight and everybody else sooner, and whoever is low on its front is carried along.
+  // The rest of the dam comes down in three more surges, for those who are not even past it yet.
+  waves: [surge(25), surge(32), surge(39), surge(46)],
+  turn: { at: 25, title: 'The dam is gone', line: 'Stay low and ride the flood' },
   pads: [
     devil(140, 24, { beat: { every: 7, on: 4.2, phase: 2.6 } }), devil(262, -26, { beat: { every: 7, on: 4.2, phase: 0.8 } }), devil(388, 20, { beat: { every: 7, on: 4.2, phase: 6 } }),
     // The outlets at the foot of the dam open in turn. Their spray lifts whoever has come round too low.
@@ -68,5 +68,5 @@ export default {
     // Down on the river.
     fixed('portal', 1230), fixed('dam', 1570), across('bridge1', 1962), across('sunArch', FINISH_AT - 2),
   ],
-  medals: { author: 43, gold: 49, silver: 61, bronze: 86 },
+  medals: { author: 42, gold: 48, silver: 60, bronze: 84 },
 };

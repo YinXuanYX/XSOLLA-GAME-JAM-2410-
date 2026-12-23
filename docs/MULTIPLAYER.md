@@ -278,7 +278,7 @@ lastCall()  drawTick(progress)  podium(place)
   - A ride may have `floor`: below that height it lets go of you, so it never drags anyone into the water.
   - A beat may change once: `beat: { every, on, phase, then: { from: 32, every, on, phase } }`, for an eruption late in the race.
   - `turn: { at, title, line }` tells everyone at race time `at` that the race has changed, to go with a beat's `then`. The racer emits `turn`.
-  - `waves: [{ from, to, speed, at, every, y, high, length, push, over }]` a front that rolls down the course from race time `at`. Whoever is on its face, up to `length` metres in front of it and lower than `high`, is carried along. With a `depth` the water stays that much higher behind it, and falling into it counts as a fall (`run.floor`). `run.waves[i]` has `s`, `out` and `on`. The racer emits `swell` when one is 150 m behind and `surf` when it has you.
+  - `waves: [{ from, to, speed, at, every, y, high, length, push, over }]` a front that rolls down the course from race time `at`. Whoever is on its face, up to `length` metres in front of it and lower than `high`, is carried along. The face holds up whoever sinks into it. With a `depth` the water stays that much higher behind it, and falling into it counts as a fall (`run.floor`). `run.waves[i]` has `s`, `out` and `on`. The racer emits `swell` when one is 150 m behind and `surf` when it has you.
   - A gate may have `r`, `u` and `radius`, and `also: [{ r, u, radius }]` for more rings at the same distance where the route parts. Any of them counts.
   - `skim: { y, high }` flying fast below `high` metres over `y` fills Flow and lifts top speed by 6 m/s. `run.skim` is 0..1 for spray and glow.
 - `baked.json` comes from `node tools/pilot.mjs <id> --bake`.

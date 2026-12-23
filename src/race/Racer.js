@@ -18,7 +18,7 @@ const WARD_SECONDS = 12;
 const RIDE = { range: 105, cone: Math.cos((10 * Math.PI) / 180), seconds: 2.6, boost: 20, over: 18 };
 const PAD_REST = 1.6;
 const SKIM = { speed: 45, flow: 0.35, over: 6 };
-const WAVE = { flow: 0.2, high: 30, warn: 150 };
+const WAVE = { flow: 0.2, high: 30, warn: 150, crest: 13, lift: 62 };
 
 // Whether something that works on a beat is on at `time`: { every, on, phase }, all in seconds.
 // `then: { from, every, on, phase }` is another beat it changes to later in the race.
@@ -325,6 +325,9 @@ export class Racer extends Run {
       if (!on) continue;
       flight.overdrive = Math.max(flight.overdrive, over);
       flight.velocity.addScaledVector(level.track.tangent(this.s, _dir), push * dt);
+      // The face holds you up, so nobody who has caught it falls in.
+      const deep = (wave.plan.y ?? 0) + (wave.plan.depth ?? 0) + WAVE.crest - flight.position.y;
+      if (deep > 0 && flight.velocity.y < 14) flight.velocity.y += WAVE.lift * Math.min(1, deep / 6) * dt;
       this.gain(WAVE.flow * dt);
       if (before < 1 && wave.on === 1) this.emit('surf');
     }

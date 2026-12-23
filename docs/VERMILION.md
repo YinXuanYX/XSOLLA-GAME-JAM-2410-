@@ -26,10 +26,11 @@ An expert run takes 43 s.
 
 ## The flood
 
-- It goes at 23 s of race time, just after the leaders have passed. The dam cracks for seven seconds before that.
-- Its front runs at 93 m/s, a little faster than anyone can fly. It reaches the leader close to the line and everyone else sooner, so it helps whoever is behind.
-- Low on its front you are carried, with a higher top speed. High above it nothing happens. Behind it the river stays 4.5 m higher.
-- Two more surges follow at 37 and 51 s, for those who missed the first.
+- It goes at 25 s of race time, when the leaders have a few hundred metres on it. The dam cracks for seven seconds before that, right as the field flies past.
+- Its front runs at 93 m/s, a little faster than anyone can fly. It reaches the leaders on the last straight and everyone else sooner.
+- Below 44 m on its front you are carried, with a higher top speed, and the face holds you up. Higher than that nothing happens. Behind it the river stays 3 m higher.
+- Three more surges follow at 32, 39 and 46 s, for those who are not past the dam yet.
+- Measured with 20 bots of each skill against a dry river: expert -1.6 s, good -1.8, casual -1.5, beginner -2.6, and beginners fall less. The first version, at 23 s, did the opposite: experts gained 2.5 s and beginners lost 2.7.
 - A rumble and a warning come when it is 150 m behind you.
 
 ## How it is built
