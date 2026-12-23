@@ -74,7 +74,7 @@ const BODY = /* glsl */ `
   else if (kind == ${M.STONE} && size > 0.5) { vec2 k = tiled(vS, vec2(74.0, 48.0), 0.37); col *= (0.82 + 0.3 * k.y) * mix(0.42, 1.0, smoothstep(0.2, 1.3, k.x)); }
   else if (kind == ${M.PAPER} && size > 0.5) col *= 0.80 + 0.22 * hs1(floor(vS.x * 5.0) + seed * 91.0) * smoothstep(0.5, 0.05, spot) + 0.10 * smoothstep(0.05, 0.5, spot);
   else if (kind == ${M.ART}) { vec2 cell = vec2(mod(size, 4.0), floor(size / 4.0)); col = texture2D(tArt, (cell + clamp(vec2(vS.x, 1.0 - vS.y), 0.006, 0.994)) / 4.0).rgb; col *= col * (0.9 + 0.2 * share.r); rough = 0.75; }
-  if (kind == ${M.GLOW}) { glow = tint * size * 0.4; col = tint * 0.2; }
+  if (kind == ${M.GLOW}) { glow = tint * size * 0.4; glow *= min(1.0, 1.7 / max(glow.r, max(glow.g, glow.b))); col = tint * 0.2; }
   // Which way the pattern runs, in the world. Flat faces give the same answer in every pixel.
   vec3 px = dFdx(vW), py = dFdy(vW), ry = cross(py, n), rx = cross(n, px); float det = dot(px, ry);
   if (fine > 0.0 || dist < 160.0) if (abs(det) > 1e-9) {
