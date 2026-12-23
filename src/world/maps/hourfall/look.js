@@ -27,7 +27,7 @@ const midnight = sky({
 
 const palette = {
   grassA: c(0x4f7d6a), grassB: c(0x8fb59a), rockA: c(0x5c6a70), rockB: c(0x9fb0b0), rockC: c(0x4f6a70), dirt: c(0x5a5048), snow: 0,
-  marble: c(0xf2ece0), marbleDark: c(0x8fa3a4), leafA: c(0x4f7d6a), leafB: c(0x8fb59a), pine: c(0x3f6a5a), glow: c(0xffc46a), foliage: 'round', treeDensity: 0, grass: 0,
+  marble: c(0xf2ece0), marbleDark: c(0x8fa3a4), leafA: c(0x5a7a2e), leafB: c(0xc9a038), pine: c(0x3f6a5a), glow: c(0xffc46a), foliage: 'round', treeDensity: 0, grass: 0,
 };
 
 export default {

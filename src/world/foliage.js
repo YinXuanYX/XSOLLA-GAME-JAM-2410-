@@ -200,6 +200,9 @@ function instanced(source, material, attribute, bounds) {
 
 const UP = new THREE.Vector3(0, 1, 0);
 
+// The trees themselves, for a map that plants them where it likes.
+export const treeKit = shared;
+
 export function dress(placement, palette) {
   const p = placement.prefab, k = shared(), group = new THREE.Group();
   const bounds = p.geometry.boundingSphere.clone();

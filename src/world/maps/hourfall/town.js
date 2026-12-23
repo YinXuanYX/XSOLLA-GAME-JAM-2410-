@@ -1,7 +1,7 @@
 import { fbm3, noise3, rng } from '../../../core/noise.js';
 import { registerPrefab } from '../../prefabs.js';
-import { HOUSES, church, dome, gate, house, monument } from './houses.js';
-import { M, Mason, PALE, brass, stone } from './mason.js';
+import { HOUSES, bridge, church, dome, gate, house, monument } from './houses.js';
+import { M, Mason, PALE, stone } from './mason.js';
 import { S, circles, track } from './route.js';
 
 // Two pieces of town that hang from the sky, ground up and roofs down. Streets follow the line you fly, `ground` is the
@@ -31,6 +31,7 @@ export const PLACES = [];
     const taken = [];
     // `front` is a unit vector on the plan, the building lies behind it.
     const add = (name, x, y, front, w, d, room = 0.6, clear = 32) => {
+      if (z === 0 && Math.hypot(x - circles.saturn.center[0], y - circles.saturn.center[2]) < 58) return false;   // the square stays open
       const b = { x: x - front[0] * d / 2, z: y - front[1] * d / 2, yaw: Math.atan2(front[0], front[1]), w, d, far: Math.hypot(w, d) / 2 };
       b.pts = corners(b);
       for (const [px, pz] of samples[z]) { const dx = px - b.x, dz = pz - b.z, c = Math.cos(b.yaw), s = Math.sin(b.yaw), u = Math.abs(dx * c - dz * s) - w / 2, v = Math.abs(dx * s + dz * c) - d / 2; if (Math.hypot(Math.max(u, 0), Math.max(v, 0)) < clear) return false; }
@@ -56,6 +57,8 @@ export const PLACES = [];
     }
     for (const s of z === 0 ? [zone.from + 16, zone.to - 14] : [zone.from + 10, zone.to - 10]) { const p = track.at(s), t = track.tangent(s), f = [-t.x / Math.hypot(t.x, t.z), -t.z / Math.hypot(t.x, t.z)]; PLACES.push({ name: 'gate', zone: z, x: p.x, z: p.z, ground: zone.ground, front: f, s }); }
   });
+  // Bridges over the canal, square to it.
+  for (const [zone, s] of [[0, S.over + 128], [0, circles.saturn.to + 96], [0, circles.saturn.to + 236], [0, circles.saturn.to + 372], [0, S.under - 92], [1, S.flip + 96], [1, S.flop - 84]]) { const p = track.at(s), t = track.tangent(s), l = Math.hypot(t.x, t.z); PLACES.push({ name: 'bridge', zone, x: p.x, z: p.z, ground: ZONES[zone].ground, front: [t.x / l, t.z / l], s }); }
   const [mx, my, mz] = circles.saturn.center;
   PLACES.push({ name: 'monument', zone: 0, x: mx, z: mz, ground: ZONES[0].ground, front: [0, 1], s: circles.saturn.s });
 })();
@@ -67,10 +70,23 @@ export const POSTS = ZONES.flatMap(({ from, to, ground, road }, z) => {
   return out;
 });
 
+// Lindens along the quays and boats on the water: x, z, the way it is turned, and its size.
+const CANAL = 13, r2 = rng(88);
+export const TREES = [], BOATS = [];
+ZONES.forEach(({ from, to, ground }, z) => {
+  const far = (s, r) => { const p = track.place(s, r, 0); return { x: p.x, z: p.z, clear: reach(z, p.x, p.z) }; }, bridges = PLACES.filter((p) => p.name === 'bridge' && p.zone === z);
+  for (let s = from + 40; s < to - 34; s += 11.5) for (const side of [-1, 1]) {
+    const p = far(s, side * 18.2);
+    if (p.clear > 16.5 && !bridges.some((b) => Math.hypot(b.x - p.x, b.z - p.z) < 11) && r2() > 0.08) TREES.push({ ...p, ground, yaw: r2() * 6.3, size: r2.range(0.78, 1.12), kind: Math.floor(r2() * 3) });
+    const q = far(s + 5, side * (CANAL - 2.2));
+    if (q.clear > 10 && r2() < 0.34 && !bridges.some((b) => Math.hypot(b.x - q.x, b.z - q.z) < 12)) BOATS.push({ ...q, ground, yaw: track.yaw(s + 5) + r2.range(-0.12, 0.12) + (r2() < 0.5 ? Math.PI : 0) });
+  }
+});
+
 const HIGH = ZONES[0].ground - circles.saturn.center[1] - 25;
 export const BUILD = {
   ...Object.fromEntries(HOUSES.map((h, i) => [`house${i}`, (k, detail) => house(k, h, detail)])),
-  church, dome, gate, monument: (k, detail) => monument(k, detail, HIGH),
+  church, dome, gate, bridge, monument: (k, detail) => monument(k, detail, HIGH),
 };
 for (const [name, build] of Object.entries(BUILD)) registerPrefab(`hf_${name}`, () => { const k = new Mason(false); build(k, name.startsWith('house') ? 1 : 1); return { meshes: [], geometry: k.collision() }; });
 
@@ -114,11 +130,14 @@ export function rock(k, zone) {
   const strip = (l, r, y, s, e) => { const A = track.place(s, l, 0).clone(), B = track.place(s, r, 0).clone(), C = track.place(e, r, 0).clone(), D = track.place(e, l, 0).clone(), g = ground - y; return [[A, s, l], [B, s, r], [C, e, r], [D, e, l]].map(([p, u, v]) => ({ p: [p.x, g, p.z], uv: [v, u] })); };
   for (let s = from; s < to; s += 8) {
     const e = Math.min(to, s + 8), lift = 0.10 + ((s - from) / (to - from)) * 0.10;
-    for (const [l, r, kind, y] of [[-road, road, 0, lift], [-road - 4.5, -road, 1, lift + 0.22], [road, road + 4.5, 1, lift + 0.22], [-1.9, -1.2, 2, lift + 0.04], [1.2, 1.9, 2, lift + 0.04]]) {
+    for (const [l, r, kind, y] of [[-road, road, 0, lift], [-road - 4.5, -road, 1, lift + 0.22], [road, road + 4.5, 1, lift + 0.22], [-CANAL, CANAL, 2, lift + 0.03], [-CANAL - 0.9, -CANAL, 3, lift + 0.42], [CANAL, CANAL + 0.9, 3, lift + 0.42]]) {
       if (kind === 1 && (reach(zone, track.place(s, l, 0).x, track.place(s, l, 0).z) < road - 1 || reach(zone, track.place(e, r, 0).x, track.place(e, r, 0).z) < road - 1)) continue;
-      if (kind === 0) k.use(M.COBBLE, { tint: [0.30, 0.265, 0.225], w: 0.50, h: 0.34, seed: 0.1 }); else if (kind === 1) stone(k, PALE, { w: 1.5, h: 1.1 }); else brass(k, [0.45, 0.42, 0.40]);
+      // Where the canal meets itself its banks stop.
+      if (kind === 3) { const m = track.place(s, (l + r) / 2, 0), x = m.x, y2 = m.z, w = track.place(e, (l + r) / 2, 0); if (reach(zone, x, y2) < CANAL - 0.6 || reach(zone, w.x, w.z) < CANAL - 0.6) continue; }
+      if (kind === 0) k.use(M.COBBLE, { tint: [0.30, 0.265, 0.225], w: 0.50, h: 0.34, seed: 0.1 }); else if (kind === 2) k.use(M.WATER, { tint: [0.02, 0.05, 0.045] }); else stone(k, PALE, { w: 1.5, h: 1.1 });
       const q = strip(l, r, y, s, e);
       k.quad(q.map((c) => c.p).reverse(), q.map((c) => c.uv).reverse());
+      if (kind === 3) for (const x of [l, r]) { const a = track.place(s, x, 0).clone(), b = track.place(e, x, 0).clone(), g = ground - y, w = [[a.x, ground, a.z], [b.x, ground, b.z], [b.x, g, b.z], [a.x, g, a.z]]; k.quad(x === r ? [...w].reverse() : w, [[0, 0], [8, 0], [8, 0.5], [0, 0.5]]); }
       if (kind === 1) { const x = l < 0 ? r : l, a = track.place(s, x, 0).clone(), b = track.place(e, x, 0).clone(), g = ground - y, h = ground; const w = [[a.x, h, a.z], [b.x, h, b.z], [b.x, g, b.z], [a.x, g, a.z]]; k.quad(l < 0 ? w : w.reverse(), [[0, 0], [8, 0], [8, 0.3], [0, 0.3]]); }
     }
   }

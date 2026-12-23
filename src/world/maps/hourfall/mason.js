@@ -3,7 +3,7 @@ import { TAU, V, Yard } from '../cosmos/kit.js';
 
 // What a face is made of. The number travels with every corner and picks the branch in masonry.js. 1 is a grid of
 // windows for Kit as well.
-export const M = { ASHLAR: 0, WINDOW: 1, PLASTER: 2, SLATE: 3, BRASS: 4, IRON: 5, ENAMEL: 6, COBBLE: 7, GLOW: 8, WOOD: 9, COPPER: 10, GILT: 11, LEAD: 12, RUBBLE: 13, MARBLE: 14 };
+export const M = { ASHLAR: 0, WINDOW: 1, PLASTER: 2, SLATE: 3, BRASS: 4, IRON: 5, ENAMEL: 6, COBBLE: 7, GLOW: 8, WOOD: 9, COPPER: 10, GILT: 11, LEAD: 12, RUBBLE: 13, MARBLE: 14, SAND: 15, WATER: 16 };
 
 export const LIME = [0.66, 0.575, 0.46], PALE = [0.74, 0.67, 0.56], SAND = [0.62, 0.47, 0.32], SOOT = [0.36, 0.32, 0.28];
 

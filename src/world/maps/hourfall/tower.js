@@ -204,7 +204,7 @@ export const HANDS = [track.at(S.door).y + 58, track.at(S.door).y + 112, ...[44,
 // The axle you climb round, and the bearings that hold it. A bearing's arms leave the way you fly free.
 export const HOLD = [crossings[1].y + 34, crossings[2].y - 34];
 export function axle(k, hubs) {
-  const from = FOOT - 26, to = TOP + 4;
+  const from = FOOT + 14, to = TOP + 4;
   k.within(new Matrix4().makeTranslation(TOWER.x, 0, TOWER.z), (q) => {
     brass(q, [0.80, 0.54, 0.24]);
     q.turned([[0.05, from - 6], [1.6, from - 4], [2.4, from], [2.4, to], [1.4, to + 3], [0.05, to + 9]], 20, { solid: true });
@@ -317,8 +317,9 @@ export function pointer(long, wide) {
 }
 
 // ---- everything together ----
-export const bays = [], corners = [];
+export const bays = [], corners = [], everyBay = [], towerAt = TOWER;
 for (let i = 0; i < COUNT; i++) for (let b = 0; b < SIDES; b++) {
+  everyBay.push(bayFrame(b, i));
   if (!isGone(b, i)) bays.push(bayFrame(b, i));
   if (!isGone(b, i) || !isGone(b - 1, i)) corners.push(cornerFrame(b, i));
 }

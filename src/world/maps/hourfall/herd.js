@@ -4,7 +4,8 @@ import { masonry } from './masonry.js';
 // Many copies of one thing, each drawn with as much detail as its distance asks for. `kits` run from the finest to the
 // plainest and `until` says how far each one reaches. Repacked only when what you see changes.
 export class Herd {
-  constructor(geometries, matrices, until, { cast = true, material = masonry(true) } = {}) {
+  constructor(geometries, matrices, until, { cast = true, material = masonry(true), depth = null, owned = true } = {}) {
+    this.owned = owned;
     this.items = matrices;
     this.until = until;
     this.cast = cast;
@@ -14,6 +15,7 @@ export class Herd {
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       mesh.frustumCulled = mesh.matrixAutoUpdate = false;
       mesh.receiveShadow = true;
+      if (depth) mesh.customDepthMaterial = depth;
       mesh.count = 0;
       return mesh;
     });
@@ -42,7 +44,7 @@ export class Herd {
     });
   }
 
-  dispose() { for (const m of this.meshes) { m.geometry.dispose(); m.dispose(); } }
+  dispose() { for (const m of this.meshes) { if (this.owned) m.geometry.dispose(); m.dispose(); } }
 }
 
 // One big thing that stands once, with a finer and a plainer version.

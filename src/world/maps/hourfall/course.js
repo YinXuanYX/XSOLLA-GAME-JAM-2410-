@@ -1,6 +1,8 @@
 import { beat } from '../beat.js';
 import { GLASS, S, circles, path, track } from './route.js';
-import { BODY, props } from './blocks.js';
+import { BODY } from './body.js';
+import { props } from './solids.js';
+import { END } from './stage.js';
 import { HANDS } from './tower.js';
 
 const at = Math.round;
@@ -54,6 +56,7 @@ export default {
   waves: [{ from: BELL.from, to: track.length + 40, speed: BELL.speed, at: BELL.at, every: BELL.every, length: 46, high: 900, push: 26, over: 20, toll: true }],
   hands: HANDS,
   relics: [280, planet2.to + 120, S.out + 300, S.over + 100, saturn.to + 320, S.face + 190, S.flop + 90, moon2.to + 160].map(at),
+  podium: { ahead: END.ahead, u: END.u + 0.02 },
   hints: [],
   props,
   medals: { author: 90, gold: 102, silver: 128, bronze: 185 },

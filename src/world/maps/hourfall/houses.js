@@ -173,3 +173,30 @@ export function monument(k, detail = 2, high = 22) {
   return k;
 }
 export { circle };
+
+// A stone bridge over the canal, its road rising to the middle. It spans x, the water runs along z.
+export function bridge(k, detail = 2, half = 13) {
+  const wide = 4.4, n = detail > 1 ? 14 : 6, m = detail > 1 ? 10 : 4, reach = half + 6, high = (x) => 0.35 + 4.3 * Math.max(0, 1 - (x / reach) ** 2) ** 1.2, line = Array.from({ length: n + 1 }, (_, i) => { const x = -reach + (2 * reach * i) / n; return [x, high(x)]; });
+  const holes = [[-half * 0.62, half * 0.52], [0, half * 0.62], [half * 0.62, half * 0.52]].map(([x, w]) => Array.from({ length: m + 1 }, (_, i) => { const t = (i / m) * Math.PI; return [x + Math.cos(t) * w * 0.5, Math.sin(t) * w * (x ? 0.42 : 0.52)]; }));
+  for (const [z, flip] of [[wide, false], [-wide, true]]) { stone(k, LIME, { w: 1.3, h: 0.55 }); k.sheet([[-reach, 0], [reach, 0], ...[...line].reverse()], detail ? holes : [], (x, y) => [x, y, z], { flip }); }
+  k.use(M.COBBLE, { tint: [0.30, 0.265, 0.225], w: 0.5, h: 0.34 });
+  for (let i = 0; i < n; i++) { const [a, ya] = line[i], [b, yb] = line[i + 1]; k.face([a, ya, wide], [b, yb, wide], [b, yb, -wide], [a, ya, -wide], { solid: true }); }
+  if (!detail) return k;
+  stone(k, PALE, { w: 1.1, h: 0.5 });
+  for (const hole of holes) k.reveal([...hole], [...hole], -wide, wide);
+  for (const z of [-wide, wide]) for (let i = 0; i < n; i++) { const [a, ya] = line[i], [b, yb] = line[i + 1], t = 0.28, h = 1.05; for (const s of [-1, 1]) { const q = [[a, ya, z + s * t], [b, yb, z + s * t], [b, yb + h, z + s * t], [a, ya + h, z + s * t]]; k.face(...(s > 0 ? q : [q[1], q[0], q[3], q[2]])); } k.face([a, ya + h, z + t], [b, yb + h, z + t], [b, yb + h, z - t], [a, ya + h, z - t]); }
+  if (detail > 1) for (const z of [-wide, wide]) for (const x of [-half * 0.5, half * 0.5]) k.at(x, high(x) + 1.0, z, 0, (q) => { stone(q, PALE); q.brick(0, 0.4, 0, 1.2, 0.9, 1.0); q.turned([[0.42, 0.85], [0.36, 1.3], [0.52, 1.9], [0.30, 2.5], [0.24, 2.7], [0.34, 3.0], [0.30, 3.35], [0.02, 3.5]], 10); });
+  return k;
+}
+
+// A boat at its mooring, bow along +z.
+export function boat(k) {
+  const hull = (z, w, d) => [[-w, 0.95], [-w * 0.86, 0.25], [-w * 0.35, -d], [w * 0.35, -d], [w * 0.86, 0.25], [w, 0.95]].map(([x, y]) => [x, y + Math.max(0, Math.abs(z) - 2.2) * 0.22, z]);
+  const ribs = [[-4.2, 0.55, 0.2], [-3, 1.0, 0.35], [0, 1.25, 0.4], [2.6, 1.0, 0.35], [4.6, 0.12, 0.1]].map(([z, w, d]) => hull(z, w, d));
+  wood(k, [0.17, 0.085, 0.045], 0.4);
+  for (let i = 0; i < ribs.length - 1; i++) for (let j = 0; j < 5; j++) k.leaf(ribs[i][j], ribs[i][j + 1], ribs[i + 1][j + 1], ribs[i + 1][j]);
+  k.leaf(ribs[0][0], ribs[0][5], ribs[0][3], ribs[0][2]);
+  wood(k, [0.34, 0.20, 0.10]); for (const z of [-2.6, 0, 2.2]) k.brick(0, 0.62, z, 1.9, 0.08, 0.4);
+  iron(k); k.bar([0, 0.6, -3.6], [0, 2.6, -3.6], 0.04); lamp(k, 2.6); k.at(0, 2.5, -3.6, 0, (q) => q.turned([[0.02, -0.1], [0.2, 0.05], [0.2, 0.3], [0.02, 0.45]], 8));
+  return k;
+}

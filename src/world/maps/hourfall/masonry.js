@@ -1,13 +1,15 @@
+import { Vector4 } from 'three';
 import { surface } from '../../../render/surfaces.js';
 import { M } from './mason.js';
-import { SHAFT, TOWER } from './route.js';
+import { GLASS, SHAFT, TOWER } from './route.js';
 
 // Shared by everything built on this map: how far the day has gone to night, which lights lamps and windows.
-export const own = { uNight: { value: 0 } };
+// `uSol` is where the captive sun hangs.
+export const own = { uNight: { value: 0 }, uSol: { value: new Vector4(0, 0, 0, 0) } };
 const f = (v) => v.toFixed(2);
 
 const PARS = /* glsl */ `
-varying vec4 vMat, vCol; varying vec3 vHome; uniform float uNight; float gOpen, gSun;
+varying vec4 vMat, vCol; varying vec3 vHome; uniform float uNight; uniform vec4 uSol; float gOpen, gSun;
 vec3 skyBase(vec3 d);
 float h1(float p) { p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
 float h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -68,7 +70,7 @@ const BODY = /* glsl */ `
     float aged = smoothstep(0.42, 0.74, mid.r * 0.5 + broad.r * 0.25 + fine.b * 0.25), scratch = texture2D(tDetail, vec2(vS.x * 0.9, vS.y * 0.05) + seed).a;
     if (kind == ${M.GILT}) { col = mix(vec3(1.0, 0.70, 0.29), vec3(0.72, 0.42, 0.15), aged * 0.6); rough = 0.17 + 0.22 * aged; glow = vec3(1.0, 0.56, 0.18) * 0.03; }
     else { col = mix(tint, tint * vec3(0.42, 0.34, 0.26), aged * 0.85); float green = smoothstep(0.62, 0.80, mid.a * 0.6 + fine.g * 0.4) * aged; col = mix(col, vec3(0.13, 0.27, 0.22), green * 0.45); rough = 0.24 + 0.34 * aged + 0.12 * (scratch - 0.5); metal = 1.0 - 0.55 * green; }
-    if (kind == ${M.GILT}) metal = 1.0; slope = triSlope(vW, n, 0.31, 0.05, 0.02, 60.0);
+    if (kind == ${M.GILT}) metal = 1.0; slope = triSlope(vW, n, 0.31, 0.012, 0.006, 60.0) + B * (texture2D(tDetail, vec2(vS.x * 0.004, vS.y * 1.7) + seed).a - 0.5) * 0.05 * close;
   } else if (kind == ${M.IRON}) {
     float rust = smoothstep(0.60, 0.86, mid.r * 0.55 + fine.r * 0.45); col = mix(tint * (0.75 + 0.5 * fine.b), vec3(0.17, 0.070, 0.030), rust * 0.35); metal = 0.85 - 0.5 * rust; rough = 0.30 + 0.16 * mid.r + 0.35 * rust; slope = triSlope(vW, n, 0.31, 0.06, 0.03, 60.0);
   } else if (kind == ${M.ENAMEL}) {
@@ -92,6 +94,19 @@ const BODY = /* glsl */ `
     vec3 hue = k < 0.30 ? vec3(1.0, 0.62, 0.16) : k < 0.50 ? vec3(0.10, 0.52, 0.46) : k < 0.66 ? vec3(0.62, 0.16, 0.42) : k < 0.80 ? vec3(0.20, 0.50, 0.16) : vec3(0.95, 0.86, 0.62);
     hue = mix(hue, vec3(0.62, 0.50, 0.32), smoothstep(0.35, 0.9, spot)); float toSun = max(dot(v, uSunDir), 0.0);
     glow = hue * (0.55 + 0.7 * l) * (skyBase(v) * 0.75 + uSunCol * (0.30 * pow(toSun, 24.0) + 0.05 * pow(toSun, 3.0))) * (1.0 - came) * (0.8 + 0.4 * fine.r); col = mix(hue * 0.04, vec3(0.05), came); rough = mix(0.10, 0.5, came); metal = came * 0.6;
+  } else if (kind == ${M.WATER}) {
+    // Still water in a canal. u runs across from the middle, v along it, so what it mirrors can be worked out: the house
+    // fronts on the far quay, their lit windows, and the sky above them.
+    float t = uClock.x; vec2 w = (texture2D(tDetail, vS * 0.045 + vec2(t * 0.010, t * 0.006)).rb - 0.5) * 0.10 + (texture2D(tDetail, vS * 0.19 - vec2(t * 0.016, t * 0.022)).rb - 0.5) * 0.07 * close;
+    vec3 m = normalize(n + T * w.x + B * w.y), r = reflect(v, m); float across = dot(r, T), along = dot(r, B), high = max(0.02, dot(r, n)), way = ((across > 0.0 ? 35.0 : -35.0) - vS.x) / (abs(across) < 0.02 ? 0.02 * sign(across + 1e-4) : across), y = way * high, x = vS.y + way * along;
+    float plot = floor(x / 15.5), k = h1(plot + step(0.0, across) * 41.0), eave = 17.0 + 9.0 * k, gable = eave + 8.0 * (1.0 - abs(fract(x / 15.5) - 0.5) * 2.0); vec3 sky = mix(uHorizon, uMid, 0.35) * 0.80;
+    vec2 cell = vec2(x / 2.9, y / 3.9), id = floor(cell), g = fract(cell); float pane = smoothstep(0.22, 0.30, g.x) * smoothstep(0.78, 0.70, g.x) * smoothstep(0.18, 0.26, g.y) * smoothstep(0.84, 0.76, g.y) * step(y, eave), lit = step(h2(id + 5.0), 0.62) * uNight;
+    vec3 front = (y > eave ? vec3(0.22, 0.085, 0.05) : washOf(k) * 0.42) * (uHorizon * 0.30 + 0.05); front = mix(front, vec3(0.02), pane * 0.8) + vec3(1.0, 0.60, 0.25) * pane * lit * 0.95 + washOf(k) * vec3(1.0, 0.5, 0.19) * exp(-y / 8.0) * 0.20 * uNight;
+    vec3 mirror = mix(front, sky, smoothstep(gable - 0.5, gable + 0.5, y)); float f = 0.04 + 0.96 * pow(1.0 - clamp(dot(-v, m), 0.0, 1.0), 4.0);
+    col = tint * 0.5; rough = 0.34; glow = mirror * f + tint * (0.25 + 0.4 * uNight) * (1.0 - f); slope = -(T * w.x + B * w.y);
+  } else if (kind == ${M.SAND}) {
+    float wave = texture2D(tDetail, vec2(vS.x * 0.012 + mid.r * 0.10, vS.y * 0.16)).a, grit = step(0.93, h2(floor(vW.xz * 9.0) + floor(vW.y * 9.0))); col = tint * (0.72 + 0.5 * wave) * (0.85 + 0.3 * fine.b); rough = 0.95; slope = B * (wave - 0.5) * 0.35 * close + triSlope(vW, n, 0.31, 0.10, 0.06, 80.0);
+    glow = vec3(1.0, 0.72, 0.36) * grit * close * 0.25; vec2 q = vW.xz - vec2(GX, GZ); glow += col * vec3(1.0, 0.62, 0.28) * 0.75 * exp(-max(0.0, length(q) - 44.0) / 14.0);
   } else if (kind == ${M.COBBLE}) {
     vec2 id; vec4 c = course(vS, vMat.zw, seed, id); vec2 e = min(c.xy, c.zw - c.xy), o = (c.xy / c.zw - 0.5) * 2.0; float melt = 1.0 - smoothstep(0.12, 0.5, spot / vMat.w), k = h2(id), gap = smoothstep(0.05, 0.01, min(e.x, e.y)) * melt;
     col = tint * mix(1.0, 0.65 + 0.7 * k, melt) * (0.8 + 0.4 * fine.b) * mix(1.1, 0.75, mid.r) * (1.0 - 0.55 * gap); float wet = smoothstep(0.52, 0.70, broad.r * 0.6 + mid.b * 0.4); rough = mix(0.72, 0.22, wet); col *= 1.0 - 0.35 * wet; slope = (T * o.x + B * o.y) * 0.30 * melt * close;
@@ -116,13 +131,15 @@ const BODY = /* glsl */ `
     float patchy = smoothstep(0.35, 0.70, broad.r * 0.5 + mid.r * 0.5); col = tint * mix(1.10, 0.72, patchy) * (0.86 + 0.26 * fine.b); float soaked = smoothstep(0.55, 0.78, run); col = mix(col, col * vec3(0.52, 0.50, 0.48), soaked * 0.6);
     rough = 0.92; slope = triSlope(vW, n, 0.31, 0.10, 0.05, 90.0);
   }
+  // The captive sun warms whatever stands near it.
+  vec3 sol = uSol.xyz - vW; float far2 = dot(sol, sol); if (far2 < 62000.0) { sol *= inversesqrt(far2); float lit = max(0.0, dot(n, sol) * 0.85 + 0.15) * 5200.0 / (far2 + 900.0) * (1.0 - far2 / 62000.0) * uSol.w; glow += col * vec3(1.0, 0.52, 0.20) * lit; vec3 hv = normalize(sol - v); glow += mix(vec3(0.04), col, metal) * vec3(1.0, 0.55, 0.22) * pow(max(dot(n, hv), 0.0), 60.0) * lit * (1.0 - rough) * 4.0; }
   // Inside the tower only what comes through the windows lights the walls.
   vec2 axis = vW.xz - vec2(${f(TOWER.x)}, ${f(TOWER.z)}); float r = length(axis), in1 = smoothstep(${f(SHAFT.radius + 3)}, ${f(SHAFT.radius - 1)}, r) * smoothstep(${f(TOWER.roof + 6)}, ${f(TOWER.roof - 70)}, vW.y) * smoothstep(${f(TOWER.floor + 20)}, ${f(TOWER.floor + 80)}, vW.y);
   gOpen = mix(1.0, 0.40, in1);`;
 
 export const surfaces = {
   hf_masonry: {
-    flat: 0, uniforms: () => own, pars: PARS, body: BODY, ambient: 'gOpen',
+    flat: 0, uniforms: () => own, pars: `#define GX ${f(GLASS.x)}\n#define GZ ${f(GLASS.z)}\n${PARS}`, body: BODY, ambient: 'gOpen',
     light: 'vec3(0.6, 0.52, 0.42)',
   },
 };

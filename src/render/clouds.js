@@ -16,6 +16,8 @@ ${SKY_GLSL}
 const float BOTTOM = -105.0;
 const float CEIL = 96.0;
 
+// From high above, the one tile the clouds are made of would show. Then wide slow shapes bend and lift it.
+float gHigh;
 float crown(vec2 p) {
   vec2 q = (p - uCourseRect.xy) * uCourseRect.zw;
   float far = textureLod(tCourse, clamp(q, 0.0, 1.0), 0.0).r;
@@ -25,13 +27,16 @@ float crown(vec2 p) {
 float topAt(vec2 p, out float tower) {
   tower = crown(p);
   float swell = textureLod(tVolume, vec3(p * 0.0021 + uClock.x * 0.0004, 0.13), 0.0).r;
-  return -52.0 + swell * 20.0 + tower * 118.0;
+  float top = -52.0 + swell * 20.0 + tower * 118.0;
+  if (gHigh > 0.0) top = min(top + (textureLod(tVolume, vec3(p.y * 0.00023 + p.x * 0.00012, p.x * 0.00027 - p.y * 0.00009, 0.57), 0.0).r - 0.56) * 190.0 * gHigh, 78.0);
+  return top;
 }
 float density(vec3 p, float lod) {
   float tower;
   float top = topAt(p.xz, tower);
   if (p.y > top + 24.0) return 0.0;
   vec3 q = p * vec3(0.0072, 0.0088, 0.0072) + vec3(uClock.x * 0.0011, -uClock.x * 0.0004, 0.0);
+  if (gHigh > 0.0) q.xz += (vec2(textureLod(tVolume, vec3(p.xz * 0.00061, 0.23), 0.0).r, textureLod(tVolume, vec3(p.zx * 0.00053, 0.71), 0.0).r) - 0.55) * 1.5 * gHigh;
   float billow = textureLod(tVolume, q, lod).r;
   float d = top + (billow - 0.60 + uCover * 0.14) * (62.0 + tower * 46.0) - p.y;
   if (d <= 0.0) return 0.0;
@@ -44,6 +49,7 @@ float density(vec3 p, float lod) {
   return clamp(d / 15.0, 0.0, 1.0);
 }
 void main() {
+  gHigh = smoothstep(150.0, 330.0, uEye.y);
   vec4 far = uInvViewProj * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
   vec3 ray = far.xyz / far.w - uEye;
   vec3 dir = normalize(ray);
