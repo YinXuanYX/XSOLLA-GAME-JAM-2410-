@@ -3,7 +3,7 @@
 // node tools/touch.mjs [screens controls editor fly] [--out directory] [--url http://localhost:3105/] [--jobs 3]
 // --jobs is how many browsers are open at once.
 // --android runs in Chrome on a connected Android device. Set ANDROID_SERIAL when several are attached.
-// With a cloned Chrome on the phone set CHROME_SOCKET to the one on the screen, see `adb shell cat /proc/net/unix | grep devtools`.
+// With a cloned Chrome on the phone it finds the one on the screen by itself. CHROME_SOCKET overrules it.
 import puppeteer from 'puppeteer-core';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
