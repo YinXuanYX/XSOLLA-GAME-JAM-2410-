@@ -26,11 +26,14 @@ An expert run takes 43 s.
 
 ## The flood
 
-- It goes at 25 s of race time, when the leaders have a few hundred metres on it. The dam cracks for seven seconds before that, right as the field flies past.
-- Its front runs at 93 m/s, a little faster than anyone can fly. It reaches the leaders on the last straight and everyone else sooner.
-- Below 44 m on its front you are carried, with a higher top speed, and the face holds you up. Higher than that nothing happens. Behind it the river stays 3 m higher.
+- The dam goes at 19 s of race time, right as the leaders fly past its face. It cracks for seven seconds before that. The water needs six more to fill the basin.
+- Its front sets out at 25 s and runs at 93 m/s, a little faster than anyone can fly. It reaches the leaders on the last straight and everyone else sooner.
+- Below 46 m on its front you are carried, with a higher top speed, and the face holds you up. Higher than that nothing happens.
+- The crest you see runs `lead` metres (128) ahead of the part that carries you. Without that the leaders would ride a flood they never see, because it would always be behind them.
+- Wreckage rides on the crest: a tree, a slab of the dam and a boat. They are `rides`, so you can hook them.
+- Behind the front the river stays 3.5 m higher, and it no longer kills. Whoever falls in is thrown back out, slower and with half their Flow (`toss`).
 - Three more surges follow at 32, 39 and 46 s, for those who are not past the dam yet.
-- Measured with 20 bots of each skill against a dry river: expert -1.6 s, good -1.8, casual -1.5, beginner -2.6, and beginners fall less. The first version, at 23 s, did the opposite: experts gained 2.5 s and beginners lost 2.7.
+- Measured with 20 bots of each skill against a dry river: expert -1.6 s, good -1.9, casual -1.8, beginner -3.4, and beginners fall 0.6 times less. `tests/canyon.test.mjs` fails when the flood helps the fast more than the slow. The first version did: it drowned beginners.
 - A rumble and a warning come when it is 150 m behind you.
 
 ## How it is built
@@ -40,11 +43,13 @@ An expert run takes 43 s.
 | `route.js` | The flown line, and an axis for each of the two canyons |
 | `land.js` | Each canyon as one sheet of points: columns along its axis, rows from the bed up the wall and out over the mesa |
 | `portal.js` | The corner where the slot breaks into the gorge, carved out of the walls of both sheets |
-| `stone.js` | Buttes, goblins, arches, the bridge and the start rock |
+| `stone.js` | Buttes, goblins, arches, the bridges, the boulders jammed in the slot and the start rock |
 | `daylight.js` | Sky, sun and thrown light for every point of the land, worked out once when the map opens |
 | `surfaces.js` | Sandstone, concrete, enamel and balloon silk |
 | `dam.js`, `burst.js` | The dam, its loose blocks, the torrent and the spray |
-| `river.js` | The river, and the flood that comes through it |
+| `river.js` | The river, and the flood that comes through it. `frontOf` says where each front is seen |
+| `wreck.js` | What rides on the flood |
+| `planes.js`, `craft.js` | The stunt planes, and how planes, balloons and the camp are built |
 | `lite.js` | Low and Ultra Low |
 
 - The shadow map reaches 150 m, and a canyon is lit mostly by its own walls. So every point also knows how much sun it gets and how much light the rock across from it throws back. That is where the glow in the slot comes from.
@@ -53,10 +58,10 @@ An expert run takes 43 s.
 
 ## What it costs
 
-At 1600x900 on an RTX 4060 laptop, against First Light in alternating turns, before the review fixes.
+On an RTX 4060 laptop, against First Light in alternating turns.
 
 | | High | Low |
 | --- | --- | --- |
-| Frame time | 0.80 to 1.04x | 1.12 to 1.36x |
-| Draw calls, worst place | 128 | 60 |
-| Triangles, worst place | 880 thousand | 248 thousand |
+| Frame time | 0.87 to 1.08x | 0.73 to 1.13x |
+| Draw calls, worst place | 151 | 64 |
+| Triangles, worst place | 969 thousand | 282 thousand |

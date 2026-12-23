@@ -32,6 +32,13 @@ Everything is merged into `multiplayer`: `race/fast`, `polish/skyline`, `polish/
 - Low is the whole map in ten meshes (`lite.js`) under a sky baked into one cube (`sky.js`): 42 calls and 122k triangles at worst, 0.83 to 0.98x course 1. High 0.59 to 0.82x. Measured in turns on an Intel HD 530.
 - Boot on a slow graphics card can log `isReady` of undefined. `warmUp()` stops waiting after 9 s and throws its materials away while three still asks for them. Nothing breaks, and it was there before.
 
+### Vermilion Rush, on `new-map`
+
+- Map 9, `src/world/maps/canyon/`: a mesa, a slot canyon, a dam that breaks and the flood that follows you home. `docs/VERMILION.md` has the design, the flood's numbers and what each file holds.
+- The first map to use `waves`. New for all maps: a wave's `depth` and `lead`, a ride with a fixed height `y`, and surfaces that take vertex colours, baked sun and baked ambient light.
+- The water of Azure Teeth reads the shadow map with its depth bytes in the wrong order (`unpackDepth` in its shader), so its shadows flicker into grain in some places. The canyon's river has the right order. Azure Teeth was left as it is.
+- The dev and preview servers fly their bots over the maps they loaded when the first room opened. After a change to a course, restart them, or every finish comes in as DNF.
+
 ### Never tested
 
 The user's real phone, sound by ear, a deploy with nginx and systemd, Medium and Ultra pictures of the three new maps, memory after `dispose()` on the new decor.
