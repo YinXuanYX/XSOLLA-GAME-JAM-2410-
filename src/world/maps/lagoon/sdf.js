@@ -106,3 +106,35 @@ export const openness = (rough, sizes = [3, 8, 20]) => (x, y, z, nx, ny, nz) => 
   for (const h of sizes) sky = Math.min(sky, clamp(0.25 + rough(x + nx * 2, y + ny * 2 + h, z + nz * 2) / (h * 0.5)));
   return open * (0.45 + 0.55 * sky);
 };
+
+// Averages a mesh over boxes. Unlike picking one corner per box this keeps walls straight and light even.
+// `where` tells which corner of the result stands for a place.
+export function coarsen(g, box) {
+  const p = g.attributes.position.array, n = g.attributes.normal.array, uv = g.attributes.uv.array, idx = g.index.array, ids = new Map(), to = new Uint32Array(p.length / 3), sum = [], index = [], seen = new Set();
+  const cell = (x, y, z) => (Math.round(x / box) + 512) * 1048576 + (Math.round(y / box) + 512) * 1024 + Math.round(z / box) + 512;
+  for (let i = 0; i < to.length; i++) {
+    const k = i * 3, key = cell(p[k], p[k + 1], p[k + 2]);
+    let id = ids.get(key);
+    if (id === undefined) { ids.set(key, (id = sum.length)); sum.push([0, 0, 0, 0, 0, 0, 0, 0, 0]); }
+    to[i] = id;
+    const s = sum[id];
+    for (let a = 0; a < 3; a++) { s[a] += p[k + a]; s[3 + a] += n[k + a]; }
+    s[6] += Math.min(1, uv[i * 2]); s[7] += uv[i * 2 + 1]; s[8]++;
+  }
+  for (let i = 0; i < idx.length; i += 3) {
+    const a = to[idx[i]], b = to[idx[i + 1]], c = to[idx[i + 2]];
+    if (a === b || b === c || a === c) continue;
+    // Thin places fold both walls onto the same corners. One is enough.
+    const key = [a, b, c].sort((x, y) => x - y).join();
+    if (!seen.has(key)) { seen.add(key); index.push(a, b, c); }
+  }
+  const position = [], normal = [], shade = [];
+  for (const s of sum) { const l = Math.hypot(s[3], s[4], s[5]) || 1; position.push(s[0] / s[8], s[1] / s[8], s[2] / s[8]); normal.push(s[3] / l, s[4] / l, s[5] / l); shade.push(s[6] / s[8], s[7] / s[8]); }
+  return { position, normal, uv: shade, index, where: (x, y, z) => ids.get(cell(x, y, z)) };
+}
+
+export function crude(g, box) {
+  const c = coarsen(g, box);
+  let at = 0;
+  return finish(c.position, c.index, () => [c.uv[at++], c.uv[at++]]);
+}

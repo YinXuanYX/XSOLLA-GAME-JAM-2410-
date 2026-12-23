@@ -37,9 +37,18 @@ float foamLace(vec2 p, float t) {
 // Swash: rings of foam that ride in, thin out against the rock and let go.
 float shoreFoam(float d, vec2 p, float t, float lace) {
   float n = texture2D(tDetail, p * 0.013).r, breathe = sin(t * 0.55 + n * 16.0);
-  float lip = smoothstep(1.7 + breathe * 0.45 + n, 0.25, d);
-  float ring = smoothstep(0.9, 0.0, abs(d - 3.1 - breathe * 1.3 - n * 2.2)) * 0.52 + smoothstep(1.0, 0.0, abs(d - 6.6 - sin(t * 0.43 + n * 21.0) * 1.6)) * 0.22;
-  return clamp(lip * (0.45 + lace) + ring * smoothstep(0.30, 0.75, lace + 0.12), 0.0, 1.0);
+  float lip = smoothstep(1.5 + breathe * 0.45 + n, 0.2, d);
+  float ring = smoothstep(0.8, 0.0, abs(d - 3.1 - breathe * 1.3 - n * 2.2)) * 0.42 + smoothstep(0.8, 0.0, abs(d - 6.6 - sin(t * 0.43 + n * 21.0) * 1.6)) * 0.14;
+  return clamp(lip * (0.40 + lace) + ring * smoothstep(0.34, 0.80, lace + 0.12), 0.0, 1.0);
+}
+// Small waves on a beach: a thin line runs up the sand, leaves lace behind and fades, then the next one comes.
+float beachFoam(float depth, vec2 p, float t, float lace) {
+  float n = texture2D(tDetail, p * 0.021).r, sum = 0.0;
+  for (int i = 0; i < 2; i++) {
+    float k = fract(t * 0.13 + n * 1.7 + float(i) * 0.5), front = mix(1.25, 0.03, sqrt(k)), behind = depth - front;
+    sum += (smoothstep(0.10, 0.0, abs(behind)) + smoothstep(0.75, 0.0, behind) * step(0.0, behind) * smoothstep(0.42, 0.95, lace + 0.10) * 0.8) * smoothstep(0.0, 0.25, k) * smoothstep(1.0, 0.62, k);
+  }
+  return clamp(sum + smoothstep(0.10, 0.0, depth) * 0.35, 0.0, 1.0);
 }`;
 
 const FRAG = /* glsl */ `
@@ -67,8 +76,8 @@ void main() {
   // Four sizes of wave, each turned its own way so nothing lines up.
   // The two big ones are bent by slow noise first, which hides their repeat from high up.
   vec2 bent = p + (texture2D(tDetail, p * 0.0019).rb + texture2D(tDetail, p.yx * 0.00063).br - 1.0) * 46.0;
-  vec3 w = layer(bent, 0.0067, 0.030, vec2(0.0052, 0.0017)) + layer(TURN_C * bent, 0.0143, 0.046, vec2(0.0062, 0.0021)) + layer(TURN_A * bent, 0.0331, 0.060, vec2(-0.0101, 0.0137));
-  w += layer(TURN_B * p, 0.0970, 0.070, vec2(0.0230, -0.0170)) + layer(TURN_C * p, 0.311, 0.058, vec2(-0.047, 0.052));
+  vec3 w = layer(bent, 0.0058, 0.030, vec2(0.0042, 0.0014)) + layer(TURN_C * bent, 0.0127, 0.040, vec2(0.0052, 0.0018)) + layer(TURN_A * bent, 0.0290, 0.040, vec2(-0.0081, 0.0110));
+  w += layer(TURN_B * p, 0.0830, 0.034, vec2(0.0180, -0.0130)) + layer(TURN_C * p, 0.271, 0.022, vec2(-0.036, 0.040));
   // Gusts paint darker cat's-paws on open water.
   float gust = smoothstep(0.35, 0.70, texture2D(tDetail, p * 0.0027 + t * 0.0017).r);
   w.xy *= shelter * mix(0.70, 1.25, gust); w.z = w.z * shelter * shelter * mix(0.6, 1.5, gust) + 0.00035 + dist * 0.0000012;
@@ -90,7 +99,7 @@ void main() {
 
   // Look through the surface. Anything that sticks out of the water in front is left alone.
   float here = texture2D(tLinear, uv).r, through = max(here - dist, 0.0);
-  vec2 push = (viewMatrix * vec4(N.x, 0.0, N.z, 0.0)).xy * vec2(1.0, 1.4) * min(1.0, through * 0.16) * clamp(9.0 / dist, 0.015, 0.16);
+  vec2 push = (viewMatrix * vec4(N.x, 0.0, N.z, 0.0)).xy * vec2(1.0, 1.4) * min(1.0, through * 0.16) * clamp(7.0 / dist, 0.012, 0.12);
   vec2 ruv = clamp(uv + push, 0.001, 0.999);
   float there = texture2D(tLinear, ruv).r; vec3 rdir = rayAt(ruv);
   float enter = -cameraPosition.y / min(rdir.y, -0.0001);
@@ -110,7 +119,8 @@ void main() {
   // Reflection: march the picture first, then ask the sky.
   vec3 R = reflect(dir, normalize(mix(vec3(0.0, 1.0, 0.0), N, 0.50)));
   R.y = max(R.y, 0.015); R = normalize(R);
-  vec3 up = skyBase(R); vec4 cloud = cloudsAt(R, 2.0 + sig * 26.0);
+  // Clouds only as a soft sheen. Broken into every wave they read as foam.
+  vec3 up = skyBase(R); vec4 cloud = cloudsAt(R, 4.6 + sig * 30.0) * 0.6;
   vec3 mirror = up * (1.0 - cloud.a) + cloud.rgb;
   mirror = mix(vec3(0.012, 0.030, 0.034), mirror, sky);
   if (uMarch > 0.5 && fresnel > 0.028) {
@@ -147,7 +157,7 @@ void main() {
   // Foam against rock, hulls and posts.
   float lace = foamLace(p, t), touch = smoothstep(1.5, 0.0, depth) * step(here, 9.0e4) * smoothstep(0.0, 0.25, rock / 8.0 + 0.2);
   float foam = shoreFoam(rock, p, t, lace);
-  foam = max(foam, smoothstep(0.55, 0.05, depth + (lace - 0.4) * 0.5) * 0.75 * step(here, 9.0e4));
+  foam = max(foam, beachFoam(depth, p, t, lace) * 0.85 * step(here, 9.0e4) * smoothstep(1.5, 3.5, rock));
   foam = max(foam, churn);
   foam *= smoothstep(650.0, 200.0, dist) * mix(0.55, 1.0, sky);
   col = mix(col, (uSunCol * 0.155 * mix(0.22, 1.0, lit) + uMid * 0.55) * mix(0.25, 1.0, sky), clamp(foam, 0.0, 0.92));

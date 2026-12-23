@@ -124,7 +124,8 @@ export class Rides {
     if (kites.length) {
       this.kite = solid(spread(kiteBoat(), kites.map((i) => [i, 0, 0, 0])), /* glsl */ `${MOVE} attribute vec4 aWho;
         void main() {
-          int k = int(aWho.x); vec3 go = uWay[k].xyz, side = vec3(-go.z, 0.0, go.x), q = position; float t = uClock.x, high = smoothstep(9.0, 13.0, q.y);
+          int k = int(aWho.x); vec3 go = uWay[k].xyz, side = vec3(-go.z, 0.0, go.x), q = position; float t = uClock.x, high = smoothstep(14.0, 27.0, q.y);
+          q.y += high * (uRide[k].y - 26.0);
           q.y += 0.12 * sin(t * 3.1); q += high * vec3(sin(t * 0.9) * 1.6, sin(t * 1.7) * 0.5, 0.0) + high * vec3(0.0, sin(q.x * 1.3 + t * 9.0) * 0.10, 0.0);
           vec3 p = vec3(uRide[k].x, 0.0, uRide[k].z) + side * q.x + vec3(0.0, q.y, 0.0) - go * q.z;
           p = mix(vec3(0.0, -50.0, 0.0), p, step(0.5, uRide[k].w));
@@ -153,7 +154,7 @@ export class Rides {
   dispose() { free(this.root); free(this.fx); }
 }
 
-// Outrigger pulled by a kite. Bow toward -Z. The tow ring hangs from the kite lines.
+// Outrigger pulled by a kite. Bow toward -Z. The tow ring hangs from the kite lines, 26 m up.
 function kiteBoat() {
   const parts = [], box = (w, h, d, x, y, z, c, rx = 0, rz = 0) => parts.push(tint(new THREE.BoxGeometry(w, h, d).rotateX(rx).rotateZ(rz).translate(x, y, z), c, 0));
   const hull = (long, wide, x, c) => { const g = new THREE.SphereGeometry(1, 12, 8).scale(wide, 0.55, long); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i) / long; if (p.getY(i) > 0.12) p.setY(i, 0.12); p.setY(i, p.getY(i) + 0.55 * z * z); } g.computeVertexNormals(); parts.push(tint(g.translate(x, 0.45, 0), c, 0.5)); };
@@ -166,10 +167,10 @@ function kiteBoat() {
   parts.push(tint(new THREE.CapsuleGeometry(0.22, 0.62, 3, 8).rotateX(0.5).translate(-0.2, 1.65, 1.3), [0.62, 0.55, 0.42], 0), tint(new THREE.SphereGeometry(0.17, 8, 6).translate(-0.2, 2.2, 1.55), [0.36, 0.22, 0.14], 0), tint(new THREE.ConeGeometry(0.42, 0.24, 10).translate(-0.2, 2.42, 1.57), [0.66, 0.52, 0.28], 0));
   // Kite: an arched wing with ribs, in ochre and cream so it never reads as a lantern.
   const wing = new THREE.PlaneGeometry(11, 3.0, 22, 4).rotateX(-Math.PI / 2 + 0.55), p = wing.attributes.position;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i) / 5.5; p.setXYZ(i, 5.5 * Math.sin(x * 1.25) / 0.95, p.getY(i) + 15.2 - 3.6 * x * x, p.getZ(i) * (1 - 0.55 * x * x) - 8.5); }
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i) / 5.5; p.setXYZ(i, 5.5 * Math.sin(x * 1.25) / 0.95, p.getY(i) + 32.0 - 3.6 * x * x, p.getZ(i) * (1 - 0.55 * x * x) - 8.5); }
   wing.computeVertexNormals();
   parts.push(tint(wing, (x) => (Math.floor((x + 12) * 0.62) % 2 ? ochre : white), 0));
-  for (const x of [-4.3, -1.6, 1.6, 4.3]) { const a = new THREE.Vector3(x, 14.7 - 0.12 * x * x, -8.2), b = new THREE.Vector3(-1.0, 2.6, -0.6), l = a.distanceTo(b); parts.push(tint(new THREE.CylinderGeometry(0.03, 0.03, l, 4, 1).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), a.clone().sub(b).normalize())).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2), [0.7, 0.66, 0.55], 0)); }
+  for (const x of [-4.3, -1.6, 1.6, 4.3]) { const a = new THREE.Vector3(x, 31.5 - 0.12 * x * x, -8.2), b = new THREE.Vector3(-1.0, 2.6, -0.6), l = a.distanceTo(b); parts.push(tint(new THREE.CylinderGeometry(0.03, 0.03, l, 4, 6).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), a.clone().sub(b).normalize())).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2), [0.7, 0.66, 0.55], 0)); }
   return mergeGeometries(parts);
 }
 export { POD };

@@ -5,31 +5,44 @@ import { floorAt, sampleChart } from './chart.js';
 import { locate } from './route.js';
 import { clamp } from './sdf.js';
 
-// The sea floor along the course, in pieces that can be skipped.
-const CELL = 6, SPAN = 48;
+// The sea floor along the course. Pieces near a beach are fine, deep ones coarse.
+// Along a border every piece uses the coarsest grid, so neighbours always meet.
+const WIDE = 72, LONG = 144, EDGE = 12, X0 = -396, Z0 = -3240;
 
 export function seafloor(chart) {
-  const root = new THREE.Group(), min = [-396, -3240], cols = 132, rows = 576;
-  const material = surface('seabed');
-  for (let k0 = 0; k0 < rows; k0 += SPAN) for (let i0 = 0; i0 < cols; i0 += SPAN / 2) {
-    const w = Math.min(SPAN / 2, cols - i0), h = Math.min(SPAN, rows - k0), cx = min[0] + (i0 + w / 2) * CELL, cz = min[1] + (k0 + h / 2) * CELL;
-    const { r } = locate(cx, cz);
-    if (Math.abs(r) > 250) continue;
-    const pos = [], uv = [], idx = [];
-    // Fine where the line passes, coarse out to the sides.
-    const fine = Math.abs(r) < 130 ? 2 : 1, nx = w * fine, nz = h * fine, step = CELL / fine;
+  const root = new THREE.Group(), material = surface('seabed');
+  const height = (x, z, rock) => {
+    const y = floorAt(x, z, rock);
+    // Heads of coral stand up from the shallows.
+    return y + clamp((-1.4 - y) / 3) * clamp((13 + y) / 7) * Math.max(0, noise3(x * 0.13, 4, z * 0.13)) * 1.7;
+  };
+  // Eight pieces share a draw.
+  const sheets = new Map();
+  for (let z0 = Z0; z0 < Z0 + 3456; z0 += LONG) for (let x0 = X0; x0 < X0 + 792; x0 += WIDE) {
+    const { r } = locate(x0 + WIDE / 2, z0 + LONG / 2);
+    if (Math.abs(r) > 262) continue;
+    const key = `${Math.floor((x0 - X0) / WIDE / 3)}/${Math.floor((z0 - Z0) / LONG / 2)}`;
+    if (!sheets.has(key)) sheets.set(key, { pos: [], uv: [], idx: [] });
+    const { pos, uv, idx } = sheets.get(key), first = pos.length / 3;
+    let top = -99;
+    for (let z = z0; z <= z0 + LONG; z += 9) for (let x = x0; x <= x0 + WIDE; x += 9) top = Math.max(top, sampleChart(chart, chart.depth, x, z));
+    const step = top > -1.2 && Math.abs(r) < 120 ? 3 : top > -9 ? 6 : 12, nx = WIDE / step, nz = LONG / step;
     for (let k = 0; k <= nz; k++) for (let i = 0; i <= nx; i++) {
-      const x = min[0] + i0 * CELL + i * step, z = min[1] + k0 * CELL + k * step, rock = sampleChart(chart, chart.shore, x, z);
-      let y = floorAt(x, z, rock);
-      const reef = clamp((-1.4 - y) / 3) * clamp((13 + y) / 7);
-      y += reef * Math.max(0, noise3(x * 0.13, 4, z * 0.13)) * 1.7;
+      const x = x0 + i * step, z = z0 + k * step, side = i === 0 || i === nx, end = k === 0 || k === nz, rock = sampleChart(chart, chart.shore, x, z), at = (a, b) => height(a, b, sampleChart(chart, chart.shore, a, b));
+      let y;
+      if ((side && (k * step) % EDGE) || (end && (i * step) % EDGE)) {
+        const back = ((side ? k : i) * step) % EDGE, t = back / EDGE;
+        y = side ? at(x, z - back) * (1 - t) + at(x, z - back + EDGE) * t : at(x - back, z) * (1 - t) + at(x - back + EDGE, z) * t;
+      } else y = height(x, z, rock);
       pos.push(x, y, z);
       uv.push(clamp(rock / 9 + 0.25), clamp(rock / 6 - 0.3));
     }
     for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
-      const a = k * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1;
+      const a = first + k * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1;
       idx.push(a, c, b, b, c, d);
     }
+  }
+  for (const { pos, uv, idx } of sheets.values()) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));

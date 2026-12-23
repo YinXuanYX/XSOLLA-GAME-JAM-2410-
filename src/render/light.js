@@ -33,10 +33,13 @@ const colour = {
 };
 
 // How a surface looks on Low: a GLSL colour from `p` (world position), `n` (normal) and `t` (0..1 noise).
+// `make(flat)` builds a whole material instead.
 const BRIGHT = new Set(['glow', 'thorn', 'crystal', 'sign']);
 const TEXTURED = new Set(['terrain', 'rock', 'basalt', 'basaltRock', 'cave', 'marble', 'statue']);
-export function registerLight(kind, glsl, { bright = false, textured = false } = {}) {
+const MAKERS = new Map();
+export function registerLight(kind, glsl, { bright = false, textured = false, make = null } = {}) {
   colour[kind] = glsl;
+  if (make) MAKERS.set(kind, make);
   if (bright) BRIGHT.add(kind);
   if (textured) TEXTURED.add(kind);
 }
@@ -90,6 +93,7 @@ function materialFor(mesh, source, flat) {
   const team = ['body', 'cloth'].includes(kind) && source.userData.uniforms?.uTeam;
   const key = [source.userData.kind ?? kind, team && source.id, flat, mesh.isInstancedMesh, source.side, source.map?.id].join('/');
   if (materials.has(key)) return materials.get(key);
+  if (MAKERS.has(kind)) return materials.set(key, MAKERS.get(kind)(flat)).get(key);
   const textured = !flat && TEXTURED.has(kind);
   const material = build({
     kind, textured, team, side: source.side,

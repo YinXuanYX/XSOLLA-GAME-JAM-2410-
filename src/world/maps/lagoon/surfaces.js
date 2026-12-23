@@ -1,3 +1,4 @@
+import { plainMaterial, rockMaterial } from './paint.js';
 import { reliefTexture, tiles } from './tiles.js';
 
 // Built only when a shader that reads them is first drawn, which on Low is never.
@@ -23,8 +24,8 @@ const KARST = /* glsl */ `
   // Fine relief leaves before it gets smaller than a pixel.
   float near = 1.0 - smoothstep(0.02, 0.07, spot), middle = 1.0 - smoothstep(0.06, 0.26, spot), wide = 1.0 - smoothstep(0.35, 1.4, spot);
   vec4 a = tri(vW, n, 0.0105);
-  vec3 warped = vW + (soft(vW, n, 0.0105).rrb - 0.5) * vec3(7.0, 4.0, 7.0);
-  vec4 b = tri(warped * vec3(1.0, 0.36, 1.0), n, 0.047), d = tri(vW * vec3(1.0, 0.62, 1.0), n, 0.19);
+  vec3 warped = vW + (a.rrb - 0.5) * vec3(3.6, 2.4, 3.6), flat1 = vec3(1.0, 0.36, 1.0), flat2 = vec3(1.0, 0.62, 1.0);
+  vec4 b = tri(warped * flat1, n, 0.047), d = tri(vW * flat2, n, 0.19);
   float steep = 1.0 - smoothstep(0.25, 0.75, abs(n.y)), across = smoothstep(0.3, 0.7, n.x * n.x / (n.x * n.x + n.z * n.z + 1e-4));
   // Rain runs: long stains that start somewhere up the wall and fade on the way down.
   vec4 runA = mix(texture2D(tDetail, vec2(vW.x * 0.075, vW.y * 0.0052)), texture2D(tDetail, vec2(vW.z * 0.075 + 0.3, vW.y * 0.0052)), across);
@@ -41,18 +42,19 @@ const KARST = /* glsl */ `
   rock *= 1.0 - 0.22 * smoothstep(0.52, 0.72, runB.r) * steep;
   float crack = mix(1.0, smoothstep(0.0, 0.15, b.g), smoothstep(0.46, 0.62, a.a * 0.5 + b.r * 0.5) * 0.9);
   rock *= mix(0.74, 1.0, crack) * mix(0.80, 1.16, d.b) * mix(0.80, 1.12, d.r);
-  vec3 bs = soft(warped * vec3(1.0, 0.36, 1.0), n, 0.047), ds = soft(vW * vec3(1.0, 0.62, 1.0), n, 0.19);
-  bump = (crack * 0.16 + bs.r * 1.7) * wide + ds.r * 0.52 * middle;
+  bump = crack * 0.16 * wide;
+  if (wide > 0.0) slope = triSlope(warped * flat1, n, 0.047, 1.7, 0.0) * flat1 * wide;
+  if (middle > 0.0) slope += triSlope(vW * flat2, n, 0.19, 0.52, 0.0) * flat2 * middle;
   // Pockets the rain has eaten into the face, thick in some places and missing in others.
   float eaten = smoothstep(0.54, 0.74, a.r * 0.55 + b.a * 0.30 + a.b * 0.25) * steep, pocket = smoothstep(0.66, 0.90, soft(vW * vec3(1.0, 0.72, 1.0) + b.r * 2.0, n, 0.052).g) * eaten * mix(0.30, 1.0, middle) * wide;
   rock *= 1.0 - 0.52 * pocket; bump -= pocket * 0.55;
   if (near > 0.01) {
     vec4 grain = tri(warped, n, 0.71);
     rock *= 1.0 + (grain.r - 0.5) * 0.62 * near;
-    bump += soft(warped, n, 0.71).r * 0.115 * near;
+    slope += triSlope(warped, n, 0.71, 0.115, 0.0) * near;
   }
   // Plants take every shelf the rain can reach.
-  vec4 g = tri(vW, vec3(0.0, 1.0, 0.0), 0.021);
+  vec4 g = texture2D(tDetail, vW.xz * 0.021);
   float shelf = n.y + (b.r - 0.5) * 0.62 + (d.r - 0.5) * 0.26, lush = smoothstep(0.30, 0.52, shelf) * smoothstep(3.0, 7.5, vW.y + b.r * 4.0) * (1.0 - cave) * smoothstep(0.12, 0.4, open);
   vec3 plants = mix(vec3(0.022, 0.060, 0.012), vec3(0.105, 0.185, 0.030), smoothstep(0.3, 0.75, g.r * 0.6 + d.b * 0.5)) * mix(0.45, 1.15, d.r);
   if (open > 1.5) { lush = 1.0; plants *= 1.25; open = 0.75; }
@@ -63,7 +65,7 @@ const KARST = /* glsl */ `
   col = mix(col, vec3(0.46, 0.44, 0.38) * (0.55 + 0.7 * d.b), smoothstep(0.5, 0.95, tide) * smoothstep(1.75, 1.1, tide) * 0.55);
   float wet = smoothstep(1.3, 0.2, tide);
   rough = mix(mix(0.90, 0.97, lush), 0.34, wet); rough = mix(rough, 0.55, black * 0.6 + cave * 0.5);
-  bump *= mix(1.0, 0.5, lush);
+  bump *= mix(1.0, 0.5, lush); slope *= mix(1.0, 0.5, lush);
   col *= mix(0.24, 1.0, smoothstep(0.02, 0.85, open)) * mix(1.0, 0.30, cave);
   // Light thrown up from the water: gold dancing under the ledges outside, blue-green in the cave.
   float low = exp(-max(vW.y, 0.0) * mix(0.17, 0.075, cave));
@@ -87,18 +89,18 @@ const SEABED = /* glsl */ `
   sand = mix(sand, vec3(0.075, 0.115, 0.030), shade * smoothstep(0.46, 0.62, b.r) * smoothstep(0.7, 1.6, vW.y) * 0.85);
   bump += shade * near * g.g * 0.06;
   // Reef: dark heads of coral with colour in them, thick where the slow noise says so.
-  float patchy = a.r * 0.62 + b.r * 0.46 + d.r * 0.16, reef = smoothstep(0.60, 0.70, patchy) * smoothstep(0.9, 2.2, deep) * vS.y;
+  float patchy = a.r * 0.66 + b.r * 0.42 + (d.r - 0.5) * 0.30 + 0.08, reef = smoothstep(0.615, 0.70, patchy) * smoothstep(0.9, 2.2, deep) * vS.y;
   vec3 coral = mix(vec3(0.075, 0.085, 0.045), vec3(0.23, 0.155, 0.085), d.r);
   coral = mix(coral, vec3(0.40, 0.15, 0.17), smoothstep(0.62, 0.78, texture2D(tDetail, vW.xz * 0.077 + 0.6).r) * 0.7);
   coral = mix(coral, vec3(0.13, 0.20, 0.30), smoothstep(0.62, 0.78, texture2D(tDetail, vW.xz * 0.061 + 0.1).a) * 0.6);
   coral *= 0.45 + 1.05 * d.g * (0.6 + 0.7 * g.r);
   float weed = smoothstep(0.55, 0.68, texture2D(tDetail, vW.xz * 0.011 + 0.55).r + (d.a - 0.5) * 0.3) * smoothstep(1.4, 3.0, deep) * (1.0 - reef);
-  col = mix(sand, vec3(0.085, 0.125, 0.045) * (0.6 + 0.8 * d.a), weed * 0.72);
+  col = mix(sand, vec3(0.085, 0.125, 0.045) * (0.6 + 0.8 * d.a), weed * 0.55);
   col = mix(col, coral, reef);
   bump += reef * (d.g * 0.5 * near + b.r * 0.8);
   // Wet sand near the edge, dry and pale higher up.
-  float wet = smoothstep(0.75, 0.12, vW.y + (b.r - 0.5) * 0.35);
-  col *= mix(1.12, 0.66, wet * step(-0.4, vW.y)) * mix(0.35, 1.0, vS.x);
+  float wet = smoothstep(0.80, 0.26, vW.y + (b.r - 0.5) * 0.45);
+  col *= mix(1.12, 0.50, wet * smoothstep(-1.2, 0.1, vW.y)) * mix(0.35, 1.0, vS.x);
   col = mix(col, col * vec3(0.86, 0.90, 0.84), smoothstep(0.62, 0.78, b.a) * 0.4);
   rough = mix(0.96, 0.38, wet);
   // Caustics fall with the sun, so they follow the shadows.
@@ -106,14 +108,15 @@ const SEABED = /* glsl */ `
   col *= mix(1.0, 0.46 + 0.92 * web1, focus * 0.9 * vS.x);
 `;
 
-// uv.x runs along the grain in metres. uv.y holds what the piece is made of, which board it is and the way across it.
-const TIMBER_PARS = `${pars}
-float rand(float x) { return fract(sin(x * 127.1 + 3.7) * 43758.5453); }
-vec3 dye(float k) {
+const DYE = /* glsl */ `vec3 dye(float k) {
   if (k < 0.5) return vec3(0.075, 0.115, 0.215); if (k < 1.5) return vec3(0.62, 0.60, 0.54); if (k < 2.5) return vec3(0.30, 0.095, 0.045); if (k < 3.5) return vec3(0.52, 0.33, 0.085);
   if (k < 4.5) return vec3(0.045, 0.24, 0.235); if (k < 5.5) return vec3(0.52, 0.30, 0.26); if (k < 6.5) return vec3(0.21, 0.27, 0.31); if (k < 7.5) return vec3(0.58, 0.50, 0.36);
   if (k < 8.5) return vec3(0.34, 0.145, 0.070); if (k < 9.5) return vec3(0.46, 0.27, 0.085); return vec3(0.33, 0.125, 0.050);
 }`;
+// uv.x runs along the grain in metres. uv.y holds what the piece is made of, which board it is and the way across it.
+const TIMBER_PARS = `${pars}
+float rand(float x) { return fract(sin(x * 127.1 + 3.7) * 43758.5453); }
+${DYE}`;
 const TIMBER = /* glsl */ `
   float code = floor(vS.y / 64.0), board = floor(mod(vS.y, 64.0)), across = fract(vS.y), run = vS.x, id = rand(board + code * 7.0);
   float spot = max(length(dFdx(vW)), length(dFdy(vW))), near = 1.0 - smoothstep(0.012, 0.05, spot), middle = 1.0 - smoothstep(0.05, 0.22, spot);
@@ -165,33 +168,50 @@ const TIMBER = /* glsl */ `
   col = mix(col, slime, wet * 0.86 * step(code, 9.5)); rough = mix(rough, 0.36, wet * 0.8);
 `;
 
+const TIMBER_LOW = /* glsl */ `${DYE}
+vec3 timber(vec2 at, float high) {
+  float code = floor(at.y / 64.0), board = floor(mod(at.y, 64.0)), id = fract(at.y * 0.618);
+  if (code > 9.5) return vec3(2.2, 1.1, 0.4);
+  vec3 c = vec3(0.42, 0.35, 0.27) * (0.62 + 0.75 * id);
+  if (code > 7.5) c = code > 8.5 ? vec3(0.03, 0.045, 0.05) : vec3(0.50, 0.43, 0.25) * (0.7 + 0.5 * id);
+  else if (code > 5.5) c = code > 6.5 ? vec3(0.75, 0.46, 0.15) : vec3(0.15, 0.08, 0.05);
+  else if (code > 4.5) c = dye(board) * 1.25;
+  else if (code > 2.5) c = code > 3.5 ? vec3(0.36, 0.29, 0.18) : board > 8.5 && board < 10.5 ? dye(board) * 1.15 : vec3(0.70, 0.63, 0.50);
+  else if (code > 1.5) c = vec3(0.50, 0.40, 0.24) * (0.55 + 0.7 * fract(at.y * 0.37)) * (board > 58.5 ? 0.4 : 1.0);
+  else if (code > 0.5) c = vec3(0.15, 0.10, 0.065);
+  return c * mix(vec3(1.0), vec3(0.24, 0.28, 0.17), smoothstep(1.6, 0.6, high));
+}`;
+
 // Old laterite and sandstone. uv.x is how open the block sits, uv.y its own shade.
 const TEMPLE = /* glsl */ `
   float spot = max(length(dFdx(vW)), length(dFdy(vW))), near = 1.0 - smoothstep(0.015, 0.06, spot), middle = 1.0 - smoothstep(0.06, 0.25, spot);
   vec4 a = tri(vW, n, 0.027), b = tri(vW, n, 0.13), d = tri(vW, n, 0.55);
-  col = mix(vec3(0.36, 0.285, 0.205), vec3(0.53, 0.46, 0.355), vS.y) * mix(0.66, 1.14, b.r) * mix(0.78, 1.16, d.r);
-  col = mix(col, vec3(0.42, 0.185, 0.095), smoothstep(0.50, 0.70, a.a * 0.6 + vS.y * 0.4) * 0.45);
+  float kept = step(1.5, vS.y);
+  col = mix(mix(vec3(0.36, 0.285, 0.205), vec3(0.53, 0.46, 0.355), min(vS.y, 1.0)), mix(vec3(0.62, 0.47, 0.27), vec3(0.80, 0.70, 0.50), vS.y - 2.0), kept) * mix(0.66, 1.14, b.r) * mix(0.78, 1.16, d.r);
+  col = mix(col, vec3(0.42, 0.185, 0.095), smoothstep(0.50, 0.70, a.a * 0.6 + fract(vS.y) * 0.4) * 0.45 * (1.0 - kept));
   col = mix(col, vec3(0.50, 0.50, 0.44), smoothstep(0.60, 0.72, b.g * 0.35 + d.r * 0.55) * 0.35);
   float rain = smoothstep(0.42, 0.68, mix(texture2D(tDetail, vec2(vW.x * 0.21, vW.y * 0.02)).r, texture2D(tDetail, vec2(vW.z * 0.21, vW.y * 0.02)).r, step(abs(n.z), abs(n.x)))) * (1.0 - abs(n.y));
-  col = mix(col, vec3(0.055, 0.055, 0.050), rain * 0.60);
+  col = mix(col, vec3(0.055, 0.055, 0.050), rain * mix(0.60, 0.38, kept));
   float moss = smoothstep(0.42, 0.66, a.r * 0.6 + b.r * 0.45 + n.y * 0.16);
-  col = mix(col, mix(vec3(0.050, 0.085, 0.018), vec3(0.145, 0.175, 0.045), d.r), moss * 0.72);
+  col = mix(col, mix(vec3(0.050, 0.085, 0.018), vec3(0.145, 0.175, 0.045), d.r), moss * mix(0.72, 0.16, kept));
   col *= mix(0.30, 1.0, vS.x);
   bump = b.r * 0.10 * middle + d.r * 0.035 * middle + tri(vW, n, 2.1).r * 0.008 * near; rough = 0.92;
 `;
 
+const plain = (light, o) => ({ light, make: () => plainMaterial(light, o) });
+
 export const surfaces = {
   karst: {
-    flat: 0.3, body: KARST, pars, uniforms: own, textured: true,
-    light: 'mix(mix(mix(vec3(0.44,0.38,0.30), vec3(0.78,0.70,0.57), t), vec3(0.72,0.40,0.17), 0.55 * smoothstep(0.45,1.0,sin(p.x*0.23-p.z*0.31+2.0*sin(p.y*0.045))) * (1.0-abs(n.y))) * mix(vec3(1.0), vec3(1.0,0.72,0.46), smoothstep(0.1,-0.6,n.y)) * mix(vec3(1.0), vec3(0.34,0.36,0.40), 0.85 * smoothstep(0.35,0.95,sin(p.x*0.47+p.z*0.39+1.8*sin(p.y*0.031+p.x*0.11))) * (1.0-abs(n.y))) * (0.88 + 0.12 * sin(p.y*0.42+2.0*sin(p.x*0.06))), vec3(0.075,0.15,0.028) * (0.7 + 0.8 * t), max(step(1.5,uv.x), smoothstep(0.34,0.60,n.y) * smoothstep(3.0,8.0,p.y) * (1.0 - uv.y))) * mix(0.30, 1.05, smoothstep(0.05,0.8,uv.x)) * mix(vec3(1.0), vec3(0.13,0.16,0.18), smoothstep(2.6,1.4,p.y)) * (1.0 - 0.5 * uv.y) + vec3(0.0,0.46,0.50) * uv.y * exp(-max(p.y,0.0) * 0.075) * (0.75 + 0.35 * sin(p.x*0.5+p.y*0.7) * sin(p.z*0.43))',
+    flat: 0.3, body: KARST, pars, uniforms: own,
+    light: 'vec3(0.6,0.55,0.45)', make: () => rockMaterial(),
   },
   seabed: {
-    flat: 0, body: SEABED, pars, uniforms: own, textured: true,
-    light: 'mix(mix(vec3(0.74,0.62,0.44), vec3(0.86,0.75,0.56), t) * mix(0.72, 1.0, smoothstep(0.1,0.9,p.y)), mix(vec3(0.30,0.28,0.24), vec3(0.17,0.23,0.09), smoothstep(0.5,1.0,t)), max(step(distance(p.xz,vec2(0.0,-1200.0)),122.0), step(p.z,-832.0)*step(-1160.0,p.z)))',
+    flat: 0, body: SEABED, pars, uniforms: own,
+    ...plain('mix(mix(vec3(0.72,0.66,0.545), vec3(0.82,0.765,0.65), t), mix(vec3(0.36,0.34,0.28), vec3(0.15,0.21,0.07), smoothstep(0.35,0.75,t)), max(step(distance(p.xz,vec2(0.0,-1200.0)),122.0), step(p.z,-832.0)*step(-1160.0,p.z)))', { sand: true }),
   },
   timber: {
     flat: 0, body: TIMBER, pars: TIMBER_PARS, uniforms: own,
-    light: 'mix(mix(mix(mix(vec3(0.42,0.35,0.27) * (0.62 + 0.75 * fract(uv.y * 0.618)), vec3(0.15,0.10,0.065), step(63.9,uv.y)), vec3(0.50,0.40,0.24) * (0.55 + 0.7 * fract(uv.y * 0.37)), step(127.9,uv.y)), mix(vec3(0.74,0.67,0.54), vec3(0.58,0.30,0.11), step(200.9,uv.y) * step(uv.y,202.9)), step(191.9,uv.y)), mix(vec3(0.44,0.35,0.22), mix(vec3(0.44,0.30,0.21), vec3(0.24,0.33,0.36), fract(uv.y * 0.37)), step(319.9,uv.y) * step(uv.y,384.0)), step(255.9,uv.y)) * mix(vec3(1.0), vec3(0.24,0.28,0.17), smoothstep(1.6,0.6,p.y)) + step(639.0,uv.y) * vec3(2.2,1.1,0.4)',
+    ...plain('timber(uv, p.y)', { pars: TIMBER_LOW }),
   },
   root: {
     flat: 0, body: /* glsl */ `
@@ -199,10 +219,10 @@ export const surfaces = {
       col = mix(vec3(0.30, 0.255, 0.20), vec3(0.50, 0.455, 0.385), a.r) * mix(0.62, 1.12, d.r) * mix(0.35, 1.0, vS.x);
       col = mix(col, vec3(0.07, 0.10, 0.025), smoothstep(0.50, 0.68, a.a) * smoothstep(-0.1, 0.7, n.y) * 0.7);
       bump = a.r * 0.14 * middle + d.r * 0.03 * middle; rough = 0.9;`, pars, uniforms: own,
-    light: 'mix(vec3(0.34,0.28,0.22), vec3(0.54,0.49,0.41), t) * mix(0.45, 1.0, uv.x)',
+    ...plain('mix(vec3(0.34,0.28,0.22), vec3(0.54,0.49,0.41), t) * mix(0.45, 1.0, uv.x)'),
   },
   temple: {
-    flat: 0, body: TEMPLE, pars, uniforms: own, textured: true,
-    light: 'mix(mix(vec3(0.46,0.37,0.27), vec3(0.64,0.56,0.43), uv.y), vec3(0.16,0.22,0.07), smoothstep(0.55,0.95,n.y) * (0.25 + 0.5 * t)) * mix(0.4, 1.0, uv.x)',
+    flat: 0, body: TEMPLE, pars, uniforms: own,
+    ...plain('mix(mix(mix(vec3(0.46,0.37,0.27), vec3(0.64,0.56,0.43), min(uv.y,1.0)), vec3(0.80,0.67,0.44), step(1.5,uv.y)), vec3(0.16,0.22,0.07), smoothstep(0.55,0.95,n.y) * (0.25 + 0.5 * t) * step(uv.y,1.5)) * mix(0.4, 1.0, uv.x)'),
   },
 };

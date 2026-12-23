@@ -21,17 +21,19 @@ export class Falls {
         if (!h || h.point.y < top - 14) break;
         lip = d; top = Math.max(h.point.y, top * 0.5);
       }
-      lips.push([n, f, out, side, lip, top]);
-      feet.push([SINK.x + out.x * (lip - 8), SINK.z + out.z * (lip - 8), f.w, top]);
+      // Onto the ledge, then on from its edge.
+      let to = 0;
+      if (f.shelf) { probe.set(SINK.x, f.shelf + 14, SINK.z).addScaledVector(out, lip - 4); to = level.solids.raycast(probe, down, 24, hit)?.point.y ?? 0; }
+      if (to > 4) { lips.push([n, f, out, side, lip, top, to, 1]); lips.push([n + 0.4, f, out, side, 84, to + 0.4, 0, 1.25]); feet.push([SINK.x + out.x * (lip - 5), SINK.z + out.z * (lip - 5), f.w * 0.8, to], [SINK.x + out.x * 76, SINK.z + out.z * 76, f.w * 1.2, 0]); } else { lips.push([n, f, out, side, lip, top, 0, 1]); feet.push([SINK.x + out.x * (lip - 8), SINK.z + out.z * (lip - 8), f.w, 0]); }
     }
     // All the front sheets first, so Low can stop after them.
-    const cols = 6, rows = 26;
+    const cols = 6, rows = 18;
     for (const l of [0, 1]) {
       if (l) this.front = idx.length;
-      for (const [n, f, out, side, lip, top] of lips) {
-        const base = pos.length / 3, wide = f.w * (l ? 0.62 : 1);
+      for (const [n, f, out, side, lip, top, foot, broad] of lips) {
+        const base = pos.length / 3, wide = f.w * broad * (l ? 0.62 : 1), arc = Math.min(1, (top - foot) / 60);
         for (let i = 0; i <= rows; i++) {
-          const t = i / rows, drop = t < 0.08 ? 0 : ((t - 0.08) / 0.92) ** 1.35, y = Math.max(-0.2, top + 0.5 - drop * (top + 1)), reach = t < 0.08 ? lip + 7 * (1 - t / 0.08) : lip - 1.2 - 5.2 * Math.sqrt(drop) - l * 1.5 * drop;
+          const t = i / rows, drop = t < 0.08 ? 0 : ((t - 0.08) / 0.92) ** 1.35, y = Math.max(foot - 0.2, top + 0.5 - drop * (top - foot + 1)), reach = t < 0.08 ? lip + 7 * arc * (1 - t / 0.08) : lip - 1.2 * arc - 5.2 * arc * Math.sqrt(drop) - l * 1.5 * drop;
           for (let j = 0; j <= cols; j++) {
             const x = (j / cols - 0.5) * wide * (1 + drop * 0.55) + Math.sin(j * 2.1 + n) * 0.5 * drop;
             pos.push(SINK.x + out.x * (reach - Math.cos(x * 0.25) * 0.7) + side.x * x, y, SINK.z + out.z * (reach - Math.cos(x * 0.25) * 0.7) + side.z * x);
@@ -72,7 +74,7 @@ export class Falls {
       vertexShader: /* glsl */ `attribute vec4 aSeed, aFoot; uniform vec3 uClock; varying vec2 vQ; varying vec4 vS; varying float vA; varying vec3 vW;
         void main() {
           float life = 5.0 + 5.0 * aSeed.w, k = fract(uClock.x / life + aSeed.x), a = aSeed.y * 6.2832; vec2 in1 = normalize(vec2(${SINK.x.toFixed(1)}, ${SINK.z.toFixed(1)}) - aFoot.xy);
-          vec3 p = vec3(aFoot.x, 1.0, aFoot.y) + vec3(in1.x, 0.0, in1.y) * (k * 17.0) + vec3(cos(a), 0.0, sin(a)) * aFoot.z * (0.3 + 0.5 * k); p.y += 2.0 + (5.0 + 16.0 * aSeed.z) * k;
+          vec3 p = vec3(aFoot.x, 1.0 + aFoot.w, aFoot.y) + vec3(in1.x, 0.0, in1.y) * (k * 17.0) + vec3(cos(a), 0.0, sin(a)) * aFoot.z * (0.3 + 0.5 * k); p.y += 2.0 + (5.0 + 16.0 * aSeed.z) * k;
           float size = (2.6 + 0.30 * aFoot.z) * (0.7 + 2.3 * k); vec4 mv = viewMatrix * vec4(p, 1.0); mv.xy += position.xy * size;
           vQ = position.xy; vS = aSeed; vA = smoothstep(0.0, 0.15, k) * (1.0 - k) * smoothstep(3.0, 18.0, -mv.z); vW = p; gl_Position = projectionMatrix * mv;
         }`,
@@ -80,7 +82,7 @@ export class Falls {
         void main() {
           float r = dot(vQ, vQ); if (r > 1.0) discard;
           float n = texture2D(tDetail, vQ * 0.13 + vS.yz + uClock.x * 0.012).r; vec3 ray = vW - cameraPosition;
-          float a = smoothstep(1.0, 0.0, r + (0.5 - n) * 1.3) * vA * 0.40 * smoothstep(0.0, 6.0, texture2D(tLinear, gl_FragCoord.xy / uScreen).r - length(ray));
+          float a = smoothstep(1.0, 0.0, r + (0.5 - n) * 1.3) * vA * 0.46 * smoothstep(0.0, 6.0, texture2D(tLinear, gl_FragCoord.xy / uScreen).r - length(ray));
           float bow = degrees(acos(clamp(dot(normalize(ray), -uSunDir), -1.0, 1.0))), q = (bow - 39.5) / 3.4; vec3 arc = clamp(vec3(1.0 - abs(q - 1.0) * 1.7, 1.0 - abs(q - 0.55) * 2.0, 1.0 - abs(q - 0.15) * 2.2), 0.0, 1.0);
           gl_FragColor = vec4(foamLight() * (0.75 + 0.35 * n) + arc * 0.28, a);
         }`,
@@ -101,7 +103,25 @@ export class Falls {
           float fade = smoothstep(0.0, 0.25, vQ.y) * smoothstep(1.0, 0.55, vQ.y) * (0.72 + 0.28 * sin(uClock.x * 0.4 + vS * 20.0)) * smoothstep(8.0, 40.0, distance(vW, cameraPosition));
           gl_FragColor = vec4(uSunCol * vec3(0.92, 1.0, 0.92) * core * fade * (0.25 + 1.0 * dust) * 0.030, 1.0); }`,
     }, 3);
-    this.root.add(this.sheets, this.mist, this.shafts);
+
+    // A rainbow stands in the spray, opposite the sun.
+    const bow = [], band = [], bowIdx = [], steps = 40, mid = new THREE.Vector3(SINK.x - 52, 8, SINK.z - 20), axis = new THREE.Vector3(0.93, 0, 0.37), flat = new THREE.Vector3(-axis.z, 0, axis.x);
+    for (let i = 0; i <= steps; i++) for (const v of [0, 1]) { const a = (i / steps) * Math.PI, d = 41 + v * 7.5; bow.push(mid.x + flat.x * Math.cos(a) * d, mid.y + Math.sin(a) * d, mid.z + flat.z * Math.cos(a) * d); band.push(i / steps, v); }
+    for (let i = 0; i < steps; i++) bowIdx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    const arc = new THREE.BufferGeometry();
+    arc.setAttribute('position', new THREE.Float32BufferAttribute(bow, 3)); arc.setAttribute('uv', new THREE.Float32BufferAttribute(band, 2)); arc.setIndex(bowIdx);
+    this.bow = layer(arc, {
+      uniforms: this.uniforms, blending: THREE.AdditiveBlending,
+      vertexShader: 'varying vec2 vQ; varying vec3 vW; varying float vA; void main() { vQ = uv; vW = position; vA = smoothstep(18.0, 60.0, distance(cameraPosition, position)); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+      fragmentShader: /* glsl */ `varying vec2 vQ; varying vec3 vW; varying float vA; uniform sampler2D tDetail; uniform vec3 uClock;
+        void main() {
+          float q = vQ.y, mist = texture2D(tDetail, vec2(vQ.x * 0.8 + uClock.x * 0.006, uClock.x * 0.011)).r;
+          vec3 c = clamp(vec3(1.0 - abs(q - 0.74) * 3.6, 1.0 - abs(q - 0.50) * 3.8, 1.0 - abs(q - 0.27) * 3.8), 0.0, 1.0);
+          c += vec3(0.35, 0.0, 0.45) * clamp(1.0 - abs(q - 0.13) * 7.0, 0.0, 1.0);
+          gl_FragColor = vec4(c * smoothstep(0.02, 0.22, vQ.x) * smoothstep(0.98, 0.70, vQ.x) * (0.35 + 0.85 * mist) * vA * 0.30, 1.0);
+        }`,
+    }, 4);
+    this.root.add(this.sheets, this.mist, this.shafts, this.bow);
   }
 
   setQuality(q) {
@@ -115,6 +135,7 @@ export class Falls {
   update(eye, pipeline) {
     const d = Math.hypot(eye.x - SINK.x, eye.z - SINK.z);
     this.sheets.visible = d < 420;
+    this.bow.visible = d < 210;
     this.mist.visible = !this.light && d < 320;
     this.shafts.visible = eye.z < -800 && eye.z > -1160;
     if (this.light) return;

@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
 import { detailTexture } from '../../../render/textures.js';
 import { noise3, rng } from '../../setpieces/util.js';
+import { SINK, SKYLIGHTS } from './karst.js';
 import { leafSheet } from './leaves.js';
 import { PLANT_NAMES, plantGeometry } from './plants.js';
+import { clamp, smooth } from './sdf.js';
 
 const WIND = /* glsl */ `
 attribute vec4 aLeaf; varying vec4 vLeaf; varying float vSeed; varying float vFar;
@@ -67,7 +69,7 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3
 
 // Where plants take hold on a rock, by how the stone leans. Chances are per square metre.
 const seeds = new Map();
-function grow(prefab, bare) {
+export function grow(prefab, bare) {
   if (seeds.has(prefab.name)) return seeds.get(prefab.name);
   const g = prefab.geometry, p = g.attributes.position, uv = g.attributes.uv, idx = g.index, r = rng(prefab.name.length * 131 + g.index.count), out = [];
   const pick = (list) => list[Math.floor(r() * list.length)];
@@ -79,7 +81,7 @@ function grow(prefab, bare) {
     if (area < 0.02 || y < 4.4) continue;
     _n.divideScalar(area * 2);
     const up = _n.y, patch = noise3(_a.x * 0.06, y * 0.06 + 3, _a.z * 0.06) + 0.5 * noise3(_a.x * 0.17, y * 0.17, _a.z * 0.17);
-    const add = (chance, names, size, sink = 0, hang = false) => {
+    const add = (chance, names, size, sink = 0, hang = false, drop = 1) => {
       let n = area * chance;
       n = Math.floor(n) + (r() < n % 1 ? 1 : 0);
       for (let q = 0; q < n; q++) {
@@ -92,24 +94,25 @@ function grow(prefab, bare) {
         _q.setFromAxisAngle(UP, yaw);
         if (!hang && !names[0].startsWith('tree') && !names[0].startsWith('palm')) _q.premultiply(_t.setFromUnitVectors(UP, _s.copy(_n).lerp(UP, 0.45).normalize()));
         const k2 = size[0] + (size[1] - size[0]) * r() ** 1.5;
-        out.push([pick(names), new THREE.Matrix4().compose(_p, _q, _s.set(k2, k2 * (0.88 + 0.24 * r()), k2))]);
+        out.push([pick(names), new THREE.Matrix4().compose(_p, _q, _s.set(k2, k2 * (0.88 + 0.24 * r()) * (1 + (drop - 1) * r() ** 2), k2))]);
       }
     };
     if (cave > 0.35) { if (up < -0.5 && y > 16) add(0.005, ['root'], [0.6, 1.3], 0.3, true); continue; }
-    const rich = Math.max(0.15, 0.75 + patch);
+    // Growth crowds together where soil gathers: on ledges, in cracks and hollows. Between those the stone is bare.
+    const hollow = clamp((0.62 - open) * 2.2), crowd = smooth(-0.12, 0.42, patch + hollow * 0.55), rich = 0.10 + 1.75 * crowd;
     if (up > 0.6 && open > 0.2) {
       add(0.030 * rich, ['treeA', 'treeB', 'treeC'], [0.62, 1.25], 0.4);
       add(0.150 * rich, ['bushA', 'bushB'], [0.75, 1.7], 0.3);
-      add(0.030, ['banana', 'fern'], [0.7, 1.35], 0.1);
+      add(0.008 + 0.040 * crowd, ['banana', 'fern'], [0.7, 1.35], 0.1);
       add(y < 40 ? 0.0065 : 0.0028, ['palmA', 'palmB', 'palmC'], [0.75, 1.15], 0.3);
     } else if (up > 0.26) {
       add(0.115 * rich, ['bushA', 'bushB'], [0.55, 1.25], 0.35);
       add(0.012 * rich, ['treeA', 'treeC'], [0.42, 0.75], 0.5);
-      add(0.030, ['fern', 'banana'], [0.6, 1.1], 0.15);
-      add(0.040 * open, ['vine'], [0.65, 1.7], 0, true);
+      add(0.045 * crowd, ['fern', 'banana'], [0.6, 1.1], 0.15);
+      add(0.105 * crowd, ['vine'], [0.6, 1.4], 0, true, 3.6);
     } else if (up > -0.3) {
-      if (patch > 0.05) { add(0.040 * patch, ['bushA', 'fern'], [0.35, 0.8], 0.3); add(0.022 * patch * open, ['vine'], [0.5, 1.3], 0.1, true); }
-    } else if (y > 8) add(0.028, ['root', 'root', 'vine'], [0.6, 1.5], 0.3, true);
+      if (hollow > 0.25 && crowd > 0.45) { add(0.075 * hollow * crowd, ['bushA', 'bushB', 'fern'], [0.35, 0.85], 0.3); add(0.026 * crowd, ['vine'], [0.5, 1.1], 0.1, true, 3.2); }
+    } else if (y > 8) add(0.006 + 0.045 * crowd, ['root', 'vine', 'vine'], [0.6, 1.4], 0.3, true, 2.6);
   }
   seeds.set(prefab.name, out);
   return out;
@@ -125,6 +128,14 @@ export function sow(placements, extra = []) {
   for (const [name, matrix] of extra) list.push([name, matrix.elements.slice()]);
   for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
   return list;
+}
+
+// Inside the mountain most of the bay is behind rock.
+const roomAt = ({ x, y, z }) => (z < -862 && z > -1078 && y < 40 ? 'cave' : y < 66 && Math.hypot(x - SINK.x, z - SINK.z) < 88 ? 'pool' : null);
+export function hidden(room, { center: { x, z }, radius }) {
+  const far = Math.hypot(x - SINK.x, z - SINK.z) - radius;
+  if (room === 'pool') return far > 142;
+  return far > 104 && z < -800 && !SKYLIGHTS.some((s) => Math.hypot(x - s.x, z - s.z) < 42 + radius);
 }
 
 const THIN = new Set(['vine', 'root', 'fern']);
@@ -157,13 +168,25 @@ export class Jungle {
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = mesh.matrixAutoUpdate = false;
       mesh.receiveShadow = !far;
-      mesh.customDepthMaterial = this.depth;
-      mesh.onBeforeShadow = () => { mesh.count = mesh.userData.casters; };
-      mesh.onAfterShadow = () => { mesh.count = mesh.userData.total; };
       mesh.visible = false;
       this.root.add(mesh);
       return mesh;
     }));
+    // Shadows come from the simple plants, in meshes of their own that stay empty when the picture is drawn.
+    this.casters = PLANT_NAMES.map((name, i) => {
+      if (THIN.has(name)) return null;
+      const mesh = new THREE.InstancedMesh(this.meshes[i][1].geometry, this.full, Math.max(1, totals[name]));
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.frustumCulled = mesh.matrixAutoUpdate = false;
+      mesh.castShadow = true;
+      mesh.customDepthMaterial = this.depth;
+      mesh.count = 0;
+      mesh.onBeforeShadow = () => { mesh.count = mesh.userData.total; };
+      mesh.onAfterShadow = () => { mesh.count = 0; };
+      mesh.visible = false;
+      this.root.add(mesh);
+      return mesh;
+    });
   }
 
   setQuality(q) {
@@ -176,37 +199,37 @@ export class Jungle {
   update(camera, shadow) {
     _frustum.setFromProjectionMatrix(_view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     let changed = false;
+    const eye = camera.position, room = roomAt(eye);
     for (const c of this.chunks) {
-      const d = c.sphere.distanceToPoint(camera.position), seen = d < this.reach && _frustum.intersectsSphere(c.sphere), cast = Boolean(shadow) && d < 95 && shadow.intersectsSphere(c.sphere);
+      const d = c.sphere.distanceToPoint(eye), seen = d < this.reach && !(room && hidden(room, c.sphere)) && _frustum.intersectsSphere(c.sphere), cast = Boolean(shadow) && room !== 'cave' && d < 90 && shadow.intersectsSphere(c.sphere);
       // Far chunks thin out in steps, and every plant left stands for its lost neighbours.
-      const mode = !seen && !cast ? 0 : (cast ? 1 : 0) + (d < this.near ? 2 : 4 + 2 * Math.min(6, Math.floor((d - this.near) / 130)));
+      const mode = (cast ? 1 : 0) + (!seen ? 0 : d < this.near ? 2 : 4 + 2 * Math.min(6, Math.floor((d - this.near) / 130)));
       if (mode !== c.mode) { c.mode = mode; changed = true; }
     }
-    if (!changed) return;
-    for (const pair of this.meshes) for (const mesh of pair) mesh.userData.total = 0;
-    for (const caster of [1, 0]) {
-      for (const c of this.chunks) {
-        if (!c.mode || (c.mode & 1) !== caster) continue;
-        const step = (c.mode >> 1) - 1, far = step > 0 ? 1 : 0, share = this.share * (far ? Math.max(0.34, 1 - step * 0.11) : 1);
-        for (const k of c.kinds) {
-          const mesh = this.meshes[k.at][far], n = Math.ceil(k.count * share);
-          mesh.instanceMatrix.array.set(n === k.count ? k.data : k.data.subarray(0, n * 16), mesh.userData.total * 16);
-          mesh.userData.total += n;
-        }
+    if (!changed) return _frustum;
+    const all = [...this.meshes.flat(), ...this.casters.filter(Boolean)], put = (mesh, k, share) => {
+      const n = Math.ceil(k.count * share);
+      mesh.instanceMatrix.array.set(n === k.count ? k.data : k.data.subarray(0, n * 16), mesh.userData.total * 16);
+      mesh.userData.total += n;
+    };
+    for (const mesh of all) mesh.userData.total = 0;
+    for (const c of this.chunks) {
+      const step = (c.mode >> 1) - 1, far = step > 0 ? 1 : 0;
+      for (const k of c.kinds) {
+        if (step >= 0) put(this.meshes[k.at][far], k, this.share * (far ? Math.max(0.34, 1 - step * 0.11) : 1));
+        if (c.mode & 1 && this.casters[k.at]) put(this.casters[k.at], k, this.share * 0.8);
       }
-      // Vines, roots and ferns are too thin for their shadows to be missed.
-      if (caster) this.meshes.forEach((pair, i) => pair.forEach((mesh) => { mesh.userData.casters = THIN.has(PLANT_NAMES[i]) ? 0 : mesh.userData.total; }));
     }
-    for (const pair of this.meshes) for (const mesh of pair) {
-      const { total, casters } = mesh.userData;
-      mesh.count = total;
+    for (const mesh of all) {
+      const { total } = mesh.userData;
+      if (!mesh.castShadow) mesh.count = total;
       mesh.visible = total > 0;
-      mesh.castShadow = casters > 0;
       if (!total) continue;
       mesh.instanceMatrix.clearUpdateRanges();
       mesh.instanceMatrix.addUpdateRange(0, total * 16);
       mesh.instanceMatrix.needsUpdate = true;
     }
+    return _frustum;
   }
 
   dispose() {

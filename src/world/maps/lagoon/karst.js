@@ -1,9 +1,11 @@
 import { fbm3, noise3, rng } from '../../setpieces/util.js';
-import { carve, clamp, finish, mix, openness, smax, smin, smooth } from './sdf.js';
+import { carve, clamp, crude, finish, mix, openness, smax, smin, smooth } from './sdf.js';
 
 // Slow bulges belong to the rough shape. The rest is relief, metres in or out: a few deep chimneys, flutes that come
 // and go, and beds that step back into ledges and hang over the one below.
 const REACH = 4.6;
+// On Low, rock further away than this is drawn from one merged copy.
+export const FAR = 300;
 const bulge = (x, y, z, o) => fbm3(x * 0.04 + o, y * 0.026, z * 0.04, 2) * 7;
 function relief(x, y, z, o, strength = 1) {
   const seam = 1 - Math.abs(noise3(x * 0.074 + o, y * 0.013, z * 0.074 - o)), chimney = -3.4 * smooth(0.82, 1, seam);
@@ -99,12 +101,29 @@ export const TEETH = {
   tooth7: { seed: 7, cell: 2.35, list: [{ x: -36, z: 0, r: 18, h: 66, lean: [-3, 2], tip: 0.55 }, { x: 0, z: 5, r: 23, h: 100, lean: [4, -5], tip: 0.64 }, { x: 35, z: -4, r: 17, h: 78, lean: [6, 0], tip: 0.6 }, { x: 58, z: 3, r: 13, h: 38 }] },
 };
 
-// A tall tooth with a hole through it, 34 m wide, that you fly through.
+// A tall tooth with an eye right through it, 48 m wide and open down to the sea, that you fly through.
 export const needle = () => tooth({
   seed: 11, cell: 2.1, hang: 80, long: 5,
-  list: [{ x: 0, z: 0, r: 31, h: 108, lean: [4, 0], sx: 0.92, waist: 0.05 }, { x: 25, z: 5, r: 15, h: 60 }, { x: -27, z: -3, r: 13, h: 46 }],
-  cut: (x, y, z, d) => smax(d, 21.5 - Math.hypot(x, (y - 30) * 0.92) + Math.abs(z) * -0.12, 4),
+  list: [{ x: 0, z: 0, r: 34, h: 112, lean: [4, 0], sx: 0.88, waist: 0.02 }, { x: 37, z: 5, r: 14, h: 60 }, { x: -38, z: -3, r: 13, h: 46 }],
+  cut: (x, y, z, d) => smax(d, 24 + Math.abs(z) * 0.10 - Math.hypot(x, Math.max(0, y - 27) * 0.90) - Math.max(0, 6 - y) * 0.5, 4),
 });
+
+// The rock the great temple stands on.
+export const throne = () => tooth({
+  seed: 23, cell: 2.4, hang: 24, strength: 0.8, low: -5,
+  list: [{ x: 0, z: 0, r: 30, h: 36, tip: 0.16, flare: 0.1 }, { x: -31, z: -6, r: 17, h: 27, tip: 0.4 }, { x: 32, z: -4, r: 16, h: 21, tip: 0.4 }, { x: 14, z: -27, r: 15, h: 44, tip: 0.6 }, { x: -18, z: -28, r: 16, h: 56, tip: 0.62 }],
+});
+
+// A low span over the reef run. The way through is wide and flat, so everyone comes down to the water for it.
+export const span = () => {
+  const o = 57, legs = columns([{ x: -47, z: 2, r: 15, h: 40, lean: [7, 0], tip: 0.35 }, { x: 48, z: -3, r: 17, h: 52, lean: [-6, 0], tip: 0.5 }, { x: -66, z: 5, r: 12, h: 26 }, { x: 68, z: 2, r: 12, h: 31 }]);
+  const plain = (x, y, z) => {
+    const under = 24 - (x * x) / 300, deck = smax(smax(under - y, y - 37 - 3 * Math.sin(x * 0.12), 5), Math.max(Math.abs(z + 2 * Math.sin(x * 0.08)) - 8 - Math.abs(x) * 0.05, Math.abs(x) - 46), 5);
+    return smin(legs(x, y, z), deck, 9);
+  }, rough = (x, y, z) => plain(x, y, z) - bulge(x, y, z, o) * 0.55;
+  const g = carve({ min: [-88, -9, -30], max: [90, 66, 32], cell: 2.1, rough, reach: REACH, fine: (x, y, z, d) => d - relief(x, y, z, o, 0.7) + notch(y), shade: shadeWith(plain) });
+  return stalactites(g, { seed: 57, count: 70, long: 4, floor: 17 });
+};
 
 // The low road: a ridge with the sea running straight through its foot. 46 m wide and 19 m high at the crown.
 export const ridge = () => {
@@ -131,7 +150,7 @@ export const arch = () => {
     min: [-104, -9, -42], max: [112, 98, 42], cell: 2.4, rough, reach: REACH,
     fine: (x, y, z, d) => d - relief(x, y, z, o, 0.95) + notch(y), shade: shadeWith(plain),
   });
-  return stalactites(g, { seed: 8, count: 100, long: 13, floor: 20 });
+  return stalactites(g, { seed: 8, count: 100, long: 8, floor: 20 });
 };
 
 // The drowned mountain: a sea cave that opens into a sinkhole, in world coordinates.
@@ -139,13 +158,19 @@ export const SINK = { x: 0, z: -1200, r: 56, wall: 95 };
 export const CAVE = [[-14, -745], [-2, -790], [10, -838], [24, -885], [40, -945], [51, -1005], [56, -1062], [57, -1112], [54, -1150]];
 export const SKYLIGHTS = [{ x: 63, z: -986, r: 15 }, { x: 47, z: -1068, r: 9 }];
 // Streams that cut the rim. Angles run the way the course climbs, from due east through north.
-export const FALLS = [{ a: 2.0, w: 17 }, { a: 2.5, w: 6 }, { a: 2.95, w: 8 }, { a: 3.6, w: 12 }, { a: 4.1, w: 6 }, { a: 4.75, w: 9 }, { a: 5.5, w: 7 }];
+// `shelf` is a ledge that breaks the fall, at that height.
+export const FALLS = [{ a: 2.0, w: 17, shelf: 34 }, { a: 2.5, w: 6 }, { a: 2.95, w: 8, shelf: 52 }, { a: 3.6, w: 12, shelf: 27 }, { a: 4.1, w: 6 }, { a: 4.75, w: 9, shelf: 44 }, { a: 5.5, w: 7, shelf: 36 }];
+const SHELVES = FALLS.filter((f) => f.shelf).map((f) => ({ x: Math.cos(f.a), z: -Math.sin(f.a), y: f.shelf, w: f.w * 0.62 + 5 }));
+// Hollows in the wall: angle, height, size.
+const HOLLOWS = [[1.55, 17, 15], [2.24, 58, 10], [2.72, 22, 14], [3.25, 62, 12], [3.95, 14, 17], [4.42, 50, 11], [5.12, 20, 13], [5.85, 47, 9]].map(([a, y, r]) => ({ x: SINK.x + Math.cos(a) * (SINK.wall + 5), z: SINK.z - Math.sin(a) * (SINK.wall + 5), y, r }));
 const turn = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 function rim(a) {
   // Low on the east and north-east, where the racers come up and leave.
   const exit = Math.exp(-((turn(a - 0.25) / 1.15) ** 4));
-  let h = mix(101 + 11 * Math.sin(a * 3 + 1) + 7 * Math.sin(a * 7 + 2), 79 + 4 * Math.sin(a * 5), exit);
+  // Elsewhere it stands in broken teeth with gaps you see the sky through.
+  const teeth = 100 + 13 * Math.sin(a * 3 + 1) + 9 * Math.sin(a * 7 + 2) + 6 * Math.sin(a * 17) - 24 * Math.exp(-((turn(a - 3.22) / 0.13) ** 4)) - 20 * Math.exp(-((turn(a - 4.4) / 0.10) ** 4));
+  let h = mix(teeth, 79 + 4 * Math.sin(a * 5), exit);
   for (const f of FALLS) h -= 9 * Math.exp(-(((turn(a - f.a) * SINK.wall) / (f.w * 0.62)) ** 4));
   return h;
 }
@@ -192,7 +217,19 @@ function mountain(x, y, z) {
     const u = x - px, w = z - pz, q = u * u + w * w;
     if (q < (r + 32) * (r + 32)) d = smin(d, smax(Math.sqrt(q) - r * (1 - 0.2 * clamp(y / h)), y - h, r * 0.8), 10);
   }
-  if (far < 140) d = smax(d, -smax(far - SINK.wall - 5 * smooth(40, 0, y) + 3 * smooth(50, 90, y), -40 - y, 4), 5);
+  if (far < 140) {
+    // Two broken galleries: the wall leans out over each and steps back above it.
+    const a = Math.atan2(-dz, dx), q = y / 31 + 0.16 * Math.sin(a * 3 + 1) + 0.10 * Math.sin(a * 8), f = q - Math.floor(q), step = (f < 0.82 ? f / 0.82 : (1 - f) / 0.18) * 7.5 * (0.55 + 0.45 * Math.sin(a * 5 + 2)) * smooth(4, 14, y);
+    d = smax(d, -smax(far - SINK.wall - 5 * smooth(40, 0, y) + 3 * smooth(50, 90, y) - 5 + step, -40 - y, 4), 5);
+    if (far > 74) {
+      for (const h of HOLLOWS) { const u = x - h.x, w = z - h.z, v = (y - h.y) * 1.25, l = u * u + v * v + w * w; if (l < (h.r + 12) ** 2) d = smax(d, h.r - Math.sqrt(l), 4); }
+      for (const s of SHELVES) {
+        const out = dx * s.x + dz * s.z, side = dz * s.x - dx * s.z;
+        if (out < 70 || Math.abs(side) > s.w + 14 || Math.abs(y - s.y) > 26) continue;
+        d = smin(d, smax(smax(Math.abs(side) - s.w, 82.5 - out + Math.max(0, s.y - y) * 0.75, 4), Math.max(y - s.y, s.y - 22 - y), 3), 3);
+      }
+    }
+  }
   if (off < 70) {
     d = smax(d, -pipe, 5);
     for (const s of SKYLIGHTS) d = smax(d, -Math.max(Math.hypot(x - s.x, z - s.z) - s.r - Math.max(0, y - 45) * 0.22, 14 - y), 4);
@@ -207,7 +244,7 @@ const PEAKS = [[-104, -1150, 26, 134], [-92, -1272, 22, 122], [36, -1092, 20, 88
 
 // Four slices of the cave, then eight round the sinkhole.
 export const MOUNTAIN_PARTS = 12;
-let massif = null;
+let massif = null, whole = null, light = null;
 export function mountainParts() {
   if (massif) return massif;
   const min = [-150, -11, -1352], max = [172, 150, -806], cell = 3.15;
@@ -222,20 +259,28 @@ export function mountainParts() {
     min, max, cell, rough: (x, y, z) => mountain(x, y, z) - bulge(x, y, z, 91) * 0.95, reach: REACH, shade: shadeWith(mountain, cave, [4, 14]),
     fine: (x, y, z, d) => d - relief(x, y, z, 91, 0.95) + notch(y, 3.8),
   });
-  const full = stalactites(g, { seed: 21, count: 220, long: 14, floor: 14, where: (x, y, z) => { tube(x, y, z); return Math.abs(bore.d) < 9 && bore.m > 0 && bore.m < 318; } });
+  whole = stalactites(g, { seed: 21, count: 220, long: 14, floor: 14, where: (x, y, z) => { tube(x, y, z); return Math.abs(bore.d) < 9 && bore.m > 0 && bore.m < 318; } });
   // Cut into pieces so each can be skipped or drawn simply on its own.
-  massif = split(full, MOUNTAIN_PARTS, (x, z) => {
-    if (z > -1085 && Math.hypot(x, z + 1200) > 118) return z > -895 ? 0 : z > -960 ? 1 : z > -1022 ? 2 : 3;
-    return 4 + Math.floor(((Math.atan2(SINK.z - z, x) / (Math.PI * 2) + 1) % 1) * 8);
-  });
+  massif = split(whole);
   return massif;
 }
+// The same pieces for Low. Made coarse as a whole first, so they still meet without gaps.
+export function mountainLight() {
+  if (light) return light;
+  mountainParts();
+  return (light = split(crude(whole, 4.6)));
+}
 
-function split(g, count, pick) {
+const pieceAt = (x, z) => {
+  if (z > -1085 && Math.hypot(x, z + 1200) > 118) return z > -895 ? 0 : z > -960 ? 1 : z > -1022 ? 2 : 3;
+  return 4 + Math.floor(((Math.atan2(SINK.z - z, x) / (Math.PI * 2) + 1) % 1) * 8);
+};
+
+function split(g) {
   const p = g.attributes.position.array, n = g.attributes.normal.array, uv = g.attributes.uv.array, idx = g.index.array;
-  const parts = Array.from({ length: count }, () => ({ pos: [], nor: [], uv: [], idx: [], map: new Map() }));
+  const parts = Array.from({ length: MOUNTAIN_PARTS }, () => ({ pos: [], nor: [], uv: [], idx: [], map: new Map() }));
   for (let i = 0; i < idx.length; i += 3) {
-    const a = idx[i] * 3, part = parts[pick(p[a], p[a + 2])];
+    const a = idx[i] * 3, part = parts[pieceAt(p[a], p[a + 2])];
     for (let k = 0; k < 3; k++) {
       const v = idx[i + k];
       let at = part.map.get(v);
@@ -263,7 +308,7 @@ export const startRock = () => {
   const plain = (x, y, z) => smin(wall(x, y, z), smax(Math.hypot(x * 0.92, z - 8) - 29 - y * 0.12, y - PAD_Y, 3), 5);
   const level = (x, y, z) => 1 - smooth(27, 20, Math.hypot(x, z + 2)) * smooth(9, 15, y), rough = (x, y, z) => plain(x, y, z) - bulge(x, y, z, 47) * level(x, y, z);
   const g = carve({
-    min: [-78, -9, -36], max: [80, 104, 92], cell: 2.2, rough, reach: REACH, shade: shadeWith(plain),
+    min: [-78, -9, -36], max: [80, 104, 92], cell: 2.5, rough, reach: REACH, shade: shadeWith(plain),
     fine: (x, y, z, d) => {
       const rock = d - relief(x, y, z, 47, level(x, y, z)) + notch(y);
       // Nothing above the paving, whatever the cliffs do.

@@ -127,12 +127,12 @@ export class SceneryBatches {
     const cell = this.cells.get(key), bounds = item.sphere.clone();
     if (prefab.green) bounds.radius += 12 * scale;
     cell.bounds.union(bounds);
-    const part = { bounds, sphere: item.sphere, items: [] };
+    const part = { bounds, sphere: item.sphere, items: [], near: prefab.near ?? Infinity, lod: prefab.lod ?? Infinity };
     cell.parts.push(part);
-    for (const { geometry, kind } of prefab.meshes) {
+    for (const [i, { geometry, kind }] of prefab.meshes.entries()) {
       const material = surface(kind, true);
       const coarse = prefab.coarse ?? (/^(island|stack|basalt|plateau|arch\d)/.test(prefab.name) ? (kind === 'basalt' ? 1.1 : 3.2) : 0);
-      const far = coarse ? this.batch(simplify(geometry, coarse), material, 1) : null;
+      const far = prefab.far || coarse ? this.batch(prefab.far?.[i] ?? simplify(geometry, coarse), material, 1) : null;
       part.items.push({ kind, full: this.batch(geometry, material, 1), far, data: matrix.elements });
     }
     // A prefab can bring one plain mesh for Low, so a whole piece costs a single small draw there.
@@ -205,7 +205,8 @@ export class SceneryBatches {
       if (!frustum.intersectsSphere(cell.bounds) && (!shadow || !shadow.intersectsSphere(cell.bounds))) continue;
       for (const part of cell.parts) {
         const d = part.sphere.distanceToPoint(eye);
-        if (d > reach) continue;
+        // A map that draws its own far copies on Low says from where with `near`.
+        if (d > reach || (q.light && d > part.near)) continue;
         const visible = frustum.intersectsSphere(part.bounds), cast = !!shadow && shadow.intersectsSphere(part.bounds);
         if (!visible && !cast) continue;
         if (q.light && part.light) {
@@ -228,7 +229,8 @@ export class SceneryBatches {
               if (caster || (visible && frustum.intersectsSphere(bounds))) batch.push(data, caster);
             }
           } else {
-            if (item.far && d > q.lod) batch = item.far;
+            // `lod` is for prefabs too heavy to be drawn whole from far off, or just for their shadow, on any preset.
+            if (item.far && (d > Math.min(q.lod, part.lod * (q.detail ? 1.6 : 1)) || (!visible && part.lod < Infinity))) batch = item.far;
             const caster = cast && item.kind !== 'glow';
             if (visible || caster) batch.push(item.data, caster);
           }
