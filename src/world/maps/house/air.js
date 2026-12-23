@@ -49,7 +49,8 @@ export class Beams {
             sum += c * (0.35 + 3.2 * dust * dust) * smoothstep(0.0, 26.0, l.z) * mix(1.0, 0.45, l.z / vCut.x);
           }
           float mu = dot(d, SUN_DIR), phase = 0.34 + 1.9 * pow(max(mu, 0.0), 3.0) + 0.30 * pow(max(-mu, 0.0), 2.0);
-          gl_FragColor = vec4(sum * step_ * phase * SUN_E * 0.000085 * uPower, 1.0);
+          // Close to the eye it is thin, and it never gets so bright that you cannot see through it.
+          vec3 glow = sum * step_ * phase * SUN_E * 0.000085 * uPower * smoothstep(0.0, 60.0, far); gl_FragColor = vec4(glow / (1.0 + 2.6 * dot(glow, vec3(0.33))), 1.0);
         }`,
     }));
     this.mesh.frustumCulled = false;
@@ -123,7 +124,7 @@ const PAINTING = /* glsl */ `
     c += vec3(1.0, 0.62, 0.30) * (7.0 * smoothstep(0.9975, 0.9990, dot(d, SUN_DIR)) + 1.1 * pow(mu, 220.0));
     // Trees at three depths, each layer darker and crisper than the one behind.
     for (int i = 0; i < 3; i++) {
-      float k = float(i), top = (0.30 - 0.065 * k) * (0.35 + 1.05 * gf(vec2(a * (2.4 + 1.9 * k) + k * 17.0, 1.7 + k))) + 0.02 * gf(vec2(a * 26.0 + k * 5.0, h * 20.0)), soft = 0.040 - 0.010 * k;
+      float k = float(i), top = (0.215 - 0.045 * k) * (0.35 + 1.05 * gf(vec2(a * (2.4 + 1.9 * k) + k * 17.0, 1.7 + k))) + 0.02 * gf(vec2(a * 26.0 + k * 5.0, h * 20.0)), soft = 0.040 - 0.010 * k;
       vec3 leaf = mix(vec3(0.42, 0.40, 0.16), vec3(0.115, 0.165, 0.052), k * 0.5) * (0.55 + 1.0 * gf(vec2(a * 9.0 + k, h * 14.0))); leaf += vec3(1.0, 0.56, 0.20) * pow(mu, 3.0) * (0.46 - 0.13 * k);
       float in_ = smoothstep(top + soft, top - soft, h); c = mix(c, leaf, in_);
       vec2 b = vec2(a * 1.0, h); c += bokeh(b + k * 0.37, 26.0 + 9.0 * k, 0.15, vec3(1.0, 0.74, 0.34)) * in_ * smoothstep(-0.02, 0.05, h) * (0.35 + 1.6 * mu * mu) * 0.8;

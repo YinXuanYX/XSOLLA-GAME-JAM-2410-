@@ -1,3 +1,4 @@
+import { Matrix4 } from 'three';
 import { rng } from '../../../core/noise.js';
 import { M, TAU, V, ngon, pose } from './kit.js';
 
@@ -29,12 +30,15 @@ export function book(k, w, h, d, { tint = null, seed = 0, bands = true } = {}) {
   });
 }
 
+// Stands a book up with its spine to the front.
+const UPRIGHT = new Matrix4().makeBasis(V(0, 0, -1), V(-1, 0, 0), V(0, 1, 0));
+
 // A row of books along x from a to b on a shelf, spines to the front. They lean where there is room.
 export function row(k, a, b, high, deep, seed, { tint = null } = {}) {
   const r = rng(seed); let x = a;
   while (x < b - 1.4) {
     const d = Math.min(b - x, r.range(1.5, 4.6)), h = Math.min(high, high * r.range(0.68, 0.98)), w = Math.min(deep, h * r.range(0.62, 0.78)), lean = b - x - d < 6 && x > a + 8 ? -0.16 : 0;
-    k.within(pose(x + d / 2, 0, deep / 2 - w / 2 - r.range(0.2, 1.4), 0, 0, lean), () => k.within(pose(0, h / 2, 0).multiply(pose(0, 0, 0, 0, Math.PI / 2, 0)).multiply(pose(0, 0, 0, Math.PI / 2, 0, 0)).multiply(pose(-0, 0, 0, 0, 0, 0)), () => k.within(pose(0, 0, 0, 0, 0, Math.PI / 2).multiply(pose(0, -d / 2, 0)), () => book(k, w, h, d, { seed: r(), tint }))));
+    k.within(pose(x + d / 2, 0, deep / 2 - w / 2 - r.range(0.2, 1.4), 0, 0, lean).multiply(UPRIGHT).multiply(pose(0, -d / 2, h / 2)), () => book(k, w, h, d, { seed: r(), tint }));
     x += d + 0.12 + (r() < 0.06 ? r.range(1, 3) : 0);
   }
 }

@@ -1,12 +1,13 @@
 import { Joiner, pack } from './kit.js';
 import * as shell from './shell.js';
+import { HALL_THINGS, STAIR_THINGS } from './passage.js';
 import { LOFT_THINGS } from './toys.js';
 
 // What stands in which room. The race server, the light baker and the game all build from this one list.
 export const ROOMS = {
   loft: [shell.loft, shell.chest, ...LOFT_THINGS],
-  stairs: [shell.stairs],
-  hall: [shell.hall],
+  stairs: [shell.stairs, ...STAIR_THINGS],
+  hall: [shell.hall, ...HALL_THINGS],
   kitchen: [shell.kitchen],
   parlour: [shell.parlour],
   garden: [shell.garden],

@@ -4,7 +4,7 @@ import { LOFT, UP, WELL } from './plan.js';
 import { BEECH, BLUE, CARD, GREEN, IVORY, ORANGE, PAINTS, RED, ROSE, TEAL, YELLOW, baluster, carton, newel, pencil, pile, row, shelves, wood } from './things.js';
 
 // Everything that stands in the loft. It belongs to somebody who has better things to do than tidy up.
-const paint = (k, tint, seed = 0) => k.use(M.WOOD, { tint, gloss: 0.4, seed, density: 2 });
+const paint = (k, tint, seed = 0) => k.use(M.WOOD, { tint, gloss: tint === BEECH ? 0.4 : 0.55, seed, size: tint === BEECH ? 0 : 1, density: 2 });
 
 // ---- the castle ----
 

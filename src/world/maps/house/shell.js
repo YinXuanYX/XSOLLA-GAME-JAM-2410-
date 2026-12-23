@@ -69,7 +69,7 @@ export function sash(k, w) {
   const set = w.kind === 'roof' ? 5 : 7;
   k.at(w.at[0] + out.x * set, w.at[1] + out.y * set, w.at[2] + out.z * set, yaw, () => {
     const lean = w.kind === 'roof' ? Math.asin(out.y) : 0;
-    k.within(tilt(-lean), () => {
+    k.within(tilt(lean), () => {
       const a = w.w / 2, b = w.h / 2, bar = w.kind === 'roof' ? 1.4 : 1.1;
       k.ghost(() => k.face([-a, -b, 0], [a, -b, 0], [a, b, 0], [-a, b, 0]));
       if (!k.full) return;

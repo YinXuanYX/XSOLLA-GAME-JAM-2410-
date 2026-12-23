@@ -38,7 +38,11 @@ vec4 boards(vec2 uv) {
   float nail = min(length(vec2(side - 0.16, end - 0.22)), 9.0), head = smoothstep(0.050, 0.036, nail); c = mix(c, 0.30, head);
   return pack(vec3(c) * mix(vec3(1.06, 1.0, 0.92), vec3(0.96, 1.0, 1.05), h1(id * 1.9)), 0.62 * smoothstep(0.0, 0.06, gap) + 0.12 * g.x + 0.10 * g.y + 0.12 * h1(id) - 0.10 * head);
 }
-vec4 wood(vec2 uv) { vec2 g = grain(uv, 3.0, 3.0); float pores = fbm(uv * vec2(180.0, 9.0), vec2(180.0, 9.0), 2), wide = fbm(uv * vec2(3.0, 2.0), vec2(3.0, 2.0), 3); float c = (0.82 + 0.26 * g.x) * (1.0 + 0.32 * g.y) * (1.0 + 0.35 * wide) * (1.0 - 0.30 * smoothstep(0.16, 0.42, pores)); return pack(vec3(c) * vec3(1.02, 1.0, 0.96), 0.55 + 0.2 * g.x - 0.4 * smoothstep(0.16, 0.42, pores)); }
+vec4 wood(vec2 uv) {
+  // Long quiet figure, fine lines that follow it, and pores.
+  float bend = fbm(uv * vec2(2.0, 2.0), vec2(2.0), 3), x = uv.x + bend * 0.055, lines = fbm(vec2(x * 90.0, uv.y * 3.0), vec2(90.0, 3.0), 3), broad = fbm(vec2(x * 12.0, uv.y * 2.0), vec2(12.0, 2.0), 3), pores = fbm(vec2(x * 220.0, uv.y * 14.0), vec2(220.0, 14.0), 2), cloud = fbm(uv * 3.0, vec2(3.0), 3);
+  float open = smoothstep(0.14, 0.40, pores), c = (1.0 + 0.30 * broad) * (1.0 + 0.34 * lines) * (1.0 + 0.16 * cloud) * (1.0 - 0.24 * open); return pack(vec3(c) * mix(vec3(1.04, 1.0, 0.94), vec3(0.97, 1.0, 1.04), 0.5 + broad), 0.62 + 0.25 * lines - 0.5 * open);
+}
 vec4 plaster(vec2 uv) { float roll = fbm(uv * 34.0, vec2(34.0), 3), broad = fbm(uv * 3.0, vec2(3.0), 4), hair = line(gn(uv * vec2(5.0, 60.0), vec2(5.0, 60.0)), 0.05); return pack(vec3(1.0 + broad * 0.07 + roll * 0.04 - hair * 0.015), 0.5 + roll * 0.5 + broad * 0.3); }
 // Threads over and under each other.
 vec4 weave(vec2 uv) { vec2 n = vec2(72.0), p = uv * n, i = floor(p), f = fract(p) - 0.5; float over = mod(i.x + i.y, 2.0), a = sqrt(max(0.0, 0.25 - f.x * f.x)) * 2.0 * (0.62 + 0.38 * cos(f.y * PI)), b = sqrt(max(0.0, 0.25 - f.y * f.y)) * 2.0 * (0.62 + 0.38 * cos(f.x * PI)), top = over > 0.5 ? a : b, low = (over > 0.5 ? b : a) * 0.45, h = max(top, low); float yarn = over > 0.5 ? h1(i.x * 3.1) : h1(i.y * 5.3 + 40.0), fuzz = fbm(uv * 150.0, vec2(150.0), 2); return pack(vec3((0.50 + 0.58 * h) * (0.86 + 0.26 * yarn) * (1.0 + 0.3 * fuzz)), h * 0.9 + fuzz * 0.2); }

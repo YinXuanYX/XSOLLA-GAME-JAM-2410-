@@ -47,7 +47,7 @@ const BODY = /* glsl */ `
   float layer = ${L.smooth}.0, deep = 0.03; vec2 span = vec2(50.0); rough = 0.6;
   if (kind == ${M.PAINT}) { layer = ${L.plaster}.0; span = vec2(42.0); deep = 0.07; rough = mix(0.90, 0.30, polish); }
   else if (kind == ${M.BOARDS}) { layer = ${L.boards}.0; span = vec2(size * 8.0, size * 32.0); deep = 0.42; rough = mix(0.72, 0.17, polish); }
-  else if (kind == ${M.WOOD}) { layer = ${L.wood}.0; span = vec2(34.0, 120.0); s += seed * vec2(97.0, 311.0); deep = 0.07; rough = mix(0.76, 0.20, polish); }
+  else if (kind == ${M.WOOD}) { layer = ${L.wood}.0; span = vec2(34.0, 120.0); s += seed * vec2(97.0, 311.0); deep = 0.05; rough = mix(0.76, 0.20, polish); }
   else if (kind == ${M.CLOTH}) { layer = size > 0.5 ? ${L.gingham}.0 : ${L.weave}.0; span = vec2(size > 0.5 ? 26.0 : 15.0); deep = 0.12; rough = 0.94; }
   else if (kind == ${M.RUG}) { layer = size > 1.5 ? ${L.runner}.0 : size > 0.5 ? ${L.rug}.0 : ${L.wool}.0; span = vec2(size > 0.5 ? 1.0 : 30.0); deep = 0.30; rough = 0.98; }
   else if (kind == ${M.PAPER}) { layer = ${L.paper}.0; span = vec2(40.0); s += seed * 53.0; deep = 0.04; rough = mix(0.90, 0.42, polish); }
@@ -60,6 +60,8 @@ const BODY = /* glsl */ `
   else if (kind == ${M.PANEL}) { layer = size > 100.0 ? ${L.wallpaper}.0 : ${L.plaster}.0; span = vec2(size > 100.0 ? 62.0 : 42.0); deep = size > 100.0 ? 0.06 : 0.05; rough = mix(0.90, 0.34, polish); }
   else if (kind == ${M.BRICK}) { layer = ${L.brick}.0; span = vec2(72.0); deep = 0.9; rough = 0.95; }
   vec4 t = texture(tStuff, vec3(s / span, layer)); vec3 share = t.rgb * t.rgb * ${MOST.toFixed(1)}; col = tint * share;
+  // Under a coat of paint the grain hardly shows.
+  if (kind == ${M.WOOD} && size > 0.5) col = tint * mix(vec3(1.0), share, 0.28);
   float fine = 1.0 - smoothstep(0.02, 0.10, spot); vec4 grain = texture2D(tDetail, s * 0.19), broad = texture2D(tDetail, vS * 0.0063 + seed);
   // Up close the pictures run out of detail, so a finer grain takes over.
   col *= 1.0 + (grain.b - 0.5) * 0.24 * fine * (kind == ${M.LACQUER} || kind == ${M.GLOSS} || kind == ${M.METAL} ? 0.15 : 1.0);
@@ -78,7 +80,7 @@ const BODY = /* glsl */ `
     if (kind == ${M.PANEL} || kind == ${M.TILE} || kind == ${M.STONE}) here = rise(kind, vS, size, span, layer, deep), s = vS;
     slope = (du * (rise(kind, s + vec2(e, 0.0), size, span, layer, deep) - here) + dv * (rise(kind, s + vec2(0.0, e), size, span, layer, deep) - here)) / e * smoothstep(1.6, 0.25, spot);
   }
-  vec4 lit = texture2D(tBaked, vLight); vec3 around = lit.rgb * lit.rgb * ${RANGE.toFixed(1)}; gBaked = lit.a; gStain = throughGlass(vW, SUN_DIR, 0.5);
+  vec4 lit = texture2D(tBaked, vLight); vec3 around = lit.rgb * lit.rgb * ${RANGE.toFixed(1)}; around /= 1.0 + 0.22 * max(0.0, dot(around, vec3(0.33)) - 1.6); gBaked = lit.a; gStain = throughGlass(vW, SUN_DIR, 0.5);
   // Relief catches light from the side it leans to. The picture only knows the flat face, so its slopes are shaded by hand.
   around *= 1.0 - 0.30 * clamp(dot(slope, vec3(0.3, 0.7, 0.5)), -0.8, 0.8); gShut = clamp(dot(around, vec3(0.33)) * 0.9, 0.0, 1.6);
   if (kind != ${M.GLOW}) glow += col * (1.0 - metal) * around / 3.14159265;`;

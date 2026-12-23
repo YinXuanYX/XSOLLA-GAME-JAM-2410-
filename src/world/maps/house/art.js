@@ -1,9 +1,9 @@
 import * as THREE from 'three';
+import { DRAWINGS } from './art.names.js';
 
 // What hangs in the frames and lies on the rug: a sheet of sixteen pictures. The first nine are the other maps of the
 // game, the rest somebody drew with crayons.
 const CELL = 256, SIDE = 4, MAPS = [1, 2, 3, 5, 6, 7, 8, 9];
-export const DRAWINGS = { house: 10, flyer: 11, cat: 12, rocket: 13, note: 14 };
 
 // A crayon goes over the paper a few times and never quite in the same place.
 function crayon(g, colour, wide, points, { closed = false, times = 3 } = {}) {
