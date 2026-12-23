@@ -21,7 +21,7 @@ export async function rig({ phases = {}, delay = 0, jitter = 0 } = {}) {
     const b = net.connect(PORT, '127.0.0.1');
     for (const [from, to] of [[a, b], [b, a]]) {
       let at = 0;
-      from.on('data', (d) => { at = Math.max(at, Date.now() + line.delay + Math.random() * line.jitter); setTimeout(() => !line.dead && !to.destroyed && to.write(d), at - Date.now()); });
+      from.on('data', (d) => { at = Math.max(at, Date.now() + line.delay + Math.random() * line.jitter); setTimeout(() => !line.dead && !to.destroyed && to.write(d), Math.max(0, at - Date.now())); });
       from.on('close', () => to.destroy()); from.on('error', () => to.destroy());
     }
     line.sockets.add(a);
