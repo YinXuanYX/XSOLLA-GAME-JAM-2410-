@@ -617,7 +617,7 @@ test('signing out gives the same result wherever it was cut off', async () => {
 
 test('erasing the account leaves the times in this browser', async () => {
   for (const cut of [false, true]) {
-    const { server, browser, clock } = world(), home = browser(), tab = home.open();
+    const { server, browser, clock } = world(), home = browser(), tab = home.open(), other = home.open();
     tab.profile.change({ name: 'Ana' });
     await tab.fly(LAP, 40);
     await home.google('ana');
@@ -625,7 +625,7 @@ test('erasing the account leaves the times in this browser', async () => {
     assert.equal(await tab.account.erase(), !cut);
     await clock.pass(5000);
     assert.equal(server.people.size, 0);
-    assert.deepEqual([says(tab), tab.profile.name, tab.best()], [{ state: 'out', why: null, id: null }, 'Ana', { 1: 40 }]);
+    for (const each of [tab, other]) assert.deepEqual([says(each), each.profile.name, each.best()], [{ state: 'out', why: null, id: null }, 'Ana', { 1: 40 }]);
   }
   const { server, browser } = world(), home = browser(), tab = home.open();
   await home.google('ana');
@@ -672,18 +672,22 @@ test('signing in again right after leaving without a connection ends the old ses
 });
 
 test('signing in while the last session is still being ended does not end the new one', async () => {
-  const { server, browser } = world(), shared = browser(), tab = shared.open();
-  await shared.google('ana');
-  let release;
-  server.hold = new Promise((r) => { release = r; });
-  tab.save.submit(LAP, 35, [], GHOST);
-  const left = tab.account.signOut();
-  await rest();
-  const back = shared.google('ana');
-  release();
-  server.hold = null;
-  await left; await back; await rest();
-  assert.deepEqual([tab.account.state, server.alive(shared.jar), tab.best()], ['in', true, { 1: 35 }]);
+  for (const waitsAt of ['GET /api/me', 'POST /api/runs']) {
+    const { server, browser } = world(), shared = browser(), tab = shared.open();
+    await shared.google('ana');
+    let release;
+    const hold = () => { server.hold = new Promise((r) => { release = r; }); };
+    hold();
+    tab.save.submit(LAP, 35, [], GHOST);
+    const left = tab.account.signOut();
+    await rest();
+    while (server.log.at(-1) !== waitsAt) { const go = release; hold(); go(); await rest(); }
+    const back = shared.google('ana');
+    release();
+    server.hold = null;
+    await left; await back; await rest();
+    assert.deepEqual([tab.account.state, server.alive(shared.jar), tab.best(), server.runs('ana')], ['in', true, { 1: 35 }, { 1: 35 }], waitsAt);
+  }
 });
 
 test('a run flown on one player’s page does not go to whoever turns out to be signed in', async () => {
