@@ -2,175 +2,241 @@ import * as THREE from 'three';
 import { ATMOS } from '../../../render/atmosphere.js';
 import { surface } from '../../../render/surfaces.js';
 import { prefab } from '../../prefabs.js';
-import { noise3 } from '../../setpieces/util.js';
+import { noise3, rng } from '../../setpieces/util.js';
 import { SHOALS } from './bay.js';
 import { AREA, sampleChart } from './chart.js';
-import { leafSheet } from './leaves.js';
-import { PLANT_NAMES, plantGeometry } from './plants.js';
-import { clamp, smooth } from './sdf.js';
+import { spots } from './distance.js';
+import { grow } from './jungle.js';
+import { FAR } from './karst.js';
+import { AIR, leafMaterial, rockMaterial } from './paint.js';
+import { clamp, coarsen, smooth } from './sdf.js';
 import { smallTile } from './tiles.js';
 
-// Low and Ultra Low. Nothing here is uploaded twice, sorted or measured while you fly: the sea carries its depth,
-// foam, shade and sky in its corners, and plants are baked into one mesh per stretch of the bay.
-const BAND = 260;
+// Low and Ultra Low. The sea is a handful of big triangles that read depth, shore and light from one small picture of the
+// bay. Plants are solid clumps, merged by stretch. Rock further off than FAR is drawn from one merged, crude copy.
+const BAND = 150;
 const bandOf = (z) => Math.floor(-z / BAND);
 
 const SEA_VERT = /* glsl */ `
-attribute vec4 aSea; attribute float aReef; varying vec3 vBelow, vW; varying vec4 vInfo; varying float vHaze;
-uniform vec3 uSunCol, uHorizon, uMid, uFogParams, uRange;
-void main() {
-  float depth = aSea.x * 40.0, sun = mix(0.45, 1.0, aSea.z), sky = aSea.w;
-  vec3 ground = mix(vec3(0.86, 0.76, 0.55), vec3(0.17, 0.19, 0.11), aReef), deep = mix(vec3(0.022, 0.285, 0.330), vec3(0.004, 0.085, 0.165), 1.0 - exp(-depth * 0.085));
-  vBelow = ground * sun * exp(-vec3(0.235, 0.040, 0.030) * depth * 1.9) + deep * (uHorizon * 0.42 + uSunCol * 0.115 * sun) * (1.0 - exp(-depth * 0.17));
-  vBelow = mix(vec3(0.0, 0.17, 0.19) * (0.5 + exp(-depth * 0.2)), vBelow, mix(0.18, 1.0, sky));
-  vInfo = vec4(aSea.y * 16.0, sun, sky, exp(-depth * 0.28)); vW = vec3(position.x, 0.0, position.y);
-  float d = distance(cameraPosition, vW); vHaze = mix(min(0.80, d * uFogParams.x * 0.78), 1.0, smoothstep(uRange.x, uRange.y, d));
-  gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
-}`;
-// Two reads of one tile: slopes in RG, foam lace in B, caustic light in A.
+varying vec4 vP; ${AIR}
+void main() { vP = vec4(position, air(position)); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`;
+// uBay: R depth (root), G metres to the shore / 16, B light (under 0.3 in the cave), A reef and weed.
+// tTile: slopes in RG, foam lace in B, caustic light in A.
 const SEA_FRAG = /* glsl */ `
-varying vec3 vBelow, vW; varying vec4 vInfo; varying float vHaze;
-uniform sampler2D tTile; uniform vec3 uClock, uSunDir, uSunCol, uHorizon, uMid;
+varying vec4 vP; uniform vec4 uArea;
+uniform sampler2D tTile, tBay; uniform vec3 uClock, uSunDir, uSunCol, uHorizon, uMid;
 void main() {
-  float t = uClock.x; vec2 p = vW.xz;
-  vec4 a = texture2D(tTile, p * 0.0187 + vec2(t * 0.011, t * 0.006)), b = texture2D(tTile, mat2(0.602, -0.799, 0.799, 0.602) * p * 0.079 - vec2(t * 0.020, t * 0.017));
-  vec2 m = (a.xy + b.xy - 1.0) * 0.46;
-  vec3 N = normalize(vec3(-m.x, 1.0, -m.y)), dir = normalize(vW - cameraPosition), R = reflect(dir, N);
-  float graze = 1.0 - max(dot(N, -dir), 0.0), f = 0.03 + 0.62 * graze * graze * graze * graze;
-  vec3 c = mix(vBelow * (0.82 + (a.a + b.a) * 0.75 * vInfo.w), mix(uHorizon, uMid, min(1.0, abs(R.y) * 2.2)) * mix(0.10, 1.0, vInfo.z), f);
+  float t = uClock.x; vec2 p = vP.xz; vec3 dir = normalize(vP.xyz - cameraPosition);
+  vec4 bay = texture2D(tBay, (p - uArea.xy) * uArea.zw);
+  float depth = bay.r * bay.r * 40.0, shore = bay.g * 16.0, sky = min(1.0, bay.b * 3.33), sun = mix(0.42, 1.0, max(0.0, bay.b - 0.3) * 1.43);
+  vec4 a = texture2D(tTile, (p + sin(p.yx * 0.021 + t * 0.10) * 5.0) * 0.031 + vec2(t * 0.013, t * 0.009));
+  vec2 m = (a.xy - 0.5) * mix(0.34, 0.60, bay.r);
+  vec3 N = normalize(vec3(-m.x, 1.0, -m.y)), R = reflect(dir, N);
+  float graze = 1.0 - max(dot(N, -dir), 0.0), f = 0.02 + 0.66 * graze * graze * graze * graze;
+  // Sand, reef or weed seen through more and more water.
+  vec3 ground = mix(vec3(0.84, 0.75, 0.56), vec3(0.105, 0.135, 0.075), bay.a) * (0.72 + a.a * 1.5 * exp(-depth * 0.22));
+  vec3 c = ground * sun * exp(-vec3(0.34, 0.052, 0.040) * depth * 1.7) + mix(vec3(0.010, 0.44, 0.46), vec3(0.004, 0.115, 0.250), 1.0 - exp(-depth * 0.105)) * (0.45 + 0.55 * sun) * (1.0 - exp(-depth * 0.30));
+  c = mix(vec3(0.0, 0.17, 0.19) * (0.4 + exp(-depth * 0.2)), c, mix(0.12, 1.0, sky));
+  c = mix(c, mix(uHorizon * 0.92, uMid * 0.80, min(1.0, abs(R.y) * 2.4)) * mix(0.10, 1.0, sky), f);
   float glint = max(dot(R, uSunDir), 0.0); glint *= glint; glint *= glint; glint *= glint; glint *= glint; glint *= glint; glint *= glint;
-  c += uSunCol * glint * 0.42 * vInfo.y * vInfo.z;
-  float lace = a.b * 0.8 + b.b * 0.7, edge = vInfo.x + sin(t * 0.6 + p.x * 0.03 + p.y * 0.02) * 0.5;
-  float foam = smoothstep(2.4, 0.2, edge) * (0.35 + lace) + smoothstep(1.3, 0.0, abs(edge - 4.0)) * lace * 0.75;
-  c = mix(c, vec3(0.92, 0.96, 0.97) * vInfo.y * mix(0.3, 1.0, vInfo.z), min(0.9, foam));
-  gl_FragColor = vec4(mix(c, uHorizon, vHaze), 1.0);
+  c += uSunCol * glint * 0.55 * sun * sky;
+  float edge = shore + sin(t * 0.6 + p.x * 0.05 + p.y * 0.04) * 0.55;
+  float foam = smoothstep(1.9, 0.1, edge) * (0.30 + a.b) + smoothstep(1.1, 0.0, abs(edge - 3.6)) * a.b * 0.8;
+  c = mix(c, vec3(0.93, 0.97, 0.98) * sun * mix(0.3, 1.0, sky), min(0.9, foam));
+  gl_FragColor = vec4(mix(c, uHorizon, vP.w), 1.0);
 }`;
 
-function sea(chart, lit) {
-  const X0 = AREA[0], Z0 = AREA[1], bands = new Map(), at = (list, x, z) => sampleChart(chart, list, x, z);
-  const corner = (band, x, z) => {
-    const key = x * 8192 + z;
-    let id = band.ids.get(key);
-    if (id !== undefined) return id;
-    id = band.pos.length / 3;
-    band.ids.set(key, id);
-    const depth = Math.max(0, -at(chart.depth, x, z)), rock = at(chart.shore, x, z), sun = at(lit.sun, x, z), sky = at(lit.sky, x, z);
-    // The beach counts as a shore too: foam follows the line where the sand comes up.
-    const beach = depth * 5;
-    band.pos.push(x, z, 0);
-    band.sea.push(clamp(depth / 40) * 255, clamp(Math.min(rock, beach) / 16) * 255, sun * 255, sky * 255);
-    band.reef.push(smooth(0.02, 0.24, noise3(x * 0.021, 3, z * 0.021) + 0.5 * noise3(x * 0.06, 9, z * 0.06)) * smooth(1.6, 3.4, depth) * smooth(19, 8, depth) * 220);
-    return id;
-  };
-  const cell = (x, z, size) => {
-    const cx = x + size / 2, cz = z + size / 2, rock = at(chart.shore, cx, cz) - size * 0.72, depth = at(chart.depth, cx, cz);
-    const d = [[x, z], [x + size, z], [x, z + size], [x + size, z + size]].map(([a, b]) => at(chart.depth, a, b)), swing = Math.max(depth, ...d) - Math.min(depth, ...d), beach = Math.max(depth, ...d) > -1.5;
-    if (size > 7 && (rock < 5 || beach || (size > 14 && swing > 4.5) || (size > 28 && (swing > 1.5 || rock < 60))) || (size > 3.6 && rock < 1.5 && rock > -size * 1.5)) {
-      const h = size / 2;
-      for (const [a, b] of [[0, 0], [h, 0], [0, h], [h, h]]) cell(x + a, z + b, h);
-      return;
-    }
-    if (Math.min(depth, ...d) > 1.3) return;
-    const key = Math.floor(bandOf(cz) / 2);
-    if (!bands.has(key)) bands.set(key, { pos: [], sea: [], reef: [], idx: [], ids: new Map() });
-    const band = bands.get(key), a = corner(band, x, z), b = corner(band, x + size, z), c = corner(band, x, z + size), e = corner(band, x + size, z + size);
-    band.idx.push(a, c, b, b, c, e);
-  };
-  for (let z = 0; z < 3584; z += 112) for (let x = 0; x < 784; x += 112) cell(X0 + 24 + x, Z0 + z, 112);
-  // Open sea out to the horizon.
-  const far = { pos: [], sea: [], reef: [], idx: [], ids: new Map() }, L = X0 + 24, R = L + 784, T = Z0, B = Z0 + 3584, E = 7000;
-  for (const [x0, z0, x1, z1] of [[-E, -E - 2000, E, T], [-E, B, E, E], [-E, T, L, B], [R, T, E, B]]) { const n = far.pos.length / 3; far.pos.push(x0, z0, 0, x1, z0, 0, x0, z1, 0, x1, z1, 0); for (let i = 0; i < 4; i++) { far.sea.push(160, 255, 255, 255); far.reef.push(0); } far.idx.push(n, n + 2, n + 1, n + 1, n + 2, n + 3); }
-  bands.set('far', far);
-  return bands;
+function bayTexture(chart, lit) {
+  const { nx, nz, depth, shore } = chart, out = new Uint8Array(nx * nz * 4);
+  for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+    const c = k * nx + i, x = AREA[0] + (i + 0.5) / nx / AREA[2], z = AREA[1] + (k + 0.5) / nz / AREA[3], rim = Math.min(i, k, nx - 1 - i, nz - 1 - k), out1 = smooth(14, 1, rim), deep = Math.max(0, -depth[c]);
+    const patch = smooth(0.02, 0.30, noise3(x * 0.021, 3, z * 0.021) + 0.6 * noise3(x * 0.066, 9, z * 0.066)) * smooth(1.2, 3.0, deep) * smooth(24, 9, deep);
+    const sun = lit.sky[c] > 0.98 ? 0.3 + 0.7 * lit.sun[c] : 0.3 * lit.sky[c];
+    out.set([Math.sqrt(clamp((deep + (30 - deep) * out1) / 40)) * 255, clamp(Math.min(shore[c], deep * 3.2) / 16 + out1) * 255, (sun + (1 - sun) * out1) * 255, patch * (1 - out1) * 255], c * 4);
+  }
+  const t = new THREE.DataTexture(out, nx, nz, THREE.RGBAFormat);
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
 }
+
+// A crude copy of a rock and how overgrown each corner of it is.
+const crudes = new Map();
+function crude(name, box) {
+  const key = `${name}/${box}`;
+  if (crudes.has(key)) return crudes.get(key);
+  const p = prefab(name), g = coarsen(p.geometry, box), area = new Float32Array(g.uv.length / 2);
+  for (const [kind, { elements: e }] of grow(p, p.bare)) { const at = g.where(e[12], e[13], e[14]); if (at !== undefined) area[at] += (kind.startsWith('tree') ? 14 : kind === 'root' ? 0 : 3) * e[0] ** 2 + 2; }
+  g.green = area.map((v, i) => (g.position[i * 3 + 1] < 5 ? 0 : clamp(Math.max((v / (box * box)) * 0.95, smooth(0.22, 0.6, g.normal[i * 3 + 1]) * 0.85))));
+  crudes.set(key, g);
+  return g;
+}
+
+const LUMPS = [];
+function lumps() {
+  if (LUMPS.length) return LUMPS;
+  const r = rng(91), g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position, dirs = [], idx = [];
+  for (let i = 0; i < p.count; i++) {
+    const d = [p.getX(i), p.getY(i), p.getZ(i)];
+    let at = dirs.findIndex((q) => Math.hypot(q[0] - d[0], q[1] - d[1], q[2] - d[2]) < 0.01);
+    if (at < 0) { at = dirs.length; dirs.push(d); }
+    idx.push(at);
+  }
+  for (let k = 0; k < 7; k++) LUMPS.push({ pts: dirs.map((d) => { const s = 0.78 + 0.44 * r(); return [d[0] * s, (d[1] < -0.5 ? -0.42 : d[1]) * s, d[2] * s]; }), idx });
+  return LUMPS;
+}
+
+// Joins plants that grow together into one clump each. `box` is how much ground a clump may cover.
+function clumps(plants, box) {
+  const cells = new Map(), out = [];
+  for (const [kind, e] of plants) {
+    if (/^(palm|root)/.test(kind)) continue;
+    const tree = kind.startsWith('tree'), size = Math.hypot(e[0], e[1], e[2]), k = tree ? box * 1.15 : box, key = `${tree}${Math.floor(e[12] / k)},${Math.floor(e[13] / k)},${Math.floor(e[14] / k)}`;
+    let c = cells.get(key);
+    if (!c) cells.set(key, (c = { x: 0, y: 0, z: 0, n: 0, area: 0, tree, size: 0 }));
+    const r = tree ? 3.7 * size : kind === 'vine' ? 0.7 : /bush/.test(kind) ? 1.65 * size : 1.2 * size;
+    c.x += e[12]; c.y += e[13]; c.z += e[14]; c.n++; c.area += r * r; c.size += size;
+  }
+  for (const c of cells.values()) {
+    const r = Math.min(box * 0.78, Math.sqrt(c.area) * (c.tree ? 0.95 : 0.80));
+    if (r < box * 0.27) continue;
+    out.push({ x: c.x / c.n, y: c.y / c.n, z: c.z / c.n, r, tree: c.tree, size: c.size / c.n });
+  }
+  // Big ones first, so a stretch far away can stop halfway.
+  return out.sort((a, b) => b.r + (b.tree ? 3 : 0) - a.r - (a.tree ? 3 : 0));
+}
+
+// Fills typed buffers for a mesh of clumps and palms.
+class Leaves {
+  constructor() { this.at = []; this.off = []; this.nor = []; this.paint = []; this.idx = []; }
+  corner(o, x, y, z, nx, ny, nz, paint) { this.at.push(o[0], o[1], o[2]); this.off.push(clamp(x / 16, -1, 1) * 32767, clamp(y / 16, -1, 1) * 32767, clamp(z / 16, -1, 1) * 32767, 0); this.nor.push(nx * 127, ny * 127, nz * 127, 0); this.paint.push(...paint.map((v) => clamp(v) * 255)); return this.at.length / 3 - 1; }
+  lump(o, cx, cy, cz, r, flat, seed, hue) {
+    const { pts, idx } = lumps()[Math.floor(seed * 6.99)], turn = seed * 40, c = Math.cos(turn), s = Math.sin(turn), first = this.at.length / 3;
+    for (const [a, b, d] of pts) {
+      const x = a * c - d * s, z = a * s + d * c, l = Math.hypot(x, b + 0.45, z);
+      this.corner(o, cx + x * r, cy + b * r * flat, cz + z * r, x / l, (b + 0.45) / l, z / l, [0.42 + 0.58 * smooth(-0.6, 0.8, b), hue, seed, 0]);
+    }
+    for (const i of idx) this.idx.push(first + i);
+  }
+  stem(o, top, wide, seed) {
+    const first = this.at.length / 3;
+    for (const [q, w] of [[[0, -0.6, 0], wide * 1.5], [top, wide]]) for (let k = 0; k < 3; k++) { const a = k * 2.094, x = Math.cos(a), z = Math.sin(a); this.corner(o, q[0] + x * w, q[1], q[2] + z * w, x, 0, z, [0.8, 0.5, seed, 1]); }
+    for (let k = 0; k < 3; k++) { const a = first + k, b = first + (k + 1) % 3; this.idx.push(a, a + 3, b, b, a + 3, b + 3); }
+  }
+  // Feathered fronds, cut from triangles.
+  palm(o, tall, size, seed) {
+    const lean = 1.8 * size, a0 = seed * 6.28, top = [Math.cos(a0) * lean, tall, Math.sin(a0) * lean];
+    this.stem(o, top, 0.16 * size, seed);
+    for (let i = 0; i < 8; i++) {
+      const a = a0 + i * 0.785 + (i % 2) * 0.2, long = (3.6 + 0.9 * ((i * 0.37) % 1)) * size, rise = i % 2 ? 0.75 : 0.25, dx = Math.cos(a), dz = Math.sin(a), at = (s, side, w) => [top[0] + dx * long * s * 0.92 - dz * side * w, top[1] + long * (rise * s - 1.05 * s * s) - Math.abs(side) * w * 0.35, top[2] + dz * long * s * 0.92 + dx * side * w];
+      const put = (s, side, w) => this.corner(o, ...at(s, side, w), dx * 0.35 * s, 0.94, dz * 0.35 * s, [0.72 + 0.28 * s, 0.7, 0.55 + 0.35 * seed, 0]), spine = [0.02, 0.25, 0.5, 0.75, 1].map((s) => put(s, 0, 0));
+      for (let k = 0; k < 4; k++) for (const side of [-1, 1]) this.idx.push(spine[k], spine[k + 1], put((k + 1.35) / 4.4, side, size * [0.75, 0.95, 0.80, 0.45][k]));
+    }
+  }
+  build() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.at, 3)); g.setAttribute('aOff', new THREE.BufferAttribute(Int16Array.from(this.off), 4, true));
+    g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(this.nor), 4, true)); g.setAttribute('aPaint', new THREE.BufferAttribute(Uint8Array.from(this.paint), 4, true));
+    g.setIndex(this.idx);
+    return g;
+  }
+}
+const chance = (e, k = 1) => Math.abs(Math.sin(e[12] * 12.99 * k + e[13] * 39.4 + e[14] * 78.2) * 43758.5) % 1;
 
 export class Lite {
   constructor(level, chart, lit, plants) {
     this.root = new THREE.Group();
     this.fx = new THREE.Group();
     this.owned = [];
-    const water = this.water = new THREE.ShaderMaterial({ uniforms: { ...ATMOS, tTile: { value: smallTile() } }, vertexShader: SEA_VERT, fragmentShader: SEA_FRAG });
     this.bands = [];
-    for (const [key, b] of sea(chart, lit)) {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
-      g.setAttribute('aSea', new THREE.BufferAttribute(Uint8Array.from(b.sea), 4, true));
-      g.setAttribute('aReef', new THREE.BufferAttribute(Uint8Array.from(b.reef), 1, true));
-      g.setIndex(b.idx);
-      this.#add(this.fx, g, water, key === 'far' ? null : [key * 2, key * 2 + 1], -20);
-    }
-    // Dry sand, straight from the collision mesh.
+    this.water = new THREE.ShaderMaterial({ uniforms: { ...ATMOS, tTile: { value: smallTile() }, tBay: { value: bayTexture(chart, lit) }, uArea: { value: new THREE.Vector4(...AREA) } }, vertexShader: SEA_VERT, fragmentShader: SEA_FRAG });
+    const sea = new THREE.PlaneGeometry(13000, 13000, 20, 20).rotateX(-Math.PI / 2).translate(0, 0, -1500);
+    this.#add(this.fx, sea, this.water, null, -20);
+    // Dry sand, straight from the collision mesh, with the shade of the rocks on it.
     SHOALS.forEach(([, z0, , z1], i) => {
-      const g = prefab(`shoal${i}`).geometry.clone(), from = bandOf(z1), to = bandOf(z0);
-      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2).fill(1), 2));
+      const g = prefab(`shoal${i}`).geometry.clone(), p = g.attributes.position, uv = new Float32Array(p.count * 2);
+      for (let k = 0; k < p.count; k++) uv[k * 2] = sampleChart(chart, lit.sun, p.getX(k), p.getZ(k));
+      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      const from = bandOf(z1), to = bandOf(z0);
       this.#add(this.root, g, surface('seabed'), Array.from({ length: to - from + 1 }, (_, k) => from + k));
     });
-    this.leaves = leafMaterial(leafSheet(512));
+    this.leaves = leafMaterial(FAR + 20);
+    this.rock = rockMaterial(true);
     this.#plant(plants);
+    this.#bay(level);
   }
 
   #add(parent, geometry, material, bands = null, order = 0) {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.matrixAutoUpdate = false;
-    mesh.frustumCulled = Boolean(bands);
+    mesh.frustumCulled = parent === this.root;
     mesh.renderOrder = order;
-    if (bands) { geometry.computeBoundingSphere(); if (geometry.attributes.aSea) { const s = geometry.boundingSphere, { x, y } = s.center; s.center.set(x, 0, y); } this.bands.push({ mesh, bands }); }
+    if (bands) this.bands.push({ mesh, bands });
+    geometry.computeBoundingSphere();
     parent.add(mesh);
     this.owned.push(geometry);
     return mesh;
   }
 
-  // One in four plants, a size up, merged by stretch.
   #plant(plants) {
-    const kinds = PLANT_NAMES.map((name) => plantGeometry(name, true)), bands = new Map(), n = new THREE.Matrix3(), m = new THREE.Matrix4(), v = new THREE.Vector3();
-    const chosen = plants.filter(([name], i) => (i * 7) % 20 < (/^tree|^palm/.test(name) ? 5 : name === 'root' || name === 'fern' ? 0 : 2));
-    for (const [name, e] of chosen) { const k = bandOf(e[14]); if (!bands.has(k)) bands.set(k, { list: [], verts: 0, index: 0 }); const b = bands.get(k), g = kinds[PLANT_NAMES.indexOf(name)]; b.list.push([g, e]); b.verts += g.attributes.position.count; b.index += g.index.count; }
-    for (const [key, { list, verts, index }] of bands) {
-      const pos = new Float32Array(verts * 3), nor = new Int8Array(verts * 4), uv = new Uint16Array(verts * 2), leaf = new Uint8Array(verts * 4), idx = new Uint32Array(index);
-      let at = 0, i0 = 0;
-      for (const [g, e] of list) {
-        const { position: p, normal: q, uv: w, aLeaf: l } = g.attributes, seed = Math.abs(Math.sin(e[12] * 12.99 + e[13] * 39.4 + e[14] * 78.2) * 43758.5) % 1;
-        n.getNormalMatrix(m.fromArray(e));
-        for (let i = 0; i < p.count; i++) {
-          v.fromBufferAttribute(p, i).multiplyScalar(1.3).applyMatrix4(m).toArray(pos, (at + i) * 3);
-          v.fromBufferAttribute(q, i).applyMatrix3(n).normalize();
-          nor.set([v.x * 127, v.y * 127, v.z * 127, 0], (at + i) * 4);
-          uv.set([w.getX(i) * 65535, w.getY(i) * 65535], (at + i) * 2);
-          leaf.set([l.getX(i) * 255, Math.min(1, l.getY(i)) * 255, seed * 255, l.getW(i) * 255], (at + i) * 4);
-        }
-        for (let i = 0; i < g.index.count; i++) idx[i0 + i] = g.index.getX(i) + at;
-        at += p.count; i0 += g.index.count;
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2, true)); g.setAttribute('aTone', new THREE.BufferAttribute(leaf, 4, true));
-      g.setIndex(new THREE.BufferAttribute(idx, 1));
-      this.#add(this.root, g, this.leaves, [key]);
+    const bands = new Map(), at = (z) => { const k = bandOf(z); if (!bands.has(k)) bands.set(k, new Leaves()); return bands.get(k); };
+    for (const c of clumps(plants, 7.8)) {
+      const seed = chance([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, c.x, c.y, c.z]), hue = (seed * 7.3) % 1, o = [c.x, c.y, c.z], g = at(c.z);
+      if (!c.tree) { g.lump(o, 0, c.r * 0.18, 0, c.r, 0.82, seed, hue); continue; }
+      const tall = 6.6 * c.size, lean = (seed - 0.5) * 2;
+      g.stem(o, [lean, tall, lean * 0.6], 0.24 * c.size, seed);
+      g.lump(o, lean, tall + c.r * 0.12, lean * 0.6, c.r, 0.48, seed, hue);
+      if (seed < 0.4) g.lump(o, lean + c.r * 0.6 * Math.cos(seed * 50), tall - c.r * 0.22, lean * 0.6 + c.r * 0.6 * Math.sin(seed * 50), c.r * 0.7, 0.52, hue, seed);
     }
-    for (const g of kinds) g.dispose();
+    for (const [kind, e] of plants) if (kind.startsWith('palm')) { const s = Math.hypot(e[0], e[1], e[2]); at(e[14]).palm([e[12], e[13], e[14]], 9.6 * s, s * 1.1, chance(e)); }
+    for (const [key, g] of bands) this.#add(this.root, g.build(), this.leaves, [key]);
   }
 
-  setQuality(q) { this.reach = Math.ceil((q.flat ? 385 : 500) / BAND); }
+  // Every rock of the bay, near ones included, plus the ones nobody ever reaches.
+  #bay(level) {
+    const chunks = new Map(), v = new THREE.Vector3(), n = new THREE.Vector3(), q = new THREE.Matrix3();
+    const put = (name, matrix, sphere, box) => {
+      const z = matrix.elements[14], key = Math.floor((z + 5000) / 850);
+      if (!chunks.has(key)) chunks.set(key, { pos: [], nor: [], uv: [], hold: [], green: [], idx: [] });
+      const g = chunks.get(key), rock = crude(name, box), first = g.pos.length / 3, hold = sphere ? [sphere.center.x, sphere.center.y, sphere.center.z, sphere.radius] : [0, 0, 0, 0];
+      q.getNormalMatrix(matrix);
+      rock.green.forEach((green, i) => { v.fromArray(rock.position, i * 3).applyMatrix4(matrix); n.fromArray(rock.normal, i * 3).applyMatrix3(q).normalize(); g.pos.push(v.x, v.y, v.z); g.nor.push(n.x * 127, n.y * 127, n.z * 127, 0); g.uv.push(Math.min(1, rock.uv[i * 2] * 1.15), rock.uv[i * 2 + 1]); g.hold.push(...hold); g.green.push(green); });
+      for (const i of rock.index) g.idx.push(first + i);
+      // Woods on the skyline.
+      const crowns = clumps(grow(prefab(name), prefab(name).bare).map(([k, m]) => [k, m.elements]), box * 1.45);
+      for (const c of crowns) {
+        if (c.r < box * 0.68) continue;
+        const { pts, idx: li } = lumps()[Math.floor(chance([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, c.x, c.y, c.z]) * 6.99)], base = g.pos.length / 3, r = c.r * (c.tree ? 0.72 : 0.62);
+        for (const [a, b, d] of pts) { v.set(c.x + a * r, c.y + (c.tree ? 5 : 0.6) + b * r * 0.75, c.z + d * r).applyMatrix4(matrix); n.set(a, b + 0.5, d).applyMatrix3(q).normalize(); g.pos.push(v.x, v.y, v.z); g.nor.push(n.x * 127, n.y * 127, n.z * 127, 0); g.uv.push(2, 0); g.hold.push(...hold); g.green.push(1); }
+        for (const i of li) g.idx.push(base + i);
+      }
+    };
+    for (const { prefab: p, matrix, item } of level.placements) if (p.meshes[0]?.kind === 'karst') put(p.name, matrix, item.sphere, /^mountain/.test(p.name) ? 13.5 : 10.8);
+    for (const { name, matrix } of spots()) put(name, matrix, null, 15);
+    for (const g of chunks.values()) {
+      const b = new THREE.BufferGeometry();
+      b.setAttribute('position', new THREE.Float32BufferAttribute(g.pos, 3)); b.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(g.nor), 4, true)); b.setAttribute('uv', new THREE.Float32BufferAttribute(g.uv, 2));
+      b.setAttribute('aHold', new THREE.Float32BufferAttribute(g.hold, 4)); b.setAttribute('aGreen', new THREE.Float32BufferAttribute(g.green, 1)); b.setIndex(g.idx);
+      this.#add(this.root, b, this.rock);
+    }
+  }
+
+  setQuality() { this.reach = Math.ceil((FAR + 20) / BAND); this.here = null; }
 
   update(eye) {
     const here = bandOf(eye.z);
     if (here === this.here) return;
     this.here = here;
-    for (const { mesh, bands } of this.bands) mesh.visible = bands.some((b) => Math.abs(b - here) <= this.reach);
+    for (const { mesh, bands } of this.bands) {
+      const off = Math.min(...bands.map((b) => Math.abs(b - here))), leaves = mesh.material === this.leaves;
+      mesh.visible = off <= this.reach + (leaves ? 0 : 1);
+      if (leaves) mesh.geometry.setDrawRange(0, off > 1 ? Math.ceil(mesh.geometry.index.count / 7.5) * 3 : off ? Math.ceil(mesh.geometry.index.count / 4) * 3 : Infinity);
+    }
   }
 
-  dispose() { for (const g of this.owned) g.dispose(); this.water.dispose(); this.leaves.dispose(); }
+  dispose() {
+    for (const g of this.owned) g.dispose();
+    this.water.uniforms.tBay.value.dispose();
+    for (const m of [this.water, this.leaves, this.rock]) m.dispose();
+  }
 }
-
-const leafMaterial = (sheet) => new THREE.ShaderMaterial({
-  uniforms: { ...ATMOS, map: { value: sheet } }, side: THREE.DoubleSide,
-  vertexShader: /* glsl */ `attribute vec4 aTone; varying vec2 vTex; varying vec3 vTint; varying float vHaze, vWood; uniform vec3 uSunDir, uSunCol, uFogParams, uRange;
-    void main() {
-      vec3 c = mix(vec3(0.050, 0.120, 0.018), vec3(0.165, 0.290, 0.042), smoothstep(0.1, 0.9, aTone.z * 0.62 + aTone.y * 0.38)); c = mix(c, vec3(0.30, 0.34, 0.06), smoothstep(0.80, 1.0, aTone.z) * 0.75);
-      vec3 light = mix(vec3(0.30, 0.34, 0.30), vec3(0.62, 0.72, 0.85), normal.y * 0.5 + 0.5) + (0.14 + 0.86 * max(0.0, dot(normal.xyz, uSunDir))) * uSunCol * 0.31;
-      vWood = aTone.w; vTex = uv; vTint = mix(c, vec3(0.26, 0.23, 0.19), aTone.w) * mix(0.35, 1.05, aTone.x) * light * 1.2;
-      float d = distance(cameraPosition, position); vHaze = mix(min(0.75, d * uFogParams.x * 0.78), 1.0, smoothstep(uRange.x, uRange.y, d));
-      gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
-    }`,
-  fragmentShader: /* glsl */ `uniform sampler2D map; uniform vec3 uHorizon; varying vec2 vTex; varying vec3 vTint; varying float vHaze, vWood;
-    void main() { vec4 t = texture2D(map, vTex); if (t.a < 0.34 && !(vWood > 0.5 && vTex.x > 0.855)) discard; gl_FragColor = vec4(mix(vTint * (0.5 + 0.85 * t.r), uHorizon, vHaze), 1.0); }`,
-});

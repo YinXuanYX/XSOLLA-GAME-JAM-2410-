@@ -67,7 +67,7 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3
 
 // Where plants take hold on a rock, by how the stone leans. Chances are per square metre.
 const seeds = new Map();
-function grow(prefab, bare) {
+export function grow(prefab, bare) {
   if (seeds.has(prefab.name)) return seeds.get(prefab.name);
   const g = prefab.geometry, p = g.attributes.position, uv = g.attributes.uv, idx = g.index, r = rng(prefab.name.length * 131 + g.index.count), out = [];
   const pick = (list) => list[Math.floor(r() * list.length)];

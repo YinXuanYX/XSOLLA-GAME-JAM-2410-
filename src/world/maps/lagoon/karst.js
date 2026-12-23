@@ -1,9 +1,11 @@
 import { fbm3, noise3, rng } from '../../setpieces/util.js';
-import { carve, clamp, finish, mix, openness, smax, smin, smooth } from './sdf.js';
+import { carve, clamp, coarsen, finish, mix, openness, smax, smin, smooth } from './sdf.js';
 
 // Slow bulges belong to the rough shape. The rest is relief, metres in or out: a few deep chimneys, flutes that come
 // and go, and beds that step back into ledges and hang over the one below.
 const REACH = 4.6;
+// On Low, rock further away than this is drawn from one merged copy.
+export const FAR = 300;
 const bulge = (x, y, z, o) => fbm3(x * 0.04 + o, y * 0.026, z * 0.04, 2) * 7;
 function relief(x, y, z, o, strength = 1) {
   const seam = 1 - Math.abs(noise3(x * 0.074 + o, y * 0.013, z * 0.074 - o)), chimney = -3.4 * smooth(0.82, 1, seam);
@@ -207,7 +209,7 @@ const PEAKS = [[-104, -1150, 26, 134], [-92, -1272, 22, 122], [36, -1092, 20, 88
 
 // Four slices of the cave, then eight round the sinkhole.
 export const MOUNTAIN_PARTS = 12;
-let massif = null;
+let massif = null, whole = null, light = null;
 export function mountainParts() {
   if (massif) return massif;
   const min = [-150, -11, -1352], max = [172, 150, -806], cell = 3.15;
@@ -222,20 +224,29 @@ export function mountainParts() {
     min, max, cell, rough: (x, y, z) => mountain(x, y, z) - bulge(x, y, z, 91) * 0.95, reach: REACH, shade: shadeWith(mountain, cave, [4, 14]),
     fine: (x, y, z, d) => d - relief(x, y, z, 91, 0.95) + notch(y, 3.8),
   });
-  const full = stalactites(g, { seed: 21, count: 220, long: 14, floor: 14, where: (x, y, z) => { tube(x, y, z); return Math.abs(bore.d) < 9 && bore.m > 0 && bore.m < 318; } });
+  whole = stalactites(g, { seed: 21, count: 220, long: 14, floor: 14, where: (x, y, z) => { tube(x, y, z); return Math.abs(bore.d) < 9 && bore.m > 0 && bore.m < 318; } });
   // Cut into pieces so each can be skipped or drawn simply on its own.
-  massif = split(full, MOUNTAIN_PARTS, (x, z) => {
-    if (z > -1085 && Math.hypot(x, z + 1200) > 118) return z > -895 ? 0 : z > -960 ? 1 : z > -1022 ? 2 : 3;
-    return 4 + Math.floor(((Math.atan2(SINK.z - z, x) / (Math.PI * 2) + 1) % 1) * 8);
-  });
+  massif = split(whole);
   return massif;
 }
+// The same pieces for Low. Made coarse as a whole first, so they still meet without gaps.
+export function mountainLight() {
+  if (light) return light;
+  mountainParts();
+  const c = coarsen(whole, 4.6);
+  return (light = split(finish(c.position, c.index, (() => { let at = 0; return () => [c.uv[at++], c.uv[at++]]; })())));
+}
 
-function split(g, count, pick) {
+const pieceAt = (x, z) => {
+  if (z > -1085 && Math.hypot(x, z + 1200) > 118) return z > -895 ? 0 : z > -960 ? 1 : z > -1022 ? 2 : 3;
+  return 4 + Math.floor(((Math.atan2(SINK.z - z, x) / (Math.PI * 2) + 1) % 1) * 8);
+};
+
+function split(g) {
   const p = g.attributes.position.array, n = g.attributes.normal.array, uv = g.attributes.uv.array, idx = g.index.array;
-  const parts = Array.from({ length: count }, () => ({ pos: [], nor: [], uv: [], idx: [], map: new Map() }));
+  const parts = Array.from({ length: MOUNTAIN_PARTS }, () => ({ pos: [], nor: [], uv: [], idx: [], map: new Map() }));
   for (let i = 0; i < idx.length; i += 3) {
-    const a = idx[i] * 3, part = parts[pick(p[a], p[a + 2])];
+    const a = idx[i] * 3, part = parts[pieceAt(p[a], p[a + 2])];
     for (let k = 0; k < 3; k++) {
       const v = idx[i + k];
       let at = part.map.get(v);
