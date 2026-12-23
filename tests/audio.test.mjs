@@ -12,8 +12,9 @@ const D_MINOR = [2, 4, 5, 7, 9, 10, 0];
 const E_MINOR = [4, 6, 7, 9, 11, 0, 2];
 const G_MINOR = [7, 9, 10, 0, 2, 3, 5];
 const A_LYDIAN = [9, 11, 1, 3, 4, 6, 8];
-const KEYS = { menu: D_MAJOR, dawn: D_MAJOR, storm: D_MINOR, night: D_MAJOR, neon: E_MINOR, ember: G_MINOR, tide: A_LYDIAN };
-const RACE_MOODS = ['neon', 'ember', 'tide'];
+const F_DORIAN = [5, 7, 8, 10, 0, 2, 3];
+const KEYS = { menu: D_MAJOR, dawn: D_MAJOR, storm: D_MINOR, night: D_MAJOR, neon: E_MINOR, ember: G_MINOR, tide: A_LYDIAN, cosmos: F_DORIAN };
+const RACE_MOODS = ['neon', 'ember', 'tide', 'cosmos'];
 const C_SHARP = 1;
 const BARS = 16;
 // Notes a chord borrows from outside the key, and the ones they push out: [in, out].
@@ -39,7 +40,7 @@ const CALLS = [
   ['hookFire', 'left'], ['hookHit', 'right', { sync: true }], ['hookHit', 'left'], ['hookRelease', 'left', 40],
   ['gate', 0, 10], ['mote', 3], ['burst'], ['nearMiss', 0.5], ['crash'], ['fall'], ['respawn'], ['finish', 'gold'],
   ['thunder', 0.5, 400], ['whale'], ['uiMove'], ['uiSelect'],
-  ['setMood', 'neon'], ['setMood', 'ember'], ['setMood', 'tide'],
+  ['setMood', 'neon'], ['setMood', 'ember'], ['setMood', 'tide'], ['setMood', 'cosmos'],
   ['count', 3], ['count', 0], ['launch'], ['tow'], ['slingshot'], ['relic'], ['drawTick', 0.5], ['item', 'gale'], ['useItem', 'bolt', 0.4],
   ['struck', 'bolt'], ['blocked'], ['place', true], ['place', false], ['lastCall'], ['podium', 1], ['podium'],
 ];

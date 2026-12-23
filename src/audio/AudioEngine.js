@@ -55,6 +55,7 @@ export class AudioEngine {
     this.mixer.setBudget(this.budget);
     this.score = new Score(this.mixer, Math.random);
     this.ambience = new Ambience(this.mixer);
+    this.ambience.setMood(this.mood);
     this.effects = new Effects(this.mixer, this.score, Math.random);
     this.mixer.setVolumes(this.volumes);
     this.enter(this.flight.state);
@@ -81,6 +82,7 @@ export class AudioEngine {
   setMood(mood) {
     if (!MOODS[mood] || (mood === this.mood && !this.score?.finale)) return;
     this.mood = mood;
+    this.ambience?.setMood(mood);
     this.score?.begin(mood);
   }
 

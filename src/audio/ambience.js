@@ -18,6 +18,12 @@ export class Ambience {
     };
   }
 
+  // Space carries no wind, only what rubs off your own speed. What you hear out there is the hum of the ships.
+  setMood(mood) {
+    this.space = mood === 'cosmos';
+    if (this.space) this.ion ??= { hum: this.loop('ion', { type: 'lowpass', q: -3, verb: 0.12 }), static: this.loop('ion', { type: 'highpass', q: -3, verb: 0.2 }) };
+  }
+
   loop(name, { type, q, pan = 0, verb }) {
     const { context, bank, world } = this.mixer;
     const { buffer } = bank.get(name);
@@ -44,15 +50,27 @@ export class Ambience {
     const buffet = 1 + 0.28 * s * s * Math.sin(t * 31 + 2.4 * Math.sin(t * 7.3)) * (0.4 + gust);
     const near = Math.exp(-Math.max(0, altitude) / 45);
     const { low, mid, air } = this.wind;
+    const level = WIND_LEVEL * (this.space ? 0.4 : 1);
 
-    glide(low.amp, WIND_LEVEL * (0.1 + 0.07 * gust + 0.85 * s ** 1.7 + 0.12 * near * s) * buffet, 0.05, now);
+    glide(low.amp, level * (0.1 + 0.07 * gust + 0.85 * s ** 1.7 + 0.12 * near * s) * buffet, 0.05, now);
     glide(low.hz, 170 + 260 * s + 60 * gust, 0.12, now);
-    glide(mid.amp, WIND_LEVEL * (0.05 + 0.08 * gust + 0.75 * s ** 1.5) * (0.75 + 0.5 * gust), 0.08, now);
+    glide(mid.amp, level * (0.05 + 0.08 * gust + 0.75 * s ** 1.5) * (0.75 + 0.5 * gust), 0.08, now);
     glide(mid.hz, 330 + 640 * s * (0.75 + 0.5 * gust) + 90 * gust, 0.12, now);
     glide(mid.pan, 0.45 * Math.sin(t * 0.37) * (0.5 + 0.5 * s), 0.15, now);
-    glide(air.amp, WIND_LEVEL * (0.014 + 0.32 * s ** 2.1 * (0.6 + 0.6 * gust)), 0.08, now);
+    glide(air.amp, level * (0.014 + 0.32 * s ** 2.1 * (0.6 + 0.6 * gust)), 0.08, now);
     glide(air.hz, 2100 + 1500 * s, 0.15, now);
     glide(air.pan, -0.5 * Math.sin(t * 0.51 + 0.7), 0.15, now);
+    if (this.ion) {
+      // It keeps its pitch, so it stays in tune with the music, and opens up as you go faster.
+      const { hum, static: fizz } = this.ion;
+      const on = this.space ? 1 : 0;
+      glide(hum.amp, on * (0.085 + 0.02 * Math.sin(t * 0.7) + 0.22 * s), 0.3, now);
+      glide(hum.hz, 150 + 520 * s + 40 * gust, 0.2, now);
+      glide(hum.pan, 0.35 * Math.sin(t * 0.23), 0.3, now);
+      glide(fizz.amp, on * (0.05 + 0.10 * s * gust), 0.3, now);
+      glide(fizz.hz, 1500 + 900 * s, 0.3, now);
+      glide(fizz.pan, -0.5 * Math.sin(t * 0.31 + 1), 0.3, now);
+    }
 
     this.reel(this.reels.left, left, s, dt, now);
     this.reel(this.reels.right, right, s, dt, now);

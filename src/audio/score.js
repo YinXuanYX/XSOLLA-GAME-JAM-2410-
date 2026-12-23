@@ -46,7 +46,7 @@ const LAYER_MIX = {
   hint: { level: 1.25, verb: 0.5, echo: 0.34, cutoff: [7000, 7000] },
 };
 
-const MOOD_LEVEL = { menu: 0.7, dawn: 0.54, storm: 0.5, night: 0.56, neon: 0.54, ember: 0.46, tide: 0.53 };
+const MOOD_LEVEL = { menu: 0.7, dawn: 0.54, storm: 0.5, night: 0.56, neon: 0.54, ember: 0.46, tide: 0.53, cosmos: 0.54 };
 
 const stepSeconds = (mood) => 60 / MOODS[mood].bpm / 4;
 

@@ -344,6 +344,69 @@ const PARTS = {
       if (pass !== 1) note('hint', 'glass', theme.midi, 0.55, 3, { pan: 0.2 });
     }
   },
+
+  // A bass that leaps octaves like an engine, arpeggios that climb out of sight, and a choir a very long way off.
+  cosmos({ bar, step, cycle, chord, chordStart, chordBeats, voicing, theme, note, energy, rand }) {
+    const pass = cycle % 3;
+    const drop = pass === 1 && bar >= 8 && bar < 12;
+    const root = bassNote(chord);
+    if (chordStart) {
+      voicing.forEach((midi, i) => {
+        note('pad', 'aurora', midi + 12, 0.62, chordBeats + 0.9, { pan: spread(i, voicing.length, 0.95) });
+        note('pad', 'choir', midi, bar < 8 ? 0.32 : 0.5, chordBeats + 0.6, { pan: -spread(i, voicing.length, 0.6) });
+      });
+      if (energy < 0.5 || drop) note('bass', 'sub', root, 0.8, chordBeats * 0.95);
+      if (bar % 8 === 0 || (pass === 1 && bar === 12)) note('drums', 'cymbal', null, 0.5, 4, { pan: -0.25 });
+    }
+    // Eighths that jump an octave. The deep one breathes in between the kicks.
+    if (energy >= 0.5 && !drop) {
+      const v = hit(['7060807070608078', '8060706080607060', '7060807870608077'][pass], step);
+      if (v) note('bass', 'bass', step % 4 === 2 || step === 15 ? root + 12 : step === 11 ? fifth(chord, root) : root, v, 0.42);
+      if (step % 4 === 2) note('bass', 'sub', root, 0.66, 0.36);
+    }
+    // Chords cut into threes across the four, thrown from side to side.
+    const stab = hit(['9009009009006060', '9000060090000600', '9009060090090609'][pass], step);
+    if (stab) chordTones(chord, 53, 72).slice(1, 3).forEach((midi) => note('pulse', 'pluck', midi, stab * 0.72, 0.5, { pan: (step + bar) % 2 ? 0.45 : -0.45 }));
+    if (step % 2 === 0 || energy > 0.46) {
+      const tones = chordTones(chord, 65, 93);
+      // Up two, back one, further every bar of four.
+      const i = [0, 2, 1, 3, 2, 4, 3, 5, 4, 6, 5, 7, 6, 8, 7, 9][pass === 1 ? 15 - step : step] + (bar % 4 === 3 ? 1 : 0);
+      note('arp', 'pluck', pick(tones, i), (step % 4 === 0 ? 0.62 : 0.38) + rand() * 0.08, 0.6, { pan: spread(step, 16, 0.7) });
+    }
+    if ((bar * 16 + step) % (pass === 2 ? 3 : 6) === 0) {
+      const high = ladder('cosmos', chord, 79, 98);
+      note('arp', 'glass', high[(bar * 3 + step * 2) % high.length], 0.42, 3, { pan: rand() * 1.8 - 0.9 });
+    }
+    note('perc', 'hat', null, hit('4030503040305034', step), 0.5, { pan: 0.35 });
+    note('perc', 'shaker', null, hit(bar % 2 ? '0305030503050306' : '0303030503030305', step), 0.5, { pan: -0.4 });
+    note('perc', 'kick', null, drop ? hit('7007000000000000', step) * 0.8 : hit('7000700070007000', step) * 0.7, 1);
+    if (drop) {
+      // Everything lets go for four bars, and falls back in.
+      note('drums', 'boom', null, step === 0 && bar % 2 === 0 ? 0.8 : 0, 4);
+      note('drums', 'snare', null, bar < 11 ? 0 : hit('4040404055667789', step), 1);
+    } else {
+      note('drums', 'kick', null, hit(bar % 4 === 3 ? '9000900090009005' : '9000900090009000', step), 1);
+      note('drums', 'snare', null, hit(bar % 8 === 7 ? '0000900000709679' : '0000900000009000', step), 1, { pan: 0.05 });
+      note('drums', 'clap', null, hit(bar % 4 === 3 ? '0000700000007006' : '0000700000007000', step), 1, { pan: -0.12 });
+      note('drums', 'hat', null, hit('0080008000800084', step), 0.5, { pan: -0.3 });
+      if (step === 0 && bar % 8 === 0) note('drums', 'boom', null, 0.7, 4);
+      if (bar % 8 === 7) note('drums', 'taikoMid', null, hit('0000000060600789', step), 1, { pan: 0.3 });
+    }
+    if (theme) {
+      const length = theme.beats * 0.95;
+      if (pass === 1) {
+        note('lead', 'glass', theme.midi + 12, 1, 3, { pan: -0.15 });
+        note('lead', 'horn', theme.midi, 0.7, length, { pan: 0.12 });
+        note('lead', 'flute', theme.midi + 12, 0.45, length);
+      } else {
+        note('lead', 'saw', theme.midi, 0.95, length, { pan: -0.12 });
+        note('lead', 'flute', theme.midi + 12, 0.5, length, { pan: 0.22 });
+        note('lead', 'glass', theme.midi + 12, 0.4, 3, { pan: 0.3 });
+      }
+      if (pass === 2) note('lead', 'saw', under(chord, theme.midi), 0.5, length, { pan: 0.35 });
+      if (pass !== 1) note('hint', 'glass', theme.midi + 12, 0.58, 4, { pan: 0.18 });
+    }
+  },
 };
 
 // All notes that start on one sixteenth. `beats` is length, `late` is seconds of strum offset.

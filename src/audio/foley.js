@@ -221,6 +221,18 @@ export const FOLEY = {
     for (let k = 8; k < magnitude.length; k++) magnitude[k] = Math.sqrt(1 / (k * bin + 40));
     return spectralLoop(magnitude, { size, rate: RATE, seed: 41 });
   },
+  // Engines that need no air: hums stacked on F, each a little unsteady, under a breath of static.
+  ion: () => {
+    const size = 1 << 17;
+    const rate = 24000;
+    const magnitude = new Float32Array(size / 2);
+    const bin = rate / size;
+    for (let k = 8; k < magnitude.length; k++) magnitude[k] = 0.0035 * Math.exp(-1.6 * Math.log2((k * bin) / 2600) ** 2);
+    for (const [hz, level] of [[43.65, 0.8], [87.31, 1], [130.8, 0.55], [174.6, 0.4], [261.6, 0.2], [349.2, 0.14], [523.3, 0.07], [698.5, 0.04]]) {
+      for (let k = Math.ceil((hz - 3) / bin); k <= (hz + 3) / bin; k++) magnitude[k] += level * Math.exp(-(((k * bin - hz) / 0.55) ** 2));
+    }
+    return spectralLoop(magnitude, { size, rate, seed: 47 });
+  },
   winch,
   launchA: () => launch(1, 61),
   launchB: () => launch(1.05, 62),
