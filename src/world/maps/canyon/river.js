@@ -84,16 +84,16 @@ function riverChart() {
 // Height of the water, and how fresh the flood is. x height, y mud, z white water.
 const FLOOD_GLSL = /* glsl */ `
 uniform vec4 uFronts; uniform float uDepth;
-float wob(float r, float t) { return 4.5 * sin(r * 0.085 + t * 1.7) + 2.6 * sin(r * 0.21 - t * 2.3) + 1.6 * sin(r * 0.43 + t * 3.7); }
+float wob(float r, float t) { return 4.5 * sin(r * 0.085 + t * 1.7) + 2.6 * sin(r * 0.21 - t * 2.3) + 0.8 * sin(r * 0.43 + t * 3.7); }
 // Boils and haystacks: lumps that ride down with the current.
-float roll(float s, float r, float t) { float q = s - t * 26.0; return sin(q * 0.19 + 2.2 * sin(r * 0.071)) * sin(r * 0.16 + q * 0.043) + 0.50 * sin(q * 0.41 + r * 0.23) * sin(r * 0.37 - q * 0.17) + 0.14 * sin(q * 0.83 - r * 0.61); }
+float roll(float s, float r, float t) { float q = s - t * 26.0; return sin(q * 0.19 + 2.2 * sin(r * 0.071)) * sin(r * 0.16 + q * 0.043) + 0.36 * sin(q * 0.41 + r * 0.23) * sin(r * 0.37 - q * 0.17) + 0.14 * sin(q * 0.83 - r * 0.61); }
 vec3 floodAt(float s, float r, float t) {
   vec3 o = vec3(0.0); float lumps = roll(s, r, t);
   for (int i = 0; i < 4; i++) {
     float d = uFronts[i] - s + wob(r, t + float(i) * 9.0);
     if (d < -14.0) continue;
     float face = smoothstep(-9.0, 3.5, d), body = exp(-max(d - 3.5, 0.0) / 44.0), stir = exp(-max(d, 0.0) / 210.0);
-    o.x = max(o.x, face * (uDepth + body * (10.0 + 2.1 * lumps) + (0.55 + 1.35 * stir) * lumps));
+    o.x = max(o.x, face * (uDepth + body * (10.0 + 1.25 * lumps) + (0.55 + 1.35 * stir) * lumps));
     o.y = max(o.y, smoothstep(-6.0, 5.0, d));
     o.z = max(o.z, face * (exp(-max(d - 6.0, 0.0) / 30.0) + 0.52 * exp(-max(d, 0.0) / 240.0)));
   }
@@ -200,10 +200,10 @@ void main() {
   foam = max(foam, smoothstep(0.86 - white * 0.72, 1.12 - white * 0.62, torn + white * 0.12) * mud);
   lace = mix(lace, 0.35 + 0.75 * torn, mud);
   foam *= smoothstep(1100.0, 260.0, dist);
-  vec3 froth = mix(vec3(0.80, 0.84, 0.84), vec3(0.86, 0.72, 0.58), mud) * (uSunCol * 0.17 * mix(0.14, 1.0, lit) * (0.55 + 0.6 * max(dot(N, uSunDir), 0.0)) + uMid * 0.55 * mix(0.35, 1.0, sky)) * mix(mix(0.72, 1.12, lace), mix(0.62, 1.45, smoothstep(0.2, 0.9, lace)), mud);
+  vec3 froth = mix(vec3(0.80, 0.84, 0.84), mix(vec3(0.86, 0.72, 0.58), vec3(0.96, 0.91, 0.84), white), mud) * (uSunCol * 0.17 * mix(0.14, 1.0, lit) * (0.55 + 0.6 * mix(max(dot(N, uSunDir), 0.0), 0.55, white * mud * 0.65)) + uMid * 0.55 * mix(0.35, 1.0, sky)) * mix(mix(0.72, 1.12, lace), mix(0.62, 1.45, smoothstep(0.2, 0.9, lace)), mud);
   // Fresh froth is a heap of clots with brown water between them.
   vec2 clot = vec2(bent.x, bent.y - uClock.x * 26.0); float heap = texture2D(tDetail, clot * vec2(0.050, 0.026)).r * 0.52 + texture2D(tDetail, clot * vec2(0.150, 0.085) + long1 * 0.2).r * 0.34 + texture2D(tDetail, clot * 0.42).r * 0.20 * (1.0 - smoothstep(60.0, 200.0, dist)) + 0.10 * smoothstep(60.0, 200.0, dist);
-  float fresh = white * mud; froth *= mix(1.0, 0.50 + 1.35 * smoothstep(0.36, 0.72, heap), fresh); foam *= mix(1.0, 0.50 + 0.50 * smoothstep(0.38, 0.54, heap), fresh);
+  float fresh = white * mud; froth *= mix(1.0, 0.70 + 0.75 * smoothstep(0.34, 0.74, heap), fresh); foam *= mix(1.0, 0.70 + 0.30 * smoothstep(0.36, 0.56, heap), fresh);
   col = mix(col, froth, clamp(foam, 0.0, 0.95));
   // Far out it gives way to the open lake.
   float shore = abs(vFlow.w * 2.0 - 1.0);

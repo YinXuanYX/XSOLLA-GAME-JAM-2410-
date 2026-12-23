@@ -17,14 +17,14 @@ export const rod = (a, b, r, sides = 5) => { const d = new THREE.Vector3().subVe
 export const P = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // A tapering limb that wanders off its way.
-export function limb(from, way, length, r0, r1, seed, colour, sides = 7, steps = 6) {
+export function limb(from, way, length, r0, r1, seed, colour, sides = 7, steps = 6, wander = 0.26) {
   const pos = [], idx = [], at = from.clone(), d = way.clone().normalize(), u = new THREE.Vector3(), v = new THREE.Vector3();
   for (let i = 0; i <= steps; i++) {
     const t = i / steps, r = r0 + (r1 - r0) * t;
     u.set(0.31, 0.9, 0.27).cross(d).normalize(); v.crossVectors(d, u);
     for (let k = 0; k < sides; k++) { const a = (k / sides) * Math.PI * 2, w = r * (0.86 + 0.32 * noise3(Math.cos(a) * 1.4 + seed, Math.sin(a) * 1.4, t * 5)); pos.push(at.x + (u.x * Math.cos(a) + v.x * Math.sin(a)) * w, at.y + (u.y * Math.cos(a) + v.y * Math.sin(a)) * w, at.z + (u.z * Math.cos(a) + v.z * Math.sin(a)) * w); }
     at.addScaledVector(d, length / steps);
-    d.x += 0.26 * noise3(seed, i * 0.9, 1); d.y += 0.26 * noise3(seed, i * 0.9, 5); d.normalize();
+    d.x += wander * noise3(seed, i * 0.9, 1); d.y += wander * noise3(seed, i * 0.9, 5); d.z += (wander - 0.26) * noise3(seed, i * 0.9, 9); d.normalize();
   }
   for (let i = 0; i < steps; i++) for (let k = 0; k < sides; k++) { const a = i * sides + k, b = i * sides + ((k + 1) % sides); idx.push(a, b, a + sides, b, b + sides, a + sides); }
   pos.push(at.x, at.y, at.z); for (let k = 0; k < sides; k++) idx.push(steps * sides + k, steps * sides + ((k + 1) % sides), pos.length / 3 - 1);

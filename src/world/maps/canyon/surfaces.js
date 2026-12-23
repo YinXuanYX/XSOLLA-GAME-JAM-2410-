@@ -101,7 +101,7 @@ const CONCRETE = /* glsl */ `
     // Red dust from the canyon settles on everything.
     col = mix(col, vec3(0.46, 0.235, 0.125), 0.16 + 0.35 * smoothstep(0.6, 0.95, n.y));
     bump = -gap * 0.10 * middle + d.r * 0.012 * near + b.r * 0.05 * middle;
-    if (stuff > 15.0) { col = mix(vec3(0.38, 0.320, 0.250), vec3(0.62, 0.55, 0.455), d.r * 0.6 + b.r * 0.4) * mix(0.84, 1.0, d.g); bump = d.r * 0.09 + b.r * 0.55; }
+    if (stuff > 15.0) { col = mix(vec3(0.38, 0.320, 0.250), vec3(0.62, 0.55, 0.455), d.r * 0.6 + b.r * 0.4) * mix(0.84, 1.0, d.g); bump = d.r * 0.05 + b.r * 0.24; }
     #ifdef STRAIN
     if (stuff < 15.0) {
       float split = texture2D(tDetail, vec2(along, vW.y) * 0.016 + b.r * 0.02).g, split2 = texture2D(tDetail, vec2(along, vW.y) * 0.047 + 0.3).g;

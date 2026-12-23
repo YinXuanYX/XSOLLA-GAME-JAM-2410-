@@ -11,7 +11,7 @@ const BARK = [0.17, 0.115, 0.075], PALE = [0.40, 0.29, 0.19], CONCRETE = [0.47, 
 function trunk() {
   const r = rng(19), parts = [limb(P(0, 0, 11), P(0, 0.03, -1), 23, 1.75, 0.8, 3, (x, y, z) => { const worn = noise3(x * 0.9, y * 0.9, z * 0.13) > 0.12; return worn ? PALE : BARK; }, 14, 16)];
   // The plate of roots it was torn out with stands up like a fan.
-  for (let k = 0; k < 13; k++) { const a = (k / 13) * Math.PI * 2 + r() * 0.3, d = P(Math.cos(a), Math.sin(a), 0.45 + 0.4 * r()); parts.push(limb(P(Math.cos(a) * 0.9, Math.sin(a) * 0.9, 10.2), d, 3.2 + 3.4 * r(), 0.62, 0.10, k * 7.1, BARK, 6, 5)); }
+  for (let k = 0; k < 22; k++) { const a = (k / 11) * Math.PI * 2 + r() * 0.5, thin = k > 10, d = P(Math.cos(a), Math.sin(a), thin ? 0.7 * r() : 0.1 + 0.3 * r()); parts.push(limb(P(Math.cos(a) * 1.1, Math.sin(a) * 1.1, 10.4 + 0.6 * r()), d, thin ? 2.2 + 1.6 * r() : 3.0 + 2.6 * r(), thin ? 0.26 : 0.66, thin ? 0.05 : 0.16, k * 7.1, BARK, 6, 8, 1.1)); }
   const clod = new THREE.IcosahedronGeometry(2.6, 2), p = clod.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.8 + 0.5 * noise3(p.getX(i) * 0.8, p.getY(i) * 0.8, p.getZ(i) * 0.8 + 3); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k * 0.42 + 11.6); }
   clod.computeVertexNormals(); parts.push(paint(clod, (x, y) => (noise3(x, y, 2) > 0 ? [0.30, 0.13, 0.065] : [0.22, 0.09, 0.045]), 0));
   for (const [z, a, l] of [[1, 1.1, 7], [-3, 2.4, 6], [-6, 0.6, 5.5], [-8, 1.9, 4.5], [4, 2.9, 5]]) {

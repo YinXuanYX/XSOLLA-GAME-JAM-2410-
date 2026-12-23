@@ -72,7 +72,7 @@ export class Burst {
     }));
     this.torrent.frustumCulled = false;
     this.torrent.visible = false;
-    this.spray = new Puffs(210, [0.98, 0.86, 0.74]);
+    this.spray = new Puffs(260, [0.98, 0.86, 0.74]);
     this.mist = new Puffs(130, [0.98, 0.95, 0.90]);
     this.dust = new Puffs(84, [0.86, 0.72, 0.58]);
     this.fx.add(this.torrent, this.mist.mesh, this.dust.mesh, this.spray.mesh);
@@ -111,7 +111,7 @@ export class Burst {
       const g = gorgeOf(born + 4 + 14 * d), wide = RIVER.wall(g) * 0.92, side = (i % 2 ? c * 2 - 1 : (c < 0.5 ? -1 : 1) * (0.72 + 0.28 * a)) * wide;
       gorge.at(g, _p); gorge.right(g, _r); gorge.tangent(g, _t);
       if (Math.abs(_p.x - eye.x) + Math.abs(_p.z - eye.z) > 1300) return null;
-      const on = t * (46 + 44 * b), up = 4 + 5 * a + (5 + 12 * d) * t - 7.5 * t * t;
+      const on = t * (46 + 44 * b), up = 8 + 6 * a + (6 + 12 * d) * t - 7.5 * t * t;
       return { x: _p.x + _r.x * side + _t.x * on, y: Math.max(4 + 5 * a, up), z: _p.z + _r.z * side + _t.z * on, size: 4.5 + 7.5 * age + 4 * b, age, alpha: 0.55 * Math.min(1, age * 7) * (1 - age) ** 1.1, sun: 1 };
     });
 
