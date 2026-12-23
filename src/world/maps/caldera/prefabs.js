@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, Matrix4, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { prefab, registerPrefab } from '../../prefabs.js';
 import { rockArch } from '../../shapes.js';
+import * as M from './mountain.js';
 import * as S from './shapes.js';
 
 // Phones draw the whole course from `lite`, see lite.js, so the usual stand-in for Low is empty.
@@ -46,6 +47,8 @@ const RECIPES = {
   greatChain: () => forged(metal(() => S.greatChain())),
   anvilRock: () => rock('cinderRock', S.mesa({ seed: 5, radius: 104, depth: 66, squash: 0.62, rows: 14, flare: 0.3 }), {}, 2, 9),
   cinderRidge: () => rock('cinderRock', S.mesa({ seed: 7, radius: 112, depth: 74, squash: 0.30, rows: 30, flare: 0.26, step: 3.6, columns: 9, ragged: 1.9 }), ROCK, 2, 7),
+  // The ledge the race starts from: the corner of the crater's rim, standing in the lake.
+  rimRock: () => rock('cinderRock', S.mesa({ seed: 9, radius: 46, depth: 212, squash: 0.9, rows: 40, flare: 0.24, step: 4.6, ragged: 1.2 }), ROCK, 2, 8),
   shelf: () => rock('cinderRock', S.mesa({ seed: 2, radius: 46, depth: 74, squash: 0.8 }), ROCK, 2, 5),
   fang1: spires({ seed: 1, radius: 15, height: 78, satellites: 5 }),
   fang2: spires({ seed: 2, radius: 19, height: 116, satellites: 5, lean: 0.12 }),
@@ -60,12 +63,14 @@ const RECIPES = {
 };
 for (const [name, build] of Object.entries(RECIPES)) registerPrefab(name, build);
 
-// `at` is how far along the tube a hole opens, `turn` where on the roof. Lava pours through some of them, and
-// two in the side look out over the lake.
-export const SKYLIGHTS = [{ at: 0.26, turn: 1.95, size: 13 }, { at: 0.48, turn: 1.25, size: 17 }, { at: 0.72, turn: 1.8, size: 12 }];
-const WINDOWS = [{ at: 0.375, turn: 3.05, size: 11 }, { at: 0.62, turn: 0.12, size: 12 }];
-export function registerTube(name, points, falls) {
-  registerPrefab(name, () => rock('lavaTube', S.tube({ seed: 3, points, skylights: [...SKYLIGHTS, ...WINDOWS] }), { falls }, 1.6, 7.5));
+// The mountain in pieces. Decor draws the skin and the face, because they have to be seen from the start line. What is
+// here is what you bump into and can hook.
+const shell = (geometry) => ({ meshes: [], geometry, light: NOTHING, lite: [] });
+export function registerMountain() {
+  registerPrefab('mountainSkin', () => shell(M.skin({ across: 44, step: 14, rough: 0 })));
+  registerPrefab('mountainFace', () => shell(mergeGeometries([M.face(5), M.teeth(5, 3)].map((geometry) => plain({ geometry })))));
+  registerPrefab('throat', () => rock('lavaTube', S.tube({ seed: 3, points: M.throat(), radius: 30 }), {}, 1.6, 7.5));
+  registerPrefab('bottle', () => { const solid = M.bottle({ segs: 28, rows: 40, rough: 0.8 }); return { meshes: [{ kind: 'lavaTube', geometry: M.bottle() }], geometry: solid, light: NOTHING, lite: [{ kind: 'lavaTube', geometry: M.bottle({ segs: 34, rows: 40 }) }] }; });
 }
 
 // Rock far off to the sides, too far to reach.
