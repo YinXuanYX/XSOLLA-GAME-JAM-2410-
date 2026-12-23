@@ -95,3 +95,40 @@ export function balloon(kind) {
   const frame = mergeGeometries(rig), hull = mergeGeometries([new THREE.SphereGeometry(R, 14, 10).scale(1, 1.02, 1).translate(0, 20.4, 0), new THREE.CylinderGeometry(R * 0.86, 1.9, 8.5, 12, 1, true).translate(0, 10.6, 0), new THREE.BoxGeometry(2.6, 1.8, 2.6).translate(0, 0.9, 0)].map((q) => { const w = q.toNonIndexed(); w.deleteAttribute('uv'); return w; }));
   return { meshes: [{ kind: 'silk', geometry: g }, { kind: 'enamel', geometry: frame }], geometry: hull, clearance: 11 };
 }
+
+// The camp on the start rock, round the middle of its floor: a plane at rest, banners, a windsock and what a stunt team
+// leaves lying about. Racers stand within eight metres of the middle and set off toward -Z, so that side stays free.
+export function camp() {
+  const parts = [], solid = [], hold = (g) => { const q = g.index ? g.toNonIndexed() : g.clone(); for (const key of Object.keys(q.attributes)) if (key !== 'position') q.deleteAttribute(key); q.computeVertexNormals(); solid.push(q); };
+  const put = (g, colour, gloss) => parts.push(paint(g, colour, gloss));
+  const turn = new THREE.Matrix4().compose(P(15.5, 2.42, 9), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.10, 0.72, 0)), P(1, 1, 1));
+  parts.push(biplane().applyMatrix4(turn));
+  hold(new THREE.BoxGeometry(1.9, 2.0, 8.6).translate(0, 0, 0.6).applyMatrix4(turn)); hold(new THREE.BoxGeometry(12.6, 2.7, 1.8).translate(0, 0.6, -1.3).applyMatrix4(turn));
+  put(rod(P(0, -0.1, -3.9), P(0, 2.2, -3.9), 0.10, 5).rotateZ(0.5).translate(0.4, 0, -0.2).applyMatrix4(turn), WOOD, 0.6);
+  const teal = [0.02, 0.24, 0.25], cloth = (x, z, colour, k) => {
+    // A long banner blown toward the drop, stiff with paint.
+    const g = new THREE.PlaneGeometry(2.0, 6.4, 6, 14), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const u = p.getX(i) + 1, v = 3.2 - p.getY(i); p.setXYZ(i, u * 0.97, 8.6 - v, 0.16 * u * Math.sin(v * 1.1 + u * 1.6 + k)); }
+    g.computeVertexNormals();
+    const back = g.clone().toNonIndexed(), q = back.attributes.position.array; for (let i = 0; i < q.length; i += 9) for (let a = 0; a < 3; a++) [q[i + a], q[i + 3 + a]] = [q[i + 3 + a], q[i + a]]; back.computeVertexNormals();
+    for (const s of [g.toNonIndexed(), back]) {
+      // Bands sit on whole rows of the weave, so their edges are straight.
+      const y = s.attributes.position.array, row = (i) => Math.round((8.6 - (y[i * 9 + 1] + y[i * 9 + 4] + y[i * 9 + 7]) / 3) / (6.4 / 14) - 0.5);
+      let at = 0;
+      put(s.translate(x + 0.12, 0, z), () => { const r = row(Math.floor(at++ / 3)); return r === 2 || r === 3 || r === 5 || r === 11 ? CREAM : colour; }, 0.1);
+    }
+    put(rod(P(x, -0.4, z), P(x, 9.3, z), 0.11, 7), WOOD, 0.3); put(new THREE.SphereGeometry(0.22, 8, 6).translate(x, 9.4, z), [0.8, 0.5, 0.14], 0.9); put(rod(P(x, 8.7, z), P(x + 2.1, 8.7, z), 0.05, 5), WOOD, 0.3);
+    hold(new THREE.CylinderGeometry(0.2, 0.2, 9.6, 6).translate(x, 4.6, z));
+  };
+  cloth(-13.5, -8, RED, 0); cloth(-16.5, 1, teal, 2); cloth(-15.5, 10, RED, 4); cloth(12.6, -9, teal, 1);
+  // Windsock.
+  const sock = new THREE.CylinderGeometry(0.62, 0.28, 3.6, 12, 6, true).rotateZ(Math.PI / 2 - 0.16).translate(-19 + 1.95, 11.1, 6), rings = (x) => (Math.floor((x + 19) * 1.4) % 2 ? CREAM : [0.82, 0.22, 0.03]);
+  put(sock, (x) => rings(x), 0.05); put(rod(P(-19, -0.6, 6), P(-19, 11.9, 6), 0.12, 7), STEEL, 0.4); put(new THREE.TorusGeometry(0.62, 0.05, 5, 14).rotateY(Math.PI / 2).translate(-18.9, 11.4, 6), STEEL, 0.5); hold(new THREE.CylinderGeometry(0.2, 0.2, 12.5, 6).translate(-19, 5.6, 6));
+  // Crates, drums, a pile of tyres, and rope from post to post along the edge.
+  const crate = (x, z, s, a, y = 0) => { const g = () => new THREE.BoxGeometry(s, s * 0.82, s).rotateY(a).translate(x, y + s * 0.41, z); put(g(), [0.42, 0.26, 0.12], 0.05); hold(g()); for (const e of [-1, 1]) for (const f of [-1, 1]) put(new THREE.BoxGeometry(s * 0.12, s * 0.86, s * 0.12).translate(e * s * 0.47, s * 0.41, f * s * 0.47).rotateY(a).translate(x, y, z), WOOD, 0.1); };
+  crate(-10.8, 12.5, 1.7, 0.3); crate(-12.9, 13.2, 1.5, 1.1); crate(-11.6, 12.9, 1.2, 0.7, 1.4); crate(6.4, 14.5, 1.6, 0.2);
+  for (const [x, z, c] of [[8.4, 15.0, teal], [9.4, 14.2, teal], [8.6, 13.7, RED], [-8.6, 14.0, RED]]) { put(new THREE.CylinderGeometry(0.46, 0.46, 1.35, 14).translate(x, 0.68, z), (px, py) => (Math.abs(py - 0.45) < 0.05 || Math.abs(py - 0.92) < 0.05 ? STEEL : c), 0.5); hold(new THREE.CylinderGeometry(0.46, 0.46, 1.35, 8).translate(x, 0.68, z)); }
+  for (let k = 0; k < 3; k++) put(new THREE.TorusGeometry(0.46, 0.17, 7, 16).rotateX(Math.PI / 2).translate(4.6 + 0.06 * k, 0.17 + k * 0.33, 15.2), BLACK, 0.15);
+  const enamel = mergeGeometries(parts);
+  return { meshes: [{ kind: 'enamel', geometry: enamel }], geometry: mergeGeometries(solid), clearance: 0 };
+}

@@ -2,6 +2,7 @@ import { beat } from '../beat.js';
 import { LAND } from './kit.js';
 import { chunkMiddle } from './land.js';
 import { FINISH_AT, MESA, gorge, path, track, wash } from './route.js';
+import { PAD_Y } from './stone.js';
 
 // Props with a fixed place on the map. `s` only says which stretch of the race they belong to.
 const fixed = (name, s, world = [0, 0, 0], o = {}) => [name, s, 0, 0, { world, frame: false, fixed: true, ...o }];
@@ -54,7 +55,7 @@ export default {
   ],
   props: [
     ...LAND.map(stretch),
-    fixed('overlook', 0, [-360, MESA, 0]),
+    fixed('overlook', 0, [-360, MESA, 0]), fixed('camp', 0, [-360, MESA + PAD_Y, 0]),
     // The open mesa.
     stands('goblin1', 92, 42, { yaw: 0.6 }), stands('goblin2', 118, -46, { yaw: 2.2 }), stands('goblin3', 168, 30, { yaw: 1.2 }), stands('goblin1', 196, -58, { yaw: 3.6, scale: 1.25 }), stands('goblin2', 232, 54, { yaw: 4.4, scale: 1.15 }), stands('goblin3', 280, -66, { yaw: 5.1 }),
     ['delicate', 322, 0, MESA - track.at(322).y - 1, { frame: true, fixed: true }], stands('goblin3', 356, 44, { yaw: 2.4, scale: 1.3 }), stands('goblin2', 372, -50, { yaw: 0.4 }), stands('goblin1', 418, 60, { yaw: 1.7 }),
