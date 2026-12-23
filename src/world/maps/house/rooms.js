@@ -3,15 +3,16 @@ import * as shell from './shell.js';
 import { KITCHEN_THINGS } from './kitchen.js';
 import { GARDEN_THINGS, PARLOUR_THINGS } from './parlour.js';
 import { HALL_THINGS, STAIR_THINGS } from './passage.js';
+import { gardenString, kitchenString, loftString } from './strings.js';
 import { LOFT_THINGS } from './toys.js';
 
 // What stands in which room. The race server, the light baker and the game all build from this one list.
 export const ROOMS = {
-  loft: [shell.loft, shell.chest, ...LOFT_THINGS],
+  loft: [shell.loft, shell.chest, ...LOFT_THINGS, loftString],
   stairs: [shell.stairs, ...STAIR_THINGS],
   hall: [shell.hall, ...HALL_THINGS],
-  kitchen: [shell.kitchen, ...KITCHEN_THINGS],
-  parlour: [shell.parlour, ...PARLOUR_THINGS],
+  kitchen: [shell.kitchen, ...KITCHEN_THINGS, kitchenString],
+  parlour: [shell.parlour, ...PARLOUR_THINGS, gardenString],
   garden: [shell.garden, ...GARDEN_THINGS],
 };
 

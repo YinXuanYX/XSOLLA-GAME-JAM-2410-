@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { SIDES } from '../../../core/flight.js';
 import { roll } from './marbles.js';
+import { lineOf } from './strings.js';
 
 // What only this house has: strings to ride. A lantern that hangs on a string runs along it as soon as somebody hooks it,
 // faster than anyone can fly, and takes them with it for as long as they hold on. Lanterns are shared by the whole room, so
@@ -8,19 +9,6 @@ import { roll } from './marbles.js';
 const RIDE = { speed: 97, start: 58, gain: 90, over: 22, warm: 1.1, least: 0.9, push: 9, flow: 0.18 };
 const _a = new Vector3(), _b = new Vector3();
 
-// A string hangs from a to b with some slack. Measured once, then a place on it is a lookup.
-export function hang(a, b, sag, n = 48) {
-  const points = Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return new Vector3(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * sag * t * (1 - t), a[2] + (b[2] - a[2]) * t); }), far = [0];
-  for (let i = 1; i <= n; i++) far.push(far[i - 1] + points[i].distanceTo(points[i - 1]));
-  return {
-    points, length: far[n],
-    at(d, out) { let i = 0; while (i < n - 1 && far[i + 1] < d) i++; return out.lerpVectors(points[i], points[i + 1], Math.min(1, Math.max(0, (d - far[i]) / (far[i + 1] - far[i])))); },
-  };
-}
-
-const lines = new WeakMap();
-// The course says where a string is tied: `from`, `to`, how far it sags, `along` which its lantern hangs on a cord `drop` long.
-export const lineOf = (string) => { if (!lines.has(string)) lines.set(string, hang(string.from, string.to, string.sag)); return lines.get(string); };
 const stringOf = (racer, lantern) => racer.level.course.strings.find((s) => Math.abs(s.s - lantern.s) < 1);
 
 const skillOf = (pilot) => 1 - pilot.error / 0.055;
@@ -68,7 +56,8 @@ export const rules = {
     if (held) { racer.used.set(h.lantern, racer.clock); flight.release(zip.side); racer.emit('release', { side: zip.side, speed: flight.speed }); }
     if (zip.time > RIDE.least) {
       line.at(zip.at - 4, _a); line.at(zip.at, _b);
-      flight.boost(_b.sub(_a).normalize(), RIDE.push, RIDE.over);
+      // On along the way, so that nobody ends up in the wall the string is tied to.
+      flight.boost(_b.sub(_a).normalize().multiplyScalar(0.4).add(racer.level.track.tangent(racer.s + 30, _a)).normalize(), RIDE.push, RIDE.over);
       racer.gain(RIDE.flow);
       racer.emit('fling', { side: zip.side, far: zip.time * RIDE.speed });
     }

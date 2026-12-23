@@ -1,10 +1,10 @@
 import { beat } from '../beat.js';
 import './pieces.js';
-import { MARBLES } from './marbles.js';
-import { DOORS, FOOT, GROUND, PARLOUR, PERCH, PIANO, STAR, TOASTER, UP, WELL } from './plan.js';
+import { MARBLES, PACE } from './marbles.js';
+import { DOORS, FOOT, PARLOUR, PIANO, TOASTER, UP, WELL } from './plan.js';
 import { ROOMS } from './rooms.js';
 import { path, reaches, track } from './route.js';
-import { lineOf } from './rules.js';
+import { STRINGS, lineOf } from './strings.js';
 import { DRUM } from './toys.js';
 
 // Where the line comes to each part of the house.
@@ -16,14 +16,8 @@ S.piano = reaches('z', PIANO.front, S.arch + 300, 2800); S.tail = reaches('z', P
 // Something with a fixed place in the house, given by where it is and not by the line.
 const spot = (x, y, z, near, o) => { const s = track.project({ x, y, z }, near, 200, 200), p = track.at(s), q = track.right(s); return { s, r: (x - p.x) * q.x + (z - p.z) * q.z, u: y - p.y, ...o }; };
 // A string and the lantern that hangs on it.
-const string = (near, side, from, to, o) => { const at = lineOf({ from, to, ...o }).at(o.along, track.at(0).clone()), { s, r, u } = spot(at.x, at.y - o.drop, at.z, near); return { s, from, to, ...o, lantern: { s, side, r: side === 'left' ? -r : r, u } }; };
-export const strings = [
-  // Fairy lights from the bridge of the castle to the star that hangs over the stairs, tea towels across the kitchen, and
-  // lights again from the lid of the piano out to the roof of the bird table.
-  string(409, 'right', [10, UP + 137, -276], [STAR.x, STAR.y, STAR.z], { sag: 9, along: 72, drop: 5, kind: 'lights' }),
-  string(S.kitchen + 30, 'left', [-596, 176, -1046], [-598, 158, -1452], { sag: 12, along: 26, drop: 46, kind: 'towels' }),
-  string(S.tail + 40, 'right', [-857, 163, -1796], [PERCH.x, GROUND + 172, PERCH.z], { sag: 8, along: 158, drop: 10, kind: 'lights' }),
-];
+const string = (which, near, side) => { const plan = STRINGS[which], at = lineOf(plan).at(plan.along, track.at(0).clone()), { s, r, u } = spot(at.x, at.y - plan.drop, at.z, near); return { s, ...plan, lantern: { s, side, r: side === 'left' ? -r : r, u } }; };
+export const strings = [string(0, 409, 'right'), string(1, S.kitchen + 30, 'left'), string(2, S.tail + 40, 'right')];
 const hung = strings.map((s) => s.lantern);
 
 // One note for each place on the strings of the piano, bass to treble the way you fly.
@@ -65,5 +59,5 @@ export default {
     { s: S.stairs - 60, text: 'Let go. The draught takes you down.' }, { s: S.piano - 150, text: 'In under the lid. The <b>strings</b> throw you, and every one is a note.' },
   ],
   props: Object.keys(ROOMS).map((name) => [`hs_${name}`, 0, 0, 0, { world: [0, 0, 0] }]),
-  medals: { author: 44, gold: 50, silver: 64, bronze: 92 },
+  medals: PACE,
 };

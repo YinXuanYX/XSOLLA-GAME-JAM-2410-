@@ -4,7 +4,7 @@ import { FOOT, GROUND, STEP, UP, WELL } from './plan.js';
 // Four marbles roll through the whole house, each at the pace of one medal. See the gold one ahead of you and you know
 // where you stand. They follow the wooden run through the loft, hop down the stairs and roll on over the floors.
 export const RADIUS = 6;
-export const PACE = { author: 43.8, gold: 50.9, silver: 64.6, bronze: 95.9 };
+export const PACE = { author: 38, gold: 44, silver: 56, bronze: 80 };
 export const MARBLES = Object.keys(PACE);
 
 // The run through the loft: the bed of the groove, from the funnel by the chest to the top of the stairs.
@@ -22,7 +22,7 @@ const line = [
 const STEPS = 3200, points = (() => { const c = new CatmullRomCurve3(line.map((p) => new Vector3(...p)), false, 'centripetal'); c.arcLengthDivisions = 4000; return c.getSpacedPoints(STEPS); })();
 const each = points[0].distanceTo(points[1]);
 // Where on the way the finish line lies, and where each marble waits for the start.
-const HOME = points.findIndex((p) => p.z <= -2286), WAIT = 34;
+const HOME = points.findIndex((p) => p.z <= -2286), WAIT = 40;
 
 export const pointAt = (i, out) => { const f = Math.min(STEPS - 0.001, Math.max(0, i)), k = Math.floor(f); return out.lerpVectors(points[k], points[k + 1], f - k); };
 // How far a marble has come, in steps along its way, `time` seconds into the race. They are let go one after the other and

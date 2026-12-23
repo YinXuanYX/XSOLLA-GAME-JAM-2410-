@@ -22,6 +22,11 @@ export const STAR = { x: 0, y: UP + 28, z: -704 }, PERCH = { x: -858, z: -2352 }
 // Ways through the walls: where along the wall, how wide and how high.
 export const DOORS = { kitchen: { x: -565, w: 128, h: 186 }, arch: { x: -560, w: 190, h: 194 }, garden: { x: -890, w: 184, h: 206 } };
 
+// Which room a point is in, what can be seen from there, and how far the eye opens in it.
+export const roomAt = (p) => (p.y > UP - 4 && p.z > WELL.from ? 'loft' : p.z > HALL.max[2] ? 'stairs' : p.z > KITCHEN.max[2] + 20 ? 'hall' : p.z > PARLOUR.max[2] + 10 ? 'kitchen' : p.z > PARLOUR.min[2] - 20 ? 'parlour' : 'garden');
+export const SEEN = { loft: ['loft', 'stairs', 'hall'], stairs: ['loft', 'stairs', 'hall', 'kitchen'], hall: ['loft', 'stairs', 'hall', 'kitchen', 'parlour'], kitchen: ['hall', 'kitchen', 'parlour', 'garden'], parlour: ['hall', 'kitchen', 'parlour', 'garden'], garden: ['kitchen', 'parlour', 'garden'] };
+export const IRIS = { loft: 1, stairs: 1.04, hall: 1.18, kitchen: 1.34, parlour: 1.36, garden: 0.42 };
+
 // Glass. `at` is the middle of the pane, `w` its width, `h` its height, `face` the way out through it. `x` and `y` say how
 // many panes it is cut into. Light comes in through every one of them, so the light baker and the beams read this list.
 const slope = Math.hypot(LOFT.max[0] - LOFT.flat, 210 - LOFT.knee);

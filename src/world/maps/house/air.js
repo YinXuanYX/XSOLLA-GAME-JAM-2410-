@@ -3,6 +3,7 @@ import { ATMOS } from '../../../render/atmosphere.js';
 import { detailTexture } from '../../../render/textures.js';
 import { STAINED, STAINED_GLSL, SKY_GLSL, SUN_GLSL } from './daylight.js';
 import { HALL, KITCHEN, LOFT, OPEN, PARLOUR, SUN, WINDOWS } from './plan.js';
+import { readied } from './stuff.js';
 
 const ROOMS = { loft: LOFT, hall: { min: HALL.min, max: [HALL.max[0], LOFT.max[1], -560] }, kitchen: KITCHEN, parlour: PARLOUR };
 const V = (v) => new THREE.Vector3(...v);
@@ -86,7 +87,6 @@ export function greatWindow() {
 // the ground. It is painted once into a cube, so it costs one read.
 export class Garden {
   constructor() {
-    this.cube = null;
     this.uniforms = { tCube: { value: null } };
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       uniforms: this.uniforms, depthWrite: false,
@@ -98,17 +98,15 @@ export class Garden {
   }
 
   paint(renderer, size) {
-    if (this.cube) return;
-    this.cube = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType });
-    const scene = new THREE.Scene(), was = renderer.getRenderTarget(), dome = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: `varying vec3 vD; ${SUN_GLSL} ${SKY_GLSL} ${PAINTING}` }));
-    scene.add(dome);
-    new THREE.CubeCamera(0.1, 100, this.cube).update(renderer, scene);
-    renderer.setRenderTarget(was);
-    dome.geometry.dispose(); dome.material.dispose();
-    this.uniforms.tCube.value = this.cube.texture;
+    if (!easel.cube) {
+      const cube = easel.cube = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType }), was = renderer.getRenderTarget();
+      new THREE.CubeCamera(0.1, 100, cube).update(renderer, canvas());
+      renderer.setRenderTarget(was);
+    }
+    this.uniforms.tCube.value = easel.cube.texture;
   }
 
-  dispose() { this.cube?.dispose(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+  dispose() { this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
 }
 
 const PAINTING = /* glsl */ `
@@ -135,3 +133,13 @@ const PAINTING = /* glsl */ `
     if (h < -0.012) { vec2 g = d.xz / max(0.03, -d.y); float shade = smoothstep(0.42, 0.62, gf(vec2(a * 5.0, 1.0 / max(0.05, -h) * 0.09))); vec3 lawn = mix(vec3(0.105, 0.150, 0.038), vec3(0.50, 0.44, 0.11), shade * (0.35 + 0.65 * mu)) * (0.8 + 0.45 * gf(g * 3.0)); lawn += vec3(0.9, 0.62, 0.22) * pow(max(0.0, dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(SUN_DIR.x, 0.0, SUN_DIR.z)))), 8.0) * 0.20; c = mix(c, lawn, smoothstep(-0.012, -0.040, h)); }
     gl_FragColor = vec4(c, 1.0);
   }`;
+
+// The picture stays for as long as the page is open.
+const easel = { scene: null, cube: null };
+function canvas() {
+  if (easel.scene) return easel.scene;
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: `varying vec3 vD; ${SUN_GLSL} ${SKY_GLSL} ${PAINTING}` }));
+  easel.scene = new THREE.Scene(); easel.scene.add(dome);
+  return easel.scene;
+}
+export const readyGarden = (renderer) => readied(renderer, canvas());

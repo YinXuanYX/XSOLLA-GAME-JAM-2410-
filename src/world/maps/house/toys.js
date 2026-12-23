@@ -1,5 +1,6 @@
 import { rng } from '../../../core/noise.js';
 import { M, TAU, V, pose } from './kit.js';
+import { RADIUS, pointAt } from './marbles.js';
 import { LOFT, UP, WELL } from './plan.js';
 import { BEECH, BLUE, CARD, GREEN, IVORY, ORANGE, PAINTS, RED, ROSE, TEAL, YELLOW, baluster, carton, newel, pencil, pile, row, shelves, wood } from './things.js';
 
@@ -30,7 +31,7 @@ export function castle(k) {
     for (let i = 0; i < 9; i++) if (i !== 0 && i !== 8) block(k, 2 + (i - 4) * 17, y + 128, z, 9, 9, 9, PAINTS[i % 6], i * 0.13);
   });
   // What did not make it into the castle.
-  k.firm(() => { for (const [x, zz, a, t, h] of [[-118, -190, 0.5, RED, 15], [-104, -214, 1.2, BEECH, 15], [112, -214, 0.3, YELLOW, 15], [126, -240, 0.9, GREEN, 15], [96, -196, 0.1, BLUE, 15], [120, -226, 0.4, BEECH, 30], [-92, -330, 0.7, YELLOW, 15], [-110, -318, 0.2, TEAL, 15]]) k.at(x, y, zz, a, () => block(k, 0, 0, 0, S, S, h, t, a)); });
+  k.firm(() => { for (const [x, zz, a, t, h] of [[-118, -190, 0.5, RED, 15], [-126, -232, 1.2, BEECH, 15], [132, -204, 0.3, YELLOW, 15], [140, -244, 0.9, GREEN, 15], [110, -184, 0.1, BLUE, 15], [138, -224, 0.4, BEECH, 30], [-74, -338, 0.7, YELLOW, 15], [-58, -322, 0.2, TEAL, 15]]) k.at(x, y, zz, a, () => block(k, 0, 0, 0, S, S, h, t, a)); });
 }
 
 // ---- books, boxes and the rest ----
@@ -62,14 +63,14 @@ export function braid(k) {
 // Crayons, pencils and what was drawn with them.
 export function scribbles(k) {
   const y = UP + 1.3, r = rng(77);
-  for (const [x, z, a, w, h, n] of [[-34, -92, 0.3, 34, 24, 10], [40, -152, -0.5, 30, 22, 11], [2, -160, 0.1, 30, 21, 12]]) k.at(x, y, z, a, () => { k.use(M.ART, { tint: [1, 1, 1], size: n, density: 3 }); k.patch([[[-w / 2, 0.1, h / 2], [w / 2, 0.25, h / 2]], [[-w / 2, 0.3, -h / 2], [w / 2, 0.1, -h / 2]]], { uv: (i, j) => [i, j] }); });
+  for (const [x, z, a, w, h, n] of [[-34, -92, 0.3, 34, 24, 10], [70, -128, -0.5, 30, 22, 11], [2, -160, 0.1, 30, 21, 12]]) k.at(x, y, z, a, () => { k.use(M.ART, { tint: [1, 1, 1], size: n, density: 3 }); k.patch([[[-w / 2, 0.1, h / 2], [w / 2, 0.25, h / 2]], [[-w / 2, 0.3, -h / 2], [w / 2, 0.1, -h / 2]]], { uv: (i, j) => [i, j] }); });
   for (let i = 0; i < 13; i++) k.within(pose(r.range(-58, 64), y + 0.75, r.range(-172, -76), r() * TAU), () => pencil(k, r.range(9, 15), 0.75, PAINTS[i % 6], i % 3 > 0));
   // The big pencil somebody brought home from a museum shop.
   k.firm(() => k.within(pose(92, UP + 2.3, -70, 2.2), () => pencil(k, 78, 2.6, YELLOW)));
 }
 
 // The drum you can bounce on, and a ball.
-export const DRUM = { x: 40, z: -186, r: 17, h: 19 };
+export const DRUM = { x: 40, z: -170, r: 17, h: 19 };
 export function tin(k) {
   k.at(DRUM.x, UP, DRUM.z, 0, () => {
     const { r, h } = DRUM;
@@ -81,13 +82,30 @@ export function tin(k) {
 }
 
 // The rails of the train, laid in a ring round the castle: two grooves in a wooden strip.
-export const LOOP = Array.from({ length: 72 }, (_, i) => { const a = (i / 72) * TAU, c = Math.cos(a), s = Math.sin(a), n = 3.2; return [4 + Math.sign(c) * Math.abs(c) ** (2 / n) * 104, UP, -300 + Math.sign(s) * Math.abs(s) ** (2 / n) * 128]; });
+export const LOOP = Array.from({ length: 72 }, (_, i) => { const a = (i / 72) * TAU, c = Math.cos(a), s = Math.sin(a), n = 5; return [4 + Math.sign(c) * Math.abs(c) ** (2 / n) * 112, UP, -308 + Math.sign(s) * Math.abs(s) ** (2 / n) * 110]; });
 export function rails(k) {
   const n = LOOP.length, at = (i, o, y) => { const p = LOOP[(i + n) % n], a = LOOP[(i - 1 + n) % n], b = LOOP[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[2] - a[2]); return [p[0] - ((b[2] - a[2]) / l) * o, UP + y, p[2] + ((b[0] - a[0]) / l) * o]; };
   const cut = [[-4.6, 0], [-4.6, 1.5], [-3.0, 1.5], [-3.0, 0.7], [-2.0, 0.7], [-2.0, 1.5], [2.0, 1.5], [2.0, 0.7], [3.0, 0.7], [3.0, 1.5], [4.6, 1.5], [4.6, 0]];
   k.use(M.WOOD, { tint: BEECH, gloss: 0.3, density: 3 });
   // Each piece of track is six steps long, with a hairline between it and the next.
   for (let i = 0; i < n; i += 6) for (let j = 0; j < cut.length - 1; j++) k.patch([cut[j + 1], cut[j]].map(([o, y]) => Array.from({ length: 7 }, (_, q) => at(i + q, o, y))));
+}
+
+// The marble run: a groove on trestles, from the chest to the top of the stairs. It follows the way the marbles take.
+export function groove(k) {
+  const p = V(), q = V(), spots = []; for (let i = 0; pointAt(i, p).z > WELL.from + 3; i += k.full ? 7 : 14) { pointAt(i + 2, q); const l = Math.hypot(q.x - p.x, q.z - p.z) || 1; spots.push([p.x, p.y - RADIUS, p.z, -(q.z - p.z) / l, (q.x - p.x) / l]); }
+  const n = k.full ? 9 : 5, inner = Array.from({ length: n }, (_, i) => { const a = (i / (n - 1) - 0.5) * 2.5; return [Math.sin(a) * 6.9, 6.9 - Math.cos(a) * 6.9]; }), top = inner.at(-1), at = ([x, y, z, rx, rz], [o, u]) => [x + rx * o, y + u, z + rz * o];
+  const strip = (line) => k.patch(line.map((c) => spots.map((s) => at(s, c))).reverse());
+  k.firm(() => {
+    k.use(M.WOOD, { tint: BEECH, gloss: 0.5, density: 3 }); strip(inner);
+    strip([top, [top[0] + 1.7, top[1]]]); strip([[-top[0] - 1.7, top[1]], [-top[0], top[1]]]); strip([[top[0] + 1.7, top[1]], [top[0] + 1.7, top[1] - 2.2], [4.4, -1.8], [-4.4, -1.8], [-top[0] - 1.7, top[1] - 2.2], [-top[0] - 1.7, top[1]]]);
+  });
+  // Trestles, each foot painted another colour, and a funnel to start from.
+  let last = 60, c = 0;
+  for (const [x, y, z, rx, rz] of spots) {
+    if (last - z < 47 || (z < -196 && z > -226) || (z < -400 && z > -428) || y < UP + 12) continue; last = z; const low = z > 14 ? UP + 56 : UP, high = y - 1.6 - low, tint = PAINTS[c++ % 6];
+    k.firm(() => { for (const s of [-1, 1]) { k.use(M.WOOD, { tint: BEECH, gloss: 0.4, density: 3 }); k.tube([[x + rx * s * 8.4, low + 5, z + rz * s * 8.4], [x + rx * s * 4.2, y - 1.8, z + rz * s * 4.2]], 1.15, 8); paint(k, tint); k.at(x + rx * s * 8.9, low, z + rz * s * 8.9, 0, () => k.turned([[2.6, 0], [2.8, 0.6], [2.2, 5.2], [1.2, 6]], 14)); } k.use(M.WOOD, { tint: BEECH, gloss: 0.4, density: 3 }); if (high > 22) k.tube([[x - rx * 6.6, low + high * 0.42, z - rz * 6.6], [x + rx * 6.6, low + high * 0.42, z + rz * 6.6]], 0.9, 6); });
+  }
 }
 
 // ---- in the air ----
@@ -125,7 +143,7 @@ const LETTERS = {
 };
 export function letters(k) {
   const y = UP;
-  'SOAR'.split('').forEach((c, i) => k.within(pose(216, y, -186 - i * 33, -Math.PI / 2, -0.13), () => {
+  'SOAR'.split('').forEach((c, i) => k.within(pose(216, y, -285 + i * 33, -Math.PI / 2, -0.13), () => {
     const [shape, ...holes] = LETTERS[c], d = 6; paint(k, [RED, YELLOW, TEAL, ORANGE][i], i * 0.2);
     k.firm(() => { k.sheet(shape, holes, (x, h) => [x - 12, h * 1.25, d]); for (const o of [shape, ...holes]) for (let j = 0; j < o.length; j++) { const p = o[j], q = o[(j + 1) % o.length], inner = o !== shape; const A = [p[0] - 12, p[1] * 1.25], B = [q[0] - 12, q[1] * 1.25]; const area = o.reduce((s, m, n) => { const w = o[(n + 1) % o.length]; return s + m[0] * w[1] - w[0] * m[1]; }, 0); if ((area > 0) !== inner) k.face([A[0], A[1], 0], [B[0], B[1], 0], [B[0], B[1], d], [A[0], A[1], d] ); else k.face([B[0], B[1], 0], [A[0], A[1], 0], [A[0], A[1], d], [B[0], B[1], d]); } });
   }));
@@ -145,4 +163,4 @@ export function banister(k) {
   }
 }
 
-export const LOFT_THINGS = [castle, library, cartons, braid, scribbles, tin, rails, kite, flags, letters, banister];
+export const LOFT_THINGS = [castle, library, cartons, braid, scribbles, tin, rails, groove, kite, flags, letters, banister];

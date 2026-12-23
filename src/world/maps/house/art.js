@@ -34,10 +34,10 @@ export function artSheet() {
   Object.assign(texture, { flipY: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
   g.fillStyle = '#efe8d6'; g.fillRect(0, 0, c.width, c.height);
   for (const [name, n] of Object.entries(DRAWINGS)) { g.save(); g.translate(...at(n)); g.beginPath(); g.rect(0, 0, CELL, CELL); g.clip(); DRAW[name](g); g.restore(); }
-  MAPS.forEach((id, n) => {
-    const image = new Image();
-    image.onload = () => { const [x, y] = at(n), w = image.height; g.drawImage(image, (image.width - w) / 2, 0, w, image.height, x, y, CELL, CELL); texture.needsUpdate = true; };
-    image.src = `maps/${id}.webp`;
+  // All of them at once, so the sheet goes to the graphics card a single time.
+  Promise.allSettled(MAPS.map(async (id, n) => { const image = new Image(); image.src = `maps/${id}.webp`; await image.decode(); return { image, n }; })).then((all) => {
+    for (const { value } of all) if (value) { const { image, n } = value, [x, y] = at(n), w = image.height; g.drawImage(image, (image.width - w) / 2, 0, w, image.height, x, y, CELL, CELL); }
+    texture.needsUpdate = true;
   });
   return texture;
 }

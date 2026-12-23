@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { registerSurface, surface } from '../../../render/surfaces.js';
 import { M } from './kit.js';
 import { RANGE, STAINED_GLSL, SUN_GLSL } from './daylight.js';
+import { registerLight } from '../../../render/light.js';
+import { liteMaterial } from './lite.js';
 import { LAYER as L, MOST } from './stuff.js';
 
 const blank = new THREE.DataTexture(new Uint8Array([90, 84, 78, 0]), 1, 1);
@@ -92,15 +94,17 @@ const BOXED = THREE.ShaderChunk.envmap_physical_pars_fragment
   .replace('vec4 envMapColor = textureCubeUV( envMap, reflectVec, roughness );', 'vec4 envMapColor = textureCubeUV( envMap, normalize( boxed( reflectVec ) ), roughness ) * uMirror;');
 
 export const recipe = {
-  flat: 0, uniforms: () => shared, pars: PARS, body: BODY, sunlight: 'gStain * sunHere(gBaked)', ambient: 'gShut', light: 'vec3(0.6, 0.5, 0.4)',
+  flat: 0, uniforms: () => shared, pars: PARS, body: BODY, sunlight: 'gStain * sunHere(gBaked)', ambient: 'gShut',
 };
 
-const made = new Map();
+const made = new Map(), lite = new Map();
+const onLow = (flat) => { if (!lite.has(flat)) lite.set(flat, liteMaterial(flat, shared)); return lite.get(flat); };
 // One material for each room, because each room mirrors itself. They all share one program.
 export function roomMaterial(name, room) {
   if (made.has(name)) return made.get(name);
   const kind = `hs_${name}`, own = { uBoxMin: { value: new THREE.Vector3(...room.min) }, uBoxMax: { value: new THREE.Vector3(...room.max) }, uBoxAt: { value: new THREE.Vector3(...(room.eye ?? room.min.map((v, i) => (v + room.max[i]) / 2))) }, uMirror: { value: 0 } };
   registerSurface(kind, recipe);
+  registerLight(kind, 'vec3(1.0)', { make: onLow });
   const m = surface(kind), before = m.onBeforeCompile;
   m.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer);

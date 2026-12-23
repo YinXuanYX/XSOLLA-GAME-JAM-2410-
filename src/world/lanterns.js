@@ -315,7 +315,7 @@ export class Lanterns {
       const ahead = l.s - run.s;
       if (Math.abs(ahead) > level.sight) continue;
       if (Math.abs(ahead) > reachLimit && l.home.distanceToSquared(camera.position) > 380 ** 2) continue;
-      const i = count++, k = l.index, p = level.lanternAt(l, run.clock);
+      const i = count++, k = l.index, p = run.zip?.lantern === l ? run.flight.hooks[run.zip.side].anchor : level.lanternAt(l, run.clock);
       const used = run.clock - (run.used.get(l) ?? -99) < 1.4, held = left.lantern === l || right.lantern === l;
       if (!next && !used && ahead > 6) next = l;
       const isNext = next === l, distance = p.distanceTo(camera.position);

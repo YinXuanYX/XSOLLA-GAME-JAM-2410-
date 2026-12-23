@@ -204,7 +204,8 @@ function compile(wait) {
 async function settle() {
   const { view } = state;
   state.frozen = true;
-  await Promise.race([compile(true), new Promise((r) => setTimeout(r, 6000))]);
+  // A map may have pictures of its own to fetch or draw first.
+  await Promise.race([Promise.all([compile(true), view.decor?.prepare?.(renderer)]), new Promise((r) => setTimeout(r, 6000))]);
   state.frozen = false;
   if (state.view !== view) return;
   view.ready = pipeline.quality;

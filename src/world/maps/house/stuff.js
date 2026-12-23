@@ -96,19 +96,29 @@ void main() {
   gl_FragColor = c;
 }`;
 
-const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), camera = new THREE.Camera();
-quad.frustumCulled = false;
+// Made the first time somebody plays here, and kept while the page is open.
+let stage = null;
+const camera = new THREE.Camera();
+function set() {
+  if (stage) return stage;
+  const material = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: DRAW, uniforms: { uLayer: { value: 0 }, uSize: { value: 1 } }, depthTest: false, depthWrite: false }), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+  quad.frustumCulled = false; stage = new THREE.Scene(); stage.add(quad); stage.material = material;
+  return stage;
+}
+
+// Builds the shader of a scene without holding up the page. It has to be drawn into a target like any that comes later.
+const aside = new THREE.WebGLRenderTarget(1, 1);
+export function readied(renderer, scene, eye = camera) { const was = renderer.getRenderTarget(); renderer.setRenderTarget(aside); const done = renderer.compileAsync(scene, eye); renderer.setRenderTarget(was); return done; }
+export const readyStuff = (renderer) => readied(renderer, set());
 
 // Draws the stack. `size` is how many texels a picture has along each side.
 export function drawStuff(renderer, size) {
-  const stack = new THREE.WebGLArrayRenderTarget(size, size, LAYERS, { depthBuffer: false }), { texture } = stack, was = renderer.getRenderTarget(), gl = renderer.getContext();
+  const stack = new THREE.WebGLArrayRenderTarget(size, size, LAYERS, { depthBuffer: false }), { texture } = stack, was = renderer.getRenderTarget(), gl = renderer.getContext(), { uLayer, uSize } = set().material.uniforms;
   Object.assign(texture, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: false, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) });
-  const material = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: DRAW, uniforms: { uLayer: { value: 0 }, uSize: { value: size } }, depthTest: false, depthWrite: false });
-  quad.material = material;
-  for (let i = 0; i < LAYERS; i++) { material.uniforms.uLayer.value = i; renderer.setRenderTarget(stack, i); renderer.render(quad, camera); }
+  uSize.value = size;
+  for (let i = 0; i < LAYERS; i++) { uLayer.value = i; renderer.setRenderTarget(stack, i); renderer.render(stage, camera); }
   renderer.setRenderTarget(was);
   // Three makes smaller copies of flat pictures only.
   renderer.state.activeTexture(gl.TEXTURE0); renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, renderer.properties.get(texture).__webglTexture); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); renderer.state.unbindTexture();
-  material.dispose();
   return stack;
 }
