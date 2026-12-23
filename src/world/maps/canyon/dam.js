@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, CylinderGeometry, Matrix4, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, CylinderGeometry, Matrix4, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { noise3, rng } from '../../../core/noise.js';
 import { DAM } from './route.js';
@@ -37,9 +37,10 @@ const V = (x, y, z) => new Vector3(x, y, z);
 // 0 weathered concrete, 60 painted steel, 120 dark opening, 180 lamp glass.
 const STEEL = 60, DARK = 120, LAMP = 180;
 
+const AN = 108, YN = 40, at = (i) => -WIDE + (i / AN) * WIDE * 2, up = (j) => -6 + (j / YN) * (CREST + 6);
+const loose = (i, j) => breach(at(i + 0.5), up(j + 0.5));
 function shell(whole) {
-  const b = new Builder(), AN = 108, YN = 40, at = (i) => -WIDE + (i / AN) * WIDE * 2, up = (j) => -6 + (j / YN) * (CREST + 6);
-  const gone = (i, j) => !whole && breach(at(i + 0.5), up(j + 0.5));
+  const b = new Builder(), gone = (i, j) => !whole && loose(i, j);
   for (let i = 0; i < AN; i++) for (let j = 0; j < YN; j++) {
     if (gone(i, j)) continue;
     const a0 = at(i), a1 = at(i + 1), y0 = up(j), y1 = up(j + 1), low = 0.72 + 0.28 * Math.min(1, y0 / 40);
@@ -57,14 +58,14 @@ const lost = (a) => breach(a, CREST - 1);
 
 // Everything that stands on the crest and the face, left out where the break will be when `whole` is false.
 function dress(b, whole) {
-  const parapet = (r, h) => { for (let a = -WIDE; a < WIDE; a += 0.05) if (whole || (!lost(a) && !lost(a + 0.05))) b.beam(onDam(a, CREST + h / 2, r), onDam(a + 0.05, CREST + h / 2, r), 0.6, h); };
+  const parapet = (r, h) => { for (let i = 0; i < AN; i++) if (whole || !loose(i, YN - 1)) b.beam(onDam(at(i), CREST + h / 2, r), onDam(at(i + 1), CREST + h / 2, r), 0.6, h); };
   parapet(149.6, 1.5); parapet(158, 1.7);
   // Ribs up the face, and a walkway with railings along it at three heights.
-  for (const y of [72, 44]) for (let a = -0.92; a < 0.92; a += 0.04) {
-    if (!whole && (breach(a, y) || breach(a + 0.04, y))) continue;
-    const r = face(y) - 0.9;
-    b.beam(onDam(a, y, r), onDam(a + 0.04, y, r), 2.0, 0.35, 0.9, STEEL);
-    b.beam(onDam(a, y + 1.3, r - 0.9), onDam(a + 0.04, y + 1.3, r - 0.9), 0.12, 0.12, 1, STEEL);
+  for (const y of [72, 44]) for (let i = 7; i < AN - 7; i++) {
+    if (!whole && loose(i, Math.floor(((y + 6) / (CREST + 6)) * YN))) continue;
+    const r = face(y) - 0.9, a = at(i), next = at(i + 1);
+    b.beam(onDam(a, y, r), onDam(next, y, r), 2.0, 0.35, 0.9, STEEL);
+    b.beam(onDam(a, y + 1.3, r - 0.9), onDam(next, y + 1.3, r - 0.9), 0.12, 0.12, 1, STEEL);
     b.beam(onDam(a, y, r - 0.9), onDam(a, y + 1.3, r - 0.9), 0.12, 0.12, 1, STEEL);
   }
   // Lamps along the road.
@@ -80,7 +81,7 @@ function dress(b, whole) {
     for (let k = -1; k <= 1; k += 2) box(-3.8, k * (w / 2 - 0.6), CREST, CREST + 13, 0.8, 1.1, 1, 0);
   }
   // The crane that lifts the gates.
-  if (true) {
+  {
     const a = 0.56, along = V(Math.cos(a), 0, Math.sin(a)), foot = [onDam(a, CREST, 151), onDam(a, CREST, 157)];
     for (const f of foot) for (const k of [-5, 5]) b.beam(f.clone().addScaledVector(along, k), f.clone().addScaledVector(along, k * 0.6).setY(CREST + 17), 0.8, 0.8, 1, STEEL);
     for (const k of [-3, 3]) b.beam(foot[0].clone().addScaledVector(along, k).setY(CREST + 17), onDam(a, CREST + 17, 166).addScaledVector(along, k), 1, 1.3, 1, STEEL);
@@ -112,29 +113,25 @@ export function damPrefab() {
 
 // The part that breaks: blocks of the shell, each knowing its own middle and how it will fly.
 export function plug() {
-  const r = rng(77), AN = 13, YN = 11, a0 = -0.30, a1 = 0.34, y0 = 26, y1 = CREST, parts = [];
-  for (let i = 0; i < AN; i++) for (let j = 0; j < YN; j++) {
-    const b = new Builder(), lo = a0 + ((a1 - a0) * (i + (j % 2) * 0.5 - 0.25)) / AN, hi = lo + (a1 - a0) / AN, yl = y0 + ((y1 - y0) * j) / YN, yh = yl + (y1 - y0) / YN, mid = (lo + hi) / 2, middle = (yl + yh) / 2, cells = 3;
-    let some = false;
-    for (let u = 0; u < cells; u++) for (let v = 0; v < cells; v++) {
-      const p = lo + ((hi - lo) * u) / cells, q = lo + ((hi - lo) * (u + 1)) / cells, s = yl + ((yh - yl) * v) / cells, t = yl + ((yh - yl) * (v + 1)) / cells;
-      if (!breach((p + q) / 2, (s + t) / 2)) continue;
-      some = true;
-      const F = [onDam(p, s), onDam(q, s), onDam(q, t), onDam(p, t)], B = [[p, s], [q, s], [q, t], [p, t]].map(([m, y]) => onDam(m, y, back(y) - 1.5 * r()));
-      b.quad(...F); b.quad(B[1], B[0], B[3], B[2], 0.7, 30);
-      for (let k = 0; k < 4; k++) b.quad(F[(k + 1) % 4], F[k], B[k], B[(k + 1) % 4], 0.6, 30);
-      if (t > CREST - 0.1) { b.beam(onDam(p, CREST + 0.75, 149.6), onDam(q, CREST + 0.75, 149.6), 0.6, 1.5); b.beam(onDam(p, CREST + 0.85, 158), onDam(q, CREST + 0.85, 158), 0.6, 1.7); }
-      if (Math.abs((s + t) / 2 - 72) < 2 || Math.abs((s + t) / 2 - 44) < 1.8) { const y = (s + t) / 2 > 60 ? 72 : 44; b.beam(onDam(p, y, face(y) - 0.9), onDam(q, y, face(y) - 0.9), 2, 0.35, 0.9, STEEL); }
+  const r = rng(77), parts = [], blocks = new Map(), blockOf = (i, j) => { const row = Math.floor(j / 3); return `${Math.floor((i + (row % 2) * 2) / 4)},${row}`; };
+  for (let i = 0; i < AN; i++) for (let j = 0; j < YN; j++) if (loose(i, j)) { const key = blockOf(i, j); if (!blocks.has(key)) blocks.set(key, []); blocks.get(key).push([i, j]); }
+  for (const [key, cells] of blocks) {
+    const b = new Builder(), has = (i, j) => cells.some(([p, q]) => p === i && q === j), [i, j] = key.split(',').map(Number);
+    const mid = cells.reduce((t, [p]) => t + at(p + 0.5), 0) / cells.length, middle = cells.reduce((t, [, q]) => t + up(q + 0.5), 0) / cells.length;
+    for (const [p, q] of cells) {
+      const corner = [[p, q], [p + 1, q], [p + 1, q + 1], [p, q + 1]], F = corner.map(([m, y]) => onDam(at(m), up(y))), B = corner.map(([m, y]) => onDam(at(m), up(y), back(up(y)))), low = 0.72 + 0.28 * Math.min(1, up(q) / 40);
+      b.quad(...F, low); b.quad(B[1], B[0], B[3], B[2], 0.7, 30);
+      for (const [k, di, dj] of [[0, 0, -1], [1, 1, 0], [2, 0, 1], [3, -1, 0]]) if (!has(p + di, q + dj)) b.quad(F[(k + 1) % 4], F[k], B[k], B[(k + 1) % 4], 0.6, 30);
+      if (q === YN - 1) for (const [rr, h] of [[149.6, 1.5], [158, 1.7]]) b.beam(onDam(at(p), CREST + h / 2, rr), onDam(at(p + 1), CREST + h / 2, rr), 0.6, h);
+      for (const y of [72, 44]) if (up(q) <= y && up(q + 1) > y) { const near = face(y) - 0.9; b.beam(onDam(at(p), y, near), onDam(at(p + 1), y, near), 2, 0.35, 0.9, STEEL); b.beam(onDam(at(p), y + 1.3, near - 0.9), onDam(at(p + 1), y + 1.3, near - 0.9), 0.12, 0.12, 1, STEEL); }
     }
-    if (!some) continue;
     const g = b.build(), n = g.attributes.position.count, c = onDam(mid, middle, 153), heart = new Float32Array(n * 4), fly = new Float32Array(n * 4);
     // The middle goes first and hardest, thrown downstream by the water behind it.
     const late = Math.min(1.5, (Math.abs(mid - 0.02) * 4 + (middle > 78 ? 0.15 : (78 - middle) * 0.012)) * (0.8 + 0.5 * r())), speed = 34 - late * 12 + 12 * r();
     const go = V(-Math.sin(mid) * speed * 0.4 + (r() - 0.5) * 14, 4 + 13 * r(), Math.cos(mid) * speed);
-    for (let k = 0; k < n; k++) { heart.set([c.x, c.y, c.z, late], k * 4); fly.set([go.x, go.y, go.z, (r() * 0 + ((i * 7 + j * 13) % 10) / 10 - 0.5) * 3.2], k * 4); }
+    for (let k = 0; k < n; k++) { heart.set([c.x, c.y, c.z, late], k * 4); fly.set([go.x, go.y, go.z, (((i * 7 + j * 13) % 10) / 10 - 0.45) * 3.2], k * 4); }
     g.setAttribute('aHeart', new BufferAttribute(heart, 4)); g.setAttribute('aFly', new BufferAttribute(fly, 4));
     parts.push(g);
   }
   return mergeGeometries(parts);
 }
-export { Color };

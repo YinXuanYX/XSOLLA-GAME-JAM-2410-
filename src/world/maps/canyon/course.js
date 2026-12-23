@@ -65,7 +65,7 @@ export default {
     ...[[0, 84, -52, 158], [1, 150, 78, 172], [2, 214, -88, 186], [1, 300, 62, 164], [0, 404, -70, 170]].map(([k, s, r, y]) => { const p = track.place(s, r, 0); return fixed(`balloon${k}`, s, [p.x, y, p.z], { yaw: s }); }),
     ...[[2, 1010, -640, 214], [0, 480, -930, 236], [1, -10, -330, 188], [2, 170, -180, 176], [0, -60, 60, 168], [1, -210, 210, 150]].map(([k, x, z, y], i) => fixed(`balloon${k}`, 2400 + i * 180, [x, y, z], { yaw: i })),
     // Down on the river.
-    fixed('dam', 1570), across('bridge1', 1962), across('sunArch', FINISH_AT - 2),
+    fixed('portal', 1230), fixed('dam', 1570), across('bridge1', 1962), across('sunArch', FINISH_AT - 2),
   ],
   medals: { author: 43, gold: 49, silver: 61, bronze: 86 },
 };

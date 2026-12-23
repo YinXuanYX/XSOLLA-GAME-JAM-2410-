@@ -3,6 +3,7 @@ import { chunk, chunksOf } from './land.js';
 import { balloon } from './craft.js';
 import { damPrefab } from './dam.js';
 import { NEAR } from './lite.js';
+import { portal } from './portal.js';
 import { STONES } from './stone.js';
 
 // The land itself, a piece for every stretch of canyon.
@@ -14,4 +15,5 @@ for (const { name, sheet, i } of LAND) registerPrefab(name, () => {
 
 for (const [name, build] of Object.entries(STONES)) registerPrefab(name, () => Object.assign(build(), { near: NEAR }));
 registerPrefab('dam', damPrefab);
+registerPrefab('portal', () => Object.assign(portal(), { near: NEAR }));
 for (const i of [0, 1, 2]) registerPrefab(`balloon${i}`, () => balloon(i));

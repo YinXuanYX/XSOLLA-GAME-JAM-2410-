@@ -32,7 +32,7 @@ export function sow() {
     const { pos, normal, void1, wide, count, J, along } = land(name);
     for (let i = 1; i < count - 1; i++) for (let j = 1; j < wide - 1; j++) {
       const k = i * wide + j;
-      if (void1[k]) continue;
+      if (void1[k] || void1[k - 1] || void1[k + 1] || void1[k - wide] || void1[k + wide]) continue;
       const k3 = k * 3, y = pos[k3 + 1], up = normal[k3 + 1];
       if (up < 0.35) continue;
       const cell = Math.hypot(pos[k3] - pos[k3 + 3], pos[k3 + 1] - pos[k3 + 4], pos[k3 + 2] - pos[k3 + 5]) * Math.hypot(pos[k3] - pos[k3 + wide * 3], pos[k3 + 2] - pos[k3 + wide * 3 + 2]);

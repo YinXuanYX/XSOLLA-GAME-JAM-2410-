@@ -1,6 +1,8 @@
-import { clamp, lerp, smoothstep } from '../../../core/noise.js';
+import { Matrix3, Vector3 } from 'three';
+import { clamp, lerp } from '../../../core/noise.js';
 import { chunk, chunksOf, land } from './land.js';
 import { mesaTop } from './mesa.js';
+import { DAM_AT, MOUTH_AT, beside, gorge, wash } from './route.js';
 
 // Late sun, low over the lake at the end of the run. Azimuth 0 is straight ahead at the start, positive to the right.
 const AZIMUTH = 205, ELEVATION = 27;
@@ -12,7 +14,7 @@ export const SUN = Float32Array.of(Math.sin(a) * Math.cos(e), Math.sin(e), -Math
 const X0 = -720, Z0 = -1960, CELL = 4, NX = 380, NZ = 720;
 const ROW = 6, COLUMN = 5;   // points in one patch of rock, for the light it throws
 let tall = null;
-export function lightLand() {
+export function lightLand(placements) {
   if (tall) return tall;
   tall = new Float32Array(NX * NZ).fill(-50);
   const mark = (x, y, z) => { const i = Math.floor((x - X0) / CELL), k = Math.floor((z - Z0) / CELL); if (i >= 0 && k >= 0 && i < NX && k < NZ && y > tall[k * NX + i]) tall[k * NX + i] = y; };
@@ -20,7 +22,28 @@ export function lightLand() {
   fill(mark);
   for (const name of ['gorge', 'wash']) light(land(name));
   for (const name of ['gorge', 'wash']) for (let i = 0; i < chunksOf(name); i++) for (const stride of [1, 2, 4]) paint(land(name), chunk(name, i, stride));
+  // Stones that stand in one place only, and in the shade of the canyon for part of it.
+  for (const { name, prefab, matrix } of placements) if (SINGLE.has(name)) for (const g of [prefab.meshes[0].geometry, prefab.far[0]]) if (name === 'portal') likeLand(g); else sunStone(g, matrix);
   return tall;
+}
+const SINGLE = new Set(['portal', 'bridge1', 'sunArch', 'overlook', 'delicate']);
+function sunStone(g, matrix) {
+  const p = new Vector3(), n = new Vector3(), turn = new Matrix3().getNormalMatrix(matrix), { position, normal, color } = g.attributes;
+  for (let i = 0; i < position.count; i++) { p.fromBufferAttribute(position, i).applyMatrix4(matrix); n.fromBufferAttribute(normal, i).applyMatrix3(turn); color.array[i * 4 + 1] = byte(sunAt(p.x + n.x * 4, p.y + n.y * 4 + 0.5, p.z + n.z * 4)); }
+  color.needsUpdate = true;
+}
+
+// The rock at the mouth of the slot takes its light from the closest points of the sheets it was cut from.
+function likeLand(g) {
+  const { position: { array: p, count: n }, color } = g.attributes;
+  for (let i = 0; i < n; i++) {
+    const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], slot = color.array[i * 4 + 3] > 127, s = land(slot ? 'wash' : 'gorge'), { a, r } = beside(slot ? wash : gorge, x, z, slot ? MOUTH_AT - 200 : DAM_AT, slot ? MOUTH_AT + 30 : DAM_AT + 480);
+    let c = 0, best = Infinity, at = 0;
+    for (let hi = s.count - 1; c < hi - 1;) { const m = (c + hi) >> 1; if (s.along[m] <= a) c = m; else hi = m; }
+    for (let j = r < 0 ? 0 : s.J; j <= (r < 0 ? s.J : s.wide - 1); j++) { const k = c * s.wide + j, d = (s.pos[k * 3] - x) ** 2 + (s.pos[k * 3 + 1] - y) ** 2 + (s.pos[k * 3 + 2] - z) ** 2; if (d < best) { best = d; at = k; } }
+    color.array.set([byte(s.sky[at]), byte(s.sun[at]), byte(s.spill[at]), s.flow[at]], i * 4);
+  }
+  color.needsUpdate = true;
 }
 
 // The open mesa between the canyons, from its coarse mesh.
@@ -128,4 +151,3 @@ function paint(s, g) {
   for (let i = 0; i < source.length; i++) { const k = source[i]; c.array[i * 4] = byte(s.sky[k]); c.array[i * 4 + 1] = byte(s.sun[k]); c.array[i * 4 + 2] = byte(s.spill[k]); }
   c.needsUpdate = true;
 }
-export { smoothstep };

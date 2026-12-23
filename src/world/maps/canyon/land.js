@@ -64,9 +64,11 @@ const joint = (a, cell, wide, k) => {
   return hash(i, k + 7) < 0.25 ? 0 : Math.exp(-(u * u));
 };
 
-const section = { foot: 0, low: 0, bench: 0, high: 0, rim: 0, wall: 0 };
-// What one side of the gorge is like at a place along it.
+const section = { a: NaN, side: 0, foot: 0, low: 0, bench: 0, wall: 0, rim: 0 };
+// What one side of the gorge is like at a place along it. Whole columns ask for the same one.
 function gorgeSection(a, side) {
+  if (section.a === a && section.side === side) return section;
+  section.a = a; section.side = side; section.rim = NaN;
   const o = side * 7.3 + 20, wide = gorgeWidth(a), open = smoothstep(FINISH_AT + 40, FINISH_AT + 260, a), plan = (ridged3(a / 165 + o, 3.1, o, 2) - 0.46) * 46 + facets(a, 58, o) * 8;
   section.wall = wide + Math.max(plan, -13) * lerp(1, 2, open) * smoothstep(DAM_AT + 24, DAM_AT + 90, a);
   // Broken rock piles up in a fan below every cleft.
@@ -87,8 +89,8 @@ const gorgeRow = (a, side, name, t, frame) => {
     point.y = lerp(-0.4, 1.6, smoothstep(0, 0.2, t)) + (s.foot - 1.6) * smoothstep(0.32, 1, t) ** 1.25 + (noise3(point.x * 0.09, 5, point.z * 0.09) * 1.3 + noise3(point.x * 0.3, 7, point.z * 0.3) * 0.5) * smoothstep(0.1, 0.5, t);
     return point;
   }
-  place(s.wall, 0);
-  const rim = lerp(8, mesaAt(point.x, point.z) - 5, rise), low = Math.min(s.low, rim * 0.6);
+  if (s.rim !== s.rim) { place(s.wall, 0); s.rim = lerp(8, mesaAt(point.x, point.z) - 5, rise); }
+  const { rim } = s, low = Math.min(s.low, rim * 0.6);
   let out = 0, y = 0;
   if (name === 'low') {
     // Thin hard beds with soft ones between them: a stair of small ledges.
@@ -140,14 +142,19 @@ const slotWidth = (a, side, t) => {
   const room = 4.5 * Math.exp(-(((a - 815) / 48) ** 2)) + 4 * Math.exp(-(((a - 1238) / 42) ** 2));
   return belly + mouth * 9 * (1 - 0.4 * t) + room;
 };
+const brim = { a: NaN, side: 0, y: 0 };
 const washRow = (a, side, j, name, t, frame) => {
   const slot = slotAmount(a), o = side * 5.1 + 60, k = frame.bend * side;
   const place = (out) => { const r = inward(out, k) * side; point.x = frame.x + frame.rx * r; point.z = frame.z + frame.rz * r; };
-  place(175 * (j / WASH_J) ** 1.25);
-  const fx = point.x, fz = point.z, fy = mesaAt(fx, fz) - washDepth(a) * 0.5 * Math.exp(-(((175 * (j / WASH_J) ** 1.25) / 40) ** 2)) - 7 * smoothstep(0.93, 1, j / WASH_J);
+  // The open mesa spreads its rows evenly. Deep in the slot none of that is left.
+  const open = 175 * (j / WASH_J) ** 1.25;
+  if (slot < 1) place(open);
+  const fx = point.x, fz = point.z, fy = slot < 1 ? mesaAt(fx, fz) - washDepth(a) * 0.5 * Math.exp(-((open / 40) ** 2)) - 7 * smoothstep(0.93, 1, j / WASH_J) : 0;
   point.flow = 0; point.y = fy;
   if (slot <= 0) return point;
-  const floor = washFloor(a), rim = (place(20), mesaAt(point.x, point.z) - 2);
+  const floor = washFloor(a);
+  if (brim.a !== a || brim.side !== side) { place(20); brim.a = a; brim.side = side; brim.y = mesaAt(point.x, point.z) - 2; }
+  const rim = brim.y;
   let out, y;
   if (name === 'floor') { out = slotWidth(a, side, 0) * t; y = floor + 2.6 * t ** 3 + noise3(a * 0.03, side * t * 2, 4) * 0.8; }
   else if (name === 'wall') {
@@ -166,30 +173,23 @@ const washRow = (a, side, j, name, t, frame) => {
   return point;
 };
 
-// Whether a place is in the open air of the other canyon, so nothing is drawn across the way out of the slot.
-const inSlot = (x, y, z) => {
-  if (x > 40 || x < -240 || z > -980 || z < -1290) return false;
-  const { a, r } = beside(wash, x, z, MOUTH_AT - 170);
-  if (a < MOUTH_AT - 160 || a > MOUTH_AT + 60) return false;
-  const floor = washFloor(a), t = clamp((y - floor) / (MESA - floor), 0, 1.05);
-  return y > floor + 1.5 && Math.abs(r - swing(a, t)) < slotWidth(a, Math.sign(r), Math.min(t, 1)) + (t > 1 ? 6 : -0.5);
-};
-const inGorge = (x, y, z) => {
-  if (x < -170 || z > -950) return false;
-  const { a, r } = beside(gorge, x, z, DAM_AT - 100, DAM_AT + 520), side = Math.sign(r) || 1, s = gorgeSection(a, side);
-  return Math.abs(r) < s.wall + (y > s.low ? 13 + s.bench + (y > MESA - 22 ? 62 : 0) : 5);
-};
+// The corner where the slot comes out into the gorge is one carved rock, see `portal.js`: [x0, z0, x1, z1].
+export const MOUTH_BOX = [-172, -1238, -22, -1062];
+const inMouth = (x, z) => x > MOUTH_BOX[0] && x < MOUTH_BOX[2] && z > MOUTH_BOX[1] && z < MOUTH_BOX[3];
 
 // ---- Sheets ----
 function columns(from, to, stepAt) { const list = [from]; while (list.at(-1) < to) list.push(list.at(-1) + stepAt(list.at(-1))); return list; }
 const PER = 32;   // columns in a chunk
+// The slot's share of the mesa ends where the gorge's begins.
+const beyond = (x, z) => { if (x < -200 || z > -940) return false; const { a, r } = beside(gorge, x, z, DAM_AT - 60, DAM_AT + 560); return Math.abs(r) < gorgeWidth(a) + 40; };
 const SHEETS = {
   gorge: {
-    axis: gorge, rows: GORGE_ROWS, at: gorgeRow, hole: inSlot,
+    // It gives up its wall there, but not its floor.
+    axis: gorge, rows: GORGE_ROWS, at: gorgeRow, hole: (x, y, z) => y > 26 && inMouth(x, z),
     columns: () => columns(0, gorge.length - 2, (a) => (a < DAM_AT - 50 ? 14 : a < FINISH_AT + 60 ? 2.35 : 7)),
   },
   wash: {
-    axis: wash, rows: WASH_ROWS, at: (a, side, name, t, frame, j) => washRow(a, side, j, name, t, frame), hole: inGorge, neat: true,
+    axis: wash, rows: WASH_ROWS, at: (a, side, name, t, frame, j) => washRow(a, side, j, name, t, frame), hole: (x, y, z) => inMouth(x, z) || beyond(x, z),
     columns: () => columns(0, MOUTH_AT + 34, (a) => (a < DIVE_AT - 80 ? 4.6 : 2.2)),
   },
 };
@@ -204,8 +204,7 @@ function alongOf(name) {
   return list;
 }
 
-// `neat` sheets give up their part of the mesa wherever the other canyon touches it.
-function sheet({ axis, rows, at, hole, neat = false }, along) {
+function sheet({ axis, rows, at, hole }, along) {
   const J = rows.length - 1, wide = J * 2 + 1, count = along.length;
   const pos = new Float32Array(count * wide * 3), flow = new Uint8Array(count * wide), frame = { x: 0, z: 0, rx: 0, rz: 0, bend: 0 };
   for (let i = 0; i < count; i++) {
@@ -218,7 +217,7 @@ function sheet({ axis, rows, at, hole, neat = false }, along) {
   }
   const void1 = new Uint8Array(count * wide);
   for (let k = 0; k < void1.length; k++) void1[k] = hole(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]) ? 1 : 0;
-  return { pos, flow, void1, along, count, wide, J, neat, normal: normals(pos, count, wide) };
+  return { pos, flow, void1, along, count, wide, J, normal: normals(pos, count, wide) };
 }
 
 function normals(pos, count, wide) {
@@ -245,8 +244,7 @@ function cut(s, from, stride) {
   }
   for (let c = 0; c < cols - 1 + hem * 2; c++) for (let j = 0; j < rows - 1; j++) {
     const a = c * rows + j, b = a + rows;
-    const gone = void1[source[a]] + void1[source[b]] + void1[source[a + 1]] + void1[source[b + 1]];
-    if (gone === 4 || (gone && s.neat && Math.abs(j * stride - s.J) > s.J * 0.72)) continue;
+    if (void1[source[a]] && void1[source[b]] && void1[source[a + 1]] && void1[source[b + 1]]) continue;
     // Split along the shorter diagonal, so ledges stay straight.
     const d1 = (p[a * 3] - p[b * 3 + 3]) ** 2 + (p[a * 3 + 1] - p[b * 3 + 4]) ** 2 + (p[a * 3 + 2] - p[b * 3 + 5]) ** 2, d2 = (p[b * 3] - p[a * 3 + 3]) ** 2 + (p[b * 3 + 1] - p[a * 3 + 4]) ** 2 + (p[b * 3 + 2] - p[a * 3 + 5]) ** 2;
     if (d1 < d2) index.push(a, b + 1, b, a, a + 1, b + 1); else index.push(a, a + 1, b, b, a + 1, b + 1);

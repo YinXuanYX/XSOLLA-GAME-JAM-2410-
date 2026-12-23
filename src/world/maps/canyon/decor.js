@@ -15,7 +15,7 @@ import { Slot } from './slot.js';
 
 // Everything on the map that the player cannot touch.
 export function createDecor(level) {
-  lightLand();
+  lightLand(level.placements);
   const root = new Group(), fx = new Group(), sky = new CloudDome(), mesa = new Mesh(mesaTop(), surface('sandstone')), far = farButtes();
   const river = new River(level), burst = new Burst(level), planes = new Planes(level), slot = new Slot(level), scree = new Pack(sow().stones, ROCKS, 'sandstone', (q) => ({ reach: q.grass < 1 ? 190 : 300, share: 1 })), parts = [sky, river, burst, planes, slot];
   let jungle = null, lite = null, low = [], light = false, shadow = null;
