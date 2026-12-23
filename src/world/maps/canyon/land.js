@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry } from 'three';
 import { clamp, fbm3, lerp, noise3, ridged3, smoothstep } from '../../../core/noise.js';
 import { DAM_AT, DIVE_AT, FINISH_AT, MESA, MOUTH_AT, beside, gorge, wash } from './route.js';
+import { made } from '../../../core/made.js';
 
 // The ground of the whole map. Each canyon is one sheet of points: columns along its axis, rows from the bed up the
 // wall and out over the mesa. That keeps cliffs sharp, lets walls hang over, and costs one evaluation per point.
@@ -260,16 +261,7 @@ function cut(s, from, stride) {
   return g;
 }
 
-const made = new Map();
-export function land(name) {
-  if (!made.has(name)) made.set(name, sheet(SHEETS[name], alongOf(name)));
-  return made.get(name);
-}
+export const land = (name) => made(`land ${name}`, () => sheet(SHEETS[name], alongOf(name)));
 export const chunksOf = (name) => (alongOf(name).length - 1) / PER;
-const pieces = new Map();
-export function chunk(name, i, stride = 1) {
-  const key = `${name}${i}/${stride}`;
-  if (!pieces.has(key)) pieces.set(key, cut(land(name), i * PER, stride));
-  return pieces.get(key);
-}
+export const chunk = (name, i, stride = 1) => made(`land ${name}${i}/${stride}`, () => cut(land(name), i * PER, stride));
 export const chunkMiddle = (name, i) => alongOf(name)[i * PER + PER / 2];

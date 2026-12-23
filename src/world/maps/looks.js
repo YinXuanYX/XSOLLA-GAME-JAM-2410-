@@ -9,8 +9,10 @@ import cosmos from './cosmos/look.js';
 import canyon from './canyon/look.js';
 import house from './house/look.js';
 
+import atlantis from './atlantis/look.js';
+
 // How each race map looks, by biome. Importing this files its sky, colours, weather and surfaces with the renderer.
-export const LOOKS = { neon: skyline, ember: caldera, tide: lagoon, cosmos, gorge: canyon, home: house };
+export const LOOKS = { neon: skyline, ember: caldera, tide: lagoon, cosmos, gorge: canyon, atlantis, home: house };
 
 for (const [biome, look] of Object.entries(LOOKS)) {
   MOODS[biome] = look.mood;

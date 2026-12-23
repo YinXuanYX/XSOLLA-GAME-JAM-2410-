@@ -30,7 +30,7 @@ export function shipSilhouette(ship) {
 
 // Everything you see for one level. The rules live in Level and Run.
 export class LevelView {
-  constructor(level) {
+  constructor(level, atmosphere) {
     this.level = level;
     this.root = new THREE.Group();
     this.fx = new THREE.Group();
@@ -64,7 +64,7 @@ export class LevelView {
     if (level.endless) this.fx.add((this.wall = new StormWall()).mesh);
 
     this.#creatures();
-    this.decor = LOOKS[biome]?.createDecor?.(level) ?? null;
+    this.decor = LOOKS[biome]?.createDecor?.(level, atmosphere) ?? null;
     if (this.decor) {
       this.root.add(this.decor.root);
       this.fx.add(this.decor.fx);

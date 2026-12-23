@@ -2,12 +2,9 @@ import * as THREE from 'three';
 import { surface } from '../render/surfaces.js';
 import { dress } from './foliage.js';
 
-const reduced = new WeakMap();
-
 // Collapse small features on distant scenery without touching the collision mesh.
 export function simplify(source, spacing) {
-  if (!reduced.has(source)) reduced.set(source, new Map());
-  const variants = reduced.get(source);
+  const variants = source.reduced ??= new Map();
   if (variants.has(spacing)) return variants.get(spacing);
   const p = source.attributes.position, cells = new Map();
   // Points on different bones stay apart, or a raised arm would drag the chest along.
