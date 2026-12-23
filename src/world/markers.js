@@ -172,7 +172,8 @@ const MEMBRANE = {
       #ifdef LIGHT
         float r2 = dot(vP, vP);
         float edge = smoothstep(0.48,1.0,r2);
-        gl_FragColor = vec4(uColor * (edge * edge * (0.24 + uNext * 0.62) * uOn + (1.0-uPop)*0.45),1.0);
+        float pop = max(0.0, 1.0 - abs(r2 - uPop*1.15)*3.4) * (1.0-uPop);
+        gl_FragColor = vec4(uColor * (edge * edge * (0.24 + uNext * 0.62) * uOn * smoothstep(8.0,36.0,vNear) + pop*pop*1.8),1.0);
       #else
       float r = length(vP), a = atan(vP.y, vP.x), t = uClock.x;
       if (r > 1.0) discard;
