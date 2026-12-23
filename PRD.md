@@ -1,5 +1,5 @@
 # PRODUCT REQUIREMENTS DOCUMENT (PRD)
-**Project Title:** SLOP  
+**Project Title:** SOAR  
 **Document Version:** 1.0.0 (Master Specification for Autonomous Coding Agents)  
 **Target Platform:** Desktop Web Browser (HTML5 / WebGL2)  
 **Input Scheme:** Mouse (PointerLock) + Keyboard (WASD)  
@@ -10,7 +10,7 @@
 ## 1. PRODUCT OVERVIEW & CORE PILLARS
 
 ### 1.1 High-Concept Pitch
-**SLOP** is a high-speed, 3D third-person momentum parkour time-trial game. The player traverses suspended low-poly sky-courses above a lethal abyss using **independent dual linear-pull grappling hooks** (Left Hook on `Mouse0`, Right Hook on `Mouse2`).
+**SOAR** is a high-speed, 3D third-person momentum parkour time-trial game. The player traverses suspended low-poly sky-courses above a lethal abyss using **independent dual linear-pull grappling hooks** (Left Hook on `Mouse0`, Right Hook on `Mouse2`).
 
 ### 1.2 Core Design Pillars (Strict Agent Constraints)
 1. **Pure Hookshot Traversal:** The player **cannot jump** and **cannot air-dash**. Once leaving the starting platform, 100% of verticality and propulsion comes from firing, holding, and strategically releasing the Left and Right grappling hooks.
