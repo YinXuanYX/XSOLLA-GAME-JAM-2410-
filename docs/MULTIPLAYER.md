@@ -100,7 +100,7 @@ Flight constants stay frozen. Everything above works through Flow, wind, boosts 
 
 ### Votes, fairness and results
 
-- Only people's votes count. Bots cheer for the people's favourite a few seconds later and take that back while people are level, so the card with the most votes is always the one that wins or is in the lot. Without votes it is any map but the last one.
+- Only people's votes count. People may vote for any map in `maps` or for `RANDOM_MAP` (`'random'`). Bots cheer for the people's favourite a few seconds later, including `RANDOM_MAP`, and take that back while people are level, so the card with the most votes is always the one that wins or is in the lot. When `RANDOM_MAP` wins outright it draws from every map except the last one. When it ties with real maps, each tied leader has an equal chance and `tied` holds the tied maps plus the fresh pool. Without votes it is any map but the last one.
 - Gates count in order. After a dropped connection the next gate may skip ahead.
 - A gate or finish that nobody could have flown, or that lies in the future, is ignored. A finish that arrives more than 2.5 s late is pulled to the latest time the server can believe, or keeps its time if it was sent within 5 s of coming back.
 - Results: finishers by time, then those still flying by distance, then those who left. Without a finish `time` is null and `gained` is 0.
@@ -118,7 +118,7 @@ Flight constants stay frozen. Everything above works through Flow, wind, boosts 
 | `quick`, `create`, `join` | `join` has `code` |
 | `leave` | |
 | `profile` | `name`, `color` |
-| `vote` | `map` or `null` |
+| `vote` | `map` (a map id or `RANDOM_MAP`) or `null` |
 | `ready` | `on` |
 | `option` | `bots`, one of `BOT_LEVELS`. Host only |
 | `start` | Host only, private rooms |
@@ -157,10 +157,10 @@ room = {
   type: 'room', code: 'KITE', open: true, host: 2, phase: 'lobby', round: 3, // round goes up when `draw` begins, 0 before the first
   endsAt: 1766400000000 | null,          // server time the phase ends, null when untimed
   cup: { race: 2, of: 4, over: false }, bots: 'mixed',
-  maps: [5, 6, 7, 1, 2, 3],              // what can be voted for
-  players: [{ id, name, color, bot, ready, vote, points, wins, online, racing }], // racing: has a place in this race, set from `draw` on.
+  maps: [5, 6, 7, 1, 2, 3],              // playable map ids that can be voted for (clients also show RANDOM_MAP)
+  players: [{ id, name, color, bot, ready, vote, points, wins, online, racing }], // vote: null, a map id, or RANDOM_MAP. racing: has a place in this race, set from `draw` on.
                                          // ready: in `load` it means the map is built. Bots are always ready
-  map: 5 | null, tied: [5, 6] | null,    // from `draw` on. tied lists what the lot was drawn from
+  map: 5 | null, tied: [5, 6] | null,    // from `draw` on. Always real map ids. tied lists what the lot was drawn from
   startAt: 1766400000000 | null, grid: [4, 2, 7],  // startAt: from `grid` on. grid: ids in slot order, from `load` on, [] before
   results: [{ id, place, time: 61.2 | null, gained: 10 }],  // gained includes awards
   awards: [{ id, kind: 'hits' }],        // one point each, kinds in AWARDS  // [] until `results`
@@ -198,7 +198,7 @@ onRace(action, data)
 // 'chat' { text }       a cleaned line that is within the limit
 ```
 
-Every one of these is a press. The lobby's one button reports 'start' for the host of a private lobby and 'ready' for everybody else. 'vote' has `map: null` when the player takes a vote back. 'leave' comes after a second press, and the game answers at once with `home(...)` or `close()`. On 'close' the UI is already back on the title.
+Every one of these is a press. The lobby's one button reports 'start' for the host of a private lobby and 'ready' for everybody else. 'vote' has a map id, `RANDOM_MAP` (`'random'`), or `null` when the player takes a vote back. 'leave' comes after a second press, and the game answers at once with `home(...)` or `close()`. On 'close' the UI is already back on the title.
 
 ```js
 ui.race.home({ profile: { name, color }, link, error, code })

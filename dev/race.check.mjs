@@ -143,6 +143,20 @@ async function keys() {
   await page.evaluate(() => { preview.people[0].vote = 5; preview.send(); });
   check('a level vote is called a tie', (await text('.map[data-map="5"]')).includes('Tied'));
   check('new votes do not move the focus', (await focused()).map === '2');
+  await page.evaluate(() => { preview.people[0].vote = null; preview.send(); });
+  await page.focus('.map[data-map="random"]');
+  await press('Enter');
+  check('Enter on Random votes random and shows chip, Your vote, and Leading',
+    (await reports('vote')).at(-1)?.map === 'random'
+    && await seen('.map[data-map="random"] .map-votes .chip')
+    && (await text('.map[data-map="random"]')).includes('Your vote')
+    && (await text('.map[data-map="random"]')).includes('Leading'),
+    { vote: (await reports('vote')).at(-1), text: await text('.map[data-map="random"]') });
+  await press('Enter');
+  check('a second Enter on Random takes the vote back',
+    (await reports('vote')).at(-1)?.map === null
+    && !(await seen('.map[data-map="random"] .map-votes .chip')),
+    (await reports('vote')).at(-1));
   const lobby = () => page.evaluate(() => {
     const go = [...document.querySelectorAll('.lobby button')].filter((n) => n.checkVisibility({ visibilityProperty: true }) && /^(ready|start)/i.test(n.querySelector('span')?.textContent ?? ''));
     return { buttons: go.map((n) => n.querySelector('span').textContent), on: go[0]?.getAttribute('aria-pressed') === 'true', says: document.querySelector('.when-text').textContent };
@@ -202,6 +216,33 @@ async function keys() {
     const frame = document.querySelector('.reel-frame').getBoundingClientRect(), card = document.querySelector('.reel-card.on').getBoundingClientRect();
     return Math.abs(frame.x + frame.width / 2 - card.x - card.width / 2) < 3 && card.width > 100 && document.querySelector('.reel-card.on .pic').dataset.biome === 'ember';
   }));
+  await open('screen=lobby&fresh&solo&private');
+  await page.evaluate(() => {
+    preview.people.forEach((p) => { p.vote = 'random'; });
+    preview.room.map = 7;
+    preview.room.tied = [5, 6, 7, 8, 9, 1, 2, 3];
+    preview.go('draw', 0);
+  });
+  await wait(120);
+  check('a random win says Random map draw and spins the reel', await text('.stage-why') === 'Random map draw' && await seen('.reel'), await text('.stage-why'));
+  await page.evaluate(() => {
+    preview.people.forEach((p, i) => { p.vote = i === 0 ? 5 : i === 1 ? 'random' : null; });
+    preview.room.round++;
+    preview.room.map = 5;
+    preview.room.tied = [5, 6, 7, 8, 9, 1, 2, 3];
+    preview.go('draw', 0);
+  });
+  await wait(120);
+  check('a tie with random names the map and Random', await text('.stage-why') === 'A tie between Neon Meridian and Random', await text('.stage-why'));
+  await page.evaluate(() => {
+    preview.people.forEach((p, i) => { p.vote = i === 0 ? 5 : i === 1 ? 6 : i === 2 ? 'random' : null; });
+    preview.room.round++;
+    preview.room.map = 6;
+    preview.room.tied = [5, 6, 7, 8, 9, 1, 2, 3];
+    preview.go('draw', 0);
+  });
+  await wait(120);
+  check('a three-way tie with random says picks', await text('.stage-why') === 'A tie between 3 picks', await text('.stage-why'));
 
   await open('screen=results&at=0');
   await wait(1900);
@@ -542,7 +583,7 @@ async function hud() {
   await press('Digit6', 'KeyD');
   check('6 sends the last emote, D is left to the game', (await reports('emote'))[0]?.index === 5 && (await reports('watch')).length === 0);
   await page.evaluate(() => { preview.still = { ...preview.still, watching: 3, finished: true }; });
-  await wait(80);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   await press('ArrowLeft', 'KeyD');
   check('arrows change who you watch', JSON.stringify((await reports('watch')).map((d) => d.step)) === '[-1,1]');
   check('the bar says who', (await text('.watching p')).endsWith('Juno'));

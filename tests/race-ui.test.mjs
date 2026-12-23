@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { boxToward, cupRows, firstShown, gapText, lobbyNext, ordinal, plateFade, raceRows, reelAt, reelStart, REEL_CARDS, seating, secondsLeft, tally, cupStory } from '../src/ui/race/logic.js';
+import { RANDOM_MAP } from '../src/net/protocol.js';
+import { boxToward, cupRows, firstShown, gapText, lobbyNext, ordinal, plateFade, raceRows, reelAt, reelStart, REEL_CARDS, seating, secondsLeft, tally, cupStory, voteChoices } from '../src/ui/race/logic.js';
 
 test('places read the way people say them', () => {
   assert.deepEqual([1, 2, 3, 4, 8, 11, 12, 13, 21, 22, 103, 111].map((n) => n + ordinal(n)), ['1st', '2nd', '3rd', '4th', '8th', '11th', '12th', '13th', '21st', '22nd', '103rd', '111th']);
@@ -13,6 +14,16 @@ test('the vote has one leader, several level ones, or none', () => {
   assert.deepEqual(tally(vote(null, null), maps).leaders, []);
   assert.deepEqual(tally(vote(5, 99, undefined), maps).leaders, [5]);
   assert.deepEqual(tally(vote(5, 6, 5), maps).votes.get(5), [0, 2]);
+});
+
+test('voteChoices appends Random and tally counts it as sole leader or tied', () => {
+  const maps = [5, 6, 7], choices = voteChoices(maps), vote = (...votes) => votes.map((v, id) => ({ id, vote: v }));
+  assert.deepEqual(choices, [5, 6, 7, RANDOM_MAP]);
+  assert.deepEqual(maps, [5, 6, 7]);
+  const sole = tally(vote(RANDOM_MAP, RANDOM_MAP, 5), choices);
+  assert.deepEqual(sole.leaders, [RANDOM_MAP]);
+  assert.deepEqual(sole.votes.get(RANDOM_MAP), [0, 1]);
+  assert.deepEqual(tally(vote(RANDOM_MAP, 5), choices).leaders, [5, RANDOM_MAP]);
 });
 
 test('the reel stops on the winner exactly when the time is up, and only ever slows', () => {

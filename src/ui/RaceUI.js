@@ -1,7 +1,7 @@
 import './race.css';
 import './lobby.css';
 import './chat.css';
-import { EMOTES } from '../net/protocol.js';
+import { EMOTES, RANDOM_MAP } from '../net/protocol.js';
 import { Chat } from './race/Chat.js';
 import { Home } from './race/Home.js';
 import { Lobby } from './race/Lobby.js';
@@ -175,7 +175,7 @@ export class RaceUI {
       case 'race-close': return this.#back();
       case 'race-quick': case 'race-create': case 'race-join': return this.finder.press(act.slice(5));
       case 'race-colour': return this.finder.colour(Number(dataset.colour));
-      case 'race-vote': { const map = Number(dataset.map); return emit('vote', { map: me?.vote === map ? null : map }); }
+      case 'race-vote': { const map = dataset.map === RANDOM_MAP ? RANDOM_MAP : Number(dataset.map); return emit('vote', { map: me?.vote === map ? null : map }); }
       case 'race-ready': return emit('ready', { on: !me?.ready });
       case 'race-go': if (this.lobby.turning) return; return lobbyNext(room, this.#context.me).act === 'start' ? emit('start') : emit('ready', { on: !me?.ready });
       case 'race-bots': return emit('option', { bots: dataset.bots });
