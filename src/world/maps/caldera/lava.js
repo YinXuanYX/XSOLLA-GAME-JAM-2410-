@@ -6,7 +6,7 @@ export const FIRES = 6;
 
 // Shared by the lake, the falls and every rock, so one write lights them all.
 export const LAVA = {
-  tLava: { value: null }, tCrust: { value: null }, tRock: { value: null }, tIron: { value: null },
+  tLava: { value: null }, tCrust: { value: null }, tRock: { value: null }, tIron: { value: null }, tStone: { value: null },
   uFire: { value: Array.from({ length: FIRES }, () => new THREE.Vector4()) }, // x, bottom, top, z of a column of light
   uFirePower: { value: new Float32Array(FIRES) },
 };
@@ -193,6 +193,35 @@ void main() {
   gl_FragColor = vec4(crust, seam, melt, 1.0);
 }`;
 
+// Stone for phones, a channel for each kind. R broken rock and B masonry as daylight from above finds them, so what is
+// dark there is what the lake lights from below. G distance to a crack, square rooted. A beaten iron.
+const STONE = /* glsl */ `${NOISE}
+float fold(vec2 uv, vec2 k, float o) { return abs(fract(dot(k, uv) + o) * 2.0 - 1.0) / length(k); }
+float rock(vec2 uv) {
+  vec2 w1 = swirl(uv, 4.0, 1.0), w2 = swirl(uv, 17.0, 4.0), p = uv + w1 * 0.055 + w2 * 0.008, q = uv + w1 * 0.02 + w2 * 0.012;
+  float big = min(min(fold(p, vec2(2, 1), 0.13), fold(p, vec2(-1, 3), 0.61) + 0.030), min(fold(p, vec2(1, 4), 0.37) + 0.012, fold(p, vec2(3, -2), 0.80) + 0.045));
+  float mid = min(min(fold(q, vec2(7, 3), 0.3), fold(q, vec2(-4, 8), 0.7) + 0.012), min(fold(q, vec2(2, 11), 0.1) + 0.006, fold(q, vec2(9, -6), 0.5) + 0.018));
+  float bed = uv.y * 5.0 + (fbm(uv, 3.0, 13.0) - 0.5) * 1.3, rise = fract(bed);
+  return big * 3.4 + mid * 5.0 + (smoothstep(0.0, 0.85, rise) - smoothstep(0.90, 1.0, rise)) * 0.42 + (fbm(uv, 24.0, 23.0) - 0.5) * 0.20;
+}
+void main() {
+  vec2 uv = vUv, e = vec2(0.0, 0.0028), w1 = swirl(uv, 5.0, 1.0), w2 = swirl(uv, 26.0, 3.0);
+  Cell crack = cells((uv + w1 * 0.13 + w2 * 0.022) * vec2(4.0, 3.0), vec2(4.0, 3.0), 5.0), fine = cells((uv + w1 * 0.05 + w2 * 0.02) * vec2(11.0, 9.0), vec2(11.0, 9.0), 9.0);
+  float gap = min(crack.edge * 1.7, fine.edge * 2.2 + 0.05 + smoothstep(0.40, 0.55, fbm(uv, 6.0, 7.0)) * 0.5);
+  float s = (rock(uv + e) - rock(uv - e)) * 9.0, h = rock(uv), broad = fbm(uv, 3.0, 41.0);
+  float lit = 0.47 - 0.42 * s / (1.0 + abs(s)) + (h - 0.75) * 0.35 + (broad - 0.5) * 0.35;
+  lit *= mix(0.30, 1.0, smoothstep(0.0, 0.09, gap));
+  // Eight courses of four blocks.
+  vec2 g = vec2(uv.x * 4.0, uv.y * 8.0 + (fbm(uv, 16.0, 51.0) - 0.5) * 0.10); float row = floor(g.y); g.x += 0.5 * mod(row, 2.0) + 0.23 * sin(row * 2.4);
+  vec2 id = vec2(mod(floor(g.x), 4.0), mod(row, 8.0)), c = fract(g) - 0.5, f = (0.5 - abs(c)) * vec2(4.6, 2.3);
+  float tone = hash(id, vec2(64.0), 7.0).x, chip = (fbm(uv, 22.0, 55.0) - 0.5) * 0.9, d = min(f.x, f.y) + chip * 0.5;
+  float wall = 0.36 + 0.30 * tone + (fbm(uv, 32.0, 57.0) - 0.5) * 0.5 + 0.20 * (1.0 - smoothstep(0.0, 0.42, (0.5 - c.y) * 2.3)) - 0.16 * (1.0 - smoothstep(0.0, 0.5, (0.5 + c.y) * 2.3));
+  wall *= mix(0.22, 1.0, smoothstep(0.05, 0.20, d)) * mix(1.0, 0.55, smoothstep(0.50, 0.72, fbm(uv, vec2(9.0, 2.0), 61.0)));
+  Cell dent = cells((uv + w2 * 0.02) * 9.0, 9.0, 3.0); float rust = smoothstep(0.42, 0.62, fbm(uv, 5.0, 15.0));
+  float iron = 0.30 + 0.42 * dent.mid + (fbm(uv, 40.0, 22.0) - 0.5) * 0.4 + rust * 0.12;
+  gl_FragColor = vec4(clamp(lit, 0.0, 1.0), sqrt(clamp(gap, 0.0, 1.0)), clamp(wall, 0.0, 1.0), clamp(iron, 0.0, 1.0));
+}`;
+
 const SLOPE = /* glsl */ `
 varying vec2 vUv; uniform sampler2D tMap; uniform float uTexel, uDeep;
 float at(vec2 o) { return texture2D(tMap, vUv + o * uTexel).r; }
@@ -219,6 +248,7 @@ export function bakeTextures(renderer, light) {
   const plates = draw(light ? SIMPLE : PLATES, size, { ...MIPS, anisotropy: light ? 4 : 12 });
   made.push(plates);
   LAVA.tLava.value = plates.texture;
+  if (light) { const stone = draw(STONE, size, { ...MIPS, anisotropy: 4 }); made.push(stone); LAVA.tStone.value = stone.texture; }
   if (!light) for (const [name, source, px, deep] of [['tCrust', SKIN, 1024, 0.055], ['tRock', ROCK, 2048, 0.060], ['tIron', IRON, 1024, 0.030]]) {
     const height = draw(source, px, TILE), map = draw(SLOPE, px, { ...MIPS, anisotropy: 8 }, { tMap: height.texture, uTexel: 1 / px, uDeep: deep });
     height.dispose();
@@ -228,6 +258,6 @@ export function bakeTextures(renderer, light) {
   renderer.setRenderTarget(before);
   return () => {
     for (const map of made) map.dispose();
-    for (const name of ['tLava', 'tCrust', 'tRock', 'tIron']) LAVA[name].value = null;
+    for (const name of ['tLava', 'tCrust', 'tRock', 'tIron', 'tStone']) LAVA[name].value = null;
   };
 }

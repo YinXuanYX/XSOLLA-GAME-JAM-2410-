@@ -26,8 +26,7 @@ function shoreMap(level, hot) {
   };
   for (const { prefab, matrix, item } of level.placements) {
     if (item.sphere.center.y - item.sphere.radius > LAKE || prefab.name === 'throat') continue;
-    const g = (prefab.light ?? prefab).geometry, p = g.attributes.position, idx = g.index, n = idx ? idx.count : p.count;
-    for (let i = 0; i < n; i += 3) {
+    for (const { geometry: g } of prefab.lite) for (let i = 0, p = g.attributes.position, idx = g.index, n = idx ? idx.count : p.count; i < n; i += 3) {
       const at = (k, out) => out.fromBufferAttribute(p, idx ? idx.getX(i + k) : i + k).applyMatrix4(matrix);
       at(0, a); at(1, b); at(2, c);
       cut.length = 0;

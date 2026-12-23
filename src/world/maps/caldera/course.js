@@ -35,9 +35,9 @@ export default {
     { s: -14, finish: true, radius: 21 },
   ],
   currents: [
-    { from: 380, to: 900, radius: 36, show: 0.01, speed: 60 },
-    { from: 2268, to: 2530, radius: 42, show: 0.01, speed: 88 }, { from: 2620, to: 2850, radius: 44, show: 0.01, speed: 92 },
-    { from: 2850, to: 3200, radius: 36, show: 0.01, speed: 60 },
+    { from: 380, to: 900, radius: 36, show: 0, speed: 60 },
+    { from: 2268, to: 2530, radius: 42, show: 0, speed: 88 }, { from: 2620, to: 2850, radius: 44, show: 0, speed: 92 },
+    { from: 2850, to: 3200, radius: 36, show: 0, speed: 60 },
   ],
   relics: [340, 570, 820, 1240, 1690, 2110, 2390, 2940, 3180],
   skim: { y: LAKE_Y, high: 12 },
