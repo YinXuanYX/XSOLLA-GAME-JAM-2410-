@@ -62,7 +62,13 @@ export default {
   hands: HANDS,
   relics: [280, planet2.to + 120, S.out + 300, S.over + 100, saturn.to + 320, S.face + 190, S.flop + 90, moon2.to + 160].map(at),
   podium: { ahead: END.ahead, u: END.u + 0.02 },
-  hints: [],
+  hints: [
+    { s: 0, text: 'One race, one day. Fly toward the <b>planets</b>.' },
+    { s: planet1.s - 150, text: 'Hook a <b>planet</b> with either hand. The rope whirls you round it.' }, { s: planet2.s - 90, text: 'Let go on the <b>white-hot</b> end of the rail. A perfect release gives you a <b>Burst</b>.' },
+    { s: S.door - 130, text: 'Up. Mind the <b>hands</b>, they cut your ropes.' }, { s: S.out - 40, text: 'The works block the shaft. <b>Out</b> through the wall, once round, and back in.' },
+    { s: S.over - 110, text: 'Now the world <b>turns over</b>. Everything falls up.' }, { s: S.under - 60, text: 'Let go. Steer through the <b>gold rings</b>.' },
+    { s: S.face + 60, text: 'Low on the left hangs a <b>second dial</b>. It skips the Earth, if you hit it.' }, { s: BELL.from - 120, text: 'When the <b>bell</b> strikes, ride its rings.' },
+  ],
   get props() { return (all ??= props()); },   // drawn up only for those who come here
   medals: { author: 90, gold: 102, silver: 128, bronze: 185 },
 };

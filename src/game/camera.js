@@ -15,12 +15,13 @@ export function fovFor(fov, aspect) {
 export class ChaseCamera {
   constructor(camera) {
     this.camera = camera;
-    this.settings = { sensitivity: 1, invertY: false, fov: 68, shake: 1 };
+    this.settings = { sensitivity: 1, invertY: false, fov: 68, shake: 1, steady: false };
     this.yaw = 0;
     this.pitch = 0;
     this.roll = 0;
     this.up = 1;     // which way is up for the flyer, -1 in a turnover
-    this.over = 0;   // how far the picture has rolled over to follow, 0 to 1
+    this.over = 0;   // how far the picture has rolled over to follow, 0 to 1. Never, for those who want it `steady`
+    this.tipped = 0; // and how far the flyer has
     this.lag = new Vector3();
     this.trauma = 0;
     this.kick = 0;
@@ -40,7 +41,8 @@ export class ChaseCamera {
     this.yaw = yaw;
     this.pitch = pitch;
     this.roll = 0;
-    this.over = this.up < 0 ? 1 : 0;
+    this.tipped = this.up < 0 ? 1 : 0;
+    this.over = this.settings.steady ? 0 : this.tipped;
     this.lag.set(0, 0, 0);
   }
 
@@ -51,8 +53,9 @@ export class ChaseCamera {
     const cp = Math.cos(this.pitch), sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     this.aim.set(-sy * cp, Math.sin(this.pitch), -cy * cp);
     _right.set(cy, 0, -sy);
-    const goal = this.up < 0 ? 1 : 0;
-    this.over = Math.abs(goal - this.over) < 0.002 ? goal : this.over + (goal - this.over) * damp(5.5, dt);
+    const ease = (now, goal) => (Math.abs(goal - now) < 0.002 ? goal : now + (goal - now) * damp(5.5, dt));
+    this.tipped = ease(this.tipped, this.up < 0 ? 1 : 0);
+    this.over = this.settings.steady ? 0 : this.tipped;
     const flip = Math.cos(this.over * Math.PI);
 
     // The rig trails acceleration a little, so launches push you back in your seat.

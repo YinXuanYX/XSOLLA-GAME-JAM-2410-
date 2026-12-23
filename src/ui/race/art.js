@@ -91,8 +91,18 @@ function atlantis() {
     + shards(14, 368, 90, '#40cbc9', '#177598') + stars(40, '#bbfff0');
 }
 
+// A dial on a tower, a planet on its arm, and a town upside down along the top.
+function clockwork() {
+  const roofs = Array.from({ length: 15 }, (_, i) => { const x = i * 46 - 20, h = 26 + ((i * 37) % 23); return `M${x} 0v${h}l21 ${18 + (i % 3) * 6} 21-${18 + (i % 3) * 6}V0z`; }).join('');
+  const hours = Array.from({ length: 12 }, (_, i) => `<path d="M0-58v-11" transform="rotate(${i * 30})"/>`).join('');
+  return `<path fill="#6d3b38" d="${roofs}"/><path fill="#3c2b45" d="M0 0H640V24H0z"/><path fill="#8b7a72" d="M250 360V120l20-16V60h100v44l20 16v240h-30v-60q-40-70-80 0v60z"/><path fill="#5f5260" d="M250 360V120l20-16V60h12v300z"/>
+    <g transform="translate(320 178)"><circle r="78" fill="#e8c27a"/><circle r="72" fill="#f4ecdc"/><circle r="48" fill="#1d2f5c"/><g stroke="#26222c" stroke-width="5">${hours}</g><path fill="#10204a" stroke="#e8c27a" stroke-width="1.5" d="M-4 0 0-60 4 0 30 34-2 6z"/><circle r="7" fill="#e8c27a"/></g>
+    ${disc(118, 214, 34, '#c9794a', 0.16)}<path fill="none" stroke="#d9a24e" stroke-width="5" d="M118 172a42 42 0 1 1-1 0M118 256v34H250"/>${disc(520, 236, 26, '#ffcf6a', 0.4)}<path fill="#f1dcd6" d="M0 322Q80 292 170 318T360 312T520 318T640 306V360H0z"/>`;
+}
+
 const PLACES = {
   atlantis,
+  clock: clockwork,
   dawn: () => disc(440, 170, 34, '#fff3cf', 0.35) + islands([[130, 150, 62], [330, 120, 30], [560, 210, 74]], '#79a86a', '#7a5a63') + islands([[240, 262, 96], [470, 330, 120]], '#5b8f5a', '#53405a'),
   storm: () => `<path fill="#4a3a74" d="M0 250Q160 190 320 230T640 200V360H0z"/><path fill="#241b45" d="M292 360l16-250 14-34 14 34 18 250z"/><path fill="#171030" d="M270 220h100l-12 16h-76zM278 150h84l-10 13h-64z"/><path fill="none" stroke="#efe4ff" stroke-width="4" d="M470 0l-26 74 30 6-44 92"/><path fill="#171030" d="M0 320Q180 270 330 316T640 290V360H0z"/>`,
   night: () => disc(470, 96, 40, '#e8f4ff', 0.18) + shards(9, 330, 200, '#4d86b8', '#24507f') + shards(7, 372, 170, '#9fd0ec', '#3b76a6'),

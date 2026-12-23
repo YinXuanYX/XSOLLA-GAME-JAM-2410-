@@ -116,7 +116,7 @@ let elapsed = 0, frames = 0;
 
 function applySettings() {
   const s = save.settings;
-  Object.assign(chase.settings, { sensitivity: s.sensitivity, invertY: s.invertY, fov: s.fov, shake: s.shake });
+  Object.assign(chase.settings, { sensitivity: s.sensitivity, invertY: s.invertY, fov: s.fov, shake: s.shake, steady: s.steady });
   audio.setVolumes(s);
   const adaptive = s.quality === 'auto' && !params.has('fixed');
   if (s.frameLimit !== state.limit) {
@@ -616,6 +616,8 @@ function hints() {
     if (run.rapid > 0) text = '<b>Hook</b> to vault out';
     else if (Number.isFinite(run.water) && next.also.length && next.s - run.s > 110) text = '<b>Let go</b> and ride the flood';
   }
+  // On a swing it says when, because the moment is short.
+  if (run.whirl && (!race.active || race.flying)) text = run.strain() < 0 ? 'Hold on' : '<b>Let go</b>';
   if (run.state === 'finished') text = null;
   if (text !== state.hint) ui.hint(state.hint = text);
 }
@@ -697,7 +699,7 @@ function frame(dt) {
   // The view comes round with you on a swing, and rolls over where the world does.
   if (state.mode === 'playing' && !state.pilot) chase.yaw += run.turned;
   run.turned = 0;
-  chase.up = flight.up;
+  chase.up = level.upAt(run.s);
 
   if (state.mode === 'menu') {
     director.update(dt, drawn, flight.velocity, level, run.s, state.time);
@@ -716,7 +718,7 @@ function frame(dt) {
   }
 
   state.burst = Math.max(0, state.burst - step * 1.8);
-  Object.assign(avatarState, { velocity: flight.velocity, yaw: chase.yaw, pitch: chase.pitch, hooks: flight.hooks, grounded: flight.grounded, flow: run.flow, burst: state.burst, over: state.mode === 'menu' ? Number(flight.up < 0) : chase.over });
+  Object.assign(avatarState, { velocity: flight.velocity, yaw: chase.yaw, pitch: chase.pitch, hooks: flight.hooks, grounded: flight.grounded, flow: run.flow, burst: state.burst, over: state.mode === 'menu' ? Number(flight.up < 0) : chase.tipped });
   if (state.mode === 'menu') { avatarState.yaw = state.pilot.yaw; avatarState.pitch = state.pilot.pitch; }
   if (step > 0 && avatar.object3D.visible && !(race.active && state.mode === 'results')) avatar.update(step, avatarState);
   race.camera(dt);
@@ -906,7 +908,7 @@ function frameSim(dt) {
   chase.pitch += (state.pilot.pitch * 0.85 - chase.pitch) * 0.2;
   chase.up = state.run.flight.up;
   chase.update(dt, drawn, state.run.flight.velocity, state.level.solids, state.time);
-  Object.assign(avatarState, { velocity: state.run.flight.velocity, yaw: chase.yaw, pitch: chase.pitch, hooks: state.run.flight.hooks, grounded: state.run.flight.grounded, flow: state.run.flow, over: chase.over, burst: state.burst = Math.max(0, state.burst - dt * 1.8) });
+  Object.assign(avatarState, { velocity: state.run.flight.velocity, yaw: chase.yaw, pitch: chase.pitch, hooks: state.run.flight.hooks, grounded: state.run.flight.grounded, flow: state.run.flow, over: chase.tipped, burst: state.burst = Math.max(0, state.burst - dt * 1.8) });
   avatar.update(dt, avatarState);
   effects.update(dt, { muzzle: (side, out) => avatar.getMuzzle(side, out), hooks: state.run.flight.hooks, velocity: state.run.flight.velocity });
 }

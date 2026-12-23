@@ -23,6 +23,7 @@ const ROWS = [
   { key: 'invertY', label: 'Invert vertical look', toggle: true },
   { key: 'fov', label: 'Field of view', min: 60, max: 110, step: 1, show: (v) => `${Math.round(v)}\u00b0` },
   { key: 'shake', label: 'Screen shake', min: 0, max: 1, step: 0.05, show: percent },
+  { key: 'steady', label: 'Keep the view level', toggle: true },
   { group: 'Sound' },
   { key: 'master', label: 'Master', min: 0, max: 1, step: 0.05, show: percent },
   { key: 'music', label: 'Music', min: 0, max: 1, step: 0.05, show: percent },

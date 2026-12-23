@@ -54,6 +54,7 @@ html {
 .soar-ui[data-biome="tide"] { --ink: 5 44 66; }
 .soar-ui[data-biome="cosmos"] { --ink: 12 12 42; }
 .soar-ui[data-biome="gorge"] { --ink: 48 18 14; }
+.soar-ui[data-biome="clock"] { --ink: 30 26 50; }
 .soar-ui[data-biome="atlantis"] { --ink: 3 24 49; }
 
 .soar-ui *, .soar-ui *::before, .soar-ui *::after { box-sizing: border-box; }
@@ -598,6 +599,7 @@ html {
 .soar-ui[data-biome="tide"] .veil { color: #dff5ee; }
 .soar-ui[data-biome="cosmos"] .veil { color: #453a86; }
 .soar-ui[data-biome="gorge"] .veil { color: #c8703f; }
+.soar-ui[data-biome="clock"] .veil { color: #d9a27c; }
 .soar-ui[data-biome="atlantis"] .veil { color: #28aeb7; }
 .soar-ui .veil svg { display: block; width: 100%; height: 100%; filter: blur(1.6rem); }
 /* It only shows when a map takes a while. It moves by transforms alone, so a busy page cannot stop it. */
