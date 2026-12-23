@@ -108,7 +108,7 @@ class Band {
         }
         const open = Math.max(0.35, Math.min(1.15, 1 - deep[c] * 1.5));
         const near = uv && (kind === 'craterWall' || kind === 'lavaTube') ? uv[c * 2] : 0;
-        warm += near * (kind === 'lavaTube' ? 0.9 : near * 1.6);
+        warm += near * (kind === 'lavaTube' ? 0.9 : near * 5.0);
         let glow = hot * smoothstep(0.02, 0.34, slow + 0.42 * Math.exp(-h / 22) - 0.10) * Math.exp(-h / 42) * 0.34 + melt + (kind === 'lavaTube' ? near * 0.55 : 0);
         if (uv && uv[c * 2] > 9000) glow = 0.86;
         if (kind === 'hotIron') glow = 0.9 * Math.exp(-((uv[c * 2] / 34) ** 2));
@@ -133,7 +133,7 @@ export class Lite {
   // `pieces`: { kind, geometry, matrix, s } with s the distance along the course, or null for what is always there.
   constructor(pieces, fires) {
     this.root = new THREE.Group();
-    this.uniforms = { ...ATMOS, tStone: LAVA.tStone, uBlast: { value: [0, 1, 2].map(() => new THREE.Vector4()) }, uRage: { value: 0 } };
+    this.uniforms = { ...ATMOS, tStone: LAVA.tStone, uRage: LAVA.uRage, uBlast: { value: [0, 1, 2].map(() => new THREE.Vector4()) } };
     const material = (fade) => new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, defines: { FADE: fade } });
     this.near = material('0.95'); this.far = material('0.62');
     const bands = new Map();

@@ -9,6 +9,7 @@ export const LAVA = {
   tLava: { value: null }, tCrust: { value: null }, tRock: { value: null }, tIron: { value: null }, tStone: { value: null },
   uFire: { value: Array.from({ length: FIRES }, () => new THREE.Vector4()) }, // x, bottom, top, z of a column of light
   uFirePower: { value: new Float32Array(FIRES) },
+  uRage: { value: 0 }, // 0 while the mountain only breathes, 1 once it erupts
 };
 
 // `t` runs from barely glowing to white hot.
@@ -29,7 +30,7 @@ float lakeHeat(vec2 p, float t) {
 
 export const LIT_GLSL = /* glsl */ `
 uniform sampler2D tRock, tIron, tCrust, tLava;
-uniform vec4 uFire[${FIRES}]; uniform float uFirePower[${FIRES}];
+uniform vec4 uFire[${FIRES}]; uniform float uFirePower[${FIRES}], uRage;
 const float LAKE = ${LAKE.toFixed(1)};
 ${EMBER_GLSL}${HEAT_GLSL}
 // Relief from a baked map (slope, height, wear), laid on from three sides. push collects the slopes.
@@ -48,7 +49,7 @@ vec4 relief(sampler2D map, vec3 p, vec3 n, float s, inout vec3 push, float k) {
 // Light from the lake below and from the nearest falls and fountains.
 vec3 moltenAt(vec3 p, vec3 n, vec3 albedo, float gloss, float t) {
   float h = max(p.y - LAKE, 0.0), warm = lakeHeat(p.xz, t);
-  float reach = exp(-h / 34.0) * 0.86 + exp(-h / 150.0) * 0.14;
+  float reach = (exp(-h / 32.0) * 0.86 + exp(-h / 130.0) * 0.07) * (1.0 + 0.7 * uRage);
   vec3 tint = mix(vec3(1.0, 0.40, 0.085), vec3(1.0, 0.24, 0.05), smoothstep(5.0, 110.0, h));
   vec3 from = tint * reach * mix(0.55, 1.5, warm);
   float under = 0.5 - 0.5 * n.y;

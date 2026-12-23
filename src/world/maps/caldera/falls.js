@@ -37,6 +37,9 @@ function rope({ path, side, width, thick, until, rows, spread = 0.35, reach = 1,
   return g;
 }
 
+// Streams on a slope are drawn as if a little nearer, because the coarse rock they lie on pokes through.
+const PROUD = 'if (aFlow.w > 2.0) { vec4 near = projectionMatrix * viewMatrix * vec4(p + (cameraPosition - p) * 0.03, 1.0); gl_Position.z = near.z / near.w * gl_Position.w; }';
+
 // `falls`: { at, dir, width, speed } in world space. `runs`: streams that hug a slope, as lists of points.
 export class Falls {
   constructor(falls, runs = [], sheets = []) {
@@ -68,9 +71,8 @@ export class Falls {
           #ifdef LIGHT
             float w = aFlow.y * 3.1 - uClock.x * 3.1 / aFlow.w; vClot = 0.12 * sin(w * 2.3 + aFlow.x * 0.5) + 0.07 * sin(w * 5.1 + aFlow.x); vW = p; vN = normal;
             p += normal * vClot * 4.0 * smoothstep(0.02, 0.5, aFlow.z) * min(aFlow.w, 2.0);
-            // The plain crater wall is coarser than the one these streams were laid on.
-            if (aFlow.w > 2.0) p += (cameraPosition - p) * 0.022;
-            gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); return;
+            gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); ${PROUD}
+            return;
           #endif
           float age = (aFlow.y - uClock.x) / aFlow.w, free = smoothstep(0.02, 0.5, aFlow.z);
           float clot = texture2D(tDetail, vec2(aFlow.x * 0.021 / aFlow.w + position.x * 0.0013, age * 0.31)).r - 0.42;
@@ -78,7 +80,7 @@ export class Falls {
           vClot = clot + clot2 * 0.5;
           p += normal * (clot * 2.6 + clot2 * 2.0) * free * mix(1.0, 1.6, aFlow.z) * min(aFlow.w, 2.5);
           vW = p; vN = normal;
-          gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); ${PROUD}
         }`,
       fragmentShader: /* glsl */ `
         varying vec4 vF; varying vec3 vW, vN; varying float vClot; uniform sampler2D tDetail, tLava;
@@ -87,8 +89,8 @@ export class Falls {
           float age = (vF.y - uClock.x) / vF.w, x = vF.x / vF.w;
           #ifdef LIGHT
             vec4 s = texture2D(tDetail, vec2(age * 0.10, x * 0.17));
-            float K = clamp(1.0 - 0.34 * vF.z + vClot * 0.5 - smoothstep(0.42, 0.62, s.a * 0.7 + s.r * 0.35) * 0.42, 0.2, 1.0);
-            gl_FragColor = vec4(1.7 * K, 1.15 * K * K * K, 0.36 * K * K * K * K * K, 1.0); return;
+            float K = clamp(0.90 - 0.30 * vF.z + vClot * 0.5 - smoothstep(0.40, 0.62, s.a * 0.7 + s.r * 0.35) * 0.50 - step(2.0, vF.w) * smoothstep(5.0, 12.0, abs(vF.x)) * 0.55, 0.12, 0.94);
+            gl_FragColor = vec4(1.5 * K * sqrt(K), 0.98 * K * K * K, 0.22 * K * K * K * K * K, 1.0); return;
           #endif
           float a = texture2D(tDetail, vec2(x * 0.115, age * 0.16)).r, b = texture2D(tDetail, vec2(age * 0.045, x * 0.31 + a * 0.05)).a;
           float c = texture2D(tLava, vec2(x * 0.11 + b * 0.05, age * 0.36)).b, e = texture2D(tDetail, vec2(age * 0.11 + a * 0.2, x * 0.74)).a;
@@ -98,7 +100,7 @@ export class Falls {
           float rim = 1.0 - abs(dot(normalize(vN), v));
           float skin = smoothstep(0.44, 0.62, strand + (a - 0.5) * 0.5);
           float T = mix(0.88, 0.64, vF.z) - skin * mix(0.34, 0.40, vF.z) - rim * rim * 0.16 + vClot * 0.22 + smoothstep(0.42, 0.30, strand) * 0.14;
-          if (vF.w > 2.0) T = mix(0.86, 0.56, vF.z) - smoothstep(0.42, 0.60, a * 0.6 + b * 0.4) * 0.42 - rim * 0.3;
+          if (vF.w > 2.0) T = mix(0.86, 0.56, vF.z) - smoothstep(0.42, 0.60, a * 0.6 + b * 0.4) * 0.42 - smoothstep(5.0, 12.5, abs(vF.x)) * 0.42;
           float vein = texture2D(tDetail, vec2(age * 0.23 + c * 0.1, x * 1.65 + a * 0.3)).a, clot = texture2D(tDetail, vec2(x * 0.42, age * 0.95)).b;
           if (vF.w < 2.0) T += (vein - 0.5) * 0.34 + (clot - 0.5) * 0.30 - smoothstep(0.55, 1.0, abs(vF.x) / (5.0 + vF.z * 3.0)) * 0.12;
           vec3 col = ember(max(T, 0.22));

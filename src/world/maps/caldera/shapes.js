@@ -723,8 +723,8 @@ export function gauntlet() {
     }
     parts.push(new THREE.ConeGeometry(size * 0.34, size * 0.9, plain ? 5 : 10).translate(0, size * 0.2, 0).applyMatrix4(m));
   };
-  finger(1.4, 38, -11.6, 6.4, 0.34, -0.16); finger(1.6, 39.5, -3.9, 6.9, 0.22, -0.05); finger(1.6, 39.2, 4, 6.7, 0.30, 0.05); finger(1.3, 37, 11.6, 5.8, 0.46, 0.17);
-  finger(3.2, 17, -17.5, 6.8, 0.42, -0.86);
+  finger(1.4, 37, -12.6, 5.6, 0.30, -0.34); finger(1.6, 39.5, -4.4, 6.1, 0.17, -0.11); finger(1.6, 39.4, 4.4, 5.9, 0.27, 0.10); finger(1.3, 36.4, 12.4, 5.2, 0.44, 0.34);
+  finger(3.6, 19, -17, 6.0, 0.30, -1.0);
   return iron(parts);
 }
 

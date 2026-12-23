@@ -84,11 +84,11 @@ export const spills = () => SPILLS.map((spill) => {
       return p.add(_n.set(CENTER[0] - p.x, 0, 0).setLength(out)).setY(p.y + out * 0.6);
     });
     const flow = new Float32Array((across + 1) * (rows + 1) * 4);
-    for (let j = 0, k = 0; j <= rows; j++) for (let i = 0; i <= across; i++, k += 4) flow.set([(i / across - 0.5) * width * 1.2, (j / rows) * (len / 24), j / rows, 4], k);
+    for (let j = 0, k = 0; j <= rows; j++) for (let i = 0; i <= across; i++, k += 4) flow.set([(i / across - 0.5) * 25, (j / rows) * (len / 24), j / rows, 4], k);
     return g.deleteAttribute('uv').setAttribute('aFlow', new THREE.BufferAttribute(flow, 4));
   };
   const at = wallAt(a + wander(spill, 0.4) * metre, 0.4, new THREE.Vector3()), end = wallAt(a + wander(spill, 0) * metre, 0.02, new THREE.Vector3());
-  return { full: build(8, 70, 4.5), simple: build(3, 26, 13), foot: end, middle: at, width };
+  return { full: build(8, 70, 4.5), simple: build(4, 30, 5), foot: end, middle: at, width };
 });
 
 // The same crater with fewer corners, for lite.js.

@@ -72,7 +72,7 @@ export default {
     col = rock; glow = molten(vW, shade, rock, 0.3) + ember(split * exp(-h / 15.0) * 0.72);` },
   lavaTube: { ...own, ...low('0.05'), body: /* glsl */ `
     float h = vW.y - LAKE, eye = distance(cameraPosition, vW), close = 1.0 - smoothstep(30.0, 120.0, eye);
-    vec4 a = tri(vW, n, 0.0105), b = tri(vW, n, 0.052), drip = tri(vW * vec3(1.0, 0.10, 1.0) + b.r * 0.6, n, 0.19);
+    vec4 a = tri(vW, n, 0.0105), b = tri(vW, n, 0.052), drip = tri(vW * vec3(1.0, 0.30, 1.0) + b.r * 0.6, n, 0.19);
     vec3 push = vec3(0.0);
     vec4 r1 = relief(tRock, vW, n, 0.024, push, 1.35), r2 = relief(tCrust, vW, n, 0.072, push, 1.05);
     if (close > 0.0) relief(tCrust, vW, n, 0.24, push, 0.7 * close);
@@ -82,7 +82,7 @@ export default {
     rock = mix(rock, uRockC, smoothstep(0.54, 0.72, a.a) * 0.5);
     float glass = smoothstep(0.46, 0.62, drip.r + (r2.a - 0.5) * 0.3);
     rock = mix(rock, vec3(0.012, 0.010, 0.011), glass * 0.8) * (1.0 + ledge * 0.5);
-    shade = normalize(n + push); rough = mix(0.85, 0.24, glass);
+    shade = normalize(n + push); rough = mix(0.92, 0.55, glass);
     col = rock; glow = molten(vW, shade, rock * 0.85, 1.05 - rough);
     ${FISSURES}
     float joint = vS.x * smoothstep(0.62, 0.40, cavity) + max(vS.x - 0.45, 0.0) * 0.5;
