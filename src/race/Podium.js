@@ -94,16 +94,19 @@ export class Podium {
 
   // A slow arc in front of the steps. `t` is seconds since it began.
   shoot(camera, t, solids) {
-    const a = this.yaw + 0.55 * Math.cos(0.5 + t * 0.22), near = 9.4 - Math.min(2, t * 0.25);
+    // On a wide screen the tables stand left and right, the left one wider: stay far enough back to read all three steps
+    // between them, and aim a little left of the middle.
+    const wide = camera.aspect > 1, a = this.yaw + 0.55 * Math.cos(0.5 + t * 0.22), near = wide ? 10.9 - Math.min(1.5, t * 0.25) : 9.4 - Math.min(2, t * 0.25);
     _eye.set(Math.sin(a) * near, 2.0 + 3.5 * Math.exp(-t * 0.9), Math.cos(a) * near).add(this.root.position);
     _to.copy(this.root.position).y += 1.95;
+    if (wide) for (const p of [_eye, _to]) { p.x -= Math.cos(a) * 0.4; p.z += Math.sin(a) * 0.4; }
     _ray.subVectors(_eye, _to);
     const far = _ray.length(), wall = solids.raycast(_to, _ray.multiplyScalar(1 / far), far, _hit);
     if (wall) _eye.copy(_to).addScaledVector(_ray, Math.max(4.5, wall.distance - 0.5));
     camera.position.copy(_eye);
     camera.up.set(0, 1, 0);
     camera.lookAt(_to);
-    camera.fov = camera.aspect > 1 ? 46 : 66;
+    camera.fov = wide ? 46 : 66;
     camera.updateProjectionMatrix();
   }
 }

@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { TEAM_GLSL } from '../actors/materials.js';
-import { ATMOS } from './atmosphere.js';
+import { ATMOS, LIGHT_AIR_GLSL } from './atmosphere.js';
 import { LIVE_GLSL, surfaceUniforms } from './surfaces.js';
 import { detailTexture } from './textures.js';
 
 // Vertex lighting keeps the same palette while endless blends between biomes.
 const colour = {
-  terrain: 'mix(mix(uRockA,uRockB,t), mix(uGrassA,uGrassB,t), smoothstep(0.54,0.8,n.y))',
+  terrain: 'mix(uRockA,uRockB,t)',
   rock: 'mix(uRockA,uRockB,t)',
   basalt: 'mix(uRockA,uRockB,t)',
   basaltRock: 'mix(uRockA,uRockB,t)',
@@ -15,7 +15,7 @@ const colour = {
   statue: 'mix(uMarbleDark,uMarble,t)',
   copper: 'mix(vec3(0.75,0.34,0.12),vec3(0.13,0.35,0.36),t)',
   gold: 'vec3(1.0,0.58,0.17)',
-  glow: 'uGlowCol * 3.2',
+  glow: 'uGlowCol * uGlowCol * (1.7 + 1.8 * t)',
   steel: 'mix(vec3(0.13,0.15,0.17),vec3(0.27,0.14,0.08),t*t)',
   bronze: 'mix(vec3(0.40,0.23,0.11),vec3(0.16,0.17,0.13),t*t)',
   brass: 'vec3(0.8,0.5,0.2)',
@@ -43,6 +43,14 @@ export function registerLight(kind, glsl, { bright = false, textured = false, ma
   if (bright) BRIGHT.add(kind);
   if (textured) TEXTURED.add(kind);
 }
+
+// Rock lies in beds, basalt stands in columns: the one texture read is stretched along them.
+const ALONG = { terrain: [0.0125, 0.036], rock: [0.0125, 0.036], basaltRock: [0.0125, 0.036], cave: [0.0125, 0.036], basalt: [0.055, 0.009] };
+const GRAIN = {
+  rock: `mix(vec3(0.68,0.58,0.53), vec3(1.46,1.27,1.05), smoothstep(0.34,0.64,g.r)) * (0.78 + 0.44*g.b) * mix(0.70,1.0,smoothstep(0.08,0.30,g.g))`,
+  basalt: `(0.50 + 0.85*smoothstep(0.30,0.70,g.r)) * (0.82 + 0.36*g.b)`,
+  other: `0.54 + 0.6*g.r + 0.19*g.b + 0.14*g.g`,
+};
 
 const materials = new Map();
 const originals = new WeakMap();
@@ -99,6 +107,8 @@ function materialFor(mesh, source, flat) {
 function build({ kind, textured, team = false, crowd = false, uniforms, ...options }) {
   const bright = BRIGHT.has(kind);
   const snow = ['grass', 'terrain', 'rock', 'leaf', 'marble'].includes(kind);
+  const along = ALONG[kind], turf = kind === 'terrain';
+  const white = (c, n) => `${c} = mix(${c},vec3(0.82,0.9,1.0),uSnow*smoothstep(0.38,0.83,${n}));`;
   return new THREE.ShaderMaterial({
     ...options,
     uniforms: { ...ATMOS, ...surfaceUniforms, ...uniforms },
@@ -106,11 +116,14 @@ function build({ kind, textured, team = false, crowd = false, uniforms, ...optio
       #include <common>
       ${crowd ? CROWD.pars + (kind === 'body' ? CROWD.bones : '') : '#include <skinning_pars_vertex>'}
       uniform vec3 uGrassA,uGrassB,uRockA,uRockB,uLeafA,uLeafB,uMarble,uMarbleDark,uGlowCol;
-      uniform vec3 uHorizon,uSunDir,uSunCol,uClock,uRange,uFogParams;
+      uniform vec3 uSunCol,uRange,uFogParams,uFillSky,uFillGround;
       uniform float uSnow;
+      ${LIGHT_AIR_GLSL}
       varying vec3 vLit;
+      varying vec4 vAir;
       varying vec2 vTex;
-      ${kind === 'sign' ? LIVE_GLSL + 'varying float vHaze;' : ''}
+      ${turf ? 'varying vec4 vTurf;' : ''}
+      ${kind === 'sign' ? LIVE_GLSL : ''}
       ${team ? TEAM_GLSL : ''}
       void main() {
         ${crowd ? 'uTeam = uTeams[int(aWho)];' : ''}
@@ -129,29 +142,36 @@ function build({ kind, textured, team = false, crowd = false, uniforms, ...optio
         vec3 n = normalize(mat3(modelMatrix) * objectNormal);
         float t = 0.48 + 0.29 * sin(dot(p.xyz,vec3(0.21,0.38,0.07))) + 0.18 * n.x;
         vec3 c = ${team || crowd ? colour[kind] : colour[kind].replace(/teamed\((.*)\)/, '$1')};
-        ${snow ? 'c = mix(c,vec3(0.82,0.9,1.0),uSnow*smoothstep(0.38,0.83,n.y));' : ''}
+        ${snow ? white('c', 'n.y') : ''}
         float sun = max(0.0, dot(n,uSunDir));
-        vec3 light = mix(vec3(0.24,0.18,0.19),vec3(0.44,0.52,0.67),n.y*0.5+0.5) + sun*uSunCol*0.31 + uClock.y;
+        vec3 light = mix(uFillGround,uFillSky,n.y*0.5+0.5)${along ? ' * mix(0.62,1.0,smoothstep(-0.95,0.15,n.y))' : ''} + sun*uSunCol*0.31 + uClock.y;
         ${kind === 'body' || kind === 'cloth' ? 'light += vec3(0.25);' : ''}
-        float d = distance(cameraPosition,p.xyz);
+        vec3 ray = p.xyz - cameraPosition;
+        float d = length(ray);
         float haze = mix(min(0.75,d*uFogParams.x*0.78),1.0,smoothstep(uRange.x,uRange.y,d));
-        ${kind === 'sign' ? 'vHaze = haze; vLit = c;' : `vLit = mix(${bright ? 'c' : 'c * light'},uHorizon,haze);`}
-        vTex = ${textured ? 'vec2(p.x + p.z*0.64, p.y + p.z*0.38 - p.x*0.23)*0.026' : 'uv'};
+        ${along ? 'haze = max(haze, 0.62*smoothstep(uFogParams.z + 24.0, uFogParams.z + 6.0, p.y));' : ''}
+        vAir = vec4(lightAir(ray / d) * haze, 1.0 - haze);
+        vLit = ${bright ? 'c' : 'c * light'};
+        ${turf ? `vec3 top = mix(uGrassA,uGrassB,t); ${white('top', 'n.y')} vTurf = vec4(top * light, smoothstep(0.34,0.94,n.y));` : ''}
+        vTex = ${textured ? `vec2(p.x + p.z*0.64, p.y + p.z*0.38 - p.x*0.23)*vec2(${(along ?? [0.026, 0.026]).map((k) => k.toFixed(4))})` : 'uv'};
         gl_Position = projectionMatrix * viewMatrix * p;
       }`,
     fragmentShader: /* glsl */ `
       varying vec3 vLit;
+      varying vec4 vAir;
       varying vec2 vTex;
+      ${turf ? 'varying vec4 vTurf;' : ''}
       uniform sampler2D map, tDetail;
-      ${kind === 'sign' ? 'uniform sampler2D tPools, tPlan; uniform vec4 uChase; uniform vec3 uHorizon; varying float vHaze;' : ''}
+      ${kind === 'sign' ? 'uniform sampler2D tPools, tPlan; uniform vec4 uChase;' : ''}
       void main() {
         ${kind === 'leaf' ? 'if (texture2D(map,vTex).a < 0.38) discard;' : ''}
         vec3 c = vLit;
-        ${textured ? 'vec4 grain = texture2D(tDetail,vTex); c *= 0.54 + 0.6*grain.r + 0.19*grain.b + 0.14*grain.g;' : ''}
+        ${textured ? `vec4 g = texture2D(tDetail,vTex); c *= ${GRAIN[kind === 'basalt' ? 'basalt' : along ? 'rock' : 'other']};` : ''}
+        ${turf ? `c = mix(c, vTurf.rgb${textured ? ' * (0.60 + 0.55*g.r + 0.30*g.b)' : ''}, smoothstep(0.40,0.60,vTurf.a${textured ? ' + (g.b - 0.5)*0.5' : ''}));` : ''}
         ${kind === 'sign' ? `float lit = dot(texture2D(tPools,vTex),uChase);
-        c *= mix(0.10,1.0,smoothstep(0.44,0.56,texture2D(tPlan,vTex).b)) * (0.62 + 1.5*lit);
-        c = mix(c,uHorizon,vHaze);` : ''}
-        gl_FragColor = vec4(c,1.0);
+        c *= mix(0.10,1.0,smoothstep(0.44,0.56,texture2D(tPlan,vTex).b)) * (0.62 + 1.5*lit);` : ''}
+        // The air comes last, so far things lose their texture along with their colour.
+        gl_FragColor = vec4(c*vAir.a + vAir.rgb,1.0);
       }`,
   });
 }
@@ -179,10 +199,20 @@ export function createSea(flat) {
     uniforms,
     vertexShader: /* glsl */ `
       varying vec3 vP;
-      uniform sampler2D tNoise;
+      ${flat ? '' : `uniform sampler2D tNoise;
+      varying vec4 vAir;
+      varying float vBulk;
+      ${LIGHT_AIR_GLSL}
+      float bank(vec2 at) { return texture2D(tNoise,at*0.0015 + uClock.x*0.00012).r; }`}
       void main() {
         vec3 p = position + vec3(cameraPosition.x,-36.0,cameraPosition.z);
-        ${flat ? '' : 'p.y += (texture2D(tNoise,p.xz*0.0015).r - 0.5) * 29.0;'}
+        ${flat ? '' : `float high = bank(p.xz);
+        p.y += (high - 0.5) * 29.0;
+        // Lit where the bank falls away toward the sun, dark behind it.
+        vBulk = high*0.7 + (high - bank(p.xz + uSunDir.xz*70.0))*1.5;
+        vec3 ray = p - cameraPosition;
+        float d = length(ray), haze = smoothstep(90.0,760.0,d);
+        vAir = vec4(lightAir(vec3(ray.x,0.0,ray.z)/d) * haze, 1.0 - haze);`}
         vP = p;
         gl_Position = projectionMatrix * viewMatrix * vec4(p,1.0);
       }`,
@@ -190,13 +220,18 @@ export function createSea(flat) {
       uniform sampler2D tNoise;
       varying vec3 vP;
       uniform vec3 uHorizon,uShade,uLit,uClock;
+      ${flat ? '' : 'varying vec4 vAir; varying float vBulk;'}
       void main() {
-        vec2 p = vP.xz * 0.00165 + uClock.x * 0.00048;
+        ${flat ? `vec2 p = vP.xz * 0.00165 + uClock.x * 0.00048;
         vec4 cloud = texture2D(tNoise,p);
         float sun = cloud.r + (cloud.b - 0.5)*0.16;
         vec3 color = mix(uShade,uLit,smoothstep(0.25,0.70,sun));
         float fog = smoothstep(110.0,650.0,distance(cameraPosition,vP));
-        gl_FragColor = vec4(mix(color,uHorizon,fog),1.0);
+        gl_FragColor = vec4(mix(color,uHorizon,fog),1.0);` : `
+        vec4 puff = texture2D(tNoise,vP.xz*0.0052 + uClock.x*0.0009);
+        float sun = vBulk + (puff.r - 0.5)*0.75 + (puff.b - 0.5)*0.22;
+        vec3 color = mix(uShade,uLit,smoothstep(-0.05,0.95,sun));
+        gl_FragColor = vec4(color*vAir.a + vAir.rgb,1.0);`}
       }`,
   }));
   mesh.frustumCulled = false;
