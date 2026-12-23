@@ -6,7 +6,7 @@ import { join, crease } from './shapes.js';
 import { damp } from '../core/noise.js';
 
 const RED = new THREE.Color(COLORS.LEFT), BLUE = new THREE.Color(COLORS.RIGHT), GOLD = new THREE.Color(COLORS.GOLD);
-export const sideColor = (side) => (side === 'left' ? RED : BLUE);
+export const sideColor = (side) => (side === 'left' ? RED : side === 'both' ? GOLD : BLUE);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
 
 const BILLBOARD = /* glsl */ `
@@ -95,7 +95,7 @@ export class Lanterns {
     const reachLimit = Math.min(900, quality.distance, level.sight), fade = reachLimit > 350 ? Math.min(400, reachLimit - 350) : 70;
     for (const l of level.lanterns) {
       const ahead = l.s - run.s;
-      if (Math.abs(ahead) > level.sight) continue;
+      if (ahead > level.sight || l.to - run.s < -level.sight) continue;
       if (Math.abs(ahead) > reachLimit && l.home.distanceToSquared(camera.position) > 380 ** 2) continue;
       const i = count++, p = level.lanternAt(l, run.clock);
       const used = run.clock - (run.used.get(l) ?? -99) < 1.4;
@@ -111,7 +111,7 @@ export class Lanterns {
         lamp += 4;
       }
       const reach = Math.min(1, Math.max(0, (reachLimit - Math.abs(ahead)) / fade));
-      const size = (1 + flare * 0.55) * (isNext ? 1.12 + 0.06 * Math.sin(time * 6) : 1) * (level.sight < Infinity ? reach : 1);
+      const size = (l.swing ? 2.4 : 1) * (1 + flare * 0.55) * (isNext ? 1.12 + 0.06 * Math.sin(time * 6) : 1) * (level.sight < Infinity ? reach : 1);
       _q.setFromEuler(_e.set(Math.sin(time * 0.7 + l.index) * 0.12, time * (isNext ? 1.5 : 0.5) + l.index, Math.cos(time * 0.6 + l.index) * 0.12));
       _m.compose(_v.set(p.x, p.y + Math.sin(time * 1.1 + l.index) * 0.25, p.z), _q, _s.setScalar(size));
       this.frames.setMatrixAt(i, _m);
@@ -119,7 +119,7 @@ export class Lanterns {
       const color = sideColor(l.side), dim = ahead < 0 ? 0.45 : 1, power = (isNext ? 1.9 : 1.35) * dim + flare * 4;
       this.cores.instanceColor.setXYZ(i, color.r * power + flare, color.g * power + flare, color.b * power + flare);
 
-      const pass = THREE.MathUtils.smoothstep(ahead, -18, 6);
+      const pass = l.swing ? 1 : THREE.MathUtils.smoothstep(ahead, -18, 6);
       const visibility = reach * pass * THREE.MathUtils.smoothstep(distance, 9, 22) * (1 - THREE.MathUtils.smoothstep(distance, 175, 310));
       if (!visibility) { aSize.setXY(i, 0, 0); continue; }
       const angular = THREE.MathUtils.lerp(isNext ? 0.068 : 0.058, isNext ? 0.034 : 0.026, THREE.MathUtils.smoothstep(distance, 95, 225));

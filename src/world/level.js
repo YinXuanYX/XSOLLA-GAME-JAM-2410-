@@ -36,6 +36,7 @@ export class Level {
     // How far down the line markers show. A course that crosses over itself keeps this short.
     this.sight = this.course.sight ?? Infinity;
     this.deathY = this.course.deathY ?? DEATH_Y;
+    this.fall = this.course.fall ?? Infinity;   // metres under the line that end a run, for a course with no one floor
     this.motes = [];
     this.line = null;
     if (baked) this.#index(baked.line);
@@ -69,6 +70,9 @@ export class Level {
     })));
   }
 
+  // Which way is up at distance s: -1 inside a turnover.
+  upAt(s) { return this.course.turnovers?.some((z) => s >= z.from && s < z.to) ? -1 : 1; }
+
   // Files the flown line by distance along the track.
   #index(points) {
     this.line = points.map((p) => new Vector3(...p));
@@ -83,6 +87,7 @@ export class Level {
     let lo = 0, hi = this.lineS.length - 1;
     while (lo < hi - 1) { const m = (lo + hi) >> 1; this.lineS[m] <= s ? (lo = m) : (hi = m); }
     const a = this.lineS[lo], b = this.lineS[hi];
+    if (this.track.leaps.some((l) => l.s >= a && l.s < b)) return this.track.at(s, out);
     return out.lerpVectors(this.line[lo], this.line[hi], b > a ? Math.min(1, Math.max(0, (s - a) / (b - a))) : 0);
   }
 
@@ -108,7 +113,9 @@ export class Level {
         const bend = a.add(b).multiplyScalar(0.5).sub(center).dot(right);
         r = Math.sign(bend || 1) * 9 + sign * 6;
       }
-      return { index, s: l.s, side: l.side, home: this.track.place(l.s, r, l.u ?? 15).clone(), sway: l.sway ?? 0, position: new Vector3() };
+      // A swing hangs in the middle of the circle it whirls you round, from `s` to `to`.
+      if (l.swing) return { index, s: l.s, to: l.to, side: 'both', swing: l.swing, home: new Vector3(...l.swing.center), sway: 0, position: new Vector3() };
+      return { index, s: l.s, to: l.s, side: l.side, home: this.track.place(l.s, r, (l.u ?? 15) * this.upAt(l.s)).clone(), sway: l.sway ?? 0, position: new Vector3() };
     });
   }
 
@@ -125,7 +132,7 @@ export class Level {
   lanternsNear(s) {
     const list = this.lanterns, out = this._near ??= [];
     out.length = 0;
-    for (const l of list) if (l.s > s - 40 && l.s < s + FLIGHT.LANTERN_RANGE + 40) out.push(l);
+    for (const l of list) if (l.to > s - 40 && l.s < s + FLIGHT.LANTERN_RANGE + 40) out.push(l);
     return out;
   }
 

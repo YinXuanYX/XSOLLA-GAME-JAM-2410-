@@ -7,23 +7,37 @@ const UP = new Vector3(0, 1, 0);
 export class Track {
   static STEP = 2;
 
+  // A `null` between two points is a leap: the line stops at one place and goes on at another, one step further.
   constructor(points) {
-    const curve = new CatmullRomCurve3(points.map((p) => new Vector3(...p)), false, 'centripetal');
-    curve.arcLengthDivisions = points.length * 40;
-    const count = Math.ceil(curve.getLength() / Track.STEP);
-    this.points = curve.getSpacedPoints(count);
-    this.step = curve.getLength() / count;
-    this.length = curve.getLength();
+    const legs = [[]];
+    for (const p of points) p ? legs.at(-1).push(new Vector3(...p)) : legs.push([]);
+    const curves = legs.map((leg) => {
+      const curve = new CatmullRomCurve3(leg, false, 'centripetal');
+      curve.arcLengthDivisions = leg.length * 40;
+      return { curve, long: curve.getLength(), count: Math.ceil(curve.getLength() / Track.STEP) };
+    });
+    this.points = [];
     this.rights = [];
     this.tangents = [];
-    const right = new Vector3(1, 0, 0);
-    for (let i = 0; i <= count; i++) {
-      const t = new Vector3().subVectors(this.points[Math.min(count, i + 1)], this.points[Math.max(0, i - 1)]).normalize();
-      this.tangents.push(t);
-      const r = new Vector3().crossVectors(t, UP);
-      if (r.lengthSq() > 0.03) right.lerp(r.normalize(), 0.5).normalize();
-      this.rights.push(right.clone());
+    this.leaps = [];
+    const flown = curves.reduce((sum, c) => sum + c.long, 0), cells = curves.reduce((sum, c) => sum + c.count, 0);
+    this.step = flown / cells;
+    this.length = this.step * (cells + curves.length - 1);
+    for (const { curve, count } of curves) {
+      const spots = curve.getSpacedPoints(count), right = new Vector3(1, 0, 0);
+      // After a leap the line may head anywhere, so its right is found afresh.
+      if (this.points.length) right.crossVectors(new Vector3().subVectors(spots[1], spots[0]), UP).normalize();
+      for (let i = 0; i <= count; i++) {
+        const t = new Vector3().subVectors(spots[Math.min(count, i + 1)], spots[Math.max(0, i - 1)]).normalize();
+        this.tangents.push(t);
+        const r = new Vector3().crossVectors(t, UP);
+        if (r.lengthSq() > 0.03) right.lerp(r.normalize(), 0.5).normalize();
+        this.rights.push(right.clone());
+      }
+      this.points.push(...spots);
+      this.leaps.push({ s: (this.points.length - 1) * this.step, from: spots[count] });
     }
+    this.leaps.pop();
   }
 
   #sample(list, s, out) {

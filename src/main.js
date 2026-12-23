@@ -421,6 +421,7 @@ function readInput() {
   input.right = mouse.right || thumbs.right || has('KeyE');
   input.burst = mouse.burst;
   input.item = mouse.item;
+  if (chase.over > 0.5) input.moveX *= -1;   // right on the screen is left in a world on its head
   if (state.overlay) Object.assign(input, { moveX: 0, moveZ: 0, left: false, right: false, burst: false, item: false });
 }
 
@@ -497,6 +498,21 @@ function react(e) {
     case 'toss': if (live) { audio.crash(); chase.shake(0.5); ui.toast('Thrown back up', 'warn'); } effects.spray(p, WHITE, { count: 50, speed: 20, size: 0.3, life: 0.8, gravity: 14, carry: _v.copy(v).multiplyScalar(0.4) }); break;
     case 'surf': if (live) { ui.toast('On the wave', 'flow'); chase.kick = 1; } break;
     case 'turn': if (live) { audio.thunder(0, 200); chase.shake(1); if (!race.active) ui.toast(e.title, 'warn'); } break;
+    case 'fling':
+      if (!e.clean) break;
+      effects.ring(p, GOLD, 13, 0.45);
+      effects.spray(p, GOLD, { count: 34, speed: 20, size: 0.18, life: 0.55, gravity: 0, carry: _v.copy(v).multiplyScalar(0.75) });
+      if (live) { audio.slingshot(); chase.kick = 1; chase.shake(0.25); ui.toast('Clean release', 'flow'); }
+      break;
+    case 'dial':
+      drawn.copy(p);
+      avatar.reset(p, e.yaw);
+      effects.ropes.left.release();
+      effects.ropes.right.release();
+      effects.ring(p, GOLD, 40, 0.8);
+      if (live) { chase.face(e.yaw, 0.02); chase.kick = 1; chase.shake(0.6); audio.burst(); state.burst = 1; }
+      break;
+    case 'bat': if (live) { audio.crash(); chase.shake(0.7); ui.toast('Hit by the hand', 'warn'); } effects.spray(p, WHITE, { count: 24, speed: 16 }); break;
     case 'leap': if (live) audio.hookRelease('left', 50); effects.ring(p, WHITE, 5, 0.35); break;
     case 'empty': if (live) ui.toast('No Burst. Build Flow.', 'warn'); break;
     case 'charge': if (live) ui.toast('Burst ready', 'flow'); break;
@@ -571,6 +587,20 @@ function drift(s) {
   if (t === 0 && state.mode === 'playing' && state.musicBiome !== a) audio.setMood(state.musicBiome = a);
 }
 
+// A map can run through a day. `hours` lists which sky stands over which distance, and between two they blend.
+function daytime(s) {
+  const { hours } = state.view, i = Math.max(0, hours.findLastIndex((h) => s >= h.s)), a = hours[i], b = hours[i + 1] ?? a;
+  const t = a === b ? 0 : clamp((s - a.s) / (b.s - a.s), 0, 1), key = `${i}:${Math.round(t * 50)}`;
+  if (key === state.driftKey) return;
+  // The light that things mirror is dear to redo, so it follows in bigger steps.
+  const part = `${i}:${Math.round(t * 4)}`, environment = part !== state.dayPart;
+  state.driftKey = key;
+  state.dayPart = part;
+  const mood = blendMood(a.mood, b.mood, t);
+  atmosphere.setMood(mood, { environment });
+  pipeline.setMood(mood);
+}
+
 const hud = { target: { locked: false, x: 0, y: 0, side: null, sync: false, distance: 0, kind: null } };
 function updateHud(dt) {
   const { run, level } = state, h = run.flight.hooks, record = save.records[slotOf(level.course)];
@@ -583,7 +613,7 @@ function updateHud(dt) {
     target.locked = _v.z < 1;
     target.x = (_v.x * 0.5 + 0.5) * innerWidth;
     target.y = (-_v.y * 0.5 + 0.5) * innerHeight;
-    target.side = t.lantern?.side ?? null;
+    target.side = t.lantern?.swing ? null : t.lantern?.side ?? null;
     target.kind = t.kind;
     // Only a race has rivals. A ride, like the train, has no name of its own.
     target.rival = t.kind === 'rival' ? t.rival.player?.name ?? 'a ride' : null;
@@ -617,6 +647,10 @@ function frame(dt) {
   const live = state.mode === 'playing' || state.mode === 'finishing' || state.mode === 'results';
   const step = state.mode === 'paused' ? 0 : dt * state.slow;
   const { flight } = run;
+  // The view comes round with you on a swing, and rolls over where the world does.
+  if (state.mode === 'playing' && !state.pilot) chase.yaw += run.turned;
+  run.turned = 0;
+  chase.up = flight.up;
 
   if (state.mode === 'menu') {
     director.update(dt, drawn, flight.velocity, level, run.s, state.time);
@@ -635,7 +669,7 @@ function frame(dt) {
   }
 
   state.burst = Math.max(0, state.burst - step * 1.8);
-  Object.assign(avatarState, { velocity: flight.velocity, yaw: chase.yaw, pitch: chase.pitch, hooks: flight.hooks, grounded: flight.grounded, flow: run.flow, burst: state.burst });
+  Object.assign(avatarState, { velocity: flight.velocity, yaw: chase.yaw, pitch: chase.pitch, hooks: flight.hooks, grounded: flight.grounded, flow: run.flow, burst: state.burst, over: state.mode === 'menu' ? Number(flight.up < 0) : chase.over });
   if (state.mode === 'menu') { avatarState.yaw = state.pilot.yaw; avatarState.pitch = state.pilot.pitch; }
   if (step > 0 && avatar.object3D.visible && !(race.active && state.mode === 'results')) avatar.update(step, avatarState);
   race.camera(dt);
@@ -650,6 +684,7 @@ function frame(dt) {
   view.guiding = state.mode === 'playing' && !state.overlay && (!race.active || race.flying);
   view.update(step, state.time, run, camera, pipeline);
   if (level.endless) drift(run.s);
+  else if (view.hours) daytime(run.s);
   race.draw(step);
   race.idle();
 
@@ -819,8 +854,9 @@ function frameSim(dt) {
   for (const e of state.run.drain()) react(e);
   chase.yaw += Math.atan2(Math.sin(state.pilot.yaw - chase.yaw), Math.cos(state.pilot.yaw - chase.yaw)) * 0.24;
   chase.pitch += (state.pilot.pitch * 0.85 - chase.pitch) * 0.2;
+  chase.up = state.run.flight.up;
   chase.update(dt, drawn, state.run.flight.velocity, state.level.solids, state.time);
-  Object.assign(avatarState, { velocity: state.run.flight.velocity, yaw: chase.yaw, pitch: chase.pitch, hooks: state.run.flight.hooks, grounded: state.run.flight.grounded, flow: state.run.flow, burst: state.burst = Math.max(0, state.burst - dt * 1.8) });
+  Object.assign(avatarState, { velocity: state.run.flight.velocity, yaw: chase.yaw, pitch: chase.pitch, hooks: state.run.flight.hooks, grounded: state.run.flight.grounded, flow: state.run.flow, over: chase.over, burst: state.burst = Math.max(0, state.burst - dt * 1.8) });
   avatar.update(dt, avatarState);
   effects.update(dt, { muzzle: (side, out) => avatar.getMuzzle(side, out), hooks: state.run.flight.hooks, velocity: state.run.flight.velocity });
 }
@@ -830,6 +866,7 @@ function hold(dt) {
   state.view.update(dt, state.time, state.run, camera, pipeline);
 
   if (state.level.endless) drift(state.run.s);
+  else if (state.view.hours) daytime(state.run.s);
   pipeline.rush = Math.min(1.25, Math.max(0, (state.run.flight.speed - 42) / 46)) * 0.8;
   pipeline.render(state.time);
   updateHud(dt);
@@ -855,6 +892,7 @@ function view(id, s, r = 0, u = 6, yaw = 0, pitch = 0, fov = 65) {
     state.view.update(1 / 60, state.time, state.run, camera, pipeline);
 
     if (state.level.endless) drift(s);
+    else if (state.view.hours) daytime(s);
     pipeline.rush = 0;
     pipeline.render(state.time);
   }

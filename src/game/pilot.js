@@ -4,13 +4,13 @@ import { clamp, rng } from '../core/noise.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-export function eyeFor(position, yaw, pitch, eye, aim) {
+export function eyeFor(position, yaw, pitch, eye, aim, up = 1) {
   const cp = Math.cos(pitch);
   aim.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
   eye.copy(position).addScaledVector(aim, -CAMERA.DISTANCE);
-  eye.x += Math.cos(yaw) * CAMERA.SHOULDER;
-  eye.y += CAMERA.HEIGHT;
-  eye.z -= Math.sin(yaw) * CAMERA.SHOULDER;
+  eye.x += Math.cos(yaw) * CAMERA.SHOULDER * up;
+  eye.y += CAMERA.HEIGHT * up;
+  eye.z -= Math.sin(yaw) * CAMERA.SHOULDER * up;
 }
 
 // Plays through the same inputs a person has. `skill` 1 is a clean expert, 0 a shaky beginner:
@@ -39,7 +39,9 @@ export class Pilot {
   #next() {
     const { run } = this, { level, flight } = run;
     for (const l of level.lanterns) {
-      if (l.s < run.s + 9 || run.clock - (run.used.get(l) ?? -9) < 1.4) continue;
+      // A swing can still be caught anywhere on the first half of its circle.
+      if ((l.swing ? (l.s + l.to) / 2 : l.s) < run.s + 9 || run.clock - (run.used.get(l) ?? -9) < 1.4) continue;
+      if (l.swing && (flight.hooks.left.lantern === l || flight.hooks.right.lantern === l)) continue;
       const d = level.lanternAt(l, run.clock).distanceTo(flight.position);
       return { l, d };
     }
@@ -47,8 +49,10 @@ export class Pilot {
   }
 
   step(dt) {
-    const { run, input } = this, { level, flight } = run, p = flight.position;
+    const { run, input } = this, { level, flight } = run, p = flight.position, { up } = flight;
     input.burst = false;
+    // A leap puts you somewhere else, facing the way out.
+    if (run.leapt !== this.leapt) { this.leapt = run.leapt; if (run.leapt) { this.yaw = run.yaw; this.pitch = 0.05; } }
     if (run.state === 'dead') {
       this.side = null;
       input.left = input.right = false;
@@ -72,7 +76,7 @@ export class Pilot {
     const inWind = Boolean(run.inCurrent);
     if (next && !(inWind && next.l.s - run.s > 130)) this.aimPoint.copy(next.l.position);
     else level.track.at(run.s + 50, this.aimPoint);
-    eyeFor(p, this.yaw, this.pitch, input.eye, input.aim);
+    eyeFor(p, this.yaw, this.pitch, input.eye, input.aim, up);
     const d = _d.subVectors(this.aimPoint, input.eye);
     const wantYaw = Math.atan2(-d.x, -d.z) + this.wobble[0];
     const wantPitch = clamp(Math.atan2(d.y, Math.hypot(d.x, d.z)) + this.wobble[1], -1.35, 1.35);
@@ -81,13 +85,13 @@ export class Pilot {
     this.pitch += clamp((wantPitch - this.pitch) * k, -9 * dt, 9 * dt);
     input.yaw = this.yaw;
     input.pitch = this.pitch;
-    eyeFor(p, this.yaw, this.pitch, input.eye, input.aim);
+    eyeFor(p, this.yaw, this.pitch, input.eye, input.aim, up);
 
     if (this.side) {
       const l = this.goal;
       const gone = !cur.active && this.held > 0.3;
       this.held += dt;
-      const near = l.position.distanceTo(p) < 15 + this.slack + flight.speed * 0.05 || run.s > l.s - 7;
+      const near = l.swing ? run.s > l.to - 6 - this.slack * this.hasty : l.position.distanceTo(p) < 15 + this.slack + flight.speed * 0.05 || run.s > l.s - 7;
       if (gone || near) {
         input[this.side] = false;
         this.side = null;
@@ -96,8 +100,9 @@ export class Pilot {
     } else if ((this.wait -= dt) <= 0 && next && next.d < FLIGHT.LANTERN_RANGE - 1) {
       const angle = d.subVectors(next.l.position, input.eye).normalize().angleTo(input.aim);
       if (angle < 0.13) {
-        this.side = next.l.side;
+        this.side = next.l.swing ? (this.random() < 0.5 ? 'left' : 'right') : next.l.side;
         this.goal = next.l;
+        this.hasty = next.l.swing && this.random() < 0.5 ? -2 : 2;   // whether they let go of a swing too soon or too late
         this.held = 0;
         input[this.side] = true;
       }
@@ -111,9 +116,9 @@ export class Pilot {
     input.moveX = Math.abs(err) > 2 ? Math.sign(err) : 0;
     input.moveZ = 1;
 
-    const sinking = level.track.at(run.s, _a).y - p.y > 24 && flight.velocity.y < -8 && !inWind;
+    const sinking = (level.track.at(run.s, _a).y - p.y) * up > 24 && flight.velocity.y * up < -8 && !inWind;
     if ((sinking && !this.side && run.charges > 0) || (flight.grounded && !this.side && run.state === 'running')) {
-      if (input.aim.y > 0.05 || flight.grounded) input.burst = true;
+      if (input.aim.y * up > 0.05 || flight.grounded) input.burst = true;
     }
     return input;
   }

@@ -32,6 +32,8 @@ const START = { early: -0.18, late: 0.22, boost: 26, over: 16 };
 // How hard things fall on this map, 1 being usual, and what a lighter map gives back where no wind is worked out.
 const gravityOf = (run) => run.level.course.gravity ?? 1;
 const ease = (run) => { const g = gravityOf(run); return g === 1 ? null : run.field.set(0, FLIGHT.GRAVITY * (1 - g), 0); };
+// A blade that turns in the way: how thick it is, what is left of your speed, how hard it bats you aside.
+const HAND = { thick: 2.6, keep: 0.8, bat: 24, rest: 1.2 };
 
 // A run flown against others. It adds the grid, rivals you can hook, slipstream and relics.
 // Flight itself is untouched. The game and the server's bots both drive this class.
@@ -70,6 +72,7 @@ export class Racer extends Run {
     this.relics = new Uint8Array(this.level.relics.length);
     this.padAt = new Float32Array(this.level.pads.length).fill(-9);
     this.skim = 0;
+    this.batted = -9;
     // Each racer keeps their own copy, because the server's rooms share one level.
     this.rides = this.level.rides.map((plan, i) => ({ id: `ride${i}`, plan, position: new Vector3(), velocity: new Vector3(), s: 0, out: true }));
     this.waves = this.level.waves.map((plan) => ({ plan, s: 0, out: true, on: 0, ahead: Infinity }));
@@ -138,6 +141,7 @@ export class Racer extends Run {
     this.#draft(dt);
     this.#collect();
     this.#throw();
+    this.#bat();
     this.#skimmed(dt);
     this.#surf(dt);
     this.#toss();
@@ -304,6 +308,28 @@ export class Racer extends Run {
       this.gain(FLOW.SYNC);
       this.emit('pad', { index: i, pad });
     });
+  }
+
+  // The hands of a clock sweep round on the race clock. They cut your ropes and knock you sideways. You keep most of your
+  // climb, and they never end a run.
+  #bat() {
+    const { flight, level } = this, { position: p, velocity: v } = flight;
+    if (!level.course.hands || this.time - this.batted < HAND.rest) return;
+    for (const { center: [x, y, z], length, width, arms, speed, phase = 0 } of level.course.hands) {
+      if (Math.abs(p.y - y) > HAND.thick) continue;
+      const dx = p.x - x, dz = p.z - z, far = Math.hypot(dx, dz);
+      if (far > length || far < 3) continue;
+      const gap = (Math.PI * 2) / arms, off = (((Math.atan2(-dz, dx) - phase - this.time * speed) % gap) + gap) % gap;
+      if (Math.min(off, gap - off) * far > width / 2 + FLIGHT.RADIUS) continue;
+      this.batted = this.time;
+      for (const side of SIDES) if (flight.hooks[side].active) { flight.release(side); this.emit('release', { side, speed: flight.speed }); }
+      const way = Math.sign(speed);
+      v.set((dz / far) * way * HAND.bat, v.y * HAND.keep, (-dx / far) * way * HAND.bat);
+      this.flow *= 0.5;
+      this.chain = 0;
+      this.emit('bat');
+      return;
+    }
   }
 
   // Flying low and fast over the floor of a map that rewards it.

@@ -217,8 +217,10 @@ export class Avatar {
     this.trails.mesh.visible = on && this.trails.strength > 0.01;
   }
 
-  update(dt, { position, velocity, yaw, hooks = NO_HOOKS, grounded = false, flow = 0, burst = 0, cheer = 0 }) {
+  // `over` rolls the body onto its head, 0 to 1, where the world is turned over.
+  update(dt, { position, velocity, yaw, hooks = NO_HOOKS, grounded = false, flow = 0, burst = 0, cheer = 0, over = 0 }) {
     this.cheer = cheer;
+    this.over = over;
     dt = dt > 0 ? Math.min(dt, 0.1) : 0;
     this.time += dt;
     this.object3D.position.copy(position);
@@ -265,7 +267,7 @@ export class Avatar {
     this.ground += ((grounded ? 1 : 0) - this.ground) * (1 - Math.exp(-13 * dt));
 
     const m = this.m;
-    const flat = (m.flat = Math.hypot(velocity.x, velocity.z));
+    const flat = (m.flat = Math.hypot(velocity.x, velocity.z)), climb = velocity.y * Math.cos((this.over ?? 0) * PI);
     const speed = (m.speed = Math.hypot(flat, velocity.y));
     const ground = this.ground;
     const air = 1 - ground;
@@ -283,13 +285,13 @@ export class Avatar {
     const left = hooks.left?.active ? 1 : 0;
     const right = hooks.right?.active ? 1 : 0;
     const hooked = (m.hooked += (Math.max(left, right) - m.hooked) * (1 - Math.exp(-12 * dt)));
-    m.drop = air * (1 - hooked) * smoothstep(-velocity.y, 4, 16) * (1 - smoothstep(flat, 24, 52));
-    m.rise = air * (1 - hooked) * smoothstep(velocity.y, 2, 12) * (1 - smoothstep(speed, 38, 60));
+    m.drop = air * (1 - hooked) * smoothstep(-climb, 4, 16) * (1 - smoothstep(flat, 24, 52));
+    m.rise = air * (1 - hooked) * smoothstep(climb, 2, 12) * (1 - smoothstep(speed, 38, 60));
     m.fast = air * smoothstep(speed, 20, 52);
     m.crouch = ground * smoothstep(flat, 10, 15);
 
     // Body axis: zero is upright, PI / 2 is prone along the direction of travel.
-    const travel = speed > 1e-3 ? clamp(PI / 2 - Math.atan2(velocity.y, flat), 0.15, 2.2) : 0.3;
+    const travel = speed > 1e-3 ? clamp(PI / 2 - Math.atan2(climb, flat), 0.15, 2.2) : 0.3;
     let lean = lerp(travel * (0.2 + 0.56 * smoothstep(speed, 6, 58)), 1.0, m.drop);
     let bank = -Math.tanh(m.rightAccel / 75) * 0.75;
 
@@ -463,7 +465,7 @@ export class Avatar {
   applyPose(hooks) {
     const { bones, pose: p } = this;
     this.object3D.quaternion.setFromAxisAngle(AXIS_Y, this.heading.x)
-      .multiply(_q.setFromAxisAngle(AXIS_Z, this.bank.x))
+      .multiply(_q.setFromAxisAngle(AXIS_Z, this.bank.x + (this.over ?? 0) * PI))
       .multiply(_q.setFromAxisAngle(AXIS_X, -this.lean.x))
       .multiply(_q.setFromAxisAngle(AXIS_Y, this.spin.x));
     this.rig.position.copy(this.object3D.position);
