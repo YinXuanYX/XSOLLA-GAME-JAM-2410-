@@ -539,8 +539,8 @@ function react(e) {
       break;
     case 'giant': if (live) { audio.windup(0.6); chase.shake(0.4); if (!race.active) ui.toast(e.title, 'warn'); } break;
     case 'windup': if (live) { audio.windup(e.near); chase.shake(0.22 * e.near); } break;
-    case 'swing': if (live) { audio.swing(e.near); chase.shake(0.4 * e.near); } break;
-    case 'dodge': if (live) { audio.nearMiss(e.strength); chase.shake(0.3); chase.kick = Math.min(1, chase.kick + 0.4); ui.toast('Dodged', 'near'); } effects.ring(p, WHITE, 8, 0.4); break;
+    case 'swing': if (live) { audio.swing(e.near, e.back); chase.shake(0.4 * e.near); } break;
+    case 'dodge': if (live) { audio.dodge(e.strength); chase.shake(0.3); chase.kick = Math.min(1, chase.kick + 0.4); ui.toast('Dodged', 'near'); } effects.ring(p, WHITE, 8, 0.4); break;
     case 'braced': if (live) { audio.blocked(); chase.shake(0.6); if (!race.active) ui.toast('Blocked', 'near'); } effects.ring(p, GOLD, 12, 0.5); break;
     case 'slap': {
       if (live) {
@@ -905,7 +905,7 @@ function hold(dt) {
 }
 
 // Free look from any point beside the course: s along, r right, u up, then yaw and pitch offsets.
-function view(id, s, r = 0, u = 6, yaw = 0, pitch = 0, fov = 65) {
+function view(id, s, r = 0, u = 6, yaw = 0, pitch = 0, fov = 65, still = false) {
   load(id);
   state.frozen = true;
   avatar.setVisible(false);
@@ -925,7 +925,8 @@ function view(id, s, r = 0, u = 6, yaw = 0, pitch = 0, fov = 65) {
 
     if (state.level.endless) drift(s);
     pipeline.rush = 0;
-    pipeline.render(state.time);
+    // For a still on a software renderer, settle the full animation but draw only the final shadow interval.
+    if (!still || i >= 22) pipeline.render(state.time);
   }
   return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
 }

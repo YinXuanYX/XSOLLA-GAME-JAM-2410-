@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PerspectiveCamera, Vector3 } from 'three';
+import { Matrix4, PerspectiveCamera, Sphere, Vector3 } from 'three';
 import { FLIGHT } from '../src/core/constants.js';
 import { Pilot } from '../src/game/pilot.js';
 import { Racer, onBeat } from '../src/race/Racer.js';
@@ -9,6 +9,7 @@ import { COURSES, COURSE_LIST, RACE_LIST } from '../src/world/courses.js';
 import { Level } from '../src/world/level.js';
 import { Decor } from '../src/world/maps/candy/decor.js';
 import { King } from '../src/world/maps/candy/king.js';
+import { Life } from '../src/world/maps/candy/life.js';
 import { ARM, EVERY, HAND, SHOULDER, SWING, WIND, armAt, makePose } from '../src/world/maps/candy/slap.js';
 import '../src/world/maps/looks.js';
 import { readBakes } from '../tools/bakes.mjs';
@@ -271,6 +272,44 @@ test('the other courses have no giant, and one who is out of reach changes nothi
   assert.deepEqual(fly([{ ...plan, from: 1e6, to: 1e6 + 1 }]), fly([]));
 });
 
+test('spectators and drifting sweets leave the course and signs clear on both presets', () => {
+  const life = new Life(level), camera = new PerspectiveCamera(120, 16 / 9, 0.3, 5000), matrix = new Matrix4(), ball = new Sphere();
+  const keep = [
+    ...level.lanterns.map((l) => [l.home, 8]),
+    ...level.gates.map((g) => [g.position, g.radius + 4]),
+    ...level.waymarks.map((w) => [w.position, 17 * w.scale]),
+  ];
+  for (let s = 0; s < track.length; s += 10) keep.push([level.flown(s, new Vector3()), 15], [track.at(s, new Vector3()), 15]);
+  for (const preset of ['low', 'high', 'ultraLow']) {
+    const quality = resolveQuality({ quality: preset }), seen = new Set();
+    life.setQuality(quality);
+    assert.equal(life.root.children.length, quality.light ? 2 : 3);
+    for (const s of [30, 575, 1040, 1700, 1880, 2300, 2760, 3140]) {
+      camera.position.copy(track.place(s, 0, 6));
+      camera.lookAt(track.place(s + 80, 0, 6));
+      camera.updateMatrixWorld();
+      for (const time of [0, FORE.time, BACK.time, 13, 24]) {
+        life.update(1 / 60, time, { time, slaps: level.slaps }, camera, { quality });
+        for (const mesh of life.root.children) {
+          assert.ok(mesh.isInstancedMesh && mesh.count <= mesh.instanceMatrix.count);
+          for (let i = 0; i < mesh.count; i++) {
+            seen.add(mesh);
+            mesh.getMatrixAt(i, matrix);
+            ball.copy(mesh.geometry.boundingSphere).applyMatrix4(matrix);
+            for (const [p, gap] of keep) {
+              if (Math.abs(p.z - ball.center.z) > ball.radius + gap) continue;
+              assert.ok(ball.distanceToPoint(p) >= gap, `${preset} at ${s} m, ${time} s`);
+            }
+          }
+        }
+      }
+    }
+    assert.equal(seen.size, life.root.children.length);
+  }
+  life.dispose();
+  assert.equal(life.root.children.length, 0);
+});
+
 test('on Low the whole kingdom with everything that moves fits a phone', () => {
   const decor = new Decor(level), count = (...roots) => {
     let triangles = 0, draws = 0;
@@ -295,4 +334,29 @@ test('on Low the whole kingdom with everything that moves fits a phone', () => {
   decor.setQuality(resolveQuality({ quality: 'ultraLow' }));
   assert.ok(count(decor.root, decor.fx).triangles <= all.triangles);
   decor.dispose();
+});
+test('the village sees one distant copy of each landmark and the racer gets its individual pieces up close', () => {
+  const decor = new Decor(level), camera = new PerspectiveCamera(65, 16 / 9, 0.3, 6000);
+  const look = (preset, s) => {
+    const quality = resolveQuality({ quality: preset });
+    decor.setQuality(quality);
+    camera.position.copy(track.place(s, 0, 6));
+    camera.lookAt(track.place(s + 80, 0, 6));
+    decor.map.update(camera, { quality: { ...quality, shadow: 0 } });
+    return decor.map.stretches.filter(({ distant }) => distant);
+  };
+  try {
+    const landmarks = look('high', 700);
+    assert.equal(landmarks.length, 3);
+    for (const { group, batches, distant } of landmarks) {
+      assert.ok(distant.visible && !batches.root.visible);
+      assert.equal(distant.geometry.index.count, group.reduce((n, { prefab }) => n + prefab.far[0].index.count, 0));
+      look('high', track.project(group[0].item.sphere.center, 0, 0, track.length));
+      assert.ok(!distant.visible && batches.root.visible);
+      look('high', 700);
+    }
+    for (const { distant, batches } of look('medium', 700)) assert.ok(!distant.visible && batches.root.visible);
+    decor.map.reveal();
+    for (const { distant } of look('high', 700)) assert.ok(distant.visible && distant.geometry.drawRange.count > 0);
+  } finally { decor.dispose(); }
 });

@@ -9,7 +9,8 @@ import * as village from './village.js';
 
 // Everything solid on the map. Each stretch of the course has a file with its PIECES by name, `{ draw(k), clear }`, and
 // its PROPS, where they stand. `clear` is how many metres the flown line keeps from a piece.
-const STRETCHES = [grove, village, cake, court, springs, castle];
+export const DISTANT = [court, springs, castle];
+const STRETCHES = [grove, village, cake, ...DISTANT];
 export const PIECES = Object.assign({}, ...STRETCHES.map((s) => s.PIECES));
 export const PROPS = STRETCHES.flatMap((s) => s.PROPS);
 

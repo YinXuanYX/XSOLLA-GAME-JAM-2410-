@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { SceneryBatches } from '../../batches.js';
 import { Glows } from '../skyline/glows.js';
 import { King } from './king.js';
 import { Life } from './life.js';
 import { Lite } from './lite.js';
-import { PIECES, build } from './pieces.js';
+import { DISTANT, PIECES, build } from './pieces.js';
 import { Rides } from './rides.js';
 import { track } from './route.js';
 import { Sky } from './sky.js';
@@ -13,7 +14,7 @@ import { candy } from './surfaces.js';
 // How finely the far copy of a piece is cut, and from how far away it is drawn, for each metre of the piece's size.
 const FAR = 0.42, AWAY = { least: 150, per: 3.2 };
 
-// Everything that stands still, as Ultra, High and Medium draw it: one draw for each kind of piece in view.
+// Everything that stands still, as Ultra, High and Medium draw it: group far scenery together once all its pieces show their distant copies.
 class Full {
   constructor(level) {
     this.root = new THREE.Group();
@@ -34,8 +35,20 @@ class Full {
     });
     this.glows = new Glows(Float32Array.from(lamps));
     this.fx.add(this.glows.mesh);
-    this.batches = new SceneryBatches({ placements, waymarks: [], track, course: { props: placements.map((p) => [null, track.project(p.item.sphere.center, 0, 0, track.length)]) } }, level.palette);
-    this.root.add(this.batches.root);
+    // The court, springs and castle are visible together from the village. Draw each
+    // in one call, using the same distant geometry as the individual pieces up close.
+    this.stretches = [...DISTANT, undefined].map((section) => {
+      const group = placements.filter(({ prefab }) => DISTANT.find((s) => s.PIECES[prefab.name]) === section);
+      const props = group.map((p) => [null, track.project(p.item.sphere.center, 0, 0, track.length)]);
+      const batches = new SceneryBatches({ placements: group, waymarks: [], track, course: { props } }, level.palette);
+      this.root.add(batches.root);
+      if (!section) return { batches };
+      const parts = group.map(({ prefab, matrix }) => prefab.far[0].clone().applyMatrix4(matrix));
+      const distant = new THREE.Mesh(mergeGeometries(parts), candy());
+      for (const g of parts) g.dispose();
+      this.root.add(distant);
+      return { group, batches, distant };
+    });
     this.made = made;
   }
 
@@ -43,18 +56,33 @@ class Full {
 
   // Batches take out of the scene what nobody sees. This puts all of it back without copies: its buffers travel, but
   // nothing of it is drawn.
-  reveal() { for (const { mesh } of this.batches.batches.values()) if (!mesh.parent) { mesh.count = 0; this.batches.root.add(mesh); } }
+  reveal() {
+    for (const { batches, distant } of this.stretches) {
+      if (distant && !distant.visible) distant.geometry.setDrawRange(0, 0);
+      for (const { mesh } of batches.batches.values()) {
+        if (!mesh.parent || distant?.visible) mesh.count = 0;
+        if (!mesh.parent) batches.root.add(mesh);
+      }
+    }
+  }
 
   update(camera, pipeline) {
     const q = pipeline.quality;
     let shadow = null;
     if (q.shadow) { this.shadow ??= pipeline.sun.shadow.clone(); this.shadow.camera.copy(pipeline.sun.shadow.camera); this.shadow.updateMatrices(pipeline.sun); shadow = this.shadow.getFrustum(); }
-    // Where the preset's wall of haze stands nothing behind it can be seen.
-    this.batches.update(camera, shadow, q, q.lod < Infinity ? q.distance : Infinity, 0);
+    const reach = q.lod < Infinity ? q.distance : Infinity;
+    for (const { group, batches, distant } of this.stretches) {
+      // Stay with individual pieces anywhere close enough to cast a shadow or show a near copy.
+      if (distant) distant.visible = reach === Infinity && group.every(({ item, prefab }) =>
+        item.sphere.distanceToPoint(camera.position) > Math.max(450, prefab.lod * (q.detail ? 1.6 : 1)));
+      batches.root.visible = !distant?.visible;
+      if (distant?.visible) distant.geometry.setDrawRange(0, Infinity);
+      else batches.update(camera, shadow, q, reach, 0);
+    }
   }
 
   dispose() {
-    this.batches.dispose();
+    for (const { batches, distant } of this.stretches) { batches.dispose(); distant?.geometry.dispose(); }
     for (const { meshes, far } of this.made.values()) for (const g of [...meshes.map((m) => m.geometry), ...far]) g.dispose();
     this.glows.dispose();
   }

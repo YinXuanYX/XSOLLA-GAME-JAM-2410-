@@ -227,11 +227,6 @@ html {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1.8rem 2.6rem;
 }
-/* More than eight take two rows of five, so that they stay below the name of the game. */
-@media (orientation: landscape) and (min-height: 501px) {
-  .soar-ui .courses:has(.course:nth-child(9)) { grid-template-columns: repeat(5, minmax(0, 1fr)); column-gap: 2rem; }
-  .soar-ui .courses:has(.course:nth-child(9)) .course-name { font-size: min(2.3rem, 2.9vw); }
-}
 .soar-ui .menu .foot, .soar-ui .course { transition: opacity .3s, transform .5s var(--out); }
 .soar-ui .menu:not([data-view="courses"]) :is(.courses, .menu > .foot) { visibility: hidden; }
 .soar-ui .menu:not([data-view="courses"]) :is(.course, .menu > .foot) { opacity: 0; transform: translateY(2.5rem); }
@@ -665,10 +660,10 @@ html {
 .soar-ui .results.on .earned .medal-feather { animation: soar-wing .55s calc(.76s + var(--i) * .1s) cubic-bezier(.2, 1.3, .4, 1) both; }
 .soar-ui .results.on .earned .medal-star { animation: soar-pop .5s 1.15s var(--out) both; }
 
-/* Keep ten courses in two rows, with room for the longer names to grow on focus. */
+/* Keep the courses in two rows, with room for the longer names to grow on focus. */
 @media (orientation: landscape) {
-  .soar-ui .courses:has(.course:nth-child(10)) {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+  .soar-ui .courses:has(.course:nth-child(11)) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     column-gap: 1.8vw;
     & .course { container-type: inline-size; }
     & .course-name { font-size: min(3rem, 15.5cqi); }
