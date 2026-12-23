@@ -117,7 +117,7 @@ export class SceneryBatches {
     const cell = this.cells.get(key), bounds = item.sphere.clone();
     if (prefab.green) bounds.radius += 12 * scale;
     cell.bounds.union(bounds);
-    const part = { bounds, sphere: item.sphere, items: [] };
+    const part = { bounds, sphere: item.sphere, items: [], near: prefab.near ?? Infinity };
     cell.parts.push(part);
     for (const { geometry, kind } of prefab.meshes) {
       const material = surface(kind, true);
@@ -178,7 +178,8 @@ export class SceneryBatches {
       if (!frustum.intersectsSphere(cell.bounds) && (!shadow || !shadow.intersectsSphere(cell.bounds))) continue;
       for (const part of cell.parts) {
         const d = part.sphere.distanceToPoint(eye);
-        if (d > reach) continue;
+        // A map that draws its own far copies on Low says from where with `near`.
+        if (d > reach || (q.light && d > part.near)) continue;
         const visible = frustum.intersectsSphere(part.bounds), cast = !!shadow && shadow.intersectsSphere(part.bounds);
         if (!visible && !cast) continue;
         if (q.light && part.light) {
