@@ -127,11 +127,12 @@
 .soar-ui .lobby .cup { display: flex; align-items: center; gap: .8rem; margin-left: auto; font: 600 1.08rem/1 var(--face); }
 .soar-ui .lobby .cup-ticks i { width: 1.1rem; }
 
-/* The wall of maps leans, so its slanted gaps run straight through every row. */
-.soar-ui .maps { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-rows: 1fr; gap: .7rem; margin: 0 1.25rem; transform: skewX(calc(-1 * var(--lean))); }
-.soar-ui .map { position: relative; overflow: hidden; min-width: 0; min-height: 0; background: rgb(var(--night)); }
-/* One left over at the end takes the whole row. */
-.soar-ui .map:nth-child(odd):last-child { grid-column: 1 / -1; }
+/* The wall of maps leans, so its slanted gaps run straight through every row. However many maps there are, three stand in a
+   row, Random takes what is left of the last one, and each card sizes its words by its own box. */
+.soar-ui .maps { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: .5rem; margin: 0 1.25rem; transform: skewX(calc(-1 * var(--lean))); }
+.soar-ui .map { position: relative; overflow: hidden; min-width: 0; min-height: 0; container-type: size; background: rgb(var(--night)); }
+.soar-ui .is-random:nth-child(3n + 1) { grid-column: span 3; }
+.soar-ui .is-random:nth-child(3n + 2) { grid-column: span 2; }
 .soar-ui .map .pic { inset: -1px -9%; transform: skewX(var(--lean)); transition: transform .5s var(--out), opacity .3s; opacity: .84; }
 .soar-ui .map::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(to top, rgb(var(--night) / .9), rgb(var(--night) / .56) 34%, transparent 66%), linear-gradient(205deg, rgb(var(--night) / .6), transparent 34%); }
 .soar-ui .map::after { content: ""; position: absolute; inset: 0; z-index: 3; border: 0 solid #fff; transition: border-width .12s; }
@@ -139,19 +140,21 @@
 .soar-ui .map.is-focus::after { border-width: .12rem; }
 .soar-ui .map.is-mine::after { border-width: .26rem; border-color: var(--c); }
 .soar-ui .map.is-focus .pic { transform: skewX(var(--lean)) scale(1.06); opacity: 1; }
-.soar-ui .map-in { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; padding: .8rem 1.1rem .8rem .9rem; transform: skewX(var(--lean)); }
-.soar-ui .map-top { position: absolute; right: 1rem; top: .8rem; }
-.soar-ui .map-count { display: flex; align-items: center; gap: .5rem; margin-left: auto; font: italic 700 1.15rem/1 var(--face); color: var(--gold); }
-.soar-ui .map-count b { font: italic 700 2.7rem/.8 var(--face); color: #fff; }
+.soar-ui .map-in { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; justify-content: flex-end; padding: min(.55rem, 7cqh) min(1rem, 7cqw); transform: skewX(var(--lean)); }
+.soar-ui .map-top { position: absolute; right: min(1rem, 7cqw); top: min(.6rem, 8cqh); }
+.soar-ui .map-count { display: flex; align-items: center; gap: .4rem; font: italic 700 1.05rem/1 var(--face); color: var(--gold); }
+.soar-ui .map-count b { font: italic 700 min(2.1rem, 28cqh)/.8 var(--face); color: #fff; }
 .soar-ui .map-count b:empty { display: none; }
-.soar-ui .map-votes { display: flex; flex-wrap: wrap; gap: .26rem; min-height: 1.5rem; margin: auto 0 .4rem; }
-.soar-ui .map-votes .chip { font-size: 1rem; }
-.soar-ui .map-name { font: italic 700 1.95rem/1 var(--face); white-space: nowrap; }
-.soar-ui .map-mine { position: absolute; left: 0; top: 0; z-index: 4; display: none; align-items: center; gap: .45em; padding: .42em .9em; background: var(--c); color: rgb(var(--night)); font: 700 1rem/1 var(--face); text-shadow: none; }
+.soar-ui .map-votes { display: flex; flex-wrap: wrap; gap: .18rem; margin: 0 0 .25rem; }
+.soar-ui .map-votes .chip { font-size: min(.84rem, 6cqw); }
+.soar-ui .map-name { font: italic 700 min(1.75rem, 18cqw, 24cqh)/1 var(--face); text-wrap: balance; }
+.soar-ui .map-mine { position: absolute; left: 0; top: 0; z-index: 4; display: none; padding: min(.35rem, 5cqh) .6rem; background: var(--c); color: rgb(var(--night)); font-size: 0; }
+.soar-ui .map-mine .mark { width: min(1.1rem, 16cqh); height: min(1.1rem, 16cqh); }
 .soar-ui .is-mine .map-mine { display: flex; }
-/* Seven maps or more make low cards, with no room for the words beside the count. The tick in your colour stands alone. */
-.soar-ui .maps:has(.map:nth-child(7)) .map-mine { gap: 0; padding: .35rem .6rem; font-size: 0; }
-.soar-ui .maps:has(.map:nth-child(7)) .map-mine .mark { width: 1.1rem; height: 1.1rem; }
+/* Small cards keep the count and the tick, and let go of the words and the faces. */
+@container (height < 6.6rem) or (width < 8.5rem) {
+  .soar-ui :is(.map-votes, .map-count small) { display: none; }
+}
 .soar-ui .has-votes .map:not(.is-leader, .is-focus) .pic { opacity: .72; }
 .soar-ui .is-leader .pic { opacity: 1; }
 .soar-ui .is-leader .map-count b { color: var(--gold); }
@@ -172,37 +175,17 @@
 
 .soar-ui .lobby.on .lobby-head { animation: soar-slide .45s var(--out) both; }
 .soar-ui .lobby.on .lobby-who { animation: soar-slide .5s .05s var(--out) both; }
-.soar-ui .lobby.on .map { animation: race-card .5s calc(.08s + var(--i, 0) * .04s) var(--out) both; }
-.soar-ui .map:nth-child(2) { --i: 1; } .soar-ui .map:nth-child(3) { --i: 1; } .soar-ui .map:nth-child(4) { --i: 2; } .soar-ui .map:nth-child(5) { --i: 2; } .soar-ui .map:nth-child(6) { --i: 3; } .soar-ui .map:nth-child(7) { --i: 3; } .soar-ui .map:nth-child(8) { --i: 4; } .soar-ui .map:nth-child(9) { --i: 4; }
+.soar-ui .lobby.on .map { animation: race-card .5s calc(.08s + var(--i, 0) * .025s) var(--out) both; }
 @keyframes race-card { from { opacity: 0; transform: translateX(-3rem); } }
 
-@media (orientation: landscape) and (max-aspect-ratio: 2/1), (orientation: portrait) and (min-height: 701px) {
-  .soar-ui .maps:has(.map:nth-child(9)) { grid-template-rows: repeat(4, 1fr) .72fr; }
-  .soar-ui .maps:has(.map:nth-child(7)) .map-in { padding: .3rem .8rem .35rem; }
-  .soar-ui .maps:has(.map:nth-child(7)) .map-top { position: static; align-self: flex-end; min-height: 1.4rem; }
-  .soar-ui .maps:has(.map:nth-child(7)) .map-count { font-size: 1rem; gap: .35rem; }
-  .soar-ui .maps:has(.map:nth-child(7)) .map-count b { font-size: 1.8rem; }
-  .soar-ui .maps:has(.map:nth-child(7)) .map-votes { gap: .16rem; min-height: 1.15rem; margin: auto 0 .2rem; }
-  .soar-ui .maps:has(.map:nth-child(7)) .map-votes .chip { font-size: .78rem; }
-  .soar-ui .maps:has(.map:nth-child(7)) .map-name { font-size: 1.58rem; }
-  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random .map-in { flex-direction: row; align-items: center; gap: .9rem; padding: .4rem 1.1rem; }
-  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random.is-mine .map-in { padding-left: 2.8rem; }
-  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random .map-name { order: 1; }
-  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random .map-votes { order: 2; margin: 0; min-height: 0; }
-  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random .map-top { order: 3; align-self: center; margin-left: auto; min-height: 0; }
-}
-@media (min-aspect-ratio: 2/1) {
-  .soar-ui .maps { grid-template-columns: repeat(3, 1fr); }
-  .soar-ui .map:nth-child(odd):last-child { grid-column: auto; }
-}
-@media (min-aspect-ratio: 2/1), (orientation: portrait) and (max-height: 700px) {
-  .soar-ui .maps:has(.map:nth-child(7)) { grid-template-columns: repeat(12, 1fr); }
-  .soar-ui .maps:has(.map:nth-child(7)) .map { grid-column: span 3; }
-  .soar-ui .maps:has(.map:nth-child(7)) .map:nth-child(n + 5) { grid-column: span 4; }
-  .soar-ui .maps:has(.map:nth-child(8)) .map:nth-child(n + 5) { grid-column: span 3; }
-  .soar-ui .maps:has(.map:nth-child(9)) { grid-template-columns: repeat(3, 1fr); }
-  .soar-ui .maps:has(.map:nth-child(9)) .map:nth-child(n) { grid-column: auto; }
-  .soar-ui .maps:has(.map:nth-child(7)) .map-name { white-space: normal; text-wrap: balance; }
+
+/* Four in a row where three would leave no height for a thumb. */
+@media (orientation: portrait) and (max-height: 700px), (orientation: landscape) and (max-height: 345px) {
+  .soar-ui .maps { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .soar-ui .is-random:nth-child(4n + 1) { grid-column: span 4; }
+  .soar-ui .is-random:nth-child(4n + 2) { grid-column: span 3; }
+  .soar-ui .is-random:nth-child(4n + 3) { grid-column: span 2; }
+  .soar-ui .is-random:nth-child(4n) { grid-column: auto; }
 }
 
 /* ---- portrait ---- */
@@ -243,14 +226,6 @@
   .soar-ui .col-head :is(.who-points, .who-ready) { display: none; }
   .soar-ui .lobby .cup-ticks { display: none; }
   .soar-ui .maps { gap: .5rem; margin: 0 .8rem; }
-  .soar-ui .map-in { padding: .5rem .7rem .55rem; }
-  .soar-ui .map-top { top: .5rem; right: .7rem; }
-  .soar-ui .map-count { font-size: 1rem; }
-  .soar-ui .map-count b { font-size: 2rem; }
-  .soar-ui .map-votes { gap: .18rem; min-height: 1.2rem; margin-bottom: .2rem; }
-  .soar-ui .map-votes .chip { font-size: .82rem; }
-  .soar-ui .map-name { font-size: 1.65rem; }
-  .soar-ui .map-mine { font-size: .92rem; }
   .soar-ui .seats { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.2rem; }
   .soar-ui .seat { height: 2.1rem; gap: .4rem; grid-template-columns: auto minmax(0, 1fr) auto auto 1.25rem; font-size: 1.15rem; }
   .soar-ui .seat .chip { margin-left: .15rem; font-size: .88rem; }
@@ -328,14 +303,6 @@
   .soar-ui .who-ready { width: 1.8rem; font-size: .9rem; }
   .soar-ui .bots { min-height: 44px; }
   .soar-ui .maps { margin: 0 .8rem; gap: .5rem; }
-  .soar-ui .map-in { padding: .5rem .8rem; }
-  .soar-ui .map-top { top: .5rem; right: .8rem; }
-  .soar-ui .map-count { font-size: 1rem; }
-  .soar-ui .map-count b { font-size: 1.9rem; }
-  .soar-ui .map-votes { gap: .18rem; min-height: 1.2rem; margin-bottom: .2rem; }
-  .soar-ui .map-votes .chip { font-size: .8rem; }
-  .soar-ui .map-name { font-size: 1.6rem; }
-  .soar-ui .map-mine { font-size: .9rem; }
   .soar-ui .lobby-foot { bottom: calc(var(--safe-b) + .6rem); height: 3.7rem; gap: 1.6rem; }
   .soar-ui .lobby-foot .when { font-size: 1.2rem; }
   .soar-ui .lobby-foot .when b { font-size: 2.2rem; }
@@ -343,46 +310,13 @@
   .soar-ui .time-bar { top: -.6rem; }
 }
 /* The narrowest cards have no room for the words beside the count, so the tick in your colour stands alone. */
-@media (orientation: portrait) and (max-width: 600px), (orientation: landscape) and (max-height: 500px) {
-  .soar-ui .map-mine { gap: 0; padding: .35rem .6rem; font-size: 0; }
-  .soar-ui .map-mine .mark { width: 1.1rem; height: 1.1rem; }
-}
 @media (orientation: portrait) and (max-width: 600px) {
   .soar-ui .swatches { display: grid; grid-template-columns: repeat(4, 1fr); }
   .soar-ui .swatch i { width: 88%; height: 1.9rem; }
 }
 @media (orientation: portrait) and (max-width: 600px) and (min-height: 701px) {
-  .soar-ui .lobby:has(.map:nth-child(9)) { gap: .65rem; }
-  .soar-ui .lobby:has(.map:nth-child(9)) .seat { height: 1.9rem; }
-  .soar-ui .maps:has(.map:nth-child(9)) { gap: .38rem; grid-template-rows: repeat(5, 1fr); }
-  .soar-ui .maps:has(.map:nth-child(7)) .map-in { padding: .3rem .55rem .35rem; }
-  .soar-ui .maps:has(.map:nth-child(7)) .map-top { position: absolute; top: .3rem; right: .55rem; min-height: 0; }
-  .soar-ui .maps:has(.map:nth-child(7)) .map-count small { display: none; }
-  .soar-ui .maps:has(.map:nth-child(7)) .map-count b { font-size: 1.65rem; }
-  .soar-ui .maps:has(.map:nth-child(7)) .map-votes { gap: .14rem; min-height: 1.05rem; margin: 0 0 auto; }
-  .soar-ui .maps:has(.map:nth-child(7)) .map-votes .chip { font-size: .72rem; }
-  .soar-ui .maps:has(.map:nth-child(7)) .is-mine .map-votes { padding-left: 1.95rem; }
-  .soar-ui .maps:has(.map:nth-child(7)) .map-name { font-size: 1.38rem; }
-  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random .map-in { gap: .6rem; padding: .3rem .65rem; }
-  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random.is-mine .map-in { padding-left: 2.4rem; }
-  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random .map-votes { margin: 0; padding-left: 0; }
-  .soar-ui .maps:has(.map:nth-child(9)) .map.is-random .map-top { position: static; margin-left: auto; }
-}
-@media (orientation: portrait) and (max-height: 700px) {
-  .soar-ui .is-mine .map-votes { padding-left: 2.2rem; }
-  .soar-ui .map-count small { display: none; }
-  .soar-ui .map-name { font-size: 1.5rem; }
-  .soar-ui .maps:has(.map:nth-child(7)) .map-votes { gap: .1rem; padding-left: 0; }
-  .soar-ui .maps:has(.map:nth-child(7)) .map-votes .chip { font-size: .66rem; }
-  .soar-ui .maps:has(.map:nth-child(7)) .map-name { font-size: 1.3rem; line-height: .95; }
-  .soar-ui .maps:has(.map:nth-child(9)) .map-in { padding: .28rem .45rem .3rem; }
-  .soar-ui .maps:has(.map:nth-child(9)) .map-top { top: .22rem; right: .4rem; }
-  .soar-ui .maps:has(.map:nth-child(9)) .map-count b { font-size: 1.5rem; }
-  .soar-ui .maps:has(.map:nth-child(9)) .map-mine { padding: .22rem .38rem; }
-  .soar-ui .maps:has(.map:nth-child(9)) .map-mine .mark { width: .85rem; height: .85rem; }
-  .soar-ui .maps:has(.map:nth-child(9)) .map-votes { min-height: .9rem; margin-bottom: .1rem; }
-  .soar-ui .maps:has(.map:nth-child(9)) .is-mine .map-votes { padding-left: 1.45rem; }
-  .soar-ui .maps:has(.map:nth-child(9)) .map-name { font-size: 1.08rem; line-height: .94; }
+  .soar-ui .lobby { gap: .65rem; }
+  .soar-ui .seat { height: 1.9rem; }
 }
 @media (orientation: landscape) and (max-height: 345px) {
   .soar-ui { --lobby-top: 4.3rem; --lobby-low: 4.7rem; }
@@ -390,8 +324,6 @@
   .soar-ui .lobby-foot { bottom: calc(var(--safe-b) + .4rem); }
   .soar-ui .col-head { height: 1.7rem; }
   .soar-ui .seat { height: 1.5rem; font-size: 1.08rem; }
-  .soar-ui .map-count small { display: none; }
-  .soar-ui .maps:has(.map:nth-child(9)) .is-mine .map-votes { padding-left: 1.85rem; }
   .soar-ui .find { top: calc(var(--safe-t) + 4.8rem); }
   .soar-ui .doors { grid-template-columns: 1fr 1.35fr 1fr; height: 8.6rem; margin-top: .7rem; }
   .soar-ui .door { padding-inline: 1.3rem; }
@@ -399,3 +331,4 @@
   .soar-ui .code-boxes i { width: 2.1rem; }
   .soar-ui .you { bottom: calc(var(--safe-b) + 3.9rem); }
 }
+

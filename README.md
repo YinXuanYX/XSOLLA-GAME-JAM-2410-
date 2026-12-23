@@ -44,7 +44,7 @@ On Android the game goes full screen when you start a course. iPhone browsers do
 | Moonwake | Crystal cave, aurora and a sky whale |
 | Stormchase | Endless. A storm wall hunts you |
 
-The five race maps below can be flown alone too, with medals and a ghost.
+The six race maps below can be flown alone too, with medals and a ghost.
 
 ## Race your friends
 
@@ -68,6 +68,7 @@ Everyone votes for the map and gets ready. The host starts it, or the clock when
 | Azure Teeth | Limestone towers in a clear bay | Skim the water for Flow, ride the blowholes |
 | Nebula Reach | An asteroid belt, and the dreadnought in the middle of it | Everything falls slowly. Hook passing ships, fly through her hangar and let the breech fire you out |
 | Vermilion Rush | A red rock canyon in late sun, below an old dam | Let go over the flood to ride through the low rings. Hook a lantern to vault back up |
+| Atlantis | A submerged palace, fighting pits and glowing caves | Chain hooks against the drag, then ride the current to a finish above the waves |
 
 `npm run dev` includes the race server. To host it, see `server/README.md`. `docs/MULTIPLAYER.md` has the design.
 
@@ -119,7 +120,7 @@ node tools/touch.mjs
 This picks each map from the menu with the keyboard, flies it, and checks the clock, the medal, the ghost and the way back.
 
 ```bash
-node tools/solo.mjs --port 3105    # the five race maps, or name the ids
+node tools/solo.mjs --port 3105    # the six race maps, or name the ids
 ```
 
 ## Checking the races

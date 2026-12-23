@@ -40,6 +40,33 @@ const flying = (rivals = []) => {
   return run;
 };
 
+test('solo, player and bot flights shed more momentum underwater and recover air drag on exit', () => {
+  const submerged = new Level({ ...course, props: [], waterline: 0 });
+  const dry = new Level({ ...course, props: [] });
+  for (const options of [{ solo: true }, { human: true }, { human: false }]) {
+    const run = new Racer(submerged, options), reference = new Racer(dry, options);
+    for (const r of [run, reference]) {
+      r.begin();
+      r.flight.reset(new Vector3(0, -6, -50), new Vector3(0, 28, -40));
+    }
+    const input = idle();
+    let crossed = false;
+    for (let i = 0; i < 90; i++) {
+      const before = run.flight.velocity.z, air = reference.flight.velocity.z;
+      const y = run.flight.position.y;
+      run.step(FLIGHT.STEP, input);
+      reference.step(FLIGHT.STEP, input);
+      const retained = run.flight.velocity.z / before, normal = reference.flight.velocity.z / air;
+      if (y < 0) assert.ok(retained < normal);
+      else {
+        crossed = true;
+        assert.ok(Math.abs(retained - normal) < 1e-12);
+      }
+    }
+    assert.ok(crossed);
+  }
+});
+
 test('eight racers stand apart on the grid and nobody moves before the signal', () => {
   const spots = Array.from({ length: 8 }, (_, slot) => {
     const run = new Racer(level, { slot }), input = idle();

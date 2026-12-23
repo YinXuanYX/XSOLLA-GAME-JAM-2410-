@@ -130,7 +130,7 @@ async function keys() {
 
   await open('screen=lobby&fresh&solo&private');
   check('the first map has the focus', (await focused()).map === '5');
-  const wall = await page.evaluate(() => [...document.querySelectorAll('.map')].map((n) => { const r = n.getBoundingClientRect(); return { map: n.dataset.map, x: r.x, y: r.y }; })), beside = wall[1], under = wall.slice(2).find((m) => Math.abs(m.x - beside.x) < beside.x - wall[0].x);
+  const wall = await page.evaluate(() => [...document.querySelectorAll('.map')].map((n) => { const r = n.getBoundingClientRect(); return { map: n.dataset.map, x: r.x, y: r.y }; })), beside = wall[1], under = wall.find((m) => m.y > beside.y + 1 && Math.abs(m.x - beside.x) < beside.x - wall[0].x);
   await press('ArrowRight');
   check('right goes to the map beside it', (await focused()).map === beside.map, await focused());
   await press('ArrowDown');

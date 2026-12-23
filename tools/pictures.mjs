@@ -5,7 +5,7 @@ import puppeteer from 'puppeteer-core';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 
 // Where the bot stops, and how far the view turns from there. Or a moment, and where a free camera stands then.
-const SHOTS = { 1: [640, [0.1, 0.02]], 2: [470, [0.12, 0.16]], 3: [1090, [-0.1, 0.05]], 8: { time: 0.35, view: [948, 142, 88, -0.055, -0.075, 62] } };
+const SHOTS = { 10: { time: 1.7, view: [35, 4, 9, 0, 0.08, 73] }, 1: [640, [0.1, 0.02]], 2: [470, [0.12, 0.16]], 3: [1090, [-0.1, 0.05]], 8: { time: 0.35, view: [948, 142, 88, -0.055, -0.075, 62] } };
 const ids = process.argv.slice(2).map(Number).filter((id) => SHOTS[id]);
 const out = new URL('../public/maps/', import.meta.url);
 mkdirSync(out, { recursive: true });
@@ -16,7 +16,7 @@ const browser = await puppeteer.launch({
 try {
   const page = await browser.newPage();
   await page.evaluateOnNewDocument(() => localStorage.setItem('soar.v5', JSON.stringify({ settings: { quality: 'ultra' } })));
-  await page.goto('http://localhost:3105/?fixed', { waitUntil: 'load' });
+  await page.goto(`http://localhost:${process.env.PORT || 3105}/?fixed`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.game?.state.run && !document.getElementById('boot'), { timeout: 60000 });
   for (const id of ids.length ? ids : Object.keys(SHOTS)) {
     const data = await page.evaluate((id, shot) => {

@@ -78,7 +78,21 @@ function stars(count, tone) {
 }
 const disc = (x, y, r, tone, halo) => `<circle cx="${x}" cy="${y}" r="${r * 1.7}" fill="${tone}" opacity="${halo}"/><circle cx="${x}" cy="${y}" r="${r}" fill="${tone}"/>`;
 
+function atlantis() {
+  const spires = [[70, 105], [155, 166], [230, 125], [320, 56], [410, 125], [485, 166], [570, 105]];
+  return `<path fill="#c4fff7" opacity=".24" d="M210 0h42L112 290H10zM275 0h12l-80 236h-37zM370 0h54l114 300H410zM438 0h18l156 266h-52z"/>`
+    + teeth(10, 320, 50, 170, '#0c6281')
+    + spires.map(([x, y]) => `<g transform="translate(${x} ${y})">
+      <path fill="#073456" d="M-40 330l19-246-11-19 19-7L0 0l13 58 19 7-11 19 19 246z"/>
+      <path fill="#ecb76b" d="M-32 65 0 47l32 18-32-7zM-22 81h44l-3 5h-38z"/>
+      <path fill="#72fcf0" d="M0 95q14 4 0 65-14-61 0-65"/>${disc(0, 25, 5, '#fff3be', .3)}</g>`).join('')
+    + `<path fill="#061d3e" d="M0 270Q205 252 320 140q115 112 320 130v90H382V254q0-42-62-73-62 31-62 73v106H0z"/>
+      <path fill="none" stroke="#ffd78d" stroke-width="5" d="M0 270Q205 252 320 140q115 112 320 130M246 360V254q0-51 74-86 74 35 74 86v106"/>`
+    + shards(14, 368, 90, '#40cbc9', '#177598') + stars(40, '#bbfff0');
+}
+
 const PLACES = {
+  atlantis,
   dawn: () => disc(440, 170, 34, '#fff3cf', 0.35) + islands([[130, 150, 62], [330, 120, 30], [560, 210, 74]], '#79a86a', '#7a5a63') + islands([[240, 262, 96], [470, 330, 120]], '#5b8f5a', '#53405a'),
   storm: () => `<path fill="#4a3a74" d="M0 250Q160 190 320 230T640 200V360H0z"/><path fill="#241b45" d="M292 360l16-250 14-34 14 34 18 250z"/><path fill="#171030" d="M270 220h100l-12 16h-76zM278 150h84l-10 13h-64z"/><path fill="none" stroke="#efe4ff" stroke-width="4" d="M470 0l-26 74 30 6-44 92"/><path fill="#171030" d="M0 320Q180 270 330 316T640 290V360H0z"/>`,
   night: () => disc(470, 96, 40, '#e8f4ff', 0.18) + shards(9, 330, 200, '#4d86b8', '#24507f') + shards(7, 372, 170, '#9fd0ec', '#3b76a6'),
