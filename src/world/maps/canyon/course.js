@@ -10,14 +10,16 @@ const raceAt = (x, y, z) => track.project({ x, y, z }, y > 60 ? 600 : 2500, 2500
 const stretch = ({ name, sheet, i }) => { const p = (sheet === 'gorge' ? gorge : wash).at(chunkMiddle(sheet, i)); return fixed(name, Math.max(0, raceAt(p.x, sheet === 'gorge' ? 24 : 90, p.z))); };
 // Something that spans the gorge, square to it, `a` metres along the river.
 const across = (name, a, y = 0, o = {}) => { const p = gorge.at(a); return fixed(name, raceAt(p.x, 24, p.z), [p.x, y, p.z], { yaw: gorge.yaw(a), ...o }); };
+// Something stuck between the walls of the slot, `a` metres along it.
+const wedged = (name, a, r, y) => { const p = wash.at(a), q = wash.right(a); return fixed(name, raceAt(p.x, 90, p.z), [p.x + q.x * r, y, p.z + q.z * r], { yaw: wash.yaw(a) }); };
 // Something that stands on the mesa beside the first stretch.
 const stands = (name, s, r, o = {}) => { const p = track.place(s, r, 0); return fixed(name, s, [p.x, MESA + (o.down ?? 0), p.z], o); };
 
 const devil = (s, r, o) => ({ kind: 'devil', s, r, u: MESA - 2 - track.at(s).y, column: 52, radius: 10, kick: 34, lift: 7, ...o });
 const valve = (s, r, o) => ({ kind: 'valve', s, r, u: -track.at(s).y, column: 62, radius: 13, kick: 34, lift: 20, ...o });
-// Wreckage that runs ahead of the crest: `ahead` metres before it, `r` to the right. Hook it and it takes you along.
-const wreck = (at, what, ahead, r, y = 13) => ({ kind: 'wreck', what, from: 1600 + ahead, to: 3400, r, u: 0, y, speed: 93, every: 1000, phase: -at, first: at, last: at, floor: 9 });
-const surge = (at) => ({ from: 1590, to: 3460, speed: 93, at, y: 0, high: 46, length: 90, push: 30, over: 17, depth: 3.5 });
+// Wreckage that rides on the crest: `ahead` metres before the part that carries you, `r` to the right. Hook it and it takes you along.
+const wreck = (at, what, ahead, r, y) => ({ kind: 'wreck', what, from: 1600 + ahead, to: 3400, r, u: 0, y, speed: 93, every: 1000, phase: -at, first: at, last: at, floor: 9 });
+const surge = (at) => ({ from: 1590, to: 3460, speed: 93, at, y: 0, high: 46, length: 90, push: 30, over: 17, depth: 3.5, lead: 128 });
 
 export default {
   id: 9, name: 'Vermilion Rush', biome: 'gorge', endless: false, race: true, whale: false, birds: 2, mist: false,
@@ -35,13 +37,13 @@ export default {
     { s: 235 }, { s: 445, radius: 21 }, { s: 662, u: -3, radius: 17 }, { s: 836, radius: 15 }, { s: 1068, radius: 15 }, { s: 1250, radius: 17 }, { s: 1490, radius: 24 }, { s: 1732, radius: 23 },
     { s: 1922, radius: 21 }, { s: 2088, radius: 20 }, { s: 2360, radius: 18 }, { s: 2602, radius: 18 }, { s: 2848, radius: 16 }, { s: 3046, radius: 16 }, { s: 3244, radius: 16 }, { s: -14, finish: true, radius: 21 },
   ],
-  currents: [{ from: 470, to: 596, radius: 30, speed: 90 }],
+  currents: [{ from: 470, to: 596, radius: 30, show: 17, speed: 90 }],
   relics: [330, 760, 1160, 1790, 2060, 2540, 2960, 3190],
-  // The dam goes when the leaders have a good start on it. Its flood runs a little faster than anyone can fly, so it
+  // The dam goes as the leaders fly past its face, and its water needs six seconds to fill the basin. The flood runs a little faster than anyone can fly, so it
   // reaches them on the last straight and everybody else sooner, and whoever is low on its front is carried along.
   // The rest of the dam comes down in three more surges, for those who are not even past it yet.
   waves: [surge(25), surge(32), surge(39), surge(46)],
-  turn: { at: 25, title: 'The dam is gone', line: 'Stay low and ride the flood' },
+  turn: { at: 19, title: 'The dam is gone', line: 'Stay low and ride the flood' },
   pads: [
     devil(140, 14, { beat: { every: 7, on: 4.2, phase: 2.6 } }), devil(262, -15, { beat: { every: 7, on: 4.2, phase: 0.8 } }), devil(388, 14, { beat: { every: 7, on: 4.2, phase: 6 } }),
     // The outlets at the foot of the dam open in turn. Their spray lifts whoever has come round too low.
@@ -51,11 +53,11 @@ export default {
     // Planes are faster than you, or hooking one would only cost time.
     { kind: 'plane', from: 24, to: 432, r: -28, u: 32, speed: 98, every: 6, phase: 4.6 },
     { kind: 'plane', from: 1760, to: 2690, r: 13, u: 9, speed: 100, every: 7, phase: 3 },
-    ...[25, 32, 39, 46].flatMap((at, i) => [wreck(at, ['slab', 'trunk', 'boat', 'trunk'][i], 34, -10), wreck(at, ['trunk', 'boat', 'trunk', 'slab'][i], 66, 9)]),
+    ...[25, 32, 39, 46].flatMap((at, i) => [wreck(at, ['slab', 'trunk', 'boat', 'trunk'][i], 95, -10, 11.5), wreck(at, ['trunk', 'boat', 'trunk', 'slab'][i], 110, 9, 13.5)]),
   ],
   hints: [
     { s: 0, text: 'Planes <b>pull</b>. Hook one and it slings you ahead.' }, { s: 400, text: 'Down into the crack.' },
-    { s: 1290, text: 'Round the dam. It <b>will not hold</b>.' }, { s: 1900, text: 'When the flood comes, stay <b>low</b> and ride it.' },
+    { s: 1290, text: 'Round the dam. It <b>will not hold</b>.' }, { s: 1900, text: 'When the flood comes, stay <b>low</b>, ride it and <b>hook the wreckage</b>.' },
   ],
   props: [
     ...LAND.map(stretch),
@@ -69,6 +71,7 @@ export default {
     // Balloons went up this morning. Anything solid can be hooked, so they are part of the line for whoever dares.
     ...[[0, 84, -52, 158], [1, 150, 78, 172], [2, 214, -88, 186], [1, 300, 62, 164], [0, 404, -70, 170]].map(([k, s, r, y]) => { const p = track.place(s, r, 0); return fixed(`balloon${k}`, s, [p.x, y, p.z], { yaw: s }); }),
     ...[[2, 1010, -640, 214], [0, 480, -930, 236], [1, -10, -330, 188], [2, 170, -180, 176], [0, -60, 60, 168], [1, -210, 210, 150]].map(([k, x, z, y], i) => fixed(`balloon${k}`, 2400 + i * 180, [x, y, z], { yaw: i })),
+    wedged('jam0', 904, 7, 107), wedged('jam1', 1084, -1, 109), wedged('jam2', 1324, 6.5, 106),
     // Down on the river.
     fixed('portal', 1230), fixed('dam', 1570), across('bridge2', 1700), across('bridge1', 1962), across('sunArch', FINISH_AT - 2),
   ],

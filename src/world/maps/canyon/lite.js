@@ -21,12 +21,13 @@ const TINTS = {
     dark = mix(mix(vec3(0.400, 0.135, 0.052), vec3(0.255, 0.076, 0.036), beds), vec3(0.500, 0.290, 0.170), cap * 0.75);
     pale = mix(mix(vec3(0.700, 0.350, 0.170), vec3(0.500, 0.215, 0.110), beds), vec3(0.800, 0.620, 0.440), cap * 0.75);
     // Varnish hangs down the walls in curtains.
+    vec3 even = (dark + pale) * 0.5; dark = mix(dark, even, color.a * 0.5); pale = mix(pale, even, color.a * 0.5);
     float side = p.x * 0.71 + p.z * 0.70, hang = smoothstep(0.62, 0.95, 0.5 + 0.28 * sin(side * 0.17 + 2.6 * sin(side * 0.041)) + 0.30 * sin(side * 0.47)) * (1.0 - smoothstep(0.3, 0.7, abs(n.y))) * (1.0 - color.a) * (1.0 - beds * 0.5);
     dark = mix(dark, vec3(0.085, 0.045, 0.040), hang * 0.75); pale = mix(pale, vec3(0.185, 0.090, 0.066), hang * 0.68);
     float sand = smoothstep(0.80, 0.94, n.y); dark = mix(dark, vec3(0.520, 0.270, 0.140), sand); pale = mix(pale, vec3(0.700, 0.420, 0.240), sand);`,
   concrete: /* glsl */ `
-    float stuff = color.a * 255.0, run = 0.5 + 0.5 * sin(p.x * 0.41 + 2.0 * sin(p.x * 0.093)); dark = mix(vec3(0.250, 0.215, 0.175), vec3(0.360, 0.320, 0.265), run); pale = vec3(0.560, 0.505, 0.425);
-    if (stuff > 15.0) { dark *= 0.8; } if (stuff > 45.0) { dark = vec3(0.10, 0.13, 0.12); pale = vec3(0.17, 0.17, 0.14); } if (stuff > 90.0) { dark = pale = vec3(0.03); } if (stuff > 150.0) { dark = pale = vec3(1.6, 1.0, 0.5); }`,
+    float stuff = color.a * 255.0, run = 0.5 + 0.5 * sin(p.x * 0.41 + 2.0 * sin(p.x * 0.093)); dark = mix(vec3(0.290, 0.265, 0.232), vec3(0.375, 0.350, 0.312), run); pale = vec3(0.445, 0.418, 0.372);
+    if (stuff > 15.0) { dark = vec3(0.330, 0.298, 0.255); pale = vec3(0.390, 0.355, 0.305); } if (stuff > 45.0) { dark = vec3(0.10, 0.13, 0.12); pale = vec3(0.17, 0.17, 0.14); } if (stuff > 90.0) { dark = pale = vec3(0.03); } if (stuff > 150.0) { dark = pale = vec3(1.6, 1.0, 0.5); }`,
   paint: 'dark = color.rgb * color.rgb * 0.86; pale = color.rgb * color.rgb * 1.10;',
 };
 const FLY = /* glsl */ `

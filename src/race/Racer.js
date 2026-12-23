@@ -94,10 +94,11 @@ export class Racer extends Run {
     }
   }
 
-  // A wave with a `depth` leaves the water that much higher behind it. How high it stands here, or -Infinity.
+  // A wave with a `depth` leaves the water that much higher behind its crest, which may run `lead` metres ahead of the
+  // part that carries you. How high the water stands here, or -Infinity.
   get water() {
     let y = -Infinity;
-    for (const { plan } of this.waves) if (plan.depth && this.s > plan.from && this.s < Math.min(plan.to, plan.from + (this.time - plan.at) * plan.speed)) y = Math.max(y, (plan.y ?? 0) + plan.depth);
+    for (const { plan } of this.waves) if (plan.depth && this.s > plan.from && this.time > plan.at && this.s < Math.min(plan.to, plan.from + (this.time - plan.at) * plan.speed + (plan.lead ?? 0))) y = Math.max(y, (plan.y ?? 0) + plan.depth);
     return y;
   }
 

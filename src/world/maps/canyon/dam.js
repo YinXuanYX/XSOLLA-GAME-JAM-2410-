@@ -90,6 +90,14 @@ function dress(b, whole) {
   }
 }
 
+// Where the arch leans on the canyon: a block at each end, wider toward its foot, let deep into the rock.
+function shoulders(b) {
+  for (const side of [-1, 1]) {
+    const a = side * WIDE, along = V(Math.cos(a) * side, 0, Math.sin(a) * side), end = onDam(a, 0, 153);
+    for (const [y0, y1, thick, far] of [[-6, 30, 36, 44], [30, 58, 30, 40], [58, 84, 24, 36], [84, CREST + 1.6, 18, 34]]) b.beam(end.clone().addScaledVector(along, -5).setY((y0 + y1) / 2), end.clone().addScaledVector(along, far).setY((y0 + y1) / 2), thick, y1 - y0, 0.72 + 0.28 * Math.min(1, y1 / 60), 0);
+  }
+}
+
 // The power house at the foot, on the east bank, with its line of transformers and pylons up the wall.
 function works(b) {
   const box = (x, y, z, w, h, d, shade = 1, stuff = 0) => b.beam(V(x, y + h / 2, z - d / 2), V(x, y + h / 2, z + d / 2), w, h, shade, stuff);
@@ -106,18 +114,25 @@ const OUTLETS = [-0.41, 0.0, 0.41];
 
 export function damPrefab() {
   const full = shell(true), broken = shell(false);
-  dress(full, true); works(full);
-  dress(broken, false); works(broken);
-  const light = shell(false); works(light);
+  dress(full, true); works(full); shoulders(full);
+  dress(broken, false); works(broken); shoulders(broken);
+  const light = shell(false); works(light); shoulders(light);
   return { meshes: [{ kind: 'concrete', geometry: broken.build() }], geometry: full.build(), lod: 420, far: [light.build()], clearance: 0 };
 }
 
 // The part that breaks: blocks of the shell, each knowing its own middle and how it will fly.
 export function plug() {
-  const r = rng(77), parts = [], blocks = new Map(), blockOf = (i, j) => { const row = Math.floor(j / 3); return `${Math.floor((i + (row % 2) * 2) / 4)},${row}`; };
+  const r = rng(77), parts = [], blocks = new Map(), chance = (i, j, k) => { const n = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return n - Math.floor(n); };
+  // It comes apart in lumps of 17, 9 and 3 metres.
+  const blockOf = (i, j) => {
+    const row = Math.floor(j / 6), big = Math.floor((i + (row % 2) * 3) / 6);
+    if (chance(big, row, 1) < 0.30) return `a${big},${row}`;
+    const low = Math.floor(j / 3), mid = Math.floor((i + (low % 2)) / 3);
+    return chance(mid, low, 2) < 0.68 ? `b${mid},${low}` : `c${i},${j}`;
+  };
   for (let i = 0; i < AN; i++) for (let j = 0; j < YN; j++) if (loose(i, j)) { const key = blockOf(i, j); if (!blocks.has(key)) blocks.set(key, []); blocks.get(key).push([i, j]); }
   for (const [key, cells] of blocks) {
-    const b = new Builder(), has = (i, j) => cells.some(([p, q]) => p === i && q === j), [i, j] = key.split(',').map(Number);
+    const b = new Builder(), has = (i, j) => cells.some(([p, q]) => p === i && q === j), [i, j] = key.slice(1).split(',').map(Number), size = key[0] === 'a' ? 0.8 : key[0] === 'b' ? 1 : 1.35;
     const mid = cells.reduce((t, [p]) => t + at(p + 0.5), 0) / cells.length, middle = cells.reduce((t, [, q]) => t + up(q + 0.5), 0) / cells.length;
     for (const [p, q] of cells) {
       const corner = [[p, q], [p + 1, q], [p + 1, q + 1], [p, q + 1]], F = corner.map(([m, y]) => onDam(at(m), up(y))), B = corner.map(([m, y]) => onDam(at(m), up(y), back(up(y)))), low = 0.72 + 0.28 * Math.min(1, up(q) / 40);
@@ -128,9 +143,9 @@ export function plug() {
     }
     const g = b.build(), n = g.attributes.position.count, c = onDam(mid, middle, 153), heart = new Float32Array(n * 4), fly = new Float32Array(n * 4);
     // The middle goes first and hardest, thrown downstream by the water behind it.
-    const late = Math.min(1.5, (Math.abs(mid - 0.02) * 4 + (middle > 78 ? 0.15 : (78 - middle) * 0.012)) * (0.8 + 0.5 * r())), speed = 34 - late * 12 + 12 * r();
+    const late = Math.min(1.5, (Math.abs(mid - 0.02) * 4 + (middle > 78 ? 0.15 : (78 - middle) * 0.012)) * (0.8 + 0.5 * r())), speed = (34 - late * 12 + 12 * r()) * size;
     const go = V(-Math.sin(mid) * speed * 0.4 + (r() - 0.5) * 14, 4 + 13 * r(), Math.cos(mid) * speed);
-    for (let k = 0; k < n; k++) { heart.set([c.x, c.y, c.z, late], k * 4); fly.set([go.x, go.y, go.z, (((i * 7 + j * 13) % 10) / 10 - 0.45) * 3.2], k * 4); }
+    for (let k = 0; k < n; k++) { heart.set([c.x, c.y, c.z, late], k * 4); fly.set([go.x, go.y, go.z, (((i * 7 + j * 13) % 10) / 10 - 0.45) * 2.8 * size * size], k * 4); }
     g.setAttribute('aHeart', new BufferAttribute(heart, 4)); g.setAttribute('aFly', new BufferAttribute(fly, 4));
     parts.push(g);
   }

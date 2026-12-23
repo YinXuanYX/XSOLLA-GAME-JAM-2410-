@@ -1,5 +1,7 @@
-import { BufferAttribute } from 'three';
-import { fbm3, noise3 } from '../../../core/noise.js';
+import { BufferAttribute, Vector3 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { fbm3, noise3, rng } from '../../../core/noise.js';
+import { P, limb } from './craft.js';
 import { carve, clamp, crude, mix, openness, smax, smin, smooth } from '../lagoon/sdf.js';
 
 // Standing stones, carved from distance fields. Each is one rock of the same beds as the canyon walls.
@@ -73,8 +75,8 @@ const delicate = () => piece({
 });
 
 // Stone over the river from wall to wall. `wide` is half the opening, `high` its crown, `thick` the rock over that.
-const span = (seed, { wide, high, thick, deep, out, top, cell, bow = 0 }) => () => piece({
-  seed, cell, strength: 1.05, rough: 0.8, box: 4.6, lod: 300, spill: 0.2, clearance: 0, min: [-out, -9, -deep - 16], max: [out, high + thick + top + 10, deep + 16],
+const span = (seed, { wide, high, thick, deep, out, top, cell, bow = 0, strength = 1.05 }) => () => piece({
+  seed, cell, strength, rough: strength * 0.76, box: 4.6, lod: 300, spill: 0.2, clearance: 0, min: [-out, -9, -deep - 16], max: [out, high + thick + top + 10, deep + 16],
   plain: (x, y, z) => {
     const hole = (Math.hypot(x / wide, Math.max(0, y) / high) - 1) * Math.min(wide, high) - Math.abs(z) * 0.16;
     const back = high + thick + top * smooth(wide * 0.5, out, Math.abs(x)) + 3 * Math.sin(x * 0.07 + seed), body = deep * (0.72 + 0.75 * smooth(wide * 0.4, out, Math.abs(x)));
@@ -102,7 +104,30 @@ const overlook = () => {
   return p;
 };
 
+// Boulders that came down with some old flood and stuck fast between the walls of the slot, with driftwood round them.
+// Wide along X. [x, y, z, half width, half height, half depth, how far it leans]
+const jam = (seed, stones, logs) => () => {
+  const reach = Math.max(...stones.map(([x, , , a]) => Math.abs(x) + a)) + 5, r = rng(seed), p = new Vector3();
+  // Each is broken flat on a dozen sides, with its corners worn round.
+  const cuts = stones.map(() => Array.from({ length: 15 }, (_, i) => new Vector3(...[[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]][i] ?? [r() - 0.5, r() - 0.5, r() - 0.5]).normalize().multiplyScalar(1 / (i < 6 ? 0.94 : 0.80 + 0.22 * r()))));
+  const { far, ...rest } = piece({
+    seed, cell: 0.95, strength: 0.30, rough: 0.10, box: 2.2, lod: 170, min: [-reach, -12, -12], max: [reach, 13, 12],
+    plain: (x, y, z) => stones.reduce((d, [cx, cy, cz, a, b, c, lean], n) => {
+      const s = Math.sin(lean), k = Math.cos(lean); p.set(((x - cx) * k + (y - cy) * s) / a, ((y - cy) * k - (x - cx) * s) / b, (z - cz) / c);
+      let side = -9; for (const cut of cuts[n]) side = smax(side, p.dot(cut) - 1, 0.12);
+      return Math.min(d, side * Math.min(a, b, c));
+    }, 1e3),
+  });
+  // The same wine-red and gold as the walls that hold them.
+  for (const g of [rest.geometry, ...far]) { const c = g.attributes.color; for (let i = 0; i < c.count; i++) c.array[i * 4 + 3] = 120; }
+  const wood = mergeGeometries(logs.map(([from, to, thick], i) => limb(P(...from), P(...to).sub(P(...from)), P(...from).distanceTo(P(...to)), thick, thick * 0.55, seed + i * 5, (x, y, z) => (noise3(x * 0.8, y * 2, z * 2) > 0.05 ? [0.36, 0.26, 0.18] : [0.22, 0.145, 0.095]), 9, 9)));
+  return { ...rest, meshes: [...rest.meshes, { kind: 'enamel', geometry: wood }], far: [...far, wood] };
+};
+
 export const STONES = {
+  jam0: jam(21, [[1, 0, 0, 13, 5.4, 6.4, 0.20], [-8, 5.4, 3, 5.4, 4, 4.4, -0.3]], [[[-17, -3, 5.5], [15, 4.4, 7], 0.62], [[17, -1, -5], [-14, -6.4, -6.5], 0.50], [[-13, 8, -1], [8, 6, -7], 0.34]]),
+  jam1: jam(33, [[-4.4, 1, 0, 9.4, 6.6, 7, -0.16], [8, 2.4, 1, 7.8, 4.8, 5.6, 0.34]], [[[-18, 4.5, -6.4], [17, -2.4, -5.6], 0.70], [[8, 8.6, 2], [-15, -5.6, 7], 0.42]]),
+  jam2: jam(47, [[2, 0.4, 0, 12.6, 6, 5.8, -0.24], [-9, 1.8, -2, 5.8, 5, 5.2, 0.2]], [[[-16, 1.6, 6], [17, -5, 5], 0.56], [[-13, -4.8, -4], [12, 7.4, -6], 0.40]]),
   mitten: butte(1, [{ a: 40, b: 21, h: 138 }, { x: 57, z: 4, a: 9, b: 11, h: 98 }, { x: -44, a: 12, b: 16, h: 104 }], { wide: 122, deep: 92, high: 62 }),
   table: butte(2, [{ a: 74, b: 44, h: 92 }, { x: -20, z: 6, a: 40, b: 30, h: 112 }], { wide: 142, deep: 104, high: 44 }),
   sisters: butte(3, [{ x: -34, a: 13, b: 15, h: 112 }, { x: 2, z: 3, a: 10, b: 12, h: 132 }, { x: 33, z: -4, a: 12, b: 11, h: 96 }, { x: 58, z: 2, a: 7, b: 9, h: 66 }], { wide: 104, deep: 62, high: 50, cell: 2.9 }),
@@ -111,6 +136,6 @@ export const STONES = {
   goblin3: goblin(7, [{ x: 0, z: 0, r: 9.5, h: 24 }, { x: 13, z: -5, r: 4.6, h: 13 }]),
   delicate, overlook,
   bridge1: span(8, { wide: 46, high: 47, thick: 11, deep: 13, out: 98, top: 12, cell: 2.7, bow: 6 }),
-  bridge2: span(12, { wide: 52, high: 43, thick: 9, deep: 11, out: 96, top: 15, cell: 2.6, bow: -4 }),
+  bridge2: span(28, { wide: 52, high: 43, thick: 12, deep: 13, out: 98, top: 14, cell: 2.6, bow: -4, strength: 0.72 }),
   sunArch: span(10, { wide: 62, high: 93, thick: 13, deep: 15, out: 118, top: 14, cell: 3.2, bow: -5 }),
 };

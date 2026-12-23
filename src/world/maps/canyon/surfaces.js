@@ -18,7 +18,7 @@ const STONE = /* glsl */ `
   vec4 a = tri(vW, n, 0.0083);
   float side = vW.x * 0.71 + vW.z * 0.70, across = vW.x * 0.70 - vW.z * 0.71, steep = 1.0 - smoothstep(0.35, 0.80, abs(n.y));
   // Height in the pile of beds. They dip a little, and in the slot the water has cut them into curves.
-  float h = vW.y + vW.x * 0.016 - vW.z * 0.009 + (a.r - 0.5) * 6.0 + flow * (texture2D(tDetail, vec2(side * 0.0042, vW.y * 0.0060)).r - 0.5) * 34.0;
+  float h = vW.y + vW.x * 0.016 - vW.z * 0.009 + (a.r - 0.5) * 6.0 + flow * (texture2D(tDetail, vec2(side * 0.0042, vW.y * 0.0034)).r - 0.5) * 15.0;
   vec3 warped = vW + (a.rrb - 0.5) * vec3(3.0, 2.0, 3.0), flatA = vec3(0.34, 1.0, 0.34), tallA = vec3(1.0, 0.36, 1.0);
   vec4 b = tri(warped * mix(flatA, tallA, 0.35), n, 0.060), d = tri(vW * vec3(0.6, 1.0, 0.6), n, 0.21);
   float broad = texture2D(tDetail, vec2(side * 0.0011, h * 0.0125)).r, band = texture2D(tDetail, vec2(side * 0.0026 + 0.3, h * 0.049)).a, thin = texture2D(tDetail, vec2(across * 0.006 + 0.6, h * 0.155)).a;
@@ -47,7 +47,7 @@ const STONE = /* glsl */ `
   vec4 runA = mix(texture2D(tDetail, vec2(vW.x * 0.043, vW.y * 0.0017)), texture2D(tDetail, vec2(vW.z * 0.043 + 0.3, vW.y * 0.0017)), turn);
   vec4 runB = mix(texture2D(tDetail, vec2(vW.x * 0.16, vW.y * 0.0036)), texture2D(tDetail, vec2(vW.z * 0.16 + 0.6, vW.y * 0.0036)), turn);
   float hang = runA.r * 0.56 + runB.r * 0.36 + (a.r - 0.5) * 0.85 + smoothstep(56.0, 108.0, vW.y) * 0.07;
-  float varnish = smoothstep(0.50, 0.76, hang) * steep * (1.0 - flow * 0.92) * (1.0 - lowBeds * 0.45) * mix(0.6, 1.0, crack);
+  float varnish = smoothstep(0.50, 0.76, hang) * steep * (1.0 - flow * 0.42) * (1.0 - lowBeds * 0.45) * mix(0.6, 1.0, crack);
   rock = mix(rock, mix(vec3(0.150, 0.058, 0.044), vec3(0.050, 0.036, 0.038), smoothstep(0.62, 0.80, hang)), varnish * 0.80);
   // Salt, white under the seeps.
   rock = mix(rock, vec3(0.640, 0.520, 0.420), smoothstep(0.52, 0.86, runA.a * 0.6 + a.a * 0.4) * steep * (1.0 - varnish) * (1.0 - flow) * 0.32);
@@ -101,11 +101,13 @@ const CONCRETE = /* glsl */ `
     // Red dust from the canyon settles on everything.
     col = mix(col, vec3(0.46, 0.235, 0.125), 0.16 + 0.35 * smoothstep(0.6, 0.95, n.y));
     bump = -gap * 0.10 * middle + d.r * 0.012 * near + b.r * 0.05 * middle;
-    if (stuff > 15.0) { col = mix(vec3(0.42, 0.37, 0.31), vec3(0.58, 0.53, 0.46), d.r) * mix(0.45, 1.0, b.g); bump = d.r * 0.22 + b.g * 0.35; }
+    if (stuff > 15.0) { col = mix(vec3(0.38, 0.320, 0.250), vec3(0.62, 0.55, 0.455), d.r * 0.6 + b.r * 0.4) * mix(0.84, 1.0, d.g); bump = d.r * 0.09 + b.r * 0.55; }
     #ifdef STRAIN
+    if (stuff < 15.0) {
       float split = texture2D(tDetail, vec2(along, vW.y) * 0.016 + b.r * 0.02).g, split2 = texture2D(tDetail, vec2(along, vW.y) * 0.047 + 0.3).g;
       float open2 = smoothstep(0.03 + uStrain * 0.10, 0.0, split) + smoothstep(uStrain * 0.10, 0.0, split2) * uStrain;
       col = mix(col, vec3(0.012), clamp(open2, 0.0, 1.0) * smoothstep(0.02, 0.3, uStrain)); col *= 1.0 - 0.5 * uStrain * smoothstep(0.25, 0.0, split);
+    }
     #endif
   } else if (stuff < 90.0) {
     float worn = smoothstep(0.50, 0.68, b.r * 0.5 + d.r * 0.5);

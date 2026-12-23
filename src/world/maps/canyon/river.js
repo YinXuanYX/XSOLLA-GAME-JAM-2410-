@@ -9,6 +9,16 @@ import { sunAt } from './daylight.js';
 import { RIVER, land } from './land.js';
 import { DAM_AT, FINISH_AT, gorge, track } from './route.js';
 
+// Seconds between the dam breaking and its flood setting out.
+export const BREAK = 6;
+// Where a front is seen, in race metres. It runs `lead` metres before the part that carries you, so whoever rides the
+// flood has its crest in view. The first one spreads through the basin from the moment the dam goes.
+export function frontOf({ from, at, speed, lead = 0 }, first, time) {
+  const run = from + lead + (time - at) * speed, since = time - at + BREAK;
+  if (first && time < at) return since < 0 ? -1e6 : lerp(1560, from + lead, (since / BREAK) ** 4);
+  return run < 1560 ? -1e6 : run;
+}
+
 // The river is a ribbon laid along the gorge. Every point knows how far down the race it is, so the flood can come
 // through it: the ribbon rises behind the front and stays up.
 
@@ -76,14 +86,14 @@ const FLOOD_GLSL = /* glsl */ `
 uniform vec4 uFronts; uniform float uDepth;
 float wob(float r, float t) { return 4.5 * sin(r * 0.085 + t * 1.7) + 2.6 * sin(r * 0.21 - t * 2.3) + 1.6 * sin(r * 0.43 + t * 3.7); }
 // Boils and haystacks: lumps that ride down with the current.
-float roll(float s, float r, float t) { float q = s - t * 26.0; return sin(q * 0.19 + 2.2 * sin(r * 0.071)) * sin(r * 0.16 + q * 0.043) + 0.55 * sin(q * 0.41 + r * 0.23) * sin(r * 0.37 - q * 0.17) + 0.3 * sin(q * 0.83 - r * 0.61); }
+float roll(float s, float r, float t) { float q = s - t * 26.0; return sin(q * 0.19 + 2.2 * sin(r * 0.071)) * sin(r * 0.16 + q * 0.043) + 0.50 * sin(q * 0.41 + r * 0.23) * sin(r * 0.37 - q * 0.17) + 0.14 * sin(q * 0.83 - r * 0.61); }
 vec3 floodAt(float s, float r, float t) {
   vec3 o = vec3(0.0); float lumps = roll(s, r, t);
   for (int i = 0; i < 4; i++) {
     float d = uFronts[i] - s + wob(r, t + float(i) * 9.0);
     if (d < -14.0) continue;
-    float face = smoothstep(-9.0, 3.5, d), body = exp(-max(d - 3.5, 0.0) / 30.0), stir = exp(-max(d, 0.0) / 210.0);
-    o.x = max(o.x, face * (uDepth + body * (10.0 + 2.6 * lumps) + (0.55 + 1.35 * stir) * lumps));
+    float face = smoothstep(-9.0, 3.5, d), body = exp(-max(d - 3.5, 0.0) / 44.0), stir = exp(-max(d, 0.0) / 210.0);
+    o.x = max(o.x, face * (uDepth + body * (10.0 + 2.1 * lumps) + (0.55 + 1.35 * stir) * lumps));
     o.y = max(o.y, smoothstep(-6.0, 5.0, d));
     o.z = max(o.z, face * (exp(-max(d - 6.0, 0.0) / 30.0) + 0.52 * exp(-max(d, 0.0) / 240.0)));
   }
@@ -143,7 +153,7 @@ void main() {
   w.xy *= chop; w.z = w.z * chop * chop + 0.0004 + dist * 0.0000014;
   vec2 across = vec2(-vWay.y, vWay.x), tilt = mix(across * w.x + vWay * w.y, w.xy, lake);
   vec3 N = normalize(vUp + vec3(-tilt.x, 0.0, -tilt.y));
-  float sig = sqrt(w.z), c = max(dot(N, V), 0.001), fresnel = 0.02 + 0.98 * pow(1.0 - c, 5.0 * exp(-2.69 * sig)) / (1.0 + 22.7 * pow(sig, 1.5));
+  float sig = sqrt(w.z), c = clamp(dot(N, V), 0.001, 1.0), fresnel = 0.02 + 0.98 * pow(1.0 - c, 5.0 * exp(-2.69 * sig)) / (1.0 + 22.7 * pow(sig, 1.5));
   float here = texture2D(tLinear, uv).r, through = max(here - dist, 0.0);
   vec2 push = (viewMatrix * vec4(N.x, 0.0, N.z, 0.0)).xy * min(1.0, through * 0.2) * clamp(6.0 / dist, 0.010, 0.10), ruv = clamp(uv + push, 0.001, 0.999);
   float there = texture2D(tLinear, ruv).r; if (there < dist) { ruv = uv; there = here; }
@@ -181,7 +191,7 @@ void main() {
   }
   vec3 col = mix(below, mirror, fresnel * mix(1.0, 0.75, mud));
   vec3 H = normalize(V + uSunDir); vec2 off = -H.xz / H.y + N.xz / N.y; float spread = w.z * 1.5 + 0.0012, shine = exp(-dot(off, off) / (2.0 * spread)) / (6.2831853 * spread * pow(H.y, 4.0));
-  col += uSunCol * min(shine * (0.02 + 0.98 * pow(1.0 - max(dot(V, H), 0.0), 5.0)) * 0.25 / max(c, 0.12), 9.0) * lit * mix(1.0, 0.35, mud);
+  col += uSunCol * min(shine * (0.02 + 0.98 * pow(1.0 - clamp(dot(V, H), 0.0, 1.0), 5.0)) * 0.25 / max(c, 0.12), 9.0) * lit * mix(mix(1.0, 0.55, lake), 0.35, mud);
   // White water: streaks in the rapids, a lip along the banks, and the whole face of the flood.
   float lace = foamAt(p, run), edge = smoothstep(0.9, 0.05, depth) * step(here, 9.0e4) * (1.0 - lake * 0.6);
   float foam = smoothstep(0.66 - swift * 0.17, 0.92 - swift * 0.14, lace) * land.a * (1.0 - mud) * 0.95 + edge * (0.25 + lace * 0.6) * mix(0.6, 1.0, swift);
@@ -191,7 +201,9 @@ void main() {
   lace = mix(lace, 0.35 + 0.75 * torn, mud);
   foam *= smoothstep(1100.0, 260.0, dist);
   vec3 froth = mix(vec3(0.80, 0.84, 0.84), vec3(0.86, 0.72, 0.58), mud) * (uSunCol * 0.17 * mix(0.14, 1.0, lit) * (0.55 + 0.6 * max(dot(N, uSunDir), 0.0)) + uMid * 0.55 * mix(0.35, 1.0, sky)) * mix(mix(0.72, 1.12, lace), mix(0.62, 1.45, smoothstep(0.2, 0.9, lace)), mud);
-  froth *= 1.0 + 0.55 * white * mud;
+  // Fresh froth is a heap of clots with brown water between them.
+  vec2 clot = vec2(bent.x, bent.y - uClock.x * 26.0); float heap = texture2D(tDetail, clot * vec2(0.050, 0.026)).r * 0.52 + texture2D(tDetail, clot * vec2(0.150, 0.085) + long1 * 0.2).r * 0.34 + texture2D(tDetail, clot * 0.42).r * 0.20 * (1.0 - smoothstep(60.0, 200.0, dist)) + 0.10 * smoothstep(60.0, 200.0, dist);
+  float fresh = white * mud; froth *= mix(1.0, 0.50 + 1.35 * smoothstep(0.36, 0.72, heap), fresh); foam *= mix(1.0, 0.50 + 0.50 * smoothstep(0.38, 0.54, heap), fresh);
   col = mix(col, froth, clamp(foam, 0.0, 0.95));
   // Far out it gives way to the open lake.
   float shore = abs(vFlow.w * 2.0 - 1.0);
@@ -204,14 +216,16 @@ varying vec3 vW, vFlood, vUp; varying vec4 vFlow, vAir; varying vec2 vWay;
 uniform sampler2D tTile, tChart; uniform vec3 uClock, uSunDir, uSunCol, uHorizon, uMid;
 void main() {
   vec4 land = texture2D(tChart, vFlow.zw); float mud = vFlood.y, white = vFlood.z, t = uClock.x;
-  vec4 a = texture2D(tTile, vec2(vFlow.y * 0.034, vFlow.x * 0.024 - t * mix(0.10, 0.34, mud)));
+  vec4 a = texture2D(tTile, vec2(vFlow.y * 0.034, vFlow.x * 0.024 - t * mix(0.10, 0.34, mud))); float torn = a.b;
+  // The flood draws its froth out into streaks, long ones and short ones.
+  if (mud > 0.01) { float q = vFlow.x - t * 24.0, bend = vFlow.y + 5.0 * sin(q * 0.021 + vFlow.y * 0.03); torn = texture2D(tTile, vec2(bend * 0.021, q * 0.0036)).b * 0.55 + texture2D(tTile, vec2(bend * 0.052 + 0.4, q * 0.0105)).b * 0.45; }
   vec2 m = (a.xy - 0.5) * mix(0.45, 1.1, max(mud, land.a)); vec3 dir = normalize(vW - cameraPosition), N = normalize(vUp + vec3(-m.x, 0.0, -m.y)), R = reflect(dir, N);
   float graze = 1.0 - max(dot(N, -dir), 0.0), f = 0.02 + 0.62 * graze * graze * graze * graze, depth = land.b * 8.0, sun = mix(0.30, 1.0, land.r);
   vec3 c = mix(vec3(0.62, 0.36, 0.19) * exp(-depth * 1.1), mix(vec3(0.026, 0.190, 0.158), vec3(0.008, 0.105, 0.105), min(1.0, depth * 0.2)), 1.0 - exp(-depth * 0.85)) * (0.35 + 0.9 * sun);
-  c = mix(c, mix(vec3(0.20, 0.080, 0.036), vec3(0.46, 0.235, 0.125), a.b) * (0.45 + 1.1 * sun), mud);
+  c = mix(c, mix(vec3(0.235, 0.098, 0.046), vec3(0.385, 0.190, 0.098), torn) * (0.45 + 1.1 * sun), mud);
   c = mix(c, mix(vec3(0.34, 0.15, 0.075) * (0.5 + sun), mix(uHorizon, uMid, 0.5), smoothstep(0.15, 0.6, R.y + land.g * 0.3)), f * mix(1.0, 0.4, mud));
   float g = max(dot(R, uSunDir), 0.0); g *= g; g *= g; g *= g; g *= g; g *= g; g *= g; c += uSunCol * g * 0.5 * land.r;
-  float foam = max(smoothstep(0.72, 1.05, a.b + land.a * 0.30) * land.a * (1.0 - mud), smoothstep(1.0 - white * 0.95, 1.4 - white * 0.8, a.b * 0.9 + white * 0.4));
+  float foam = max(smoothstep(0.72, 1.05, a.b + land.a * 0.30) * land.a * (1.0 - mud), smoothstep(1.0 - white * 0.95, 1.4 - white * 0.8, torn * 0.9 + white * 0.4));
   c = mix(c, mix(vec3(0.95), vec3(0.86, 0.66, 0.48), mud) * (0.35 + 0.85 * sun), min(0.92, foam));
   gl_FragColor = vec4(c * vAir.a + vAir.rgb, 1.0);
 }`;
@@ -234,7 +248,7 @@ export class River {
         ...this.shared, tWaves: { value: waves }, tLight: { value: light }, tDetail: { value: detailTexture() }, tSky: { value: null }, tScene: { value: null }, tLinear: { value: null }, tShadow: { value: null },
         uScreen: { value: new THREE.Vector2(1, 1) }, uViewProj: { value: new THREE.Matrix4() }, uRayMat: { value: new THREE.Matrix4() }, uShadowMat: { value: new THREE.Matrix4() }, uMarch: { value: 16 }, uShadowOn: { value: 0 },
       };
-      this.mesh = new THREE.Mesh(ribbon(q.light ? 9 : 3, q.light ? 10 : 22), new THREE.ShaderMaterial({ uniforms, transparent: !q.light, vertexShader: q.light ? LOW_VERT : VERT, fragmentShader: q.light ? LOW_FRAG : FRAG }));
+      this.mesh = new THREE.Mesh(ribbon(q.light ? 6 : 3, q.light ? 10 : 44), new THREE.ShaderMaterial({ uniforms, transparent: !q.light, vertexShader: q.light ? LOW_VERT : VERT, fragmentShader: q.light ? LOW_FRAG : FRAG }));
       this.mesh.frustumCulled = false;
       this.mesh.renderOrder = -20;
       this.root.add(this.mesh);
@@ -242,9 +256,8 @@ export class River {
     if (!q.light) this.mesh.material.uniforms.uMarch.value = q.detail ? 18 : q.samples ? 13 : 7;
   }
 
-  // Race metres each front has come, or far behind the start before it sets out.
   update(run, camera, pipeline, sky) {
-    this.plans.forEach(({ from, at, speed }, i) => { this.fronts.setComponent(i, run.time < at ? -1e6 : from + (run.time - at) * speed); });
+    this.plans.forEach((plan, i) => this.fronts.setComponent(i, frontOf(plan, i === 0, run.time)));
     if (this.key === 'low') return;
     const u = this.mesh.material.uniforms, map = pipeline.sun?.shadow.map;
     u.tSky.value = sky; u.tScene.value = pipeline.a.texture; u.tLinear.value = pipeline.linear.texture; u.uScreen.value.set(pipeline.w, pipeline.h);

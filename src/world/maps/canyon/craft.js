@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { noise3 } from '../../../core/noise.js';
 
 // Things people brought here: stunt planes and balloons. Colours are stored as square roots, so dark ones keep steps.
 const V2 = (x, y) => new THREE.Vector2(x, y);
@@ -12,8 +13,24 @@ export const paint = (g, colour, gloss = 0) => {
 };
 const RED = [0.62, 0.030, 0.022], CREAM = [0.80, 0.68, 0.47], BLACK = [0.02, 0.02, 0.022], STEEL = [0.28, 0.28, 0.30], WOOD = [0.30, 0.15, 0.06], LEATHER = [0.16, 0.07, 0.03];
 
-const rod = (a, b, r, sides = 5) => { const d = new THREE.Vector3().subVectors(b, a), l = d.length(); return new THREE.CylinderGeometry(r, r, l, sides).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); };
-const P = (x, y, z) => new THREE.Vector3(x, y, z);
+export const rod = (a, b, r, sides = 5) => { const d = new THREE.Vector3().subVectors(b, a), l = d.length(); return new THREE.CylinderGeometry(r, r, l, sides).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); };
+export const P = (x, y, z) => new THREE.Vector3(x, y, z);
+
+// A tapering limb that wanders off its way.
+export function limb(from, way, length, r0, r1, seed, colour, sides = 7, steps = 6) {
+  const pos = [], idx = [], at = from.clone(), d = way.clone().normalize(), u = new THREE.Vector3(), v = new THREE.Vector3();
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps, r = r0 + (r1 - r0) * t;
+    u.set(0.31, 0.9, 0.27).cross(d).normalize(); v.crossVectors(d, u);
+    for (let k = 0; k < sides; k++) { const a = (k / sides) * Math.PI * 2, w = r * (0.86 + 0.32 * noise3(Math.cos(a) * 1.4 + seed, Math.sin(a) * 1.4, t * 5)); pos.push(at.x + (u.x * Math.cos(a) + v.x * Math.sin(a)) * w, at.y + (u.y * Math.cos(a) + v.y * Math.sin(a)) * w, at.z + (u.z * Math.cos(a) + v.z * Math.sin(a)) * w); }
+    at.addScaledVector(d, length / steps);
+    d.x += 0.26 * noise3(seed, i * 0.9, 1); d.y += 0.26 * noise3(seed, i * 0.9, 5); d.normalize();
+  }
+  for (let i = 0; i < steps; i++) for (let k = 0; k < sides; k++) { const a = i * sides + k, b = i * sides + ((k + 1) % sides); idx.push(a, b, a + sides, b, b + sides, a + sides); }
+  pos.push(at.x, at.y, at.z); for (let k = 0; k < sides; k++) idx.push(steps * sides + k, steps * sides + ((k + 1) % sides), pos.length / 3 - 1);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  return paint(g, colour, 0.12);
+}
 
 // A biplane, 13 m across, nose toward -Z. The propeller is left off: it only shows as a disc.
 export function biplane() {
