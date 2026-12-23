@@ -39,8 +39,7 @@ export class Pilot {
   #next() {
     const { run } = this, { level, flight } = run;
     for (const l of level.lanterns) {
-      // A swing can still be caught anywhere on the first half of its circle.
-      if ((l.swing ? (l.s + l.to) / 2 : l.s) < run.s + 9 || run.clock - (run.used.get(l) ?? -9) < 1.4) continue;
+      if (l.until < run.s + 9 || run.clock - (run.used.get(l) ?? -9) < 1.4) continue;
       if (l.swing && (flight.hooks.left.lantern === l || flight.hooks.right.lantern === l)) continue;
       const d = level.lanternAt(l, run.clock).distanceTo(flight.position);
       return { l, d };

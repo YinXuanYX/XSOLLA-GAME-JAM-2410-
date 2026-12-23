@@ -295,12 +295,16 @@ export class Race {
 
 const _at = new Vector3(), _seen = new Vector3();
 
-// The least time in seconds in which each gate can be reached from the grid.
-function quickest(level) {
-  let from = level.spawn, sum = 0;
-  return level.gates.map(({ position }) => {
-    sum += Math.max(0, position.distanceTo(from) - SLOP) / TOP_SPEED;
+// The least time in seconds in which each gate can be reached from the grid. A leap in the line takes no time.
+export function quickest(level) {
+  const { track } = level;
+  let from = level.spawn, last = 0, sum = 0;
+  return level.gates.map(({ position, s }) => {
+    let way = 0;
+    for (const leap of track.leaps) if (leap.s > last && leap.s < s) { way += leap.from.distanceTo(from); from = track.at(leap.s + track.step); }
+    sum += Math.max(0, way + position.distanceTo(from) - SLOP) / TOP_SPEED;
     from = position;
+    last = s;
     return sum;
   });
 }

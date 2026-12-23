@@ -112,9 +112,10 @@ export class Level {
         const bend = a.add(b).multiplyScalar(0.5).sub(center).dot(right);
         r = Math.sign(bend || 1) * 9 + sign * 6;
       }
-      // A swing hangs in the middle of the circle it whirls you round, from `s` to `to`.
-      if (l.swing) return { index, s: l.s, to: l.to, side: 'both', swing: l.swing, home: new Vector3(...l.swing.center), sway: 0, position: new Vector3() };
-      return { index, s: l.s, to: l.s, side: l.side, home: this.track.place(l.s, r, (l.u ?? 15) * this.upAt(l.s)).clone(), sway: l.sway ?? 0, position: new Vector3() };
+      // A swing hangs in the middle of the circle it whirls you round, from `s` to `to`. `until` is the last place from
+      // which a lantern is still worth going for.
+      if (l.swing) return { index, s: l.s, to: l.to, until: l.to - 80, side: 'both', swing: l.swing, home: new Vector3(...l.swing.center), sway: 0, position: new Vector3() };
+      return { index, s: l.s, to: l.s, until: l.s, side: l.side, home: this.track.place(l.s, r, (l.u ?? 15) * this.upAt(l.s)).clone(), sway: l.sway ?? 0, position: new Vector3() };
     });
   }
 

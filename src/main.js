@@ -304,7 +304,7 @@ async function play(id) {
 // Starts and respawns look straight at the next lantern, so the first click always lands.
 function faceNext() {
   const { run, level } = state, p = run.flight.position;
-  const next = level.lanterns.find((l) => l.s > run.s + 14);
+  const next = level.lanterns.find((l) => l.until > run.s + 14);
   let yaw = level.track.yaw(run.s + 30), pitch = 0.14;
   if (next) {
     const target = level.lanternAt(next, run.clock);
