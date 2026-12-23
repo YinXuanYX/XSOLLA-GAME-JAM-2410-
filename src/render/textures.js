@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { fbm3, noise3, worley3, clamp } from '../core/noise.js';
 
 let detail = null;
+let slope = null;
 let volume = null;
 
 // One tiling RGBA texture drives every material: R broad fbm, G cell cracks, B fine grain, A streaks.
@@ -25,6 +26,23 @@ export function detailTexture() {
   detail.anisotropy = 8;
   detail.needsUpdate = true;
   return detail;
+}
+
+// How steep the detail texture is: R and G along u and v for its red channel, B and A for its blue one, per tile.
+// Relief taken from screen derivatives is one value for every four pixels, which shows up close as a mosaic.
+export function slopeTexture() {
+  if (slope) return slope;
+  const { data, width: n } = detailTexture().image, half = new Uint16Array(n * n * 4), at = (x, y, k) => data[(((y + n) % n) * n + ((x + n) % n)) * 4 + k] / 255;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = (y * n + x) * 4;
+    for (const [o, k] of [[0, 0], [2, 2]]) {
+      half[i + o] = THREE.DataUtils.toHalfFloat((at(x + 1, y, k) - at(x - 1, y, k)) * n / 2);
+      half[i + o + 1] = THREE.DataUtils.toHalfFloat((at(x, y + 1, k) - at(x, y - 1, k)) * n / 2);
+    }
+  }
+  slope = new THREE.DataTexture(half, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
+  Object.assign(slope, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: 4, needsUpdate: true });
+  return slope;
 }
 
 // Tiling 3D cloud noise: R billowy base (perlin carved by worley), G eroding detail.

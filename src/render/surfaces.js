@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ATMOS } from './atmosphere.js';
-import { detailTexture } from './textures.js';
+import { detailTexture, slopeTexture } from './textures.js';
 
 const c = (hex) => new THREE.Color(hex);
 
@@ -24,7 +24,7 @@ export const PALETTES = {
 
 // Shared by every surface so one palette write recolours the world.
 const U = {
-  tDetail: { value: null },
+  tDetail: { value: null }, tSlope: { value: null },
   uGrassA: { value: new THREE.Color() }, uGrassB: { value: new THREE.Color() },
   uRockA: { value: new THREE.Color() }, uRockB: { value: new THREE.Color() }, uRockC: { value: new THREE.Color() },
   uDirt: { value: new THREE.Color() }, uMarble: { value: new THREE.Color() }, uMarbleDark: { value: new THREE.Color() },
@@ -44,7 +44,7 @@ export function applyPalette(p, other = p, t = 0) {
 }
 
 const COMMON = /* glsl */ `
-uniform sampler2D tDetail;
+uniform sampler2D tDetail, tSlope;
 uniform vec3 uGrassA, uGrassB, uRockA, uRockB, uRockC, uDirt, uMarble, uMarbleDark, uLeafA, uLeafB, uGlowCol;
 uniform float uSnow, uDetail, uBlades;
 uniform vec4 uLamps[4];
@@ -52,6 +52,13 @@ varying vec3 vW, vWN;
 vec4 tri(vec3 p, vec3 n, float s) {
   vec3 w = pow(abs(n), vec3(5.0)); w /= w.x + w.y + w.z;
   return texture2D(tDetail, p.zy * s) * w.x + texture2D(tDetail, p.xz * s + 0.37) * w.y + texture2D(tDetail, p.xy * s + 0.71) * w.z;
+}
+// The slope of \`red\` times the red channel plus \`blue\` times the blue one, seen the way tri() sees them.
+vec3 triSlope(vec3 p, vec3 n, float s, float red, float blue) {
+  vec3 w = pow(abs(n), vec3(5.0)); w /= w.x + w.y + w.z;
+  vec4 x = texture2D(tSlope, p.zy * s), y = texture2D(tSlope, p.xz * s + 0.37), z = texture2D(tSlope, p.xy * s + 0.71);
+  vec2 a = (x.xy * red + x.zw * blue) * w.x, b = (y.xy * red + y.zw * blue) * w.y, c = (z.xy * red + z.zw * blue) * w.z;
+  return s * vec3(b.x + c.x, a.y + c.y, a.x + b.y);
 }
 vec3 grassTone(vec4 a, float fine) {
   vec3 g = mix(uGrassA, uGrassB, smoothstep(0.30, 0.72, a.r));
@@ -70,7 +77,8 @@ const VERT_BODY = /* glsl */ `
   vW = (modelMatrix * wp).xyz; vWN = normalize(mat3(modelMatrix) * wn);
 }`;
 
-// Each recipe sets `col`, `rough`, `metal`, `bump` (height, metres-ish) and `glow`. With `shade: true`
+// Each recipe sets `col`, `rough`, `metal`, `bump` (height, metres-ish) and `glow`. `slope` is relief whose steepness is
+// known, from triSlope, and stays smooth up close where `bump` does not. With `shade: true`
 // it sets `shade` instead of `bump`: the finished normal in world space.
 const ROCK = /* glsl */ `
   vec4 a = tri(vW, n, 0.013);
@@ -82,7 +90,8 @@ const ROCK = /* glsl */ `
   rock = mix(rock, uRockC, smoothstep(0.55, 0.78, b.r) * 0.55);
   rock *= mix(0.62, 1.0, crack) * mix(0.80, 1.18, d.b) * mix(0.78, 1.14, d.r) * mix(0.88, 1.06, b.r);
   rock *= mix(0.50, 1.0, smoothstep(-0.95, 0.15, n.y));
-  bump = crack * 0.40 + b.r * 1.5 + d.r * 0.42 + d.b * 0.10;
+  slope = triSlope(warped * vec3(1.0, 0.5, 1.0), n, 0.050, 1.5, 0.0) * vec3(1.0, 0.5, 1.0) + triSlope(vW, n, 0.23, 0.42, 0.10);
+  bump = crack * 0.40;
   if (uDetail > 0.5) {
     vec4 grain = tri(warped + vec3(b.a, a.r, d.g) * 0.18, n, 0.74);
     float closeUp = 1.0 - smoothstep(32.0, 155.0, distance(cameraPosition, vW));
@@ -103,7 +112,7 @@ const SURFACES = {
     vec3 top = mix(green * 0.80, vec3(0.80, 0.90, 1.0) * (0.84 + 0.2 * d.r), uSnow * smoothstep(0.32, 0.5, b.r * 0.6 + n.y * 0.4));
     col = mix(col, top, lush);
     col = mix(col, vec3(0.78, 0.88, 1.0), uSnow * smoothstep(0.35, 0.62, n.y + (b.r - 0.5) * 0.5) * 0.9);
-    rough = mix(0.92, 0.98, lush); bump *= 1.0 - lush * 0.85;` },
+    rough = mix(0.92, 0.98, lush); bump *= 1.0 - lush * 0.85; slope *= 1.0 - lush * 0.85;` },
   rock: { flat: 0.4, body: `${ROCK} col = mix(rock, uGrassA * 0.6, smoothstep(0.55, 0.9, n.y) * 0.5 * (1.0 - uSnow)); col = mix(col, vec3(0.78,0.88,1.0), uSnow * smoothstep(0.4, 0.7, n.y)); rough = 0.93;` },
   basaltRock: { flat: 0.5, body: `${ROCK} col = rock * 0.8; col = mix(col, uGrassB * 0.5, smoothstep(0.6, 0.9, n.y) * 0.6); rough = 0.75;` },
   cave: { flat: 0.45, body: /* glsl */ `${ROCK}
@@ -203,6 +212,7 @@ export function surface(kind, instanced = false) {
   const recipe = SURFACES[kind];
   if (!recipe) throw new Error(`Unknown surface "${kind}"`);
   U.tDetail.value = detailTexture();
+  U.tSlope.value = slopeTexture();
   const m = new THREE.MeshStandardMaterial({ vertexColors: kind === 'statue' });
   m.userData.kind = kind;
   const own = m.userData.own = recipe.uniforms?.(), pars = own ? 'varying vec2 vS;\n' : '';
@@ -213,7 +223,7 @@ export function surface(kind, instanced = false) {
       .replace('#include <common>', `#include <common>\n${COMMON}${pars}${recipe.pars ?? ''}`)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', /* glsl */ `
         vec4 diffuseColor = vec4(1.0);
-        vec3 n = normalize(vWN), col = vec3(0.5), glow = vec3(0.0); float rough = 0.9, metal = 0.0, bump = 0.0; ${recipe.shade ? 'vec3 shade = n;' : ''}
+        vec3 n = normalize(vWN), col = vec3(0.5), glow = vec3(0.0); vec3 slope = vec3(0.0); float rough = 0.9, metal = 0.0, bump = 0.0; ${recipe.shade ? 'vec3 shade = n;' : ''}
         #ifdef DOUBLE_SIDED
           if (!gl_FrontFacing) n = -n;
         #endif
@@ -230,6 +240,7 @@ export function surface(kind, instanced = false) {
           float det = dot(px, r1);
           vec3 g = sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2);
           normal = normalize(abs(det) * normal - g * near);
+          ${recipe.body.includes('slope') ? 'normal = normalize(normal - mat3(viewMatrix) * (slope - dot(slope, n) * n) * near);' : ''}
           ${recipe.shade ? 'normal = normalize(mat3(viewMatrix) * shade);' : ''}
         }`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = glow;')

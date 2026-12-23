@@ -41,6 +41,9 @@ Maps must also be fun, each with its own special mechanic:
 
 | Slice | Agent id | Worktree |
 | --- | --- | --- |
+| polish skyline, `polish/skyline` | a2aca7f5b0e4dc645 | .claude/worktrees/agent-a2aca7f5b0e4dc645 |
+| polish caldera, `polish/caldera` | a78237e2626abf1cc | .claude/worktrees/agent-a78237e2626abf1cc |
+| polish lagoon, `polish/lagoon` | ad43f71e307b318b2 | .claude/worktrees/agent-ad43f71e307b318b2 |
 | performance, `race/fast` | a524da73c6d63ec95 | .claude/worktrees/agent-a524da73c6d63ec95 |
 
 All five hit the usage limit at about 1:10 and were resumed at 5:47. Tell workers to be economical: five at once use up a five hour window in about an hour.
