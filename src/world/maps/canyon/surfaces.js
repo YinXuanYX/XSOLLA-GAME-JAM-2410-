@@ -77,7 +77,7 @@ const STONE = /* glsl */ `
 
 // Old concrete, poured in lifts between wooden forms. The colour's last channel tells what a piece is made of:
 // 0 the shell, 30 where it has broken, 60 painted steel, 120 an opening, 180 a lamp.
-export const CONCRETE = /* glsl */ `
+const CONCRETE = /* glsl */ `
   float stuff = vColor.a * 255.0, spot = max(length(dFdx(vW)), length(dFdy(vW))), near = 1.0 - smoothstep(0.02, 0.09, spot), middle = 1.0 - smoothstep(0.08, 0.4, spot);
   vec4 a = tri(vW, n, 0.012), b = tri(vW, n, 0.071), d = tri(vW, n, 0.43);
   float turn = (vW.x - HUB_X) / 150.0, along = asin(clamp(turn, -1.0, 1.0)) * 150.0, wall = 1.0 - smoothstep(0.4, 0.8, abs(n.y));

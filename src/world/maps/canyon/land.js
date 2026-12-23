@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry } from 'three';
 import { clamp, fbm3, lerp, noise3, ridged3, smoothstep } from '../../../core/noise.js';
-import { BUTTE, DAM_AT, DIVE_AT, FINISH_AT, MESA, MOUTH_AT, beside, gorge, wash } from './route.js';
+import { DAM_AT, DIVE_AT, FINISH_AT, MESA, MOUTH_AT, beside, gorge, wash } from './route.js';
 
 // The ground of the whole map. Each canyon is one sheet of points: columns along its axis, rows from the bed up the
 // wall and out over the mesa. That keeps cliffs sharp, lets walls hang over, and costs one evaluation per point.
@@ -36,7 +36,7 @@ const gorgeRise = keys([[0, 1], [FINISH_AT + 60, 1], [FINISH_AT + 420, 0.62], [F
 export const RIVER = { width: riverWidth, wall: gorgeWidth };
 
 // Great arched hollows where the lower stone has fallen away: metres along, side, half width, floor, height, depth.
-export const ALCOVES = [
+const ALCOVES = [
   { a: DAM_AT + 262, side: -1, w: 34, y: 52, h: 40, d: 15 }, { a: 1010, side: 1, w: 26, y: 50, h: 44, d: 13 }, { a: 1205, side: -1, w: 30, y: 50, h: 38, d: 14 }, { a: 1455, side: -1, w: 38, y: 48, h: 44, d: 17 },
   { a: 1762, side: -1, w: 62, y: 34, h: 40, d: 30 }, { a: 1905, side: 1, w: 26, y: 54, h: 40, d: 13 }, { a: 2092, side: 1, w: 34, y: 50, h: 42, d: 16 }, { a: 2210, side: -1, w: 28, y: 52, h: 36, d: 13 },
 ];
@@ -273,4 +273,3 @@ export function chunk(name, i, stride = 1) {
   return pieces.get(key);
 }
 export const chunkMiddle = (name, i) => alongOf(name)[i * PER + PER / 2];
-export { BUTTE };

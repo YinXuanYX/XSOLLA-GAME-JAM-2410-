@@ -1,5 +1,5 @@
 import { BufferAttribute } from 'three';
-import { fbm3, noise3, rng } from '../../../core/noise.js';
+import { fbm3, noise3 } from '../../../core/noise.js';
 import { carve, clamp, crude, mix, openness, smax, smin, smooth } from '../lagoon/sdf.js';
 
 // Standing stones, carved from distance fields. Each is one rock of the same beds as the canyon walls.
@@ -102,7 +102,7 @@ const overlook = () => {
   return p;
 };
 
-const RECIPES = {
+export const STONES = {
   mitten: butte(1, [{ a: 40, b: 21, h: 138 }, { x: 57, z: 4, a: 9, b: 11, h: 98 }, { x: -44, a: 12, b: 16, h: 104 }], { wide: 122, deep: 92, high: 62 }),
   table: butte(2, [{ a: 74, b: 44, h: 92 }, { x: -20, z: 6, a: 40, b: 30, h: 112 }], { wide: 142, deep: 104, high: 44 }),
   sisters: butte(3, [{ x: -34, a: 13, b: 15, h: 112 }, { x: 2, z: 3, a: 10, b: 12, h: 132 }, { x: 33, z: -4, a: 12, b: 11, h: 96 }, { x: 58, z: 2, a: 7, b: 9, h: 66 }], { wide: 104, deep: 62, high: 50, cell: 2.9 }),
@@ -113,5 +113,3 @@ const RECIPES = {
   bridge1: span(8, { wide: 46, high: 47, thick: 11, deep: 13, out: 98, top: 12, cell: 2.7, bow: 6 }),
   sunArch: span(10, { wide: 62, high: 93, thick: 13, deep: 15, out: 118, top: 14, cell: 3.2, bow: -5 }),
 };
-export const STONES = RECIPES;
-export { rng };

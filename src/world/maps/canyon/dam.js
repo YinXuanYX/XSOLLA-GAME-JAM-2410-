@@ -5,10 +5,11 @@ import { DAM } from './route.js';
 
 // An arch dam: a shell of concrete that leans into the lake, thin at the crest and thick at its foot. Built in world
 // metres round the middle of its circle. The middle of it is a plug of loose blocks that goes when the flood comes.
-export const CREST = 104, HUB = { x: DAM.x, z: DAM.z + 150 };
+const CREST = 104;
+export const HUB = { x: DAM.x, z: DAM.z + 150 };
 const WIDE = 1.06;                                            // half its angle, radians
 const face = (y) => 150 - 17 * ((CREST - y) / CREST) ** 1.35, back = (y) => 157.5 + 3 * ((CREST - y) / CREST);
-export const onDam = (a, y, r = face(y), out = new Vector3()) => out.set(HUB.x + Math.sin(a) * r, y, HUB.z - Math.cos(a) * r);
+const onDam = (a, y, r = face(y), out = new Vector3()) => out.set(HUB.x + Math.sin(a) * r, y, HUB.z - Math.cos(a) * r);
 // The ragged edge of the break.
 const breach = (a, y) => Math.abs(a - 0.02) * 150 < 27 + 7 * noise3(y * 0.09, 3, 1) + 4 * noise3(y * 0.31, 5, 2) + (y - 60) * 0.13 && y > 34 + 6 * noise3(a * 14, 1, 7) + 4 * noise3(a * 41, 2, 8);
 
@@ -101,7 +102,7 @@ function works(b) {
   // Outlet pipes: a round mouth in a block at the foot of the face.
   for (const a of OUTLETS) { const p = onDam(a, 5, face(5) - 2.5), out = V(-Math.sin(a), 0, Math.cos(a)); b.beam(p.clone().addScaledVector(out, -7), p.clone().addScaledVector(out, 3), 11, 11, 0.85, 0); b.beam(p.clone().addScaledVector(out, 2.9), p.clone().addScaledVector(out, 3.3), 6, 6, 0.6, DARK); }
 }
-export const OUTLETS = [-0.41, 0.0, 0.41];
+const OUTLETS = [-0.41, 0.0, 0.41];
 
 export function damPrefab() {
   const full = shell(true), broken = shell(false);

@@ -7,7 +7,7 @@ import { SKY_LOOKUP } from '../lagoon/sky.js';
 import { smallTile, tiles } from '../lagoon/tiles.js';
 import { sunAt } from './daylight.js';
 import { RIVER, land } from './land.js';
-import { DAM_AT, FINISH_AT, beside, gorge, track } from './route.js';
+import { DAM_AT, FINISH_AT, gorge, track } from './route.js';
 
 // The river is a ribbon laid along the gorge. Every point knows how far down the race it is, so the flood can come
 // through it: the ribbon rises behind the front and stays up.
@@ -48,7 +48,7 @@ function ribbon(step, across) {
 
 // What the water needs to know about the land, along the gorge and across it. R sun, G open sky, B depth of the bed, A rapids.
 let chart = null;
-export function riverChart() {
+function riverChart() {
   if (chart) return chart;
   const W = 768, H = 24, data = new Uint8Array(W * H * 4), p = new THREE.Vector3(), r = new THREE.Vector3(), { pos, sky, wide, J, along } = land('gorge');
   let column = 0;
@@ -72,7 +72,7 @@ export function riverChart() {
 }
 
 // Height of the water, and how fresh the flood is. x height, y mud, z white water.
-export const FLOOD_GLSL = /* glsl */ `
+const FLOOD_GLSL = /* glsl */ `
 uniform vec4 uFronts; uniform float uDepth;
 float wob(float r, float t) { return 4.5 * sin(r * 0.085 + t * 1.7) + 2.6 * sin(r * 0.21 - t * 2.3) + 1.6 * sin(r * 0.43 + t * 3.7); }
 // Boils and haystacks: lumps that ride down with the current.
@@ -257,4 +257,3 @@ export class River {
 
   dispose() { this.mesh?.geometry.dispose(); this.mesh?.material.dispose(); }
 }
-export { beside };
