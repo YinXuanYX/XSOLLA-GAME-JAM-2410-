@@ -28,6 +28,8 @@ export class Decor {
     for (const p of this.parts) { this.root.add(p.root); if (p.fx) this.fx.add(p.fx); }
   }
 
+  prepare() { return Promise.all(this.parts.map((part) => part.ready)); }
+
   update(dt, time, run, camera, pipeline) {
     const q = pipeline.quality;
     camera.updateMatrixWorld();

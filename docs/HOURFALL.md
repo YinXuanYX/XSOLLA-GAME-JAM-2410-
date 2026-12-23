@@ -72,7 +72,7 @@ Everything is generated in code. One material, `hf_masonry`, draws all stone, br
 | `mason.js`, `masonry.js`, `lite.js` | The kit that lays stone, its material, and a plain one for Low |
 | `tower.js`, `tower-view.js` | The tower, its shaft, hands, wheels and the great face |
 | `houses.js`, `town.js`, `town-view.js` | Ten kinds of house, church, dome, gates, canal, and where they stand |
-| `planets.js`, `orrery.js` | The planets, with skins drawn once on the graphics card, and the machine that carries them |
+| `planets.js`, `orrery.js` | The planets and the machine that carries them. Run `node tools/hourfall-planets.mjs` to rebuild the WebP textures in `skins/` after changing the terrain shaders. |
 | `portals.js`, `stage.js`, `stage-view.js` | Dials, veils, hourglass, bell, start, finish, far towers |
 | `solids.js`, `body.js` | What you can hit |
 | `heavens.js`, `look.js` | The day from dawn to dawn, by distance flown |

@@ -11,7 +11,6 @@ import { circles, track } from './route.js';
 // Sun and planets, the brass round them and the rails that show where a swing takes you.
 export class Heavens {
   constructor(level, light) {
-    this.light = light;
     this.root = new THREE.Group();
     this.fx = new THREE.Group();
     this.base = new Single(levels('orrery', orrery, light), reaches([180, 620], light));
@@ -25,6 +24,7 @@ export class Heavens {
       this.root.add(planet.root);
       return planet;
     });
+    this.ready = Promise.all(this.planets.map((planet) => planet.ready));
     const place = (m, [x, y, z]) => { m.position.set(x, y, z); this.root.add(m); return m; };
     const ring = (r) => solo(`meridian ${r}`, (k, detail) => meridian(k, r, detail), light ? 1 : 2);
     for (const name of ['planet1', 'planet2', 'saturn']) place(ring(BODY[name]), circles[name].center).rotation.y = 0.6;
@@ -50,12 +50,8 @@ export class Heavens {
     });
   }
 
-  update({ run, time, eye, pipeline, q }) {
+  update({ run, time, eye, q }) {
     this.base.update(eye, q.lod < Infinity ? 0.5 : 1);
-    const size = this.light ? 512 : q.detail ? 4096 : q.lod < Infinity ? 1024 : 2048;
-    // One a frame, so that opening the map never stands still for all of them.
-    const bare = this.planets.find((p) => p.size !== size);
-    if (bare) bare.bake(pipeline.renderer, size);
     for (const p of this.planets) p.update(time);
     this.nests.forEach(({ outer, inner }, i) => { outer.rotation.set(0.5 + i, time * 0.10, 0.3); inner.rotation.set(0, 0.6 - time * 0.16, 0.2); });
     this.hoops.forEach((m, i) => { m.rotateY(0.0016 * (i % 2 ? -1 : 1)); });
