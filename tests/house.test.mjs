@@ -8,7 +8,8 @@ import { Racer, onBeat } from '../src/race/Racer.js';
 import { resolveQuality } from '../src/render/quality.js';
 import { COURSES, COURSE_LIST, RACE_LIST } from '../src/world/courses.js';
 import { Level } from '../src/world/level.js';
-import { OAK, WATER, WILLOW, depthAt, landAt } from '../src/world/maps/house/garden/plan.js';
+import { LOG, OAK, SODS, WATER, WILLOW, YARD, depthAt, landAt } from '../src/world/maps/house/garden/plan.js';
+import { barked, trees } from '../src/world/maps/house/garden/trees.js';
 import { front } from '../src/world/maps/house/garden/view.js';
 import { Wings } from '../src/world/maps/house/garden/wings.js';
 import { house, stampOf } from '../src/world/maps/house/rooms.js';
@@ -193,6 +194,67 @@ test('you skip over the pond like a flat stone, lower every time, and never cras
   tops.forEach((y, i) => { assert.ok(y > 1.5 && y < 20, `a skip ${y.toFixed(1)} m high`); if (i) assert.ok(y < tops[i - 1] + 0.1, 'the skips get higher'); });
   // Slow, or straight down beside the water, it is just ground.
   assert.ok(depthAt(-884, -2430) < 0 && depthAt(-1340, -4552) > 20);
+});
+
+// ---- the oak, and nobody stuck at it ----
+
+const swing = level.lanterns.find((l) => l.swing), TAU = Math.PI * 2;
+// Somebody at a place, looking at the lantern on the oak. Whether a hook would hold.
+const reaches = (p, s) => { const run = new Racer(level, { solo: true }), aim = swing.home.clone().sub(p).normalize(); run.state = 'running'; run.s = s; run.flight.reset(p); run.aimAt(p, aim); return run.targets.left.lantern === swing && run.targets.right.lantern === swing; };
+
+test('the oak can be hooked from the last lantern before it, all the way round and from the ground at its foot', () => {
+  const last = level.lanterns.filter((l) => !l.swing && l.s < swing.s).at(-1), step = 12;
+  for (let s = last.s - 4; s < swing.until; s += step) assert.ok(reaches(level.flown(s, new Vector3()), s), `out of reach ${s.toFixed(0)} m down the line, ${level.flown(s, new Vector3()).distanceTo(swing.home).toFixed(0)} m from it`);
+  let held = 0, all = 0;
+  for (let a = 0; a < TAU; a += 0.1) for (const far of [120, 150, 180]) {
+    const x = OAK.x + Math.cos(a) * far, z = OAK.z + Math.sin(a) * far, floor = solids.raycast(new Vector3(x, 80, z), down, 120, hit);
+    all++; held += reaches(new Vector3(x, (floor ? hit.point.y : landAt(x, z)) + 1.1, z), swing.s + 60);
+  }
+  assert.ok(held > all * 0.9, `only ${held} of ${all} places at the foot of the oak have a rope to get away by`);
+});
+
+test('whoever falls off the climb round the oak is back at the last ring within seconds, and nobody else is thrown back', () => {
+  const drop = (s) => { const run = new Racer(level, { solo: true }), ring = level.gates.findLastIndex((g) => g.s < s); run.state = 'running'; run.nextGate = ring + 1; run.checkpoint = ring; run.s = s; run.flight.reset(level.flown(s, new Vector3())); const heard = []; for (let i = 0; i < 6 / STEP; i++) { run.step(STEP, idle()); heard.push(...run.drain()); if (heard.some((e) => e.type === 'respawn')) return { fell: true, run, ring, after: i * STEP }; } return { fell: false, run, ring }; };
+  for (const s of [swing.to + 120, swing.to + 300, swing.to + 480, swing.to + 700]) {
+    const { fell, run, ring, after } = drop(s);
+    assert.ok(fell && after < 5, `${s.toFixed(0)}: ${fell ? `it takes ${after.toFixed(1)} s` : 'left lying at the foot of the oak'}`);
+    assert.ok(run.flight.position.distanceTo(level.flown(level.gates[ring].s + 4, new Vector3())) < 12);
+  }
+  // Everywhere the floor is near enough to hook your way up again.
+  for (let s = 60; s < track.length - 60; s += 90) if (level.flown(s, new Vector3()).y < 104 || s < 640) assert.equal(drop(s).fell, false, `whoever lands on the floor at ${s} is taken away from there`);
+});
+
+test('nobody gets into a root, or into the wall of the hollow log', () => {
+  const oak = trees()[0], fly = (from, way, s, seconds, check) => { const run = new Racer(level, { solo: true }), input = idle(); run.state = 'running'; run.s = s; run.flight.reset(from, way); for (let i = 0; i < seconds / STEP; i++) { run.step(STEP, input); run.drain(); if (i % 6 === 0) check(run.flight.position); } };
+  // Straight at the tip of every root, low over the ground.
+  for (const [n, l] of oak.limbs.entries()) {
+    if (!l.root || l.hollow) continue;
+    const tip = l.points.at(-1), back = l.points.at(-4), way = back.clone().sub(tip).setY(0).normalize();
+    for (const aside of [-3, 0, 3]) for (const up of [1.2, 3]) {
+      const from = tip.clone().addScaledVector(way, -14); from.x += -way.z * aside; from.z += way.x * aside; from.y = landAt(from.x, from.z) + up;
+      fly(from, way.clone().multiplyScalar(45), 4900, 2.5, (p) => { for (let i = 1; i < l.points.length; i++) { const a = l.points[i - 1], b = l.points[i], t = Math.min(1, Math.max(0, p.clone().sub(a).dot(b.clone().sub(a)) / b.distanceToSquared(a))), off = a.clone().lerp(b, t).distanceTo(p); assert.ok(off > (l.radii[i - 1] + (l.radii[i] - l.radii[i - 1]) * t) * 0.62, `inside root ${n}, ${off.toFixed(1)} m from its middle`); } });
+    }
+  }
+  // At the torn rim of the log, from both sides. Between its wood and its bark there is room for a racer.
+  const [ax, az] = LOG.from, [bx, bz] = LOG.to, long = Math.hypot(bx - ax, bz - az), along = new Vector3(bx - ax, 0, bz - az).divideScalar(long), across = new Vector3(-along.z, 0, along.x);
+  for (const end of [0, 1]) for (let a = 0; a < TAU; a += TAU / 40) for (const r of [37, 40, 43, 46]) {
+    const way = along.clone().multiplyScalar(end ? -1 : 1), from = new Vector3(end ? bx : ax, LOG.y + Math.sin(a) * r, end ? bz : az).addScaledVector(across, Math.cos(a) * r).addScaledVector(way, -24);
+    if (from.y < landAt(from.x, from.z) + 1.5) continue;
+    fly(from, way.multiplyScalar(75), end ? 4470 : 4150, 1.2, (p) => { const d = p.clone().sub(new Vector3(ax, LOG.y, az)), t = d.dot(along), off = Math.hypot(d.dot(across), d.y); assert.ok(t < 9 || t > long - 9 || off < 40.5 || off > 42.5, `in the wall of the log, ${t.toFixed(0)} m along`); });
+  }
+});
+
+test('what people stand on is what they see: the ground and the bark', () => {
+  const [x0, z0] = YARD.min, [x1, z1] = YARD.max, p = new Vector3();
+  // The corners of the ground in land.js. In between both are the same flat pieces.
+  for (let k = 0; k < 900; k++) { const i = 1 + ((k * 37) % (SODS - 1)), j = 1 + ((k * 61) % (SODS - 1)), x = x0 + ((x1 - x0) * i) / SODS, z = z0 + ((z1 - z0) * j) / SODS, y = landAt(x, z); assert.ok(solids.raycast(p.set(x, y + 0.6, z), down, 2, hit) === null || Math.abs(hit.point.y - y) < 0.05 || hit.point.y > y, `the ground at ${x.toFixed(0)}, ${z.toFixed(0)} lies ${(y - hit.point.y).toFixed(1)} m lower than it looks`); }
+  // The bark as it is drawn from close by, where people get to it.
+  for (const [n, tree] of trees().slice(0, 2).entries()) for (const [own, l] of tree.limbs.entries()) {
+    if (l.level > 1) continue;
+    const skin = barked(tree, own);
+    if (!skin.old) continue;
+    for (const ring of skin.rings.filter((_, i) => i % 2)) for (let s = 0; s < skin.sides; s += 3) { skin.corner(ring, (s / skin.sides) * TAU, p); if (p.y > landAt(p.x, p.z) && p.y < 420) assert.ok(solids.nearest(p, 5) < (l.level === 0 || l.root || l.walked ? 0.6 : 2.6), `tree ${n}, limb ${own}: bark ${solids.nearest(p, 9).toFixed(1)} m away from anything solid`); }
+  }
 });
 
 test('birds keep clear of you, of the trunks and of the ground', () => {

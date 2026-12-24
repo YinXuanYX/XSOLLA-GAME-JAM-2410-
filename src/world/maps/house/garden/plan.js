@@ -6,6 +6,8 @@ import { GROUND, PARLOUR } from '../plan.js';
 export const LAWN = GROUND - 1, WATER = LAWN - 20;
 // What the garden's own light and its ground cover, from corner to corner.
 export const YARD = { min: [-2300, -5300], max: [500, PARLOUR.min[2] - 320] };
+// Into how many cells the ground is cut each way. The one you see and the one you stand on have the same corners.
+export const SODS = 160;
 
 // Round the oak you turn to the left: `turn` is how far round you are, 0 to the east of it.
 export const OAK = { x: -560, z: -3590, orbit: 150, girth: 64, top: 1130 };

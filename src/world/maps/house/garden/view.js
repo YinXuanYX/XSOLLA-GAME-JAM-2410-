@@ -120,15 +120,15 @@ export class Yard {
     this.land = new Land(); this.flora = new Flora(); this.meadow = new Meadow(); const built = lit({ ...PROP, uniforms: { tStuff: shared.tStuff }, side: THREE.DoubleSide }); this.props = props().map((g) => { const mesh = new THREE.Mesh(g, built); mesh.matrixAutoUpdate = false; return mesh; });
     this.flies = fireflies(level); this.jets = jets(); this.front = new THREE.Mesh(front(), built); this.front.matrixAutoUpdate = this.front.visible = false; this.root.add(this.land.root, this.flora.root, this.meadow.root, this.front, ...this.props); this.wings = new Wings(level); this.bells = new Bells(level); this.rays = new Rays(); this.root.add(this.wings.root, this.bells.mesh); this.fx.add(this.land.fx, this.rays.mesh, this.flies, this.jets, this.wings.fx); this.parts = [this.land, this.flora, this.meadow, this.wings, this.bells, this.rays];
     // What stands still, and may be hidden by the walls of the house.
-    const { land, flora } = this; this.outlook = new Outlook(); this.still = [...land.tiles, land.rough, land.water, ...flora.wood, ...flora.farWood, ...flora.crowns, flora.curtain, ...flora.far, ...this.props, this.bells.mesh]; for (const m of this.still) m.geometry.boundingSphere ?? m.geometry.computeBoundingSphere();
+    const { land, flora } = this; this.outlook = new Outlook(); this.still = [...land.tiles, land.water, ...flora.wood, ...flora.farWood, ...flora.crowns, flora.curtain, ...flora.far, ...this.props, this.bells.mesh]; for (const m of this.still) m.geometry.boundingSphere ?? m.geometry.computeBoundingSphere();
   }
 
   setQuality(q) { this.quality = q; yard.uGold.value = q.light ? 1 : 0.5; for (const p of this.parts) p.setQuality(q); const [{ material: m }] = this.props; for (const { geometry: g } of this.props) g.setDrawRange(g.userData.start, q.light ? g.userData.main : g.userData.all); if (Boolean(m.defines.LIGHT) !== Boolean(q.light)) { if (q.light) m.defines.LIGHT = 1; else delete m.defines.LIGHT; m.needsUpdate = true; } this.jets.geometry.instanceCount = Math.round(JETS * Math.max(0.2, Math.min(1, q.particles * 1.4))); this.drawn = false; }
 
   // Shows what can be seen from a place, or everything when there is none.
   #reveal(eye) {
-    const { outlook, land } = this, light = Boolean(this.quality?.light); if (eye) outlook.from(eye); else outlook.open = true;
-    for (const m of this.still) { const { center: c, radius } = m.geometry.boundingSphere; m.visible = (m === land.rough ? light : !light || !land.tiles.includes(m)) && outlook.sees(c.x, c.y, c.z, radius); }
+    const { outlook } = this; if (eye) outlook.from(eye); else outlook.open = true;
+    for (const m of this.still) { const { center: c, radius } = m.geometry.boundingSphere; m.visible = outlook.sees(c.x, c.y, c.z, radius); }
   }
   whole() { this.#reveal(null); }
 

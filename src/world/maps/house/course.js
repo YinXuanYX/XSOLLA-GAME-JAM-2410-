@@ -39,7 +39,7 @@ const strike = (i) => spot(PIANO.x + 2, PIANO.strings, PIANO.front - 66 - i * 30
 
 export default {
   id: 13, slot: '13b', name: 'Small Wonder', biome: 'home', endless: false, race: true, whale: false, birds: 0, mist: false,
-  tagline: 'Two centimetres tall. Race the marbles.', deathY: -160, sight: 420, lastCall: 45000,
+  tagline: 'Two centimetres tall. Race the marbles.', deathY: -160, fall: 110, sight: 420, lastCall: 45000,
   path,
   lanterns: [
     // The last one hangs low and points down the well.
@@ -48,8 +48,9 @@ export default {
     ...beat(S.turn + 46, S.arch + 10, 64, { start: 'left', r: 6, u: 14 }),
     ...beat(S.arch + 70, S.piano - 10, 60, { start: 'right', r: 5, u: 14 }),
     ...beat(S.piano + 50, S.oak - 66, 66, { start: 'left', r: 6, u: 12 }),
-    // Round the oak: the first half on one rope, then up into the crown hand over hand.
-    { s: S.oak, to: S.half, swing: { center: [OAK.x, 101, OAK.z], turn: 1, radius: OAK.orbit, end: OAK.orbit, speed: 84, fast: 90, body: OAK.girth } },
+    // Round the oak: the first half on one rope, then up into the crown hand over hand. The circle is wider than a hook
+    // usually flies, so this rope is longer. It reaches you from the last lantern on, and wherever you stand at the foot.
+    { s: S.oak, to: S.half, swing: { center: [OAK.x, 101, OAK.z], turn: 1, radius: OAK.orbit, end: OAK.orbit, speed: 84, fast: 90, body: OAK.girth, reach: 215, lamp: OAK.girth + 16 } },
     ...beat(S.half + 62, S.crown + 10, 62, { start: 'left', inward: true, r: 8, u: 15 }),
     ...beat(S.crown + 76, S.hut - 40, 64, { start: 'left', r: 6, u: 12 }), { s: S.hut + 52, side: 'left', r: 5, u: 12 }, { s: strings[3].s + 4, side: 'right', r: 7, u: 11 },
     // Low over the pond, so that there is time to skim it.
@@ -67,6 +68,8 @@ export default {
   ],
   currents: [{ from: S.star + 6, to: S.hall + 14, radius: 140, show: 30, faint: 0.22, speed: 88, drawn: true, hold: 2.2, carry: true },
     { from: S.drop, to: S.water + 10, radius: 62, show: 30, faint: 0.10, speed: 92, drawn: true, hold: 2.2, carry: true }],
+  // The oak hides the way round it, so from the log to its crown a tape the colour of the signs shows it.
+  ribbon: { spans: [[S.root + 40, S.crown + 60]], ink: [0.020, 0.016, 0.012], band: [1.15, 0.66, 0.05] },
   // Low and fast over the pond.
   skim: { y: WATER, high: 17 },
   relics: [330, 560, 1305, 1480, 1880, 2230, 2740, 3010, ...[S.grass + 230, S.log - 130, S.root + 130, S.half + 210, S.half + 560, S.hut + 100, S.water + 170, S.bridge + 110, S.border + 200].map(Math.round)],
@@ -90,7 +93,7 @@ export default {
   hints: [
     { s: 0, text: 'Four marbles roll at the pace of the <b>medals</b>. Beat the gold one.' }, { s: 250, text: 'This lantern hangs on a <b>string</b>. Hook it, <b>hold on</b> and ride.' },
     { s: S.star - 90, text: 'Let go at the star. The draught takes you down, steer through the <b>bubbles</b>.' }, { s: S.piano - 150, text: 'In under the lid. The <b>strings</b> throw you, and every one is a note.' },
-    { s: S.grass - 40, text: 'Bounce on the <b>toadstools</b>, or hook a <b>bumblebee</b>.' }, { s: S.oak - 130, text: 'Hook the <b>oak</b> with either hand. Let go at the <b>white</b> lights.' },
+    { s: S.grass - 40, text: 'Bounce on the <b>toadstools</b>, or hook a <b>bumblebee</b>.' }, { s: S.oak - 130, text: 'Hook the lantern on the <b>oak</b> with either hand and <b>hold on</b>. Let go at the <b>white</b> lights.' },
     { s: S.hut + 30, text: 'A <b>bird</b> carries this lantern. Hook it, <b>hold on</b> and it takes you down to the pond.' }, { s: S.water - 90, text: 'Stay <b>low</b> over the pond. Come down on it and you <b>skip</b> like a flat stone.' }, { s: S.border - 40, text: 'Fly through the <b>bells</b>.' },
   ],
   props: [...Object.keys(ROOMS).map((name) => `hs_${name}`), ...GARDEN].map((name) => [name, 0, 0, 0, { world: [0, 0, 0] }]),

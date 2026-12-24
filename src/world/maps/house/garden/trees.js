@@ -1,8 +1,8 @@
-import { Vector3 } from 'three';
+import { CatmullRomCurve3, Vector3 } from 'three';
 import { noise3, rng, smoothstep } from '../../../../core/noise.js';
 import { track } from '../route.js';
 import { STRINGS, lineOf } from '../strings.js';
-import { BIRCHES, HUT, LOG, OAK, WATER, WILLOW, landAt } from './plan.js';
+import { BIRCHES, HUT, LAWN, LOG, OAK, WATER, WILLOW, landAt } from './plan.js';
 
 // How the trees grow. Each is a list of limbs, thick ones first, and of places where leaves sit. What people bump into and
 // what they see are both made from it, so they always agree. Nothing grows into the way through.
@@ -78,7 +78,7 @@ function oak() {
   const girth = [OAK.girth * 1.9, OAK.girth * 1.22, OAK.girth, OAK.girth * 0.92, OAK.girth * 0.90, OAK.girth * 0.96, OAK.girth * 0.78, OAK.girth * 0.56, OAK.girth * 0.42, OAK.girth * 0.30, OAK.girth * 0.18, 5];
   const trunk = { points: spine.map(([x, y], i) => at(x, y, Math.sin(i * 0.8) * 5)), radii: girth, level: 0 };
   // The great limb carries the tree house, so it goes where that is.
-  const great = { points: [[-34, 318, -20], [-120, 334, -78], [-216, 336, -134], [HUT.x - OAK.x, HUT.y - 40, HUT.z - OAK.z], [-398, 344, -170], [-470, 352, -150], [-545, 372, -120]].map((p) => at(...p)), radii: [36, 33, 28, 23, 17, 11, 5], level: 1 };
+  const great = { points: [[-34, 318, -20], [-120, 334, -78], [-216, 336, -134], [HUT.x - OAK.x, HUT.y - 40, HUT.z - OAK.z], [-398, 344, -170], [-470, 352, -150], [-545, 372, -120]].map((p) => at(...p)), radii: [36, 33, 28, 23, 17, 11, 5], level: 1, walked: true };
   limbs.push(trunk, great);
   for (const [deg, y, long, thick, tilt] of [[203, 304, 470, 33, 12], [252, 338, 450, 30, 16], [304, 372, 470, 32, 16], [350, 424, 440, 28, 20], [38, 462, 430, 27, 22], [92, 500, 380, 25, 30], [140, 520, 400, 24, 26], [222, 560, 380, 21, 28], [280, 600, 360, 19, 32], [345, 640, 330, 17, 34], [60, 690, 310, 15, 36], [170, 720, 300, 14, 38], [260, 780, 260, 11, 44], [20, 820, 230, 9, 50]]) {
     const from = V(0, 0, 0); along(trunk, spine.findIndex(([, h]) => h > y) / (spine.length - 1) - 0.03, from); from.y = y;
@@ -95,10 +95,12 @@ function oak() {
   for (let i = 0; i < 11; i++) {
     const a = (i / 11) * 360 + r.range(-10, 10), long = r.range(150, 290), points = [], radii = [], bend = r.range(-34, 34);
     for (let j = 0; j <= 9; j++) { const t = j / 9, d = heading(a + bend * t * t), far = OAK.girth * 0.72 + long * t, x = OAK.x + d.x * far, z = OAK.z + d.z * far, thick = (30 - 25 * t ** 0.7) * (1 + 0.12 * Math.sin(j * 2.1 + i)); points.push(V(x, landAt(x, z) + thick * (0.55 - 0.5 * t) + 34 * (1 - t) ** 4, z)); radii.push(thick); }
+    // It runs out to a point under the ground. An open end is a hole that people slide into and never come out of.
+    const last = points.at(-1), way = last.clone().sub(points.at(-2)).setY(0).normalize(), x = last.x + way.x * 16, z = last.z + way.z * 16; points.push(V(x, landAt(x, z) - 5, z)); radii.push(0.6);
     limbs.push({ points, radii, level: 1, root: true });
   }
   // One limb came down long ago. It lies by the way, hollow, with its bark still on.
-  const [ax, az] = LOG.from, [bx, bz] = LOG.to; limbs.push({ points: Array.from({ length: 9 }, (_, i) => { const t = -0.014 + (i / 8) * 1.028; return V(ax + (bx - ax) * t, LOG.y, az + (bz - az) * t); }), radii: [44, 46, 45, 46, 47, 45, 46, 46, 44], level: 1, root: true });
+  const [ax, az] = LOG.from, [bx, bz] = LOG.to; limbs.push({ points: Array.from({ length: 9 }, (_, i) => { const t = -0.014 + (i / 8) * 1.028; return V(ax + (bx - ax) * t, LOG.y, az + (bz - az) * t); }), radii: [44, 46, 45, 46, 47, 45, 46, 46, 44], level: 1, root: true, hollow: true });
   return { kind: 'oak', limbs: [...limbs, ...twigs], leaves };
 }
 
@@ -138,15 +140,24 @@ function birch(plan, i) {
 let grown = null;
 export const trees = () => (grown ??= [oak(), willow(), ...BIRCHES.map(birch)]);
 
-// A round skin along a limb. `sides` corners a ring, `reach` skips points closer together than that.
-export function skin(points, radii, sides, out) {
-  const n = points.length, rings = []; let x = null;
-  for (let i = 0; i < n; i++) {
-    const t = V(0, 0, 0).subVectors(points[Math.min(n - 1, i + 1)], points[Math.max(0, i - 1)]).normalize();
-    x = (x ?? (Math.abs(t.y) > 0.9 ? V(1, 0, 0) : V(0, 1, 0))).clone().addScaledVector(t, -(x ?? V(0, 0, 0)).dot(t)).normalize(); if (!Number.isFinite(x.x) || x.lengthSq() < 0.5) x = V(1, 0, 0).cross(t).normalize();
-    const y = t.clone().cross(x);
-    rings.push(Array.from({ length: sides }, (_, k) => { const a = (k / sides) * TAU; return points[i].clone().addScaledVector(x, Math.cos(a) * radii[i]).addScaledVector(y, Math.sin(a) * radii[i]); }));
+// The surface of limb `own` of a tree as rings of corners from its foot to its tip, for the eye and for the hand alike: what
+// people stand on is what they see. Old wood is never round. It swells and folds, most of all where the roots begin. `coarse`
+// leaves out every second ring and corner of old wood that nobody gets to, and two rings in three high up a trunk.
+export function barked(tree, own, coarse = false) {
+  const l = tree.limbs[own], top = Math.max(...l.radii), far = tree.kind === 'far', old = top > 24 && tree.kind !== 'birch' && !far, curve = new CatmullRomCurve3(l.points, false, 'centripetal'); curve.arcLengthDivisions = l.points.length * 12;
+  const long = curve.getLength(), rows = Math.max(2, Math.ceil(long / (far ? 90 : old ? (top > 60 ? 9 : 13) : top > 8 ? 16 : 26))), trunk = l.level === 0, near = l.root || l.walked, every = !coarse || !old || near ? 1 : trunk ? 3 : 2;
+  const sides = far ? Math.round(5 + top * 0.08) : old ? 2 * Math.round(Math.min(32, 6 + top * 0.3)) : top > 8 ? 18 : top > 3 ? 9 : 5, rings = []; let side = null;
+  for (let j = 0; j <= rows; j++) {
+    const f = j / rows, g = Math.min(l.radii.length - 1.001, curve.getUtoTmapping(f) * (l.radii.length - 1)), i = Math.floor(g), at = curve.getPointAt(f), t = curve.getTangentAt(f);
+    side ??= Math.abs(t.y) > 0.9 ? V(1, 0, 0) : V(0, 1, 0); const x = side.clone().addScaledVector(t, -side.dot(t)).normalize(); side = x;
+    const low = Math.max(0, 1 - (at.y - LAWN) / 150);
+    // The hollow log is round at its ends, so that the wood in it closes up with the bark.
+    if (j % every === 0 || j === rows || (trunk && low > 0)) rings.push({ f, at, x, y: t.clone().cross(x), r: l.radii[i] + (l.radii[i + 1] - l.radii[i]) * (g - i), low, folds: !old ? 0 : l.hollow ? Math.min(1, (Math.min(f, 1 - f) * long) / 16) : 1 });
   }
-  for (let i = 0; i < n - 1; i++) for (let k = 0; k < sides; k++) { const q = (k + 1) % sides, a = rings[i][k], b = rings[i][q], c = rings[i + 1][q], d = rings[i + 1][k]; for (const p of [a, b, c, a, c, d]) out.push(p.x, p.y, p.z); }
-  return out;
+  return { long, old, top, sides: coarse && old && !trunk && !near ? sides / 2 : sides, rings,
+    // The corner at angle `a` of a ring.
+    corner({ f, at, x, y, r, low, folds }, a, out) {
+      const c = Math.cos(a), e = Math.sin(a), away = !folds ? r : r * (1 + folds * (0.055 * noise3(c * 1.7 + own * 9, e * 1.7, f * long * 0.012) + (trunk ? low ** 1.6 * 0.24 * Math.cos(a * 7 + 1.3 * Math.sin(a * 2)) : 0))) + folds * 0.4 * noise3(c * 6 + own, e * 6, f * long * 0.03);
+      return out.set(at.x + (x.x * c + y.x * e) * away, at.y + (x.y * c + y.y * e) * away, at.z + (x.z * c + y.z * e) * away);
+    } };
 }
