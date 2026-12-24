@@ -2,6 +2,7 @@ import { CatmullRomCurve3, Vector3 } from 'three';
 import { FOOT, GROUND, PARLOUR, STEP, UP, WELL } from './plan.js';
 import { BRIDGE, LAWN, LOG, OAK, landAt, round } from './garden/plan.js';
 import { trees } from './garden/trees.js';
+import { track } from './route.js';
 
 // Four marbles roll through the whole house and the garden, each at the pace of one medal. See the gold one ahead of you and
 // you know where you stand. They follow the wooden run through the loft, hop down the stairs and roll on over the floors, along
@@ -47,7 +48,7 @@ const garden = [
 const STEPS = 8800, points = (() => { const c = new CatmullRomCurve3([...line, ...garden].map((p) => new Vector3(...p)), false, 'centripetal'); c.arcLengthDivisions = 12000; return c.getSpacedPoints(STEPS); })();
 const each = points[0].distanceTo(points[1]);
 // Where on the way the finish line lies, and where each marble waits for the start.
-const HOME = points.findIndex((p, i) => i > STEPS * 0.8 && p.x >= -124 && p.z > -4700), WAIT = Math.round(38 / each);
+const end = track.at(track.length - 14), ahead = track.tangent(track.length - 14), HOME = points.findIndex((p, i) => i > STEPS * 0.8 && (p.x - end.x) * ahead.x + (p.z - end.z) * ahead.z > 0), WAIT = Math.round(38 / each);
 
 export const pointAt = (i, out) => { const f = Math.min(STEPS - 0.001, Math.max(0, i)), k = Math.floor(f); return out.lerpVectors(points[k], points[k + 1], f - k); };
 // How far a marble has come, in steps along its way, `time` seconds into the race. They are let go one after the other and

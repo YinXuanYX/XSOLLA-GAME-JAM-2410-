@@ -65,7 +65,7 @@ export default {
     { s: S.oak - 26, radius: 19 }, { s: S.half + 26, radius: 20 }, { s: S.half + 390, radius: 19 }, { s: S.crown + 20, radius: 19 }, { s: S.hut - 44, radius: 18 }, { s: S.drop + 26, r: -14, u: -13, radius: 22, also: [{ r: 12, u: 27, radius: 17 }] }, { s: S.water + 20, radius: 21, also: [{ r: 29, u: 22, radius: 17 }] },
     { s: S.water + 270, radius: 17 }, { s: S.bridge - 6, radius: 18 }, { s: S.border - 10, radius: 18 }, { s: S.border + 300, radius: 18 }, { s: -14, finish: true, radius: 21 },
   ],
-  currents: [{ from: S.star + 6, to: S.hall + 14, radius: 90, show: 30, faint: 0.22, speed: 88, drawn: true, hold: 2.2, carry: true },
+  currents: [{ from: S.star + 6, to: S.hall + 14, radius: 140, show: 30, faint: 0.22, speed: 88, drawn: true, hold: 2.2, carry: true },
     { from: S.drop, to: S.water + 10, radius: 62, show: 30, faint: 0.10, speed: 92, drawn: true, hold: 2.2, carry: true }],
   // Low and fast over the pond.
   skim: { y: WATER, high: 17 },
