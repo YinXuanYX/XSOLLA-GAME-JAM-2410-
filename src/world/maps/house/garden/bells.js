@@ -9,13 +9,13 @@ import { mouth } from './things.js';
 const TAU = Math.PI * 2, CUP = 0, CROWN = 1, HEART = 2;
 export const TIPS = BELLS.map(([x, z], i) => [x, mouth(i)[1] + 25.6, z]);
 
-function shape() {
-  const pos = [], nor = [], own = [], index = [], n = 30, a = new THREE.Vector3(), b = new THREE.Vector3(), q = new THREE.Vector3();
+function shape(full) {
+  const pos = [], nor = [], own = [], index = [], n = full ? 30 : 15, some = (list) => (full ? list : list.filter((_, i) => i % 2 === 0 || i === list.length - 1)), a = new THREE.Vector3(), b = new THREE.Vector3(), q = new THREE.Vector3();
   const grid = (rows, what) => { const base = pos.length / 3, h = rows.length - 1, w = rows[0].length - 1; rows.forEach((row, j) => row.forEach((p, i) => { a.fromArray(row[i < w ? i + 1 : 1]).sub(q.fromArray(row[i ? i - 1 : w - 1])); b.fromArray(rows[Math.min(h, j + 1)][i]).sub(q.fromArray(rows[Math.max(0, j - 1)][i])); a.cross(b).normalize(); pos.push(...p); nor.push(a.x, a.y, a.z); own.push(what, i / w, j / h); })); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const c = base + j * (w + 1) + i; index.push(c, c + 1, c + w + 2, c, c + w + 2, c + w + 1); } };
   const ring = (r, y, wave, sides = n) => Array.from({ length: sides + 1 }, (_, i) => { const t = (i / sides) * TAU, f = 1 + wave * Math.cos(t * 5); return [Math.cos(t) * r * f, y - wave * 0.8 * Math.cos(t * 5), Math.sin(t) * r * f]; });
   // From its crown down to five lobes that curl outwards.
-  grid([[0.08, 0, 0], [0.40, -0.07, 0.01], [0.64, -0.26, 0.02], [0.76, -0.60, 0.03], [0.79, -0.98, 0.04], [0.86, -1.36, 0.06], [1.02, -1.70, 0.10], [1.30, -1.88, 0.17]].map((r) => ring(...r)), CUP);
-  grid([[0.02, 0.10, 0], [0.17, 0.06, 0.05], [0.30, -0.06, 0.40], [0.40, -0.24, 0.70]].map((r) => ring(...r, 20)), CROWN);
+  grid(some([[0.08, 0, 0], [0.40, -0.07, 0.01], [0.64, -0.26, 0.02], [0.76, -0.60, 0.03], [0.79, -0.98, 0.04], [0.86, -1.36, 0.06], [1.02, -1.70, 0.10], [1.30, -1.88, 0.17]]).map((r) => ring(...r)), CUP);
+  if (full) grid([[0.02, 0.10, 0], [0.17, 0.06, 0.05], [0.30, -0.06, 0.40], [0.40, -0.24, 0.70]].map((r) => ring(...r, 20)), CROWN);
   grid([[0.055, -0.2], [0.05, -1.35], [0.13, -1.46], [0.15, -1.60], [0.02, -1.72]].map(([r, y]) => ring(r, y, 0, 6)), HEART);
   return { position: Float32Array.from(pos), normal: Float32Array.from(nor), aOwn: Float32Array.from(own), index: Uint16Array.from(index) };
 }
@@ -53,21 +53,20 @@ const LOOK = {
 
 export class Bells {
   constructor(level) {
-    const g = new THREE.InstancedBufferGeometry(), s = made('garden bell', shape), at = [], how = [];
-    for (const [k, size] of [['position', 3], ['normal', 3], ['aOwn', 3]]) g.setAttribute(k, new THREE.BufferAttribute(s[k], size)); g.setIndex(new THREE.BufferAttribute(s.index, 1));
+    const at = [], how = [], shapes = this.shapes = [true, false].map((full) => { const g = new THREE.InstancedBufferGeometry(), s = made(`garden bell ${full}`, () => shape(full)); for (const [k, size] of [['position', 3], ['normal', 3], ['aOwn', 3]]) g.setAttribute(k, new THREE.BufferAttribute(s[k], size)); g.setIndex(new THREE.BufferAttribute(s.index, 1)); return g; });
     BELLS.forEach(([x, z, side], i) => {
       const y = landAt(x, z), [, tip] = TIPS[i], foot = side * 44; at.push(x, tip, z, 8.8); how.push(i % 3, i, (i * 0.37) % 1, 1);
       // The small ones stand along the stem.
       for (let j = 0; j < 7; j++) { const t = 0.28 + j * 0.095, a = j * 2.4 + i; at.push(x + Math.sin(a) * 6.4, y + (tip - 6 - y) * t, z + foot * (1.02 - 0.1 * t) + Math.cos(a) * 6.4, 4.7 - j * 0.34); how.push(i % 3, i, (a * 0.159) % 1, 0); }
     });
-    g.setAttribute('iAt', new THREE.InstancedBufferAttribute(Float32Array.from(at), 4)); g.setAttribute('iHow', new THREE.InstancedBufferAttribute(Float32Array.from(how), 4)); g.instanceCount = at.length / 4;
-    const box = new THREE.Box3(), p = new THREE.Vector3(); for (let i = 0; i < at.length; i += 4) box.expandByPoint(p.set(at[i], at[i + 1], at[i + 2])); g.boundingSphere = box.expandByScalar(16).getBoundingSphere(new THREE.Sphere());
-    this.hits = new Array(BELLS.length).fill(-99); this.mesh = new THREE.Mesh(g, lit({ ...LOOK, uniforms: { uHit: { value: this.hits }, uTime: { value: 0 } }, side: THREE.DoubleSide })); this.mesh.matrixAutoUpdate = false;
+    const iAt = new THREE.InstancedBufferAttribute(Float32Array.from(at), 4), iHow = new THREE.InstancedBufferAttribute(Float32Array.from(how), 4), box = new THREE.Box3(), p = new THREE.Vector3(); for (let i = 0; i < at.length; i += 4) box.expandByPoint(p.set(at[i], at[i + 1], at[i + 2]));
+    box.expandByScalar(16); for (const g of shapes) { g.setAttribute('iAt', iAt); g.setAttribute('iHow', iHow); g.instanceCount = at.length / 4; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); }
+    this.hits = new Array(BELLS.length).fill(-99); this.mesh = new THREE.Mesh(shapes[0], lit({ ...LOOK, uniforms: { uHit: { value: this.hits }, uTime: { value: 0 } }, side: THREE.DoubleSide })); this.mesh.matrixAutoUpdate = false;
     this.pads = level.pads.map((pad, i) => ({ pad, i })).filter(({ pad }) => pad.kind === 'bell');
   }
 
   get material() { return this.mesh.material; }
-  setQuality(q) { const { material: m } = this; if (Boolean(m.defines.LIGHT) !== Boolean(q.light)) { if (q.light) m.defines.LIGHT = 1; else delete m.defines.LIGHT; m.needsUpdate = true; } }
+  setQuality(q) { this.mesh.geometry = this.shapes[q.light ? 1 : 0]; const { material: m } = this; if (Boolean(m.defines.LIGHT) !== Boolean(q.light)) { if (q.light) m.defines.LIGHT = 1; else delete m.defines.LIGHT; m.needsUpdate = true; } }
   update(now, run) { this.material.uniforms.uTime.value = now; for (const { pad, i } of this.pads) this.hits[pad.note] = run.padAt?.[i] ?? -99; }
-  dispose() { this.mesh.geometry.dispose(); this.material.dispose(); }
+  dispose() { for (const g of this.shapes) g.dispose(); this.material.dispose(); }
 }

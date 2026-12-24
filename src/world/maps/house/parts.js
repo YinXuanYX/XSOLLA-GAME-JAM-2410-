@@ -1,12 +1,12 @@
 import { BufferGeometry, Sphere, Vector3 } from 'three';
 
-// The most triangles in a part, and how long an edge makes a triangle one of the walls.
+// The most triangles in a part, unless told otherwise, and how long an edge makes a triangle one of the walls.
 const MOST = 14000, WIDE = 40;
 
 // Cuts a room into parts that lie together, so that what is out of sight is left out and near things hide far ones. All of
 // them share the corners and the index of the room. In its stretch of the index a part has what every preset draws first,
 // `userData.main` long, and then the small trim. The walls are one part of their own: few triangles that reach everywhere.
-export function cut(room) {
+export function cut(room, most = MOST) {
   const at = room.attributes.position.array, from = room.index.array, n = from.length / 3, { main } = room.userData, middle = new Float32Array(n * 3), order = new Uint32Array(n), spare = new Uint32Array(n), index = new from.constructor(n * 3), parts = [];
   let few = 0, many = n;
   for (let t = 0; t < n; t++) {
@@ -17,7 +17,7 @@ export function cut(room) {
   const split = (start, end, walls) => {
     const low = [Infinity, Infinity, Infinity], top = [-Infinity, -Infinity, -Infinity];
     for (let i = start; i < end; i++) for (let k = 0; k < 3; k++) { const v = middle[order[i] * 3 + k]; if (v < low[k]) low[k] = v; if (v > top[k]) top[k] = v; }
-    const heart = low.map((v, k) => (v + top[k]) / 2), size = top.map((v, k) => v - low[k]), k = size.indexOf(Math.max(...size)), whole = walls || end - start <= MOST;
+    const heart = low.map((v, k) => (v + top[k]) / 2), size = top.map((v, k) => v - low[k]), k = size.indexOf(Math.max(...size)), whole = walls || end - start <= most;
     // Those that belong first keep their order in front, the others keep theirs behind them.
     let put = start, left = 0;
     for (let i = start; i < end; i++) { const t = order[i]; if (whole ? t * 3 < main : middle[t * 3 + k] < heart[k]) order[put++] = t; else spare[left++] = t; }

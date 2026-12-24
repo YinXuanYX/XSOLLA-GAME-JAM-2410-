@@ -27,7 +27,7 @@ function blades({ count, blades: n, rows, size }, seed) {
 const ASIDE = /* glsl */ `
 uniform vec3 uYou, uTail;
 vec3 aside(vec3 foot, float tall, float room) {
-  vec3 way = uYou - uTail; float l = dot(way, way), t = l > 0.01 ? clamp(dot(foot + vec3(0.0, tall * 0.5, 0.0) - uTail, way) / l, -0.3, 1.25) : 0.0; vec3 at = uTail + way * t; vec2 off = foot.xz - at.xz; float far = length(off), over = max(0.0, at.y - foot.y - tall); room *= 1.0 + 0.65 * smoothstep(0.7, 0.0, t);
+  vec3 way = uYou - uTail; float l = dot(way, way), t = l > 0.01 ? clamp(dot(foot + vec3(0.0, tall * 0.5, 0.0) - uTail, way) / l, -0.3, 3.4) : 0.0; vec3 at = uTail + way * t; vec2 off = foot.xz - at.xz; float far = length(off), over = max(0.0, at.y - foot.y - tall); room *= 1.0 + 0.75 * smoothstep(1.0, 0.0, t) - 0.45 * smoothstep(1.2, 3.4, t);
   return vec3(off / max(far, 0.01) * max(0.0, room - length(vec2(far, over))), clamp(at.y - foot.y, 5.0, max(5.0, tall)));
 }`;
 
@@ -159,14 +159,12 @@ const PLANTS = {
 
 const BLOOM = {
   vertex: /* glsl */ `
-    attribute vec3 aCol; attribute vec4 aHow, iAt, iOwn; uniform float uTime, uNear; uniform sampler2D tDetail, tLand; uniform vec4 uYard; varying vec3 vP, vN, vCol; varying vec4 vHow, vSpan; ${ASIDE}
+    attribute vec3 aCol; attribute vec4 aHow, iAt, iOwn; uniform float uTime; uniform sampler2D tDetail, tLand; uniform vec4 uYard; varying vec3 vP, vN, vCol; varying vec4 vHow, vSpan; ${ASIDE}
     void main() {
       float c = cos(iOwn.x), s = sin(iOwn.x), k = iAt.w, up = position.y * k; vec3 p = vec3(c * position.x - s * position.z, position.y, s * position.x + c * position.z) * k; vP = iAt.xyz + p; vN = vec3(c * normal.x - s * normal.z, normal.y, s * normal.x + c * normal.z);
       float t = max(0.0, up) * 0.018, gust = texture2D(tDetail, iAt.xz * 0.0013 + uTime * vec2(0.030, 0.013)).r - 0.40; vP += (vec3(1.0, 0.0, 0.45) * (gust * 7.0 + 0.8 * sin(uTime * 2.3 + iOwn.x * 9.0)) * t * t + vec3(0.0, sin(uTime * 1.1 + iOwn.x * 5.0) * 0.25, 0.0) * iOwn.z) * (1.0 - iOwn.z * 0.9);
       if (iOwn.z < 0.5) { vec3 give = aside(iAt.xyz, iOwn.w, 16.0); float bow = clamp(up / give.z, 0.0, 1.0); vP.xz += give.xy * bow * bow * (3.0 - 2.0 * bow); vP.y -= length(give.xy) * bow * 0.22; }
       vec4 light = texture2D(tLand, (iAt.xz - uYard.xy) * uYard.zw); vCol = aCol * (0.82 + 0.36 * iOwn.y); vHow = vec4(aHow.x, mix(light.r, 1.0, 0.25 * smoothstep(10.0, 60.0, up)), light.g, clamp(up / 14.0, 0.0, 1.0)); vSpan = vec4(aHow.yzw, iOwn.y); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
-      // Up close the full shape stands here instead.
-      if (distance(iAt.xyz, cameraPosition) <= uNear) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     }`,
   fragment: /* glsl */ `
     varying vec3 vP, vN, vCol; varying vec4 vHow, vSpan;
@@ -213,58 +211,58 @@ function beds() {
   return out;
 }
 
-// Plants of one kind in one stretch of the garden are one draw, in their lean shape. Those close to the eye are picked out
-// one by one and drawn in full instead: `NEAR` is how far that goes, and `FAR` how far any of them are drawn.
-const CLUMP = 420;
+// Every frame the plants you can see are picked out one by one. Those closer than `NEAR` are drawn in full, the others up to
+// `FAR` in their lean shape, so each kind is two draws at most. Low only draws lean ones, and not all of them.
 const FAR = { daisy: 520, clover: 380, buttercup: 520, cornflower: 620, poppy: 900, dandelion: 800, plume: 900, fern: 900, reed: 1500, foxglove: 1200, sunflower: 2400, lavender: 900, pad: 1300, lily: 1000 };
-const NEAR = { daisy: 100, clover: 90, buttercup: 110, cornflower: 120, poppy: 160, dandelion: 150, plume: 110, fern: 130, reed: 200, foxglove: 150, sunflower: 260, lavender: 125, pad: 220, lily: 220 }, MOST = 140;
+const NEAR = { daisy: 100, clover: 90, buttercup: 110, cornflower: 120, poppy: 160, dandelion: 150, plume: 110, fern: 130, reed: 200, foxglove: 150, sunflower: 260, lavender: 125, pad: 220, lily: 220 }, MOST = 150;
 const shapeOf = (kind, lean) => { Plant.lean = lean; const g = PLANTS[kind]().done(); Plant.lean = false; return g; };
-const listed = (lot) => { const at = new Float32Array(lot.length * 4), own = new Float32Array(lot.length * 4); lot.forEach(([x, y, z, s, turn, shade, floats, tall = 0], i) => { at.set([x, y, z, s], i * 4); own.set([turn, shade, floats, tall], i * 4); }); return { at, own }; };
-const plots = () => made('garden plots', () => Object.entries(beds()).filter(([, spots]) => spots.length).map(([kind, spots]) => {
-  const lean = shapeOf(kind, true), lots = new Map(), p = new THREE.Vector3();
-  for (const q of spots) { const key = `${Math.floor(q[0] / CLUMP)},${Math.floor(q[2] / CLUMP)}`; if (!lots.has(key)) lots.set(key, []); lots.get(key).push(q); }
-  const clumps = [...lots.values()].map((lot) => {
-    const g = new THREE.InstancedBufferGeometry(), { at, own } = listed(lot), box = new THREE.Box3(); for (const [name, a] of Object.entries(lean.attributes)) g.setAttribute(name, a);
-    for (const [x, y, z] of lot) box.expandByPoint(p.set(x, y + 40, z));
-    g.setIndex(lean.index); g.setAttribute('iAt', new THREE.InstancedBufferAttribute(at, 4)); g.setAttribute('iOwn', new THREE.InstancedBufferAttribute(own, 4)); g.instanceCount = lot.length; g.boundingSphere = box.expandByScalar(90).getBoundingSphere(new THREE.Sphere()); return g;
-  });
-  return { kind, clumps, full: shapeOf(kind, false), ...listed(spots) };
+const sown = () => made('garden plants', () => Object.entries(beds()).filter(([, spots]) => spots.length).map(([kind, spots]) => {
+  const at = new Float32Array(spots.length * 4), own = new Float32Array(spots.length * 4); spots.forEach(([x, y, z, s, turn, shade, floats, tall = 0], i) => { at.set([x, y, z, s], i * 4); own.set([turn, shade, floats, tall], i * 4); });
+  return { kind, at, own, full: shapeOf(kind, false), lean: shapeOf(kind, true) };
 }));
 
 export class Meadow {
   constructor() {
     this.root = new THREE.Group(); const way = this.way = { uYou: { value: new THREE.Vector3(0, -999, 0) }, uTail: { value: new THREE.Vector3(0, -999, 0) } }; this.hubs = RINGS.map(() => new THREE.Vector3()); this.holes = RINGS.map(() => new THREE.Vector3(0, 0, -1));
-    const add = (geometry, material) => { const mesh = new THREE.Mesh(geometry, material); mesh.matrixAutoUpdate = false; this.root.add(mesh); return mesh; };
-    this.rings = RINGS.map((ring, i) => Object.assign(add(made(`garden grass ${i}`, () => blades(ring, 60 + i)), lit({ ...GRASS, uniforms: { uRing: { value: new THREE.Vector4(ring.size, 0, ring.wide, ring.tall) }, uHub: { value: this.hubs[i] }, uHole: { value: this.holes[i] }, ...way, uKeep: { value: new THREE.Vector2(1, 0) } }, side: THREE.DoubleSide })), { frustumCulled: false }));
-    const bloom = (near) => lit({ ...BLOOM, uniforms: { ...way, uNear: { value: near } }, side: THREE.DoubleSide });
-    this.beds = plots().map(({ kind, clumps, full, at, own }) => {
-      const far = bloom(0), g = new THREE.InstancedBufferGeometry(); for (const [name, a] of Object.entries(full.attributes)) g.setAttribute(name, a);
-      g.setIndex(full.index); const picked = ['iAt', 'iOwn'].map((name) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; }); g.instanceCount = 0;
-      return { kind, at, own, picked, far, clumps: clumps.map((c) => add(c, far)), close: Object.assign(add(g, bloom(-1)), { frustumCulled: false, visible: false }) };
-    });
+    const add = (geometry, material) => { const mesh = new THREE.Mesh(geometry, material); mesh.matrixAutoUpdate = mesh.frustumCulled = false; this.root.add(mesh); return mesh; };
+    this.rings = RINGS.map((ring, i) => add(made(`garden grass ${i}`, () => blades(ring, 60 + i)), lit({ ...GRASS, uniforms: { uRing: { value: new THREE.Vector4(ring.size, 0, ring.wide, ring.tall) }, uHub: { value: this.hubs[i] }, uHole: { value: this.holes[i] }, ...way, uKeep: { value: new THREE.Vector2(1, 0) } }, side: THREE.DoubleSide })));
+    this.bloom = lit({ ...BLOOM, uniforms: way, side: THREE.DoubleSide });
+    const picks = (shape, most) => {
+      const g = new THREE.InstancedBufferGeometry(); for (const [name, a] of Object.entries(shape.attributes)) g.setAttribute(name, a); g.setIndex(shape.index);
+      const data = ['iAt', 'iOwn'].map((name) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; }); g.instanceCount = 0;
+      return Object.assign(add(g, this.bloom), { userData: { most, data, n: 0 } });
+    };
+    this.beds = sown().map(({ kind, at, own, full, lean }) => ({ kind, at, own, close: picks(full, MOST), far: picks(lean, at.length / 4) }));
   }
 
-  get materials() { return [...this.rings.map((r) => r.material), ...this.beds.flatMap((b) => [b.far, b.close.material])]; }
+  get materials() { return [...this.rings.map((r) => r.material), this.bloom]; }
 
   setQuality(q) {
-    this.fine = !q.light; this.reach = q.light ? 0.45 : q.lod < Infinity ? 0.75 : 1; const grass = q.light ? (q.flat ? 0.10 : 0.20) : Math.min(1.35, 0.3 + 0.7 * q.grass);
-    this.rings.forEach((mesh, i) => { mesh.geometry.instanceCount = Math.min(mesh.geometry.userData.all, Math.round(mesh.geometry.userData.all * grass)); mesh.material.uniforms.uRing.value.z = RINGS[i].wide * Math.min(2.3, grass ** -0.5); });
+    this.fine = !q.light; this.reach = q.light ? 0.42 : q.lod < Infinity ? 0.75 : 1; this.share = q.light ? (q.flat ? 0.26 : 0.46) : 1; const grass = q.light ? (q.flat ? 0.07 : 0.14) : Math.min(1.35, 0.3 + 0.7 * q.grass);
+    this.rings.forEach((mesh, i) => { mesh.geometry.instanceCount = Math.min(mesh.geometry.userData.all, Math.round(mesh.geometry.userData.all * grass)); mesh.material.uniforms.uRing.value.z = RINGS[i].wide * Math.min(2.7, grass ** -0.5); });
     for (const m of this.materials) if (Boolean(m.defines.LIGHT) !== Boolean(q.light)) { if (q.light) m.defines.LIGHT = 1; else delete m.defines.LIGHT; m.needsUpdate = true; }
   }
 
-  update(camera, you) {
+  update(camera, you, outlook) {
     // Nobody is followed when the eye is somewhere else, as in the menu.
-    const { hubs, holes } = this, eye = camera.position; this.way.uYou.value.copy(you); this.way.uTail.value.copy(eye.distanceTo(you) < 48 ? eye : you); camera.getWorldDirection(_way);
+    const { hubs, holes, reach } = this, eye = camera.position; this.way.uYou.value.copy(you); this.way.uTail.value.copy(eye.distanceTo(you) < 48 ? eye : you); camera.getWorldDirection(_way);
     hubs.forEach((hub, i) => { hub.copy(_way).setY(0).normalize().multiplyScalar(RINGS[i].lead).add(eye); if (i) holes[i].set(hubs[i - 1].x, hubs[i - 1].z, RINGS[i - 1].size / 2); });
-    for (const { kind, at, own, picked: [a, b], far, clumps, close } of this.beds) {
-      const near = this.fine ? NEAR[kind] * this.reach : 0; let n = 0, any = false;
-      for (const mesh of clumps) { const { center, radius } = mesh.geometry.boundingSphere, off = eye.distanceTo(center) - radius; mesh.visible = off < FAR[kind] * this.reach; any ||= off < near; }
-      if (any) for (let i = 0; i < at.length && n < MOST; i += 4) { const x = at[i] - eye.x, y = at[i + 1] - eye.y, z = at[i + 2] - eye.z; if (x * x + y * y + z * z > near * near || x * _way.x + y * _way.y + z * _way.z < -40) continue; for (let k = 0; k < 4; k++) { a.array[n * 4 + k] = at[i + k]; b.array[n * 4 + k] = own[i + k]; } n++; }
-      far.uniforms.uNear.value = near; close.visible = n > 0; close.geometry.instanceCount = n; if (n) a.needsUpdate = b.needsUpdate = true;
+    // From inside the house there is no grass close by.
+    const inside = outlook.open ? 0 : outlook.far(eye); this.rings.forEach((mesh, i) => { mesh.visible = inside < RINGS[i].lead + RINGS[i].size * 0.4; });
+    // What lies outside of the picture to the left and right is left out. A tall plant stands up to 60 units beside its foot.
+    const { elements: e } = camera.matrixWorld, rx = e[0], ry = e[1], rz = e[2], wide = Math.tan((camera.fov * Math.PI) / 360) * camera.aspect * 1.12;
+    for (const { kind, at, own, close, far } of this.beds) {
+      const near = this.fine ? (NEAR[kind] * reach) ** 2 : 0, most = (FAR[kind] * reach) ** 2, all = Math.ceil((at.length / 4) * this.share) * 4, c = close.userData, f = far.userData; c.n = f.n = 0;
+      for (let i = 0; i < all; i += 4) {
+        const x = at[i] - eye.x, y = at[i + 1] - eye.y, z = at[i + 2] - eye.z, off = x * x + y * y + z * z; if (off > most) continue;
+        const ahead = x * _way.x + y * _way.y + z * _way.z; if (ahead < -40 || Math.abs(x * rx + y * ry + z * rz) > Math.max(0, ahead) * wide + 60 || !outlook.sees(at[i], at[i + 1] + 30, at[i + 2], 50)) continue;
+        const to = off < near && c.n < c.most ? c : f, [a, b] = to.data, k = to.n++ * 4; for (let j = 0; j < 4; j++) { a.array[k + j] = at[i + j]; b.array[k + j] = own[i + j]; }
+      }
+      for (const mesh of [close, far]) { const { n, data } = mesh.userData; mesh.visible = n > 0; mesh.geometry.instanceCount = n; if (n) for (const a of data) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } }
     }
   }
 
-  dispose() { for (const m of this.rings) m.geometry.dispose(); for (const { clumps, close } of this.beds) { for (const m of clumps) m.geometry.dispose(); close.geometry.dispose(); } for (const m of this.materials) m.dispose(); }
+  dispose() { for (const m of [...this.rings, ...this.beds.flatMap((b) => [b.close, b.far])]) m.geometry.dispose(); for (const m of this.materials) m.dispose(); }
 }
 const _way = new THREE.Vector3();
 export { smoothstep };

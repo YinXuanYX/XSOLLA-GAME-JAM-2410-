@@ -16,7 +16,7 @@ export const skins = { tSkin: { value: null }, tLeaves: { value: null } };
 // mossy it is. Thick wood swells and folds, thin wood only has the picture. Nobody gets close to a tree that is `far`.
 function barkOf(tree, { fine = 1, least = 0 } = {}) {
   const far = tree.kind === 'far';
-  const pos = [], nor = [], own = [], index = [], birch = tree.kind === 'birch', skin = birch ? SKIN.birch : SKIN.oak, q = V(), t = V(), x = V(), y = V(), n = V();
+  const pos = [], nor = [], own = [], index = [], birch = tree.kind === 'birch', skin = birch ? SKIN.birch : SKIN.oak; let trunks = 0; const q = V(), t = V(), x = V(), y = V(), n = V();
   for (const [k, l] of tree.limbs.entries()) {
     const top = Math.max(...l.radii); if (top < least) continue;
     const thick = top > 24 && !birch && !far, sides = far ? Math.round(5 + top * 0.08) : Math.max(4, Math.round((thick ? Math.min(64, 12 + top * 0.6) : top > 8 ? 18 : top > 3 ? 9 : 5) * fine)), step = far ? 90 : thick ? (top > 60 ? 9 : 13) / fine : top > 8 ? 16 : 26, curve = new THREE.CatmullRomCurve3(l.points, false, 'centripetal'); curve.arcLengthDivisions = l.points.length * 12;
@@ -34,12 +34,13 @@ function barkOf(tree, { fine = 1, least = 0 } = {}) {
         own.push((s / sides) * turns, (f * long) / (wide * 1.5) + k * 0.37, skin, birch ? 0 : THREE.MathUtils.clamp(0.25 + 0.75 * n.y + low * 0.7 + (l.root ? 0.35 : 0), 0, 1) * (top > 6 ? 1 : 0));
       }
     }
+    if (l.trunk) trunks = index.length + rows * sides * 6;
     const w = sides + 1; for (let j = 0; j < rows; j++) for (let s = 0; s < sides; s++) { const a = base + j * w + s; index.push(a, a + 1, a + w + 1, a, a + w + 1, a + w); }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aBark', new THREE.Float32BufferAttribute(own, 4)); g.setIndex(pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(index, 1) : new THREE.Uint16BufferAttribute(index, 1));
   if (!far) g.computeVertexNormals();
   // The seam of each limb has to look the same from both sides, so its normals are shared.
-  g.computeBoundingSphere();
+  g.computeBoundingSphere(); g.userData.trunks = trunks;
   return g;
 }
 
@@ -151,21 +152,22 @@ const STRAND = {
 
 // Trees that nobody gets to. Their leaves come in bigger sprays, all of them in one go.
 function woods() {
-  const r = rng(1201), leaves = [], limbs = [], [ax, az] = YARD.min, [bx, bz] = YARD.max, spots = [];
+  const r = rng(1201), [ax, az] = YARD.min, [bx, bz] = YARD.max, spots = [], quarters = Array.from({ length: 4 }, () => ({ leaves: [], limbs: [] }));
   const ring = [[ax - 260, bz - 260, ax - 260, az - 150, 9], [ax - 100, az - 260, bx + 100, az - 260, 11], [bx + 330, az - 120, bx + 330, bz - 160, 9], [ax - 900, az - 900, bx + 900, az - 1000, 12], [bx + 1000, az - 700, bx + 900, bz - 500, 7], [ax - 1000, bz - 700, ax - 900, az - 700, 6]];
   for (const [x0, z0, x1, z1, n] of ring) for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; spots.push([x0 + (x1 - x0) * t + r.range(-90, 90), z0 + (z1 - z0) * t + r.range(-90, 90), r.range(620, 1180)]); }
   // Two old friends of the oak stand inside the garden, well away from the way.
   spots.push([-1760, -3300, 980], [-60, -3350, 1020], [-2020, -3980, 1080], [130, -3880, 900], [-1880, -2780, 760], [-640, -5130, 900], [-1720, -5180, 960]);
   for (const [x, z, high] of spots) {
-    const y = landAt(Math.min(bx, Math.max(ax, x)), Math.min(bz, Math.max(az, z))) - 6, wide = high * r.range(0.30, 0.42), girth = high * 0.042, tone = r();
-    limbs.push({ points: [V(x, y, z), V(x + r.range(-8, 8), y + high * 0.2, z), V(x + r.range(-20, 20), y + high * 0.5, z + r.range(-20, 20)), V(x, y + high * 0.85, z)], radii: [girth * 1.5, girth, girth * 0.7, girth * 0.2], level: 1 });
+    const { leaves, limbs } = quarters[(x > (ax + bx) / 2 ? 1 : 0) + (z > (az + bz) / 2 ? 2 : 0)], y = landAt(Math.min(bx, Math.max(ax, x)), Math.min(bz, Math.max(az, z))) - 6, wide = high * r.range(0.30, 0.42), girth = high * 0.042, tone = r();
+    limbs.push({ trunk: true, points: [V(x, y, z), V(x + r.range(-8, 8), y + high * 0.2, z), V(x + r.range(-20, 20), y + high * 0.5, z + r.range(-20, 20)), V(x, y + high * 0.85, z)], radii: [girth * 1.5, girth, girth * 0.7, girth * 0.2], level: 1 });
     for (let i = 0; i < 5; i++) { const a = i * 2.4 + tone * 6, h = high * (0.28 + 0.09 * i); limbs.push({ points: [V(x, y + h, z), V(x + Math.cos(a) * wide * 0.45, y + h + high * 0.10, z + Math.sin(a) * wide * 0.45), V(x + Math.cos(a) * wide * 0.85, y + h + high * 0.16, z + Math.sin(a) * wide * 0.85)], radii: [girth * 0.5, girth * 0.32, girth * 0.1], level: 1 }); }
     // Leaves sit on a handful of big rounds, which is what a crown looks like from afar.
     const heads = Array.from({ length: 11 }, (_, i) => { const a = i * 2.4, t = i / 11; return [x + Math.cos(a) * wide * 0.62 * Math.sqrt(1 - (t * 1.6 - 0.75) ** 2 * 0.7), y + high * (0.36 + 0.52 * t), z + Math.sin(a) * wide * 0.62 * Math.sqrt(1 - (t * 1.6 - 0.75) ** 2 * 0.7), wide * r.range(0.40, 0.58)]; });
     const n = Math.round(300 * (high / 900) ** 1.2);
     for (let i = 0; i < n; i++) { const [hx, hy, hz, hr] = heads[i % 11], u = r.range(-1, 1), a = r() * TAU, s = Math.sqrt(1 - u * u), out = V(Math.cos(a) * s, u * 0.85 + 0.12, Math.sin(a) * s).normalize(), k = hr * r.range(0.72, 1.05); leaves.push({ x: hx + out.x * k, y: hy + out.y * k, z: hz + out.z * k, out, size: r.range(88, 132) * (high / 900), turn: r() * TAU, tone: (tone * 0.6 + r() * 0.4) % 0.96, open: 0.45 + 0.5 * (out.y * 0.5 + 0.5) }); }
   }
-  return { leaves, tree: { kind: 'far', limbs } };
+  // Trunks go first, which is all that Low draws of them.
+  return quarters.map(({ leaves, limbs }) => ({ leaves, tree: { kind: 'far', limbs: limbs.sort((a, b) => Boolean(b.trunk) - Boolean(a.trunk)) } }));
 }
 
 // ---- all of it ----
@@ -173,7 +175,7 @@ function woods() {
 const PARTS = {
   bark: () => trees().map((t) => barkOf(t)), plain: () => trees().map((t) => barkOf(t, { fine: 0.3, least: 2.4 })),
   leaves: () => trees().filter((t) => t.leaves.length).map((t, i) => sheets(mixed(t.leaves.map((l) => ({ ...l, kind: t.kind })), 5 + i), KINDS, 2)),
-  strands: () => ribbons(mixed(trees()[1].strands, 9)), far: () => { const { leaves, tree } = woods(); return { leaves: sheets(mixed(leaves, 3), KINDS, 1), bark: barkOf(tree, { fine: 0.5 }) }; },
+  strands: () => ribbons(mixed(trees()[1].strands, 9)), far: () => woods().filter(({ leaves }) => leaves.length).map(({ leaves, tree }) => ({ leaves: sheets(mixed(leaves, 3), KINDS, 1), bark: barkOf(tree) })),
 };
 const part = (name) => made(`garden ${name}`, PARTS[name]);
 
@@ -183,8 +185,8 @@ export class Flora {
     const grow = () => ({ uGrow: { value: 1 } }), both = { side: THREE.DoubleSide, alphaToCoverage: true };
     this.bark = lit({ ...BARK, uniforms: skins }); this.strand = lit({ ...STRAND, uniforms: { ...skins, ...grow(), uYou: this.you }, ...both }); this.farLeaf = lit({ ...LEAF, uniforms: { ...skins, ...grow() }, ...both });
     const add = (geometry, material) => { const mesh = new THREE.Mesh(geometry, material); mesh.matrixAutoUpdate = false; this.root.add(mesh); return mesh; }, far = part('far');
-    this.wood = part('plain').map((g) => Object.assign(add(g, this.bark), { userData: { plain: g, full: null } })); this.farWood = add(far.bark, this.bark);
-    this.crowns = part('leaves').map((g) => add(g, lit({ ...LEAF, uniforms: { ...skins, ...grow() }, ...both }))); this.curtain = add(part('strands'), this.strand); this.far = add(far.leaves, this.farLeaf);
+    this.wood = part('plain').map((g) => Object.assign(add(g, this.bark), { userData: { plain: g, full: null } })); this.farWood = far.map((f) => add(f.bark, this.bark));
+    this.crowns = part('leaves').map((g) => add(g, lit({ ...LEAF, uniforms: { ...skins, ...grow() }, ...both }))); this.curtain = add(part('strands'), this.strand); this.far = far.map((f) => add(f.leaves, this.farLeaf));
   }
 
   get materials() { return [this.bark, this.strand, this.farLeaf, ...this.crowns.map((c) => c.material)]; }
@@ -193,7 +195,8 @@ export class Flora {
     this.share = q.light ? (q.flat ? 0.12 : 0.22) : Math.min(1, 0.35 + 0.65 * q.groves);
     this.fine = !q.light; if (this.fine) part('bark').forEach((g, i) => { this.wood[i].userData.full = g; });
     for (const m of this.materials) { const cut = !q.samples; if (Boolean(m.defines.LIGHT) !== Boolean(q.light) || Boolean(m.defines.CUT) !== cut) { for (const [key, on] of [['LIGHT', q.light], ['CUT', cut]]) if (on) m.defines[key] = 1; else delete m.defines[key]; m.needsUpdate = true; } m.alphaToCoverage = !cut && m !== this.bark; }
-    this.#thin(this.far, this.share);
+    for (const m of this.far) this.#thin(m, this.share);
+    for (const { geometry: g } of this.farWood) g.setDrawRange(0, q.light ? g.userData.trunks : Infinity);
   }
 
   // Fewer sprays, each that much bigger. They are in no order, so the first ones make up a whole crown.
