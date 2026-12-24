@@ -52,7 +52,7 @@ for (const course of COURSE_LIST) test(`${course.name}: every kind of tampering 
     caught({ splits: splits.slice(1) }, 'splits', 'a gate time missing');
     caught({ splits: [...splits.slice(0, -1), value - 2] }, 'splits', 'the last gate time is not the result');
   }
-  assert.equal(judge(level, faster(flight, 1.6)), 'speed', 'a clock that ran slow');
+  assert.equal(judge(level, faster(flight, 1.6)), course.clash ? 'jump' : 'speed', 'a clock that ran slow');
   caught({ ghost: ghostOf(points.toSpliced(middle, 8)) }, course.endless ? 'jump' : 'clock', 'points dropped');
   caught({ ghost: ghostOf(points.map((p, i) => (i < middle ? p : [p[0], p[1] + 45, p[2]]))) }, 'jump', 'a teleport');
   caught({ ghost: ghostOf(points.map((p) => [p[0], p[1], p[2] - 30])) }, 'start', 'a flight from somewhere else');
@@ -63,6 +63,16 @@ for (const course of COURSE_LIST) test(`${course.name}: every kind of tampering 
   caught({ ghost: ghostOf([...points.slice(0, early), home, home, home, ...points.slice(early + 3)]) }, 'jump', 'a fall that goes forward');
 
   for (const { id } of COURSE_LIST) if (id !== course.id) assert.ok(judge(level, await good(id)), `the ghost of course ${id} passed`);
+});
+
+test('the clash on Atlantis throws a racer once, and only once its wave is there', async () => {
+  const level = await levelOf(10), flight = await good(10), points = pointsOf(flight.ghost);
+  const far = (i) => Math.hypot(...points[i].map((v, k) => v - points[i - 1][k])), thrown = points.findIndex((p, i) => i && far(i) > 20);
+  assert.ok(far(thrown) > 30, 'the ghost holds the throw');
+  for (const at of [thrown - 60, thrown - 12, thrown + 30, thrown + 60]) {
+    const again = points.map((p, i) => (i < at ? p : [p[0], p[1] + 45, p[2]]));
+    assert.equal(judge(level, { ...flight, ghost: ghostOf(again) }), 'jump', `45 m at point ${at}, the wave came at ${thrown}`);
+  }
 });
 
 test('a way that leaves out the tower does not count, however fast it is', async () => {

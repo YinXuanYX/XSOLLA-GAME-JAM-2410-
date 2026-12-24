@@ -25,7 +25,7 @@ registerPrefab('sunNeedle', () => inlaid(
 ));
 
 export default {
-  id: 10, name: 'Atlantis', biome: 'atlantis', race: true, endless: false,
+  id: 10, slot: '10b', name: 'Atlantis', biome: 'atlantis', race: true, endless: false,
   tagline: 'Dive through the fighting pits. Race the tide to daylight.',
   waterline: 0, deathY: -311, path, birds: 0, whale: false, mist: false,
   cityEntry: 76, waymarksUntil: 1180,

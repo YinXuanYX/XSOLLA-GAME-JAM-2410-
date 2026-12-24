@@ -116,7 +116,7 @@ The page sends the flight's ghost: the position 12 times a second, in decimetres
 
 - does not have as many points as its time allows,
 - does not begin at the start,
-- moves faster than anything in the game can, apart from a fall, which goes back to the last gate,
+- moves faster than anything in the game can, apart from a fall, which goes back to the last gate, and the clash on Atlantis, whose wave throws a racer once,
 - misses a gate, passes them out of order, or does not reach the line or the distance it claims,
 - reaches a gate later than the gate times say.
 
