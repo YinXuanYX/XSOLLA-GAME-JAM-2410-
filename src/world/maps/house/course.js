@@ -91,7 +91,7 @@ export default {
     { s: 0, text: 'Four marbles roll at the pace of the <b>medals</b>. Beat the gold one.' }, { s: 250, text: 'This lantern hangs on a <b>string</b>. Hook it, <b>hold on</b> and ride.' },
     { s: S.star - 90, text: 'Let go at the star. The draught takes you down, steer through the <b>bubbles</b>.' }, { s: S.piano - 150, text: 'In under the lid. The <b>strings</b> throw you, and every one is a note.' },
     { s: S.grass - 40, text: 'Bounce on the <b>toadstools</b>, or hook a <b>bumblebee</b>.' }, { s: S.oak - 130, text: 'Hook the <b>oak</b> with either hand. Let go at the <b>white</b> lights.' },
-    { s: S.hut + 30, text: 'A <b>bird</b> carries this lantern. Hook it, <b>hold on</b> and it takes you down to the pond.' }, { s: S.water - 90, text: 'Stay <b>low</b> over the water. Skimming it is fast.' }, { s: S.border - 40, text: 'Fly through the <b>bells</b>.' },
+    { s: S.hut + 30, text: 'A <b>bird</b> carries this lantern. Hook it, <b>hold on</b> and it takes you down to the pond.' }, { s: S.water - 90, text: 'Stay <b>low</b> over the pond. Come down on it and you <b>skip</b> like a flat stone.' }, { s: S.border - 40, text: 'Fly through the <b>bells</b>.' },
   ],
   props: [...Object.keys(ROOMS).map((name) => `hs_${name}`), ...GARDEN].map((name) => [name, 0, 0, 0, { world: [0, 0, 0] }]),
   // On the picnic blanket, among the birches.

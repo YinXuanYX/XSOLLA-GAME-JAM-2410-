@@ -296,7 +296,7 @@ pad(kind, note)  zip(side)  fling(side)   // what threw you, by the `kind` of th
 | Vermilion Rush | `canyon` | 9 | `gorge` | Red mesas, a slot canyon and a dammed gorge in late sun. `docs/VERMILION.md` has the design |
 | Atlantis | `atlantis` | 10 | `tide` | A submerged palace, fighting pits and glowing caves |
 | Frosting Falls | `candy` | 11 | `candy` | Lollipops, a gingerbread village and a cake to climb, then the court of King Crumble and his castle, late morning |
-| Small Wonder | `house` | 13 | `home` | A house at the end of an afternoon, seen from two centimetres up. `docs/SMALL-WONDER.md` has the design |
+| Small Wonder | `house` | 13 | `home` | A house and its garden at the end of an afternoon, seen from two centimetres up. `docs/SMALL-WONDER.md` has the design |
 
 - `course.js` is the default export of a course, the same shape as in `src/world/courses.js`, plus `race: true`, `relics: [s, ...]`, `deathY`, `birds: 0..3`, `whale: false`, `mist: false`. It registers its own prefabs with `registerPrefab`. The server imports it in Node, so no DOM and no WebGL.
 - Prefab extras: `coarse` (metres, builds a simple version for far away), `clearance` (metres the flown line keeps from it), `green`, `lethal`, `hookable`, `light` (one plain mesh, `{ kind, geometry }`, that stands in for all of a prefab's meshes on Low). Prop option `frame: true` centres something you fly through on the flown line.

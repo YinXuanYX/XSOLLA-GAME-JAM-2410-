@@ -138,6 +138,7 @@ export class Decor {
     this.iris += (want - this.iris) * (dt && this.here ? 1 - Math.exp(-dt * (want < this.iris ? 5 : 3)) : 1);
     this.outside = here === 'garden' ? 1 : here === 'parlour' ? door * 0.6 : 0;
     this.#show(this.here = here, eye.z < PARLOUR.min[2] - 700); if (this.yard.root.visible) this.yard.update(dt, time, run, camera, pipeline);
+    this.garden.uniforms.uFade.value.set(this.yard.root.visible ? 1 : 0, here === 'garden' ? 1 : 0);
     // On Low the eye works in the shaders: what they write is cut off at white.
     shared.uEye.value = yard.uEye.value = pipeline.light ? this.iris : 1;
     (pipeline.light ? pipeline.finish : pipeline.final).uniforms.uExposure.value = pipeline.mood.exposure * (pipeline.light ? 1 : this.iris);
