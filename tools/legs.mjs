@@ -16,7 +16,7 @@ import { COURSES } from '../src/world/courses.js';
 import { Level } from '../src/world/level.js';
 import { readBakes } from './bakes.mjs';
 
-const MAPS = [1, 2, 3, 5, 6, 7, 8, 9, 10, 11], VIEW = 420, LENGTHS = [860, 1060, 1340];
+const MAPS = [1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13], VIEW = 420, LENGTHS = [860, 1060, 1340];
 // Metres from one stretch to the next. Most of the volcano is closed, so what is left of it is looked at more closely.
 const EVERY = { 6: 30 };
 // Stretches that need rules a chase does not have: the shaft that throws you up, the hand that slaps, the clash.

@@ -199,6 +199,9 @@ function preload(id, quality) {
 // `?seed=` brings one back and `?maps=` keeps it to a few maps.
 let nextChase = null;
 function drawChase() {
+  // `?legs=12:1856-3000,1:300-1160` flies exactly those stretches over and over, for whoever works on them.
+  const own = import.meta.env.DEV && params.get('legs')?.split(',').map((text) => { const [map, a, b] = text.split(/[:-]/).map(Number); return { map, a, b, pace: 1, way: { kind: 'whirl', turn: 0.5, lift: 0, spin: 1, seed: 0.5 } }; });
+  if (own) return { seed: 0, legs: Array.from({ length: 28 }, (_, i) => own[i % own.length]) };
   const seed = seedOf(params.get('seed') ?? '') ?? newSeed(), only = params.get('maps')?.split(',').map(Number), here = (id) => !only || only.includes(id), starts = book.starts.filter((l) => here(l.map));
   return { seed, legs: draw(seed, { ...book, maps: book.maps.filter(here), starts: starts.length ? starts : book.starts }, baked) };
 }

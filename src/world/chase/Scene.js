@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ATMOS, MOODS, blendMood } from '../../render/atmosphere.js';
+import { ATMOS, blendMood } from '../../render/atmosphere.js';
 import { target } from '../../render/pass.js';
 import { clamp, smoothstep } from '../../core/noise.js';
 import { ahead } from '../ahead.js';
@@ -7,7 +7,7 @@ import { COURSES } from '../courses.js';
 import { PLAYER_UNIFORM } from '../foliage.js';
 import { liteMaterial as sweets } from '../maps/candy/lite.js';
 import { LiteStorm } from './lite.js';
-import { Place, complete } from './Place.js';
+import { Place, complete, moodAt } from './Place.js';
 import { BRUSHES } from './sights.js';
 import { SQUALL } from './plan.js';
 import { Storm } from './storm.js';
@@ -25,7 +25,7 @@ const DARK = {
 const gloom = (m) => ({ ...m, sunPower: m.sunPower * 0.42, hemiPower: m.hemiPower * 0.72, zenith: m.zenith.map((v) => v * 0.45), mid: m.mid.map((v) => v * 0.50), horizon: m.horizon.map((v) => v * 0.55), glowPower: m.glowPower * 0.5, cloudLit: m.cloudLit.map((v) => v * 0.55), saturation: m.saturation * 0.92, rays: m.rays * 0.4 });
 // The weather of a place as it is out here, where the place has been turned and moved.
 const outside = (mood, { cos, sin, shift }) => { const [x, y, z] = mood.sunDir; return { ...mood, sunDir: v3(x * cos + z * sin, y, z * cos - x * sin), cloudLift: mood.cloudLift + shift[1], fogBase: mood.fogBase + shift[1] }; };
-const moodOf = (stretch) => outside(complete(MOODS[COURSES[stretch.map].biome]), stretch);
+const moodOf = (stretch, s = (stretch.a + stretch.b) / 2) => outside(complete(moodAt(stretch.map, s)), stretch);
 
 // Where things go onto the graphics card before anybody sees them: a scene as light as any other, in a picture of a few dots.
 class Dock {
@@ -249,7 +249,7 @@ export class ChaseScene {
   // The sky at distance `s`: that of the place, that of the squall, or something between.
   sky(s, threat) {
     const { level, here } = this, leg = level.legAt(s), stretch = level.stretches[leg], deep = Math.abs(level.squallAt(s));
-    const inside = smoothstep(0.45, 1, deep) * 0.7, near = smoothstep(0.35, 1, threat), air = here?.stretch === stretch ? here.airAt?.(this.eye.position.y) : null;
+    const inside = smoothstep(0.45, 1, deep) * 0.7, near = smoothstep(0.35, 1, threat), air = here?.stretch === stretch ? here.airAt?.(this.eye.position.y, s - stretch.at + stretch.a) : null;
     return { key: `${leg}:${Math.round(inside * 40)}:${Math.round(near * 16)}:${air?.step ?? ''}`, biome: COURSES[stretch.map].biome, mood: () => {
       const own = air ? outside(complete(air.mood()), stretch) : moodOf(stretch);
       let mood = near > 0.01 ? blendMood(own, gloom(own), near * 0.75) : own;
@@ -303,7 +303,7 @@ export class ChaseScene {
 
     // The squall ahead stands there from afar. The one you came through stays until you are well away from it.
     const next = !leg || s - from > 420 ? leg + 1 : leg, seam = next === leg ? from : to;
-    storm.lead(dt, level.track, stretches[next] ? seam : null, seam - s, camera.position, () => [moodOf(stretches[next - 1]), moodOf(stretches[next]), stretches[next].way]);
+    storm.lead(dt, level.track, stretches[next] ? seam : null, seam - s, camera.position, () => [moodOf(stretches[next - 1], stretches[next - 1].b), moodOf(stretches[next], stretches[next].a), stretches[next].way]);
     storm.crackle(dt, s - (storm.seam ?? Infinity));
     storm.uniforms.uFloor.value = here.floor + here.stretch.shift[1];
     this.bolt = storm.update(dt, level.track, run.wall, clamp(run.threat, 0, 1), run.flight.position);

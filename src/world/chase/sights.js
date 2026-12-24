@@ -37,6 +37,8 @@ import { beachPlants, figCrown } from '../maps/lagoon/shore.js';
 import { CloudDome } from '../maps/lagoon/sky.js';
 import { Water } from '../maps/lagoon/water.js';
 import { FullCity, PhoneCity, stockOf } from '../maps/skyline/decor.js';
+import { clock, clockBrushes } from './clock.js';
+import { home, homeBrushes } from './home.js';
 import { Glows, LightVolume } from '../maps/skyline/glows.js';
 
 // What a map draws besides its pieces, put together from its own parts. Rides, vents and the like stay at home, because
@@ -60,6 +62,7 @@ const dome = (place, sky, q) => { sky.setQuality(q); return place.add({ scene: s
 // The brushes that maps paint with, by biome. A phone builds one shader after the other and stands still meanwhile, so it
 // does that before you start.
 export const BRUSHES = {
+  clock: clockBrushes, home: homeBrushes,
   ember: (q) => [...Object.values(brushes(Boolean(q.light))), ...(q.light ? Object.values(new EmberSky(VENT, HOLE).brushes()) : [])].map(({ material }) => material),
   tide: () => CloudDome.brushes(),
   gorge: (q) => [...CloudDome.brushes(SKYLINE), ...(q.light ? [River.brush({ ...ATMOS, uFronts: { value: new Vector4(-1e6, -1e6, -1e6, -1e6) }, uDepth: { value: 0 }, tChart: { value: null } })] : [])],
@@ -68,6 +71,7 @@ export const BRUSHES = {
 };
 
 export const SIGHTS = {
+  clock, home,
   *ember(place, q) {
     const { own } = place;
     yield;
