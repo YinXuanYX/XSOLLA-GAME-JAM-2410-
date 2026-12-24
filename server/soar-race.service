@@ -12,7 +12,7 @@ LoadCredential=google:/etc/soar/google.json
 SetCredential=google:none
 # Needed only when the page is on another host than /race:
 # Environment=RACE_ORIGINS=https://play.example.com
-ExecStart=/usr/bin/node --max-semi-space-size=4 --max-old-space-size=160 server/index.js
+ExecStart=/usr/bin/node --max-semi-space-size=4 --max-old-space-size=256 server/index.js
 Restart=always
 RestartSec=2
 
@@ -20,8 +20,8 @@ RestartSec=2
 DynamicUser=yes
 StateDirectory=soar-race
 StateDirectoryMode=0700
-MemoryHigh=300M
-MemoryMax=400M
+MemoryHigh=500M
+MemoryMax=650M
 CPUWeight=50
 TasksMax=64
 LimitNOFILE=4096
