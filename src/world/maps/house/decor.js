@@ -88,9 +88,12 @@ export class Decor {
     this.mirrored = false;
   }
 
-  // The room you are in goes first, because it hides most of the others. Deep in the garden only the front of the house is left.
-  #show(from, deep = false) {
-    for (const [name, parts] of Object.entries(this.rooms)) for (const mesh of parts) { mesh.visible = mesh.geometry.drawRange.count > 0 && SEEN[from].includes(name) && (name === 'garden' || !deep); mesh.renderOrder = name === from ? 0 : 1; }
+  // The room you are in goes first, because it hides most of the others. Deep in the garden Low only draws the front of the
+  // house, with a few panes where you would look into the parlour.
+  #show(from, far = false) {
+    const deep = far && this.light, seen = deep ? ['garden'] : SEEN[from];
+    for (const [name, parts] of Object.entries(this.rooms)) for (const mesh of parts) { mesh.visible = mesh.geometry.drawRange.count > 0 && seen.includes(name); mesh.renderOrder = name === from ? 0 : 1; }
+    this.yard.front.visible = deep;
     // From the kitchen Low only shows the painted garden.
     this.yard.root.visible = this.yard.fx.visible = SEEN[from].includes('garden') && !(this.light && from === 'kitchen');
   }

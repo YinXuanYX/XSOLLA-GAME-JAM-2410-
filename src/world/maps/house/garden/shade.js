@@ -41,10 +41,20 @@ float yardSun(vec3 p) {
     return 0.25 * (sunTap(q.xy + d, q.z) + sunTap(q.xy - d, q.z) + sunTap(q.xy + e, q.z) + sunTap(q.xy - e, q.z));
   #endif
 }
+// The same for wide faces that you fly right past. Low blends the four nearest texels there, or you would see each of them.
+float yardSunWide(vec3 p) {
+  #ifdef LIGHT
+    vec3 q = (uSunMat * vec4(p, 1.0)).xyz; if (min(q.x, q.y) < 0.002 || max(q.x, q.y) > 0.998) return 1.0;
+    vec2 t = q.xy / uSoft - 0.5, f = fract(t), a = (t - f + 0.5) * uSoft, b = a + uSoft;
+    return mix(mix(sunTap(a, q.z), sunTap(vec2(b.x, a.y), q.z), f.x), mix(sunTap(vec2(a.x, b.y), q.z), sunTap(b, q.z), f.x), f.y);
+  #else
+    return yardSun(p);
+  #endif
+}
 // The shadows of those who fly past. They are as small as beans, so each is a dot that softens the higher they are.
 float flyShade(vec3 p) { float s = 1.0; for (int i = 0; i < ${FLYERS}; i++) { vec3 o = uFly[i].xyz - p; float far = dot(o, SUN_DIR); if (uFly[i].w > 0.0 && far > 0.0) { float r = 0.85 + far * 0.010; s *= 1.0 - (0.85 / (1.0 + far * 0.012)) * smoothstep(r, r * 0.35, length(o - SUN_DIR * far)); } } return s; }
 vec3 skyLight(vec3 n, float open) { float up = n.y * 0.5 + 0.5, to = max(dot(normalize(SUN_DIR.xz), n.xz), 0.0); return mix(vec3(0.86, 0.92, 0.40), vec3(2.55, 3.05, 3.75), up) * (0.16 + 0.84 * open) + vec3(1.5, 0.95, 0.52) * to * open; }
-vec3 yardLight(vec3 p, vec3 n, float open) { return SUN_E * max(dot(n, SUN_DIR), 0.0) * yardSun(p) + skyLight(n, open); }
+vec3 yardLight(vec3 p, vec3 n, float open) { return SUN_E * max(dot(n, SUN_DIR), 0.0) * yardSunWide(p) + skyLight(n, open); }
 vec3 through(vec3 v, vec3 n, float sun) { float mu = max(dot(v, SUN_DIR), 0.0); return SUN_E * sun * (0.16 + 0.34 * mu * mu + 0.55 * pow(mu, 8.0)) * (0.45 + 0.55 * abs(dot(n, SUN_DIR))); }
 // Late light hangs in the air: gold towards the sun and blue away from it. It makes the trees as far away as they look.
 ${GLOW_GLSL}

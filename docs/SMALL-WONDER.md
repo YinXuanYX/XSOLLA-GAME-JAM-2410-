@@ -45,11 +45,11 @@ The light is path traced once, on the graphics card of whoever builds the map, a
 - What things are made of comes from 16 tiling pictures (wood, plaster, tiles, rugs, ...) that shaders in `stuff.js` draw when the map opens. Nothing to download. Each has a shader of its own, built side by side while the map is covered: one for all of them took 12 seconds.
 - On High every room has a mirror picture taken from its middle, folded onto its walls, for all that shines. Sunbeams stand in the windows and dust hangs in them.
 - Your eye gets used to a room. Coming out of the piano into the garden dazzles for a moment (`IRIS` in `plan.js`).
-- Rooms you cannot see from where you are are not drawn (`SEEN` in `plan.js`), and of the others only the pieces in view.
+- Rooms you cannot see from where you are are not drawn (`SEEN` in `plan.js`), and of the others only the pieces in view. From far out in the garden Low draws no room at all, but panes in the front of the house (`front` in `garden/view.js`).
 
 ## The garden
 
-It has no light picture. The sun stands still, so its shadows are drawn once when the map opens, as the sun sees the garden (`castYard` in `garden/shade.js`), and everything out there reads that picture. It costs one look on Low and four on High, for a shadow from every leaf.
+It has no light picture. The sun stands still, so its shadows are drawn once when the map opens, as the sun sees the garden (`castYard` in `garden/shade.js`), and everything out there reads that picture. It costs one look on Low (four on bark and wood, where you would see the grain) and four on High, for a shadow from every leaf.
 
 - **Trees** grow in `garden/trees.js`: limbs, and the places where leaves sit. What you bump into and what you see come from the same limbs. Nothing grows into the way, and nothing into the tree house.
 - **Flowers** are picked out one by one every frame, near ones in full and far ones lean, so a whole meadow is two draws for each kind. They bend out of the way between your eye and you, or a poppy would fill the screen.

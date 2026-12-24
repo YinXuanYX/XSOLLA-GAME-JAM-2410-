@@ -7,7 +7,7 @@ import { SPANS_GLSL } from '../lite.js';
 import { shared } from '../material.js';
 import { MOST } from '../stuff.js';
 import { cut } from '../parts.js';
-import { HIGH, PARLOUR } from '../plan.js';
+import { DOORS, HIGH, PARLOUR, WINDOWS } from '../plan.js';
 import { Bells } from './bells.js';
 import { Flora, skins } from './flora.js';
 import { Land } from './land.js';
@@ -37,6 +37,19 @@ function outside(k) {
   k.use(M.LEAF, { tint: [0.055, 0.13, 0.030] }); for (let i = 0; i < 900; i++) { const u = r(), h = r() ** 1.5 * 480, wide = 260 * (1 - h / 620), x = -1540 + u * wide + 20 * Math.sin(h * 0.03), s = r.range(8, 15), a = r() * TAU; k.within(pose(x, LAWN + h, z - 2 - r() * 5, Math.PI + r.range(-0.5, 0.5), r.range(-0.5, 0.2), a), () => k.face([-s / 2, -s / 2, 0], [s / 2, -s / 2, 0], [s * 0.35, s / 2, 0], [-s * 0.35, s / 2, 0], { twoSided: true })); }
 }
 
+// What hangs in the openings of the ground floor when the parlour behind them is not drawn: glass in the windows, and a dim
+// room with sun on its floor in the door.
+export function front() {
+  const k = new Joiner(true), z = PARLOUR.min[2] - 6, sheet = (x, y, w, h, tint, gloss, d = 0) => { k.use(gloss ? M.GLOSS : M.PAINT, { tint, gloss }); k.face([x + w / 2, y, z - d], [x - w / 2, y, z - d], [x - w / 2, y + h, z - d], [x + w / 2, y + h, z - d]); };
+  for (const { at: [x, y], w, h, x: across, y: up } of WINDOWS.filter((q) => q.room === 'parlour')) {
+    sheet(x, y - h / 2, w, h, [0.10, 0.13, 0.17], 1); k.use(M.PAINT, { tint: [0.82, 0.80, 0.74], gloss: 0.5 });
+    for (let i = 0; i <= across; i++) k.box(x - w / 2 + (w * i) / across, y - h / 2, z - 3, i % across ? 2.4 : 6, h, 4); for (let i = 0; i <= up; i++) k.box(x, y - h / 2 + (h * i) / up - 1.2, z - 3, w, i % up ? 2.4 : 6, 4);
+  }
+  const { x, w, h } = DOORS.garden; sheet(x, 0, w, h, [0.11, 0.08, 0.06], 0); sheet(x + 14, 0, w * 0.7, h * 0.13, [0.62, 0.42, 0.25], 0, 1);
+  k.use(M.PAINT, { tint: [0.82, 0.80, 0.74], gloss: 0.5 }); for (const s of [-1, 1]) k.box(x + s * (w / 2 + 3), 0, z - 3, 7, h, 5); k.box(x, h, z - 3, w + 13, 7, 5);
+  const g = k.geometry(k.charts.map(() => [0, 0]), 64, 64); g.deleteAttribute('aLight'); return g;
+}
+
 // Everything built with the kit, in pieces that lie together. Their corners say what each face is made of.
 const props = () => made('garden props', () => {
   const k = new Joiner(true); for (const draw of Object.values(THINGS)) draw(k); outside(k); k.use(M.PAINT);
@@ -57,7 +70,7 @@ const PROP = {
         // Out here everything has stood in the rain. Grime sits low and moss where water stays.
         float broad = texture2D(tDetail, vP.xz * 0.013 + vP.y * 0.011).r; if (kind == ${M.WOOD} || kind == ${M.STONE} || kind == ${M.BRICK}) { col *= 0.72 + 0.56 * broad; float moss = smoothstep(0.58, 0.80, broad + n.y * 0.16 - gloss * 0.6 + 0.12 * smoothstep(${(LAWN + 40).toFixed(1)}, ${LAWN.toFixed(1)}, vP.y)); col = mix(col, vec3(0.085, 0.135, 0.028), moss * 0.7 * smoothstep(1100.0, 500.0, distance(vP, cameraPosition))); }
       #endif
-      float sun = yardSun(vP + n * 1.2), open = 0.30 + 0.55 * smoothstep(-0.2, 0.9, n.y) ; vec3 c;
+      float sun = yardSunWide(vP + n * 1.2), open = 0.30 + 0.55 * smoothstep(-0.2, 0.9, n.y) ; vec3 c;
       vec3 h = normalize(SUN_DIR - v), r = reflect(v, n); float facing = max(-dot(v, n), 0.0), shine = pow(max(dot(n, h), 0.0), mix(12.0, 260.0, gloss * gloss)) * mix(0.02, 1.6, gloss * gloss), rim = 0.04 + 0.96 * pow(1.0 - facing, 5.0); vec3 round_ = skyLight(r, open) / PI;
       if (kind == ${M.METAL}) c = col * (round_ * 1.5 + SUN_E * sun * (shine * 1.4 + 0.10 * max(dot(n, SUN_DIR), 0.0))); else { c = col * (SUN_E * max(dot(n, SUN_DIR), 0.0) * sun + skyLight(n, open)) / PI + SUN_E * sun * shine * rim * 1.2 + round_ * rim * gloss; if (kind == ${M.LEAF} || kind == ${M.CLOTH} || kind == ${M.PAPER}) c += col * vec3(1.25, 1.15, 0.8) * through(v, n, sun) * (kind == ${M.LEAF} ? 0.8 : 0.42) / PI; }
       #ifndef LIGHT
@@ -105,7 +118,7 @@ export class Yard {
   constructor(level) {
     this.level = level; this.root = new THREE.Group(); this.fx = new THREE.Group();
     this.land = new Land(); this.flora = new Flora(); this.meadow = new Meadow(); const built = lit({ ...PROP, uniforms: { tStuff: shared.tStuff }, side: THREE.DoubleSide }); this.props = props().map((g) => { const mesh = new THREE.Mesh(g, built); mesh.matrixAutoUpdate = false; return mesh; });
-    this.flies = fireflies(level); this.jets = jets(); this.root.add(this.land.root, this.flora.root, this.meadow.root, ...this.props); this.wings = new Wings(level); this.bells = new Bells(level); this.rays = new Rays(); this.root.add(this.wings.root, this.bells.mesh); this.fx.add(this.land.fx, this.rays.mesh, this.flies, this.jets, this.wings.fx); this.parts = [this.land, this.flora, this.meadow, this.wings, this.bells, this.rays];
+    this.flies = fireflies(level); this.jets = jets(); this.front = new THREE.Mesh(front(), built); this.front.matrixAutoUpdate = this.front.visible = false; this.root.add(this.land.root, this.flora.root, this.meadow.root, this.front, ...this.props); this.wings = new Wings(level); this.bells = new Bells(level); this.rays = new Rays(); this.root.add(this.wings.root, this.bells.mesh); this.fx.add(this.land.fx, this.rays.mesh, this.flies, this.jets, this.wings.fx); this.parts = [this.land, this.flora, this.meadow, this.wings, this.bells, this.rays];
     // What stands still, and may be hidden by the walls of the house.
     const { land, flora } = this; this.outlook = new Outlook(); this.still = [...land.tiles, land.rough, land.water, ...flora.wood, ...flora.farWood, ...flora.crowns, flora.curtain, ...flora.far, ...this.props, this.bells.mesh]; for (const m of this.still) m.geometry.boundingSphere ?? m.geometry.computeBoundingSphere();
   }
@@ -146,5 +159,5 @@ export class Yard {
   }
 
   dropped() { this.skin?.dispose(); this.sheet?.dispose(); this.shade?.dispose(); this.round?.dispose(); this.round = null; }
-  dispose() { this.dropped(); for (const p of this.parts) p.dispose(); for (const m of [...this.props, this.flies, this.jets]) { m.geometry.dispose(); m.material.dispose(); } }
+  dispose() { this.dropped(); for (const p of this.parts) p.dispose(); for (const m of [...this.props, this.front, this.flies, this.jets]) { m.geometry.dispose(); m.material.dispose(); } }
 }

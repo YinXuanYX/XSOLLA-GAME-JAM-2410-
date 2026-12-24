@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { PerspectiveCamera, Vector3 } from 'three';
+import { DoubleSide, Mesh, MeshBasicMaterial, PerspectiveCamera, Raycaster, Vector3 } from 'three';
 import { FLIGHT } from '../src/core/constants.js';
 import { Pilot } from '../src/game/pilot.js';
 import { Racer, onBeat } from '../src/race/Racer.js';
@@ -9,9 +9,11 @@ import { resolveQuality } from '../src/render/quality.js';
 import { COURSES, COURSE_LIST, RACE_LIST } from '../src/world/courses.js';
 import { Level } from '../src/world/level.js';
 import { OAK, WATER, WILLOW, depthAt, landAt } from '../src/world/maps/house/garden/plan.js';
+import { front } from '../src/world/maps/house/garden/view.js';
 import { Wings } from '../src/world/maps/house/garden/wings.js';
 import { house, stampOf } from '../src/world/maps/house/rooms.js';
 import { MARBLES, PACE } from '../src/world/maps/house/marbles.js';
+import { DOORS, KITCHEN, OPEN, PARLOUR, SEEN, WINDOWS } from '../src/world/maps/house/plan.js';
 import { lineOf } from '../src/world/maps/house/strings.js';
 import '../src/world/maps/looks.js';
 import { readBakes } from '../tools/bakes.mjs';
@@ -209,6 +211,26 @@ test('birds keep clear of you, of the trunks and of the ground', () => {
     }
   }
   assert.ok(seen > 5000, `only ${seen} birds were ever drawn`);
+});
+
+test('nobody looks through the house from the garden', () => {
+  const wall = PARLOUR.min[2], holes = [...WINDOWS, ...OPEN].filter((w) => w.room === 'parlour' && w.at[2] === wall), stand = new Mesh(front(), new MeshBasicMaterial({ side: DoubleSide }));
+  const eye = new Vector3(), way = new Vector3(), look = new Raycaster(), found = new Set();
+  const passes = (x, y, w, h, z) => { const t = (z - eye.z) / way.z; return Math.abs(eye.x + way.x * t - x) < w / 2 && Math.abs(eye.y + way.y * t - y) < h / 2; }, door = ({ x, w, h }, z) => passes(x, h / 2, w, h, z);
+  assert.equal(holes.length, 3);
+  for (let s = 2900; s < track.length; s += 20) {
+    if (level.flown(s, eye).z > wall - 60) continue;
+    for (const { at: [x, y, z], w, h } of holes) for (let i = 0; i < 49; i++) {
+      way.set(x + ((i % 7) / 6 - 0.5) * w * 0.98, y + (Math.floor(i / 7) / 6 - 0.5) * h * 0.98, z).sub(eye).normalize();
+      // The wall is 16 thick, so what comes in at a slant may end at its side.
+      if (!passes(x, y, w, h, z - 16)) continue;
+      const rooms = ['parlour']; if (door(DOORS.arch, PARLOUR.max[2])) rooms.push('kitchen', ...(door(DOORS.kitchen, KITCHEN.max[2]) ? ['hall'] : []));
+      for (const room of rooms) { found.add(room); assert.ok(SEEN.garden.includes(room), `from ${s} m one looks into the ${room}, which is not drawn`); }
+      look.set(eye, way);
+      assert.ok(eye.z > wall - 700 || look.intersectObject(stand).length, `from ${s} m Low shows a gap in the front of the house`);
+    }
+  }
+  assert.deepEqual([...found], ['parlour', 'kitchen', 'hall']);
 });
 
 // ---- what it costs ----
