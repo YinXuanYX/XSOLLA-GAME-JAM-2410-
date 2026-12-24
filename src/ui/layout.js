@@ -71,10 +71,11 @@ export function nearest(ids, layout, w, h, x, y) {
   return best;
 }
 
-// mode: 'solo', 'race' or 'watch'. A race cannot restart, so there Restart holds the emotes and stays even when hidden.
+// mode: 'solo', 'race', 'bare' or 'watch'. A bare race has no items. A race cannot restart, so there Restart holds the emotes and stays even when hidden.
 export function usable(id, { hidden }, mode = 'solo') {
   if (mode === 'watch') return id === 'pause' || id === 'restart';
-  if (mode === 'race') return id === 'restart' || !hidden;
+  if (mode === 'bare' && id === 'item') return false;
+  if (mode === 'race' || mode === 'bare') return id === 'restart' || !hidden;
   return !hidden && !CONTROLS[id].race;
 }
 

@@ -40,10 +40,10 @@ export function castBots(level, count, random) {
 
 // A real Racer flown by a real Pilot. `character` only changes which keys get pressed and when.
 export class Bot {
-  constructor({ level, slot, rivals, character, random }) {
+  constructor({ level, slot, rivals, character, random, items }) {
     this.character = character;
     this.random = random;
-    this.racer = new Racer(level, { slot, rivals, shared: true });
+    this.racer = new Racer(level, { slot, rivals, shared: true, items });
     this.pilot = new Pilot(this.racer, { skill: character.hands, seed: 1 + Math.floor(random() * 1e9) });
     this.effort = character.effort;
     this.rush = 2.5;

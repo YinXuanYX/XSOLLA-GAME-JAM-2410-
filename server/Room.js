@@ -1,5 +1,5 @@
 import { cleanLook } from '../src/net/looks.js';
-import { BOT_LEVELS, CHAT, COLORS, CUP_RACES, MOTION, PHASES, RANDOM_MAP, SEATS, drawMap, mayChat, packMotion, unpackMotion } from '../src/net/protocol.js';
+import { ALLOWS, BOT_LEVELS, CHAT, COLORS, CUP_RACES, MOTION, PHASES, RANDOM_MAP, SEATS, drawMap, mayChat, packMotion, unpackMotion } from '../src/net/protocol.js';
 import { BOT_NAMES, castBots, dressBot } from './bots.js';
 import { Race } from './Race.js';
 
@@ -66,7 +66,7 @@ const PHASE = {
       const cast = castBots(room.bots === 'off' ? 'mixed' : room.bots, racers.filter((r) => r.player.bot).length, room.random);
       room.startAt = now + room.phases.grid.ms;
       room.race = new Race({
-        level: room.levels.get(room.map), startAt: room.startAt, limit: room.phases.race.ms, now, random: room.random,
+        level: room.levels.get(room.map), startAt: room.startAt, limit: room.phases.race.ms, now, random: room.random, items: room.allows.items,
         racers: racers.map(({ id, slot, player }) => ({ id, slot, character: player.bot ? cast.pop() : null })),
         emit: (message) => room.toAll(message), tell: (id, message) => room.send([id], message),
       });
@@ -114,6 +114,8 @@ const HEARD = {
   vote: { in: ['lobby'], run(room, p, { map }) { if (map === null || map === RANDOM_MAP || room.levels.maps.includes(map)) p.vote = map; } },
   ready: { in: ['lobby', 'results'], run(room, p, { on }) { p.ready = on; } },
   option: { run(room, p, { bots }) { if (p === room.host && BOT_LEVELS.includes(bots)) { room.bots = bots; room.crew(); } } },
+  // Only in the lobby, so the rules of a race never change under it.
+  allow: { in: ['lobby'], run(room, p, { what, on }) { if (p === room.host && ALLOWS.includes(what)) room.allows = { ...room.allows, [what]: on }; } },
   start: { in: ['lobby'], run(room, p, _, now) { if (p === room.host && !room.open) room.go('draw', now); } },
   loaded: { run(room, p, { round }) { if (round === room.round) { p.loaded = round; if (room.phase === 'load') p.ready = true; else if (RACING.includes(room.phase)) room.race.resume(p.id); } } },
   gate: { in: RACING, run: (room, p, m, now) => room.race.gate(p.id, m, now) },
@@ -149,6 +151,7 @@ export class Room {
     this.players = new Map();   // people and bots by id, in the order they came
     this.round = 0;
     this.bots = 'mixed';
+    this.allows = Object.fromEntries(ALLOWS.map((what) => [what, true]));
     this.last = null;
     this.lead = undefined;      // the host as of the last word from the room
     this.lines = [];
@@ -309,10 +312,10 @@ export class Room {
   }
 
   state() {
-    const { code, open, phase, round, bots, map, tied, startAt, grid, results, awards } = this;
+    const { code, open, phase, round, bots, allows, map, tied, startAt, grid, results, awards } = this;
     return {
       type: 'room', code, open, host: this.host?.id ?? null, phase, round, endsAt: PHASE[phase].ends(this),
-      cup: { race: this.cup.race, of: CUP_RACES, over: this.cup.over }, bots, maps: this.levels.maps,
+      cup: { race: this.cup.race, of: CUP_RACES, over: this.cup.over }, bots, allows, maps: this.levels.maps,
       players: [...this.players.values()].map(({ id, name, color, look, bot, ready, vote, points, wins, online, racing }) => ({ id, name, color, look, bot, ready, vote, points, wins, online, racing })),
       map, tied, startAt, grid, results, awards,
     };

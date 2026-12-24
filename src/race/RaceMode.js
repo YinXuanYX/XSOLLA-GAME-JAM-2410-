@@ -45,6 +45,7 @@ export class RaceMode {
   // The race owns the frame from the moment its map loads until the podium is over.
   get active() { return this.stage !== null; }
   get flying() { return this.stage === 'grid' || this.stage === 'race'; }
+  get assisted() { return !this.active || this.room?.allows.assist !== false; }
 
   // ---- menus ----
 
@@ -221,9 +222,11 @@ export class RaceMode {
     this.#scene();
     this.quality = null;
     this.relics?.dispose();
-    this.relics = new Relics(level);
-    game.scene.add(this.relics.root);
-    game.pipeline.fx.add(this.relics.fx);
+    this.relics = room.allows.items ? new Relics(level) : null;
+    if (this.relics) {
+      game.scene.add(this.relics.root);
+      game.pipeline.fx.add(this.relics.fx);
+    }
     this.podium.place(level);
     this.podium.root.visible = false;
     this.rivals.seat(room.players, this.id);
@@ -244,7 +247,7 @@ export class RaceMode {
     this.waiting = false;
     const slot = room.grid.indexOf(this.id);
     this.racing = slot >= 0 && Boolean(this.me?.racing);
-    this.racer = new Racer(level, { slot: Math.max(0, slot), rivals: this.rivals.list, human: true, shared: true });
+    this.racer = new Racer(level, { slot: Math.max(0, slot), rivals: this.rivals.list, human: true, shared: true, items: room.allows.items });
     this.ghost = new Racer(level);   // stands in for whoever we watch, so the world reacts to them
     const color = colorOf(this.me);
     game.avatar.setTeam(color);
@@ -736,7 +739,7 @@ export class RaceMode {
     this.rivals.draw(dt, camera, state.level.upAt);
     this.wakes.update();
     const s = this.stage === 'watch' ? this.ghost.s : racer.s;
-    this.relics.update(dt, state.time, s, this.stage === 'watch' ? NONE : racer.relics, Boolean(racer.item));
+    this.relics?.update(dt, state.time, s, this.stage === 'watch' ? NONE : racer.relics, Boolean(racer.item));
     this.itemFx.update(dt, camera.position, [
       { slot: 0, position: this.flying ? drawn : null, ward: racer.ward > 0 },
       ...this.rivals.list.map((r) => ({ slot: r.track, position: r.near ? r.position : null, ward: r.flags & FLAG.ward })),

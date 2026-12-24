@@ -57,7 +57,7 @@ export class Touch {
     this.#nodes.burst.dataset.charges = charges;
   }
 
-  // 'solo', 'race' or 'watch'. It decides which controls are there.
+  // 'solo', 'race', 'bare' or 'watch'. It decides which controls are there.
   setMode(mode) {
     if (mode === this.#mode) return;
     this.#mode = mode;

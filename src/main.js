@@ -824,7 +824,7 @@ function frame(dt) {
   state.time += dt;
   if (state.mode === 'playing' && ui.input === 'touch' && !state.pilot && state.run.state !== 'dead' && !state.overlay) {
     chaseEye();
-    assist(chase, state.run, input.eye, dt, save.settings.touchAssist, calm);
+    assist(chase, state.run, input.eye, dt, race.assisted ? save.settings.touchAssist : 0, calm);
   }
   if (state.mode === 'playing' && !state.pilot && !state.overlay) lookAlong(dt);
   const flown = race.before(dt);

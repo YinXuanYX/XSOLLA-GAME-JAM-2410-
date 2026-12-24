@@ -108,7 +108,8 @@ export class RaceUI {
     this.#watch(null);
     this.#jam(false);
     this.#item(null);
-    this.#host.touch.setMode('race');
+    this.#host.root.dataset.items = this.#room?.allows.items === false ? 'off' : 'on';
+    this.#host.touch.setMode(this.#controls);
     this.hud.start({ course, players, me, length });
     if (['grid', 'race'].includes(this.#room?.phase)) this.#fly();
   }
@@ -166,8 +167,8 @@ export class RaceUI {
     return under ? (this.chat.covers ? this.chat.items : [...under, ...this.chat.items]) : null;
   }
 
-  act(act, { dataset }) {
-    const room = this.#room, me = room?.players.find((p) => p.id === this.#context.me);
+  act(act, node) {
+    const { dataset } = node, room = this.#room, me = room?.players.find((p) => p.id === this.#context.me);
     const { emit } = this.#host;
     switch (act) {
       case 'race-open': return emit('open');
@@ -177,7 +178,10 @@ export class RaceUI {
       case 'race-vote': { const map = dataset.map === RANDOM_MAP ? RANDOM_MAP : Number(dataset.map); return emit('vote', { map: me?.vote === map ? null : map }); }
       case 'race-ready': return emit('ready', { on: !me?.ready });
       case 'race-go': if (this.lobby.turning) return; return lobbyNext(room, this.#context.me).act === 'start' ? emit('start') : emit('ready', { on: !me?.ready });
-      case 'race-bots': return emit('option', { bots: dataset.bots });
+      case 'race-rule': {
+        const { rule } = dataset, level = this.lobby.level(node);
+        return rule === 'bots' ? emit('option', { bots: level }) : emit('allow', { what: rule, on: level === 'on' });
+      }
       case 'race-invite': return this.#invite();
       case 'race-emote': this.#tray(false); return this.#say(Number(dataset.emote));
       case 'race-watch': return emit('watch', { step: Number(dataset.step) });
@@ -297,8 +301,11 @@ export class RaceUI {
     this.chat.reset();
     delete this.#host.root.dataset.room;
     delete this.#host.root.dataset.race;
+    delete this.#host.root.dataset.items;
     this.#host.touch.setMode('solo');
   }
+
+  get #controls() { return this.#room?.allows.items === false ? 'bare' : 'race'; }
 
   #back() {
     this.finder.rest();
@@ -308,7 +315,7 @@ export class RaceUI {
 
   #watch(id) {
     if (id === this.#watched) return;
-    if ((id === null) !== (this.#watched === null)) this.#host.touch.setMode(id === null ? 'race' : 'watch');
+    if ((id === null) !== (this.#watched === null)) this.#host.touch.setMode(id === null ? this.#controls : 'watch');
     this.#watched = id;
     this.#host.root.classList.toggle('is-watching', id !== null);
   }
