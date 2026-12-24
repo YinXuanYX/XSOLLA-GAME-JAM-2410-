@@ -4,7 +4,7 @@ import { MeshBVH } from 'three-mesh-bvh';
 const _ray = new Ray(), _p = new Vector3(), _local = new Vector3(), _n = new Vector3();
 const _hit = { point: new Vector3(), distance: 0, faceIndex: 0 };
 
-// Static level geometry. Prefabs carry one BVH each and are placed many times by matrix.
+// Static level geometry. Prefabs carry one BVH each and are placed many times by matrix. An item that is `off` is not there.
 export class Solids {
   constructor() {
     this.items = [];
@@ -41,6 +41,7 @@ export class Solids {
   raycast(origin, direction, far, out) {
     let best = far, found = null;
     for (const item of this.#near(origin)) {
+      if (item.off) continue;
       const s = item.sphere;
       const tc = _p.subVectors(s.center, origin).dot(direction);
       if (tc < -s.radius || tc - s.radius > best) continue;
@@ -77,6 +78,7 @@ export class Solids {
     for (let pass = 0; pass < 3; pass++) {
       let any = false;
       for (const item of this.#near(position)) {
+        if (item.off) continue;
         const reach = item.sphere.radius + radius;
         if (item.sphere.center.distanceToSquared(position) > reach * reach) continue;
         _local.copy(position).applyMatrix4(item.inverse);
@@ -97,6 +99,7 @@ export class Solids {
   nearest(position, reach) {
     let best = reach;
     for (const item of this.#near(position)) {
+      if (item.off) continue;
       const span = item.sphere.radius + best;
       if (item.sphere.center.distanceToSquared(position) > span * span) continue;
       _local.copy(position).applyMatrix4(item.inverse);

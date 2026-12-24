@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { CAMERA, FLIGHT } from '../core/constants.js';
+import { CAMERA } from '../core/constants.js';
 import { clamp, rng } from '../core/noise.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -110,7 +110,7 @@ export class Pilot {
         this.side = null;
         this.wait = this.reaction * (0.6 + this.random() * 0.5);
       }
-    } else if ((this.wait -= dt) <= 0 && next && next.d < FLIGHT.LANTERN_RANGE - 1) {
+    } else if ((this.wait -= dt) <= 0 && next && next.d < next.l.reach - 1) {
       const angle = d.subVectors(next.l.position, input.eye).normalize().angleTo(input.aim);
       if (angle < 0.13) {
         this.side = next.l.swing ? (this.random() < 0.5 ? 'left' : 'right') : next.l.side;

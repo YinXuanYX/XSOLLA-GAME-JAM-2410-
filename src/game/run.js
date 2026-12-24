@@ -279,24 +279,24 @@ export class Run {
       if (this.clock - (this.used.get(l) ?? -9) < restOf(l) || flight.hooks.left.lantern === l || flight.hooks.right.lantern === l) continue;
       const pos = level.lanternAt(l, this.clock);
       const dist = pos.distanceTo(p);
-      if (dist > FLIGHT.LANTERN_RANGE || dist < FLIGHT.LANTERN_PASS + 2) continue;
-      // A swing hangs inside something big, so it is as easy to point at as it looks.
-      const body = l.swing?.body ?? 0, cone = body ? Math.min(LANTERN_CONE, Math.sqrt(1 - Math.min(0.75, (body + 4) / dist) ** 2)) : LANTERN_CONE;
-      _to.subVectors(pos, eye).normalize();
-      const cos = _to.dot(aim);
-      if (cos < cone) continue;
+      if (dist > l.reach || dist < FLIGHT.LANTERN_PASS + 2) continue;
+      // A swing hangs inside something big, so it is as easy to point at as it looks. The lantern in front of it will do too.
+      const body = l.swing?.body ?? 0, cone = body ? Math.min(LANTERN_CONE, Math.sqrt(1 - Math.min(0.75, (body + 4) / dist) ** 2)) : LANTERN_CONE, lamp = body ? level.lampOf(l, p, _v) : pos;
+      let square = (_to.subVectors(pos, eye).normalize().dot(aim) - cone) / (1 - cone);
+      if (body) square = Math.max(square, (_to.subVectors(lamp, eye).normalize().dot(aim) - LANTERN_CONE) / (1 - LANTERN_CONE));
+      if (square < 0) continue;
       let open = null;
       for (const side of SIDES) {
         const t = this.targets[side];
-        const score = (cos - cone) / (1 - cone) + (l.side === side || l.swing ? 0.30 : 0) - dist * 0.0022;
+        const score = square + (l.side === side || l.swing ? 0.30 : 0) - dist * 0.0022;
         if (score <= t.score) continue;
-        open ??= !level.solids.blocked(p, pos, 4 + body * 1.4);
+        open ??= !level.solids.blocked(p, lamp, 4);
         if (!open) break;
         t.score = score;
         t.kind = 'lantern';
         t.lantern = l;
         t.distance = dist;
-        t.point.copy(pos);
+        t.point.copy(lamp);
         t.normal.set(0, 1, 0);
       }
     }

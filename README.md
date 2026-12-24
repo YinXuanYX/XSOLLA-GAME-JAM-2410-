@@ -35,6 +35,7 @@ On Android the game goes full screen when you start a course. iPhone browsers do
 - Big arrow signs show the way at every bend, built from what each place is made of. Look the wrong way and a small one appears over your head.
 - Hooks reel you straight in. Let go and you keep all your speed.
 - Red and blue lanterns mark the line. Any solid surface also works.
+- One that is both red and blue takes either hook. Hold on and it whirls you round what it hangs on.
 - Hooking a lantern with the matching colour is a Sync. Syncs, gates, motes and near misses build Flow. Flow earns Burst charges.
 - Gates are checkpoints. Falling costs about a second, not the run.
 - You race your own best run as a ghost.
