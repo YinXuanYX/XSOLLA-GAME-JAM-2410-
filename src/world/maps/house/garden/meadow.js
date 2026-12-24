@@ -265,4 +265,3 @@ export class Meadow {
   dispose() { for (const m of [...this.rings, ...this.beds.flatMap((b) => [b.close, b.far])]) m.geometry.dispose(); for (const m of this.materials) m.dispose(); }
 }
 const _way = new THREE.Vector3();
-export { smoothstep };

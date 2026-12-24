@@ -81,7 +81,7 @@ const POND = {
 };
 
 // Pads of water lilies, with a flower on some of them.
-function lilies() {
+export function lilies() {
   const out = { pads: [], blooms: [] }; let k = 0;
   for (const [x, z, n, wide] of [[-1470, -4440, 16, 70], [-1290, -4470, 12, 52], [-1420, -4640, 13, 60], [-1190, -4640, 11, 44], [-1160, -4800, 12, 46], [-1330, -4760, 10, 48], [-1255, -4570, 6, 30]]) for (let i = 0; i < n; i++, k++) { const a = i * 2.4 + k, r = wide * Math.sqrt((i + 0.4) / n), px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, s = 7 + ((k * 7.3) % 7); if (depthAt(px, pz) < 6) continue; (k % 5 === 2 ? out.blooms : out.pads).push([px, pz, s, a]); if (k % 5 === 2) out.pads.push([px + s * 0.9, pz, s * 0.9, a + 1]); }
   return out;
@@ -106,4 +106,3 @@ export class Land {
 
   dispose() { for (const t of [...this.tiles, this.rough]) t.geometry.dispose(); this.water.geometry.dispose(); this.water.material.dispose(); this.earth.dispose(); }
 }
-export { lilies };

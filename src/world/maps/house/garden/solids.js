@@ -1,7 +1,7 @@
 import { BufferGeometry, Float32BufferAttribute } from 'three';
 import { registerPrefab } from '../../../prefabs.js';
 import { Joiner } from '../kit.js';
-import { LAWN, WATER, YARD, depthAt, landAt } from './plan.js';
+import { WATER, YARD, depthAt, landAt } from './plan.js';
 import { THINGS } from './things.js';
 import { skin, trees } from './trees.js';
 
@@ -27,4 +27,3 @@ const thing = (name) => { const k = new Joiner(false); THINGS[name](k); return {
 const PIECES = { hs_lawn: ground, hs_pond: pond, ...Object.fromEntries(['oak', 'willow', 'birch0', 'birch1', 'birch2', 'birch3'].map((name, i) => [`hs_${name}`, () => wood(trees()[i])])), ...Object.fromEntries(Object.keys(THINGS).map((name) => [`hs_${name}`, () => thing(name)])) };
 for (const [name, build] of Object.entries(PIECES)) registerPrefab(name, build);
 export const GARDEN = Object.keys(PIECES);
-export { LAWN };

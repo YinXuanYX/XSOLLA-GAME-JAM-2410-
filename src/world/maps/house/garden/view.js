@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { made } from '../../../../core/made.js';
-import { noise3, rng, smoothstep } from '../../../../core/noise.js';
+import { rng, smoothstep } from '../../../../core/noise.js';
 import { onBeat } from '../../../../race/Racer.js';
 import { Joiner, M, TAU, pose } from '../kit.js';
 import { SPANS_GLSL } from '../lite.js';
@@ -8,7 +8,6 @@ import { shared } from '../material.js';
 import { MOST } from '../stuff.js';
 import { cut } from '../parts.js';
 import { HIGH, PARLOUR } from '../plan.js';
-import { brass, wood } from '../things.js';
 import { Bells } from './bells.js';
 import { Flora, skins } from './flora.js';
 import { Land } from './land.js';
@@ -17,7 +16,7 @@ import { Outlook } from './outlook.js';
 import { drawLeaves, drawSkins, readyPaint } from './paint.js';
 import { BRIDGE, LAWN, OAK, SPRINKLER, WATER, landAt } from './plan.js';
 import { Rays } from './rays.js';
-import { FLYERS, castYard, lit, yard } from './shade.js';
+import { castYard, lit, yard } from './shade.js';
 import { THINGS } from './things.js';
 import { Wings } from './wings.js';
 
@@ -149,4 +148,3 @@ export class Yard {
   dropped() { this.skin?.dispose(); this.sheet?.dispose(); this.shade?.dispose(); this.round?.dispose(); this.round = null; }
   dispose() { this.dropped(); for (const p of this.parts) p.dispose(); for (const m of [...this.props, this.flies, this.jets]) { m.geometry.dispose(); m.material.dispose(); } }
 }
-export { FLYERS, brass, noise3, wood };

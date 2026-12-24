@@ -1,8 +1,8 @@
 import { CatmullRomCurve3 } from 'three';
 import { rng } from '../../../../core/noise.js';
-import { M, TAU, V, pose, rect } from '../kit.js';
+import { M, TAU, V, pose } from '../kit.js';
 import { cup, plate, teapot } from '../kitchen.js';
-import { BLUE, GREEN, IVORY, RED, TEAL, YELLOW, book, brass, wood } from '../things.js';
+import { BLUE, IVORY, RED, YELLOW, book, brass, wood } from '../things.js';
 import { BELLS, BRIDGE, HUT, LAWN, LOG, PICNIC, RING, SPRINKLER, STOOLS, WATER, landAt } from './plan.js';
 
 // What people have left in the garden, and the few things that grow in the shape of furniture. Built with the same kit as
@@ -158,4 +158,3 @@ export function toys(k) {
 }
 
 export const THINGS = { log, hut, bridge, stools, bells, sprinkler, picnic, toys };
-export { GREEN, TEAL, V, rect };

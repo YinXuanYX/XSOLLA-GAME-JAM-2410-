@@ -4,7 +4,7 @@ import { S } from '../course.js';
 import { GROUND, PERCH } from '../plan.js';
 import { STRINGS, lineOf } from '../strings.js';
 import { Swarm, bodies, films, traces } from './insects.js';
-import { BELLS, BRIDGE, HUT, LAWN, LOG, OAK, PICNIC, WATER, depthAt, landAt } from './plan.js';
+import { BRIDGE, HUT, LAWN, LOG, PICNIC, WATER, depthAt, landAt } from './plan.js';
 import { FINCH, Flight, LONG, ROBIN, SPARROW, SWALLOW, TIT, bird, coats, feathered } from './plumage.js';
 import { mouth } from './things.js';
 import { trees } from './trees.js';
@@ -252,4 +252,3 @@ export class Wings {
 }
 // How long a bird that took fright stays in sight, and when it comes back.
 const AWAY = 2.7, BACK = 40;
-export { BELLS, OAK, ROUNDS, TRIPS, seats };

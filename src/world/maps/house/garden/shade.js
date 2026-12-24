@@ -57,7 +57,7 @@ vec3 air(vec3 c, vec3 p) {
 
 const LIE = 384;
 export const logFar = (x, z) => { const [ax, az] = LOG.from, dx = LOG.to[0] - ax, dz = LOG.to[1] - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - ax - t * dx, z - az - t * dz); };
-export const lie = () => made('garden lie', () => {
+const lie = () => made('garden lie', () => {
   const data = new Float32Array(LIE * LIE * 4), p = { x: 0, y: 0, z: 0 };
   for (let j = 0; j < LIE; j++) for (let i = 0; i < LIE; i++) {
     const x = x0 + ((i + 0.5) / LIE) * SPAN.x, z = z0 + ((j + 0.5) / LIE) * SPAN.z, k = (j * LIE + i) * 4, y = landAt(x, z), deep = depthAt(x, z);

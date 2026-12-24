@@ -7,7 +7,7 @@ import { mouth } from './things.js';
 // The bellflowers along the border. Each hangs from the tip of its stem and swings when somebody flies through it, and the
 // small ones on the same stem tremble with it.
 const TAU = Math.PI * 2, CUP = 0, CROWN = 1, HEART = 2;
-export const TIPS = BELLS.map(([x, z], i) => [x, mouth(i)[1] + 25.6, z]);
+const TIPS = BELLS.map(([x, z], i) => [x, mouth(i)[1] + 25.6, z]);
 
 function shape(full) {
   const pos = [], nor = [], own = [], index = [], n = full ? 30 : 15, some = (list) => (full ? list : list.filter((_, i) => i % 2 === 0 || i === list.length - 1)), a = new THREE.Vector3(), b = new THREE.Vector3(), q = new THREE.Vector3();

@@ -1,6 +1,6 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { FOOT, GROUND, PARLOUR, STEP, UP, WELL } from './plan.js';
-import { BRIDGE, LAWN, LOG, OAK, landAt, round } from './garden/plan.js';
+import { BRIDGE, LAWN, LOG, landAt, round } from './garden/plan.js';
 import { trees } from './garden/trees.js';
 import { track } from './route.js';
 

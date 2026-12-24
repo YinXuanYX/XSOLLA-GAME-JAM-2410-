@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import { noise3, rng, smoothstep } from '../../../../core/noise.js';
 import { track } from '../route.js';
 import { STRINGS, lineOf } from '../strings.js';
-import { BIRCHES, HUT, LAWN, LOG, OAK, WATER, WILLOW, landAt } from './plan.js';
+import { BIRCHES, HUT, LOG, OAK, WATER, WILLOW, landAt } from './plan.js';
 
 // How the trees grow. Each is a list of limbs, thick ones first, and of places where leaves sit. What people bump into and
 // what they see are both made from it, so they always agree. Nothing grows into the way through.
@@ -137,7 +137,6 @@ function birch(plan, i) {
 
 let grown = null;
 export const trees = () => (grown ??= [oak(), willow(), ...BIRCHES.map(birch)]);
-export { LAWN };
 
 // A round skin along a limb. `sides` corners a ring, `reach` skips points closer together than that.
 export function skin(points, radii, sides, out) {

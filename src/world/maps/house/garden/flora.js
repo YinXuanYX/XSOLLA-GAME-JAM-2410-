@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { made } from '../../../../core/made.js';
 import { noise3, rng } from '../../../../core/noise.js';
 import { CELL, SKIN } from './paint.js';
-import { LAWN, OAK, YARD, landAt } from './plan.js';
+import { LAWN, YARD, landAt } from './plan.js';
 import { lit } from './shade.js';
 import { trees } from './trees.js';
 
@@ -212,4 +212,3 @@ export class Flora {
 
   dispose() { for (const m of this.materials) m.dispose(); for (const o of this.root.children) o.geometry.dispose(); for (const m of this.wood) { m.userData.full?.dispose(); m.userData.plain.dispose(); } }
 }
-export { OAK };
