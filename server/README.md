@@ -172,9 +172,9 @@ node tools/load.mjs --rooms 6 --people 4 --seconds 60
 
 Six rooms of four people with bots, all racing: about 7% of one core and 170 MB at most (i5-13500HX, Node 25). Each player receives 6 KB a second.
 
-Accounts add about 3 MB when the server starts. Flights are checked in a thread of their own (`Checker.js`), which starts with the first one and costs about 20 MB. On the live server a flight in Stormchase takes 0.13 to 0.16 s to check, because its course is built first. The races go on meanwhile: they are held up for 3 ms at most, where they used to stand still for all of it. Writing down a ranked race takes less than 1 ms, and reading somebody's history or a ranked leaderboard about 1 ms.
+Accounts add about 3 MB when the server starts. Flights are checked in a thread of their own (`Checker.js`), which starts with the first one and then keeps about 80 MB. On the live server a flight in Stormchase takes 0.13 to 0.16 s to check, because its course is built first. The races go on meanwhile: they are held up for a few milliseconds, where they used to stand still for all of it. Writing down a ranked race takes less than 1 ms, and reading somebody's history or a ranked leaderboard about 1 ms.
 
-Building the maps is what takes memory. With ten race maps the whole server peaks at 278 MB, with a flight checked on all eleven maps or without accounts alike (Windows, Node 25, the flags of the unit). `MemoryHigh` in the unit is 500 MB, and Linux slows the server down above that, long before `MemoryMax` stops it at 650 MB. After a release with a new map look at `systemctl show soar-race -p MemoryPeak`.
+Building the maps is what takes memory. With twelve race maps the live server holds 271 MB, and 355 MB once flights are being checked. `MemoryHigh` in the unit is 500 MB, and Linux slows the server down above that, long before `MemoryMax` stops it at 650 MB. After a release with a new map look at `systemctl show soar-race -p MemoryPeak`.
 
 ## Limits
 
