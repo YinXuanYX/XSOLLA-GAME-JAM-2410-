@@ -98,7 +98,7 @@ const RUN = {
     const http = createServer(), evil = new WebSocketServer({ server: http });
     evil.on('connection', (ws, req) => { say('the stranger got a caller from', req.headers.origin); ws.on('message', (d) => { const m = JSON.parse(d); if (m.type !== 'hello') return; say('and their token field', typeof m.token);
       ws.send(JSON.stringify({ type: 'welcome', id: 1, token: 'x', v: VERSION }));
-      ws.send(JSON.stringify({ type: 'room', code: 'KITE', open: false, host: 1, phase: 'lobby', round: 0, endsAt: null, cup: { race: 1, of: 4, over: false }, bots: 'off', maps: [5], map: null, tied: null, startAt: null, grid: [], results: [], players: [{ id: '"><img src=x onerror="window.pwned=document.domain">', name: 'a', color: 1, bot: false, ready: false, vote: null, points: 0, wins: 0, online: true, racing: false }] }));
+      ws.send(JSON.stringify({ type: 'room', code: 'KITE', open: false, host: 1, phase: 'lobby', round: 0, endsAt: null, cup: { race: 1, of: 4, over: false }, bots: 'off', allows: { items: true, assist: true }, maps: [5], map: null, tied: null, startAt: null, grid: [], results: [], players: [{ id: '"><img src=x onerror="window.pwned=document.domain">', name: 'a', color: 1, bot: false, ready: false, vote: null, points: 0, wins: 0, online: true, racing: false }] }));
       ws.send(JSON.stringify({ type: 'chat', lines: [{ n: 1, id: '"><img src=x onerror="window.pwned=2">', name: '<img src=x onerror="window.pwned=3">', color: '"><img src=x onerror="window.pwned=4">', text: '<img src=x onerror="window.pwned=5">' }] })); }); });
     await new Promise((d) => http.listen(8823, d));
     const r = await rig(), page = await r.open({ auto: '', query: '&room=KITE', url: 'ws://127.0.0.1:8823/' });

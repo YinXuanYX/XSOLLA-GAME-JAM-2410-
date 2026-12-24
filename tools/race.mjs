@@ -1,6 +1,7 @@
 // Plays real races in real browsers against the race server of the dev site.
 // npx vite --port 3105 --strictPort
 // node tools/race.mjs [--people 3] [--races 1] [--map 5] [--url http://localhost:3105/] [--shots dir] [--every 8] [--quality low]
+// --bare has the host switch power-ups and aim assist off first, and checks that nobody gets either.
 // --trouble also cuts a connection mid race, sends in a latecomer, and makes someone quit.
 // Every page is flown by a bot (?auto) and everyone writes in the chat before, during and after each race. The run fails on any
 // page error, a stuck phase, browsers that disagree about the result, or a chat line that someone misses or sees twice.
@@ -107,6 +108,11 @@ try {
   const { code } = await until('a room', () => look(host), 10000);
   for (const page of guests) await page.evaluate((c) => game.race.enter(c), code);
   await until('everyone in the room', async () => (await Promise.all(pages.map((page) => page.evaluate(() => game.race.me && game.race.room.players.filter((p) => !p.bot).length)))).every((n) => n === people), 10000);
+  const bare = process.argv.includes('--bare');
+  if (bare) {
+    for (const rule of ['items', 'assist']) await host.click(`.rule[data-rule="${rule}"] [data-level="off"]`);
+    await until('everyone to hear the new rules', async () => (await Promise.all(pages.map((page) => page.evaluate(() => { const { items, assist } = game.race.room.allows; return !items && !assist; })))).every(Boolean), 5000);
+  }
   let shot = 0;
   for (let n = 0; n < races; n++) {
     await until('the lobby', async () => (await look(host)).phase === 'lobby', 40000);
@@ -126,9 +132,14 @@ try {
       return test(now);
     }, 200000);
     await follow('everyone to fly', async () => (await Promise.all(pages.map(look))).every((v) => v.stage === 'race'));
+    if (bare) for (const page of pages) {
+      const has = await page.evaluate(() => ({ relics: Boolean(game.race.relics), assisted: game.race.assisted, slot: document.querySelector('.held').checkVisibility() }));
+      if (has.relics || has.assisted || has.slot) problems.push(`a bare race still has ${JSON.stringify(has)}`);
+    }
     await chat(pages, `in race ${n + 1}`);
     if (n === 0 && process.argv.includes('--trouble')) await trouble(pages);
     await follow('the results', (now) => now.phase === 'results' && now.round >= round);
+    if (bare && (await Promise.all(pages.map((page) => page.evaluate(() => game.race.racer.relics.some(Boolean) || Boolean(game.race.racer.item))))).some(Boolean)) problems.push('someone took a relic in a bare race');
     await chat(pages, `after race ${n + 1}`);
     await sleep(2500);
     if (shots) await host.screenshot({ path: `${shots}/${String(shot++).padStart(2, '0')}_results.png` });

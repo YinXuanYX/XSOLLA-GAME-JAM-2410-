@@ -223,6 +223,36 @@ test('only the host sets the bots, and an open room cannot be started early', ()
   assert.equal(t.room.phase, 'lobby');
 });
 
+test('only the host switches power-ups and aim assist, only in the lobby, and it stays for the next race', () => {
+  const t = table({ people: [1, 2] });
+  assert.deepEqual(t.state.allows, { items: true, assist: true });
+  t.say(2, 'allow', { what: 'items', on: false });
+  assert.equal(t.state.allows.items, true, 'a guest changes nothing');
+  t.say(1, 'allow', { what: 'assist', on: false });
+  assert.deepEqual(t.heard(2, 'room').at(-1).allows, { items: true, assist: false }, 'everyone is told');
+  t.race();
+  t.say(1, 'allow', { what: 'items', on: false });
+  assert.deepEqual(t.state.allows, { items: true, assist: false }, 'not under a race');
+  t.until('lobby');
+  assert.deepEqual(t.state.allows, { items: true, assist: false });
+});
+
+test('without power-ups no relic holds anything, for people or bots', () => {
+  for (const on of [true, false]) {
+    const t = table({ people: [1], seed: 4 });
+    t.say(1, 'allow', { what: 'items', on });
+    t.race();
+    const { race } = t.room, picked = new Set();
+    t.pass(2000);
+    t.at(1, 250);
+    t.say(1, 'grab', { index: 0 });
+    assert.equal(Boolean(t.heard(1, 'item').at(-1).kind), on);
+    for (let i = 0; i < 600; i++) { t.pass(50); for (const e of race.list) if (e.bot?.racer.item || e.bot?.racer.relics.some(Boolean)) picked.add(e.id); }
+    assert.equal(picked.size > 0, on, `${picked.size} bots took a relic`);
+    assert.equal(t.heard(1, 'used').length > 0, on);
+  }
+});
+
 test('the one who has been here longest is host', () => {
   const t = table({ people: [4, 2, 9] });
   assert.equal(t.state.host, 4);

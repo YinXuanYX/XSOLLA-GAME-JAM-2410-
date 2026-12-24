@@ -251,6 +251,7 @@
 
 .soar-ui .watching { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 1.8rem); display: none; align-items: center; gap: 1.6rem; transform: translateX(-50%); }
 .soar-ui.is-watching .watching { display: flex; }
+.soar-ui[data-items="off"] .held { display: none; }
 .soar-ui.is-watching :is(.held, .states, .reticle, .lock, .flow, .speed) { display: none; }
 .soar-ui .watching::before { content: ""; position: absolute; inset: -3rem -9rem -5rem; z-index: -1; background: radial-gradient(closest-side, rgb(var(--ink) / .6), rgb(var(--ink) / .4) 50%, transparent); }
 .soar-ui .watching p { min-width: 12rem; text-align: center; font: italic 700 2.6rem/1 var(--face); }
@@ -431,7 +432,9 @@
 /* The HUD fits around the touch controls, which are sized in px, so it is too. */
 .soar-ui[data-input="touch"] {
   & :is(.map, .door, .slab, .swatch, .emotes button):active { opacity: .75; }
-  & .bots button { min-width: 44px; min-height: 44px; padding: 0 .5rem; text-align: center; }
+  & .rule { height: 44px; }
+  & .rule button { min-width: 44px; min-height: 44px; padding: 0 .5rem; text-align: center; }
+  & .rule button span { width: max-content; margin: 0 auto; }
   & .lobby-settings span { display: none; }
   & .lobby-settings { min-width: 44px; justify-content: flex-end; }
   & .lobby-settings .icon { width: 1.9rem; height: 1.9rem; }

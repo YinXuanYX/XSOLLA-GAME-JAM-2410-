@@ -48,7 +48,7 @@ const tap = async (selector) => {
 
 // Walks everywhere the arrow keys lead from here and returns the buttons on screen they never get to.
 const unreached = () => page.evaluate(() => {
-  const act = (n) => [n.dataset.act ?? n.name, n.dataset.map ?? n.dataset.bots ?? n.dataset.emote ?? ''].join(' ').trim(), seen = new Set([document.activeElement]), lost = [];
+  const act = (n) => [n.dataset.act ?? n.name, n.dataset.map ?? (n.dataset.rule && `${n.dataset.rule} ${n.dataset.level}`) ?? n.dataset.emote ?? ''].join(' ').trim(), seen = new Set([document.activeElement]), lost = [];
   for (const from of seen) for (const code of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) {
     from.focus();
     from.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true }));
@@ -189,7 +189,10 @@ async function keys() {
   check('the host has one button, and it starts the race', now.buttons.join() === 'Start race' && now.says === 'Waiting for Juno', now);
   walk = await unreached();
   check('arrows reach every button the host has', walk.count > 16 && !walk.missed.length && !walk.lost.length, walk);
-  await page.evaluate(() => { document.querySelector('[data-bots="hard"]').focus(); preview.room.host = 1; preview.send(); });
+  await page.evaluate(() => { for (const at of ['items', 'assist', 'items']) document.querySelector(`[data-rule="${at}"] [aria-checked="false"]`).click(); });
+  const allowed = await reports('allow');
+  check('the host switches power-ups and aim assist', JSON.stringify(allowed) === JSON.stringify([{ what: 'items', on: false }, { what: 'assist', on: false }, { what: 'items', on: true }]), allowed);
+  await page.evaluate(() => { document.querySelector('[data-rule="bots"] [data-level="hard"]').focus(); preview.room.host = 1; preview.send(); });
   await wait(60);
   check('losing the host seat does not lose the focus', (await focused()).shown && (await focused()).marked, await focused());
   check('and the button turns into the one of a guest', (await lobby()).buttons.join() === 'Ready up');
@@ -340,6 +343,14 @@ async function touch() {
     check(`the item button is there on ${where}`, boxes.names.includes('item'));
     await tap('.touch [data-control="item"]');
     check(`it reports a press on ${where}`, (await reports('press')).includes('item'));
+    await open('screen=race&at=30&bare', size, true);
+    check(`without power-ups there is no item button on ${where}`, !(await seen('.touch [data-control="item"]')) && await seen('.touch [data-control="burst"]'));
+    await open('screen=lobby&private&host&hold', size, true);
+    for (const on of [false, true]) {
+      await tap(where.startsWith('tablet') ? '.rule[data-rule="assist"] [aria-checked="false"]' : '.rule[data-rule="assist"] [aria-checked="true"]');
+      check(`a tap turns aim assist ${on ? 'on' : 'off'} on ${where}`, (await reports('allow')).at(-1)?.on === on && await text('.rule[data-rule="assist"] b') === (on ? 'On' : 'Off') || where.startsWith('tablet') && (await reports('allow')).at(-1)?.on === on, await reports('allow'));
+    }
+    await open('screen=race&at=30', size, true);
     await tap('.touch [data-control="restart"]');
     check(`the emote button opens the tray on ${where}`, await seen('.tray') && !(await reports('press')).includes('restart'));
     const tray = await page.evaluate(() => [...document.querySelectorAll('.tray button')].every((b) => { const r = b.getBoundingClientRect(); return r.width >= 44 && r.height >= 44 && r.left >= 0 && r.right <= innerWidth; }));

@@ -6,14 +6,14 @@ import { chip, mapPicture, tick } from './art.js';
 import { cupTicks } from './Lobby.js';
 import { REEL_CARDS, plural, reelAt, reelStart, tally, voteChoices } from './logic.js';
 
-// One thing to know per race, in the order a new player needs them.
+// One thing to know per race, in the order a new player needs them. Those marked `items` only matter with power-ups on.
 const TIPS = [
   ['Hook a rival', 'Point at a racer ahead and hook them. You reel in and sling past.'],
   ['Perfect start', 'Hook right on GO for a flying start.'],
   ['Slipstream', 'Fly behind someone. Their wake fills your Flow.'],
-  ['Relics', `Fly through one to get an item, then <span data-on="mouse">press ${keycap('C')}</span><span data-on="touch">tap the item button</span> to use it.`],
-  ['Ward', `${ITEMS.ward.line}. Keep one for the last stretch.`],
-  ['Falling behind', 'The further back you are, the better your relics.'],
+  ['Relics', `Fly through one to get an item, then <span data-on="mouse">press ${keycap('C')}</span><span data-on="touch">tap the item button</span> to use it.`, 'items'],
+  ['Ward', `${ITEMS.ward.line}. Keep one for the last stretch.`, 'items'],
+  ['Falling behind', 'The further back you are, the better your relics.', 'items'],
 ];
 const HALF = 2; // cards drawn past each end of the reel, so it never runs dry
 
@@ -62,7 +62,7 @@ export class Stage {
       this.$('.loaders').textContent = '';
       this.$('.stage-pic').innerHTML = mapPicture(course);
       this.$('.cup-ticks').innerHTML = cupTicks(room.cup);
-      const [title, line] = TIPS[(Math.max(1, room.round) - 1) % TIPS.length];
+      const tips = TIPS.filter(([, , needs]) => !needs || room.allows[needs]), [title, line] = tips[(Math.max(1, room.round) - 1) % tips.length];
       this.$('.tip b').textContent = title;
       this.$('.tip p').innerHTML = line;
       this.$('.stage-line').textContent = course?.tagline ?? '';

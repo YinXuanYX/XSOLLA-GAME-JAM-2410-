@@ -2,7 +2,7 @@
 // Control messages are JSON with a `type`. Motion is binary. Every clock is server time in milliseconds.
 
 // Goes up whenever an open page could no longer keep up: a new message, a new rule or a new map.
-export const VERSION = 9;
+export const VERSION = 10;
 export const PATH = '/race';
 export const SEATS = 8;
 export const TICK_HZ = 20;
@@ -37,6 +37,8 @@ export const CUP_RACES = 4;
 // One extra point each, for things that are not about coming first.
 export const AWARDS = { hits: 'Sharpshooter', climb: 'Comeback', photo: 'Photo finish' };
 export const BOT_LEVELS = ['off', 'easy', 'mixed', 'hard'];
+// What the host may switch off for the whole room. Aim assist itself is each player's own setting.
+export const ALLOWS = ['items', 'assist'];
 export const RANDOM_MAP = 'random';
 
 export function drawMap(leaders, maps, last, pick) {

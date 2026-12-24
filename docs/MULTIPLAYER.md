@@ -75,6 +75,7 @@ Flight constants stay frozen. Everything above works through Flow, wind, boosts 
 - Grid: random for the first race, then the points leader starts last. It is drawn when `load` begins, because the game builds the map around its own slot.
 - A cup ends after `CUP_RACES`. Its last results phase has `cup.over: true` and then points and wins go back to zero.
 - A host whose connection dropped is passed over until they are back. `bots` changed during a race counts from the next lobby.
+- The host can switch off power-ups and aim assist for the whole room. Without power-ups there are no relics, for people and bots. With aim assist off the page ignores each player's own setting for touch, which the server cannot check. Both only change in the lobby and stay until the host changes them again.
 - `quick` picks the fullest open room in `lobby` or `results`, or opens one. In an open room it does nothing.
 - A name or colour that cannot be had is not an error. The room shows what you got: no two people share a colour, and an empty name keeps the old one.
 - Someone who does nothing for 15 minutes is taken out with `gone: closed`.
@@ -129,6 +130,7 @@ Flight constants stay frozen. Everything above works through Flow, wind, boosts 
 | `vote` | `map` (a map id or `RANDOM_MAP`) or `null` |
 | `ready` | `on` |
 | `option` | `bots`, one of `BOT_LEVELS`. Host only |
+| `allow` | `what`, one of `ALLOWS` (`items`, `assist`), and `on`. Host only, in the lobby |
 | `start` | Host only, private rooms |
 | `loaded` | `round` |
 | `gate` | `index`, `t` seconds since `startAt` |
@@ -165,6 +167,7 @@ room = {
   type: 'room', code: 'KITE', open: true, host: 2, phase: 'lobby', round: 3, // round goes up when `draw` begins, 0 before the first
   endsAt: 1766400000000 | null,          // server time the phase ends, null when untimed
   cup: { race: 2, of: 4, over: false }, bots: 'mixed',
+  allows: { items: true, assist: true },  // what the host has left on
   maps: [5, 6, 7, 8, 9, 10, 11, 1, 2, 3],              // playable map ids that can be voted for (clients also show RANDOM_MAP)
   players: [{ id, name, color, look, bot, ready, vote, points, wins, online, racing }], // vote: null, a map id, or RANDOM_MAP. racing: has a place in this race, set from `draw` on.
                                          // ready: in `load` it means the map is built. Bots are always ready
@@ -217,7 +220,7 @@ onRace(action, data)
 // 'open'                the title's Custom lobby was pressed. The game answers with ui.race.home(...)
 // 'close'               back to the title from home
 // 'quick' 'create' 'join' { code }   'leave'
-// 'profile' { name, color }   'vote' { map }   'ready' { on }   'option' { bots }   'start'
+// 'profile' { name, color }   'vote' { map }   'ready' { on }   'option' { bots }   'allow' { what, on }   'start'
 // 'emote' { index }   'watch' { step }   step is -1 or 1, who to follow while watching
 // 'chat' { text }       a cleaned line that is within the limit
 ```

@@ -28,6 +28,15 @@ const openSeat = '<li class="seat is-free"><i class="chip"></i><span class="seat
 const TURN_MS = 1500;
 const title = (word) => word[0].toUpperCase() + word.slice(1);
 
+// What the host decides for the room. Everyone else reads it.
+const RULES = [
+  { rule: 'bots', label: 'Bots', levels: BOT_LEVELS, of: (room) => room.bots },
+  { rule: 'items', label: 'Power-ups', levels: ['off', 'on'], of: (room) => (room.allows.items ? 'on' : 'off') },
+  { rule: 'assist', label: 'Aim assist', levels: ['off', 'on'], of: (room) => (room.allows.assist ? 'on' : 'off') },
+];
+const ruleHtml = ({ rule, label, levels }) => `<div class="rule" role="radiogroup" aria-label="${label}" data-rule="${rule}"><span>${label}</span><b></b>${levels.map((level) =>
+  `<button role="radio" data-act="race-rule" data-rule="${rule}" data-level="${level}"><span>${title(level)}</span></button>`).join('')}</div>`;
+
 // Who is here on the left, what comes next in the middle, the chat on the right. Below them one line says what the
 // lobby waits for, beside the one button that moves it along.
 export class Lobby {
@@ -54,8 +63,7 @@ export class Lobby {
       <section class="lobby-who" aria-label="Players">
         <header class="col-head"><h3>Players</h3><span class="who-count"></span><small class="who-points">Points</small><small class="who-ready">Ready</small></header>
         <ol class="seats">${openSeat.repeat(SEATS)}</ol>
-        <div class="bots" role="radiogroup" aria-label="Bots"><span>Bots</span><b class="bots-now"></b>${BOT_LEVELS.map((level) =>
-          `<button role="radio" data-act="race-bots" data-bots="${level}"><span>${title(level)}</span></button>`).join('')}</div>
+        <div class="rules">${RULES.map(ruleHtml).join('')}</div>
       </section>
       <section class="lobby-what" aria-label="Maps">
         <header class="col-head"><h3>Vote for a map</h3><small>Most votes wins</small><p class="cup"><span class="cup-ticks"></span><span class="cup-text"></span></p></header>
@@ -81,7 +89,6 @@ export class Lobby {
       code: text('.room-code b'),
       invite: text('[data-act="race-invite"] span'),
       count: text('.who-count'),
-      bots: text('.bots-now'),
       go: text('.slab > span'),
     };
   }
@@ -116,14 +123,23 @@ export class Lobby {
     slab.setAttribute('aria-pressed', next.on);
     this.set.cup(`${room.cup.race}/${room.cup.of}`);
     this.set.code(room.code);
-    this.set.bots(title(room.bots));
     this.#paintSeats(room, me);
     this.#paintVotes(room, me);
-    for (const button of this.el.querySelectorAll('[data-bots]')) {
-      button.setAttribute('aria-checked', button.dataset.bots === room.bots);
-      button.hidden = !host;
+    for (const { rule, of } of RULES) {
+      const row = this.$(`.rule[data-rule="${rule}"]`), now = of(room);
+      row.querySelector('b').textContent = title(now);
+      for (const button of row.querySelectorAll('button')) {
+        button.setAttribute('aria-checked', button.dataset.level === now);
+        button.hidden = !host;
+      }
     }
     this.#fresh = false;
+  }
+
+  // The level a press asks for. A phone has room for the current one only, and there a press goes on to the next.
+  level({ dataset, parentNode }) {
+    const all = [...parentNode.querySelectorAll('button')], shown = all.filter((b) => b.getClientRects().length);
+    return shown.length > 1 ? dataset.level : all[(all.findIndex((b) => b.dataset.level === dataset.level) + 1) % all.length].dataset.level;
   }
 
   // Whether the button has just come to mean something else, because the host left. A press now was meant for the old one.

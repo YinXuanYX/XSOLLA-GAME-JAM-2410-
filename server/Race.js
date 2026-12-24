@@ -26,8 +26,9 @@ const RESENT = 5;                // seconds a returning player has to report wha
 // `emit(message)` goes to everyone, `tell(id, message)` to one person.
 export class Race {
   // racers: [{ id, slot, character }]. A racer without a character is a person. limit: the longest race in ms.
-  constructor({ level, racers, startAt, limit, now, random, emit, tell }) {
-    Object.assign(this, { level, startAt, limit, random, emit, tell });
+  // items: whether relics hold anything. Without them nobody can pick one up.
+  constructor({ level, racers, startAt, limit, now, random, emit, tell, items = true }) {
+    Object.assign(this, { level, startAt, limit, random, emit, tell, items });
     this.tick = Math.ceil((now - startAt) / 1000 / DT);
     this.length = level.track.length;
     this.least = quickest(level);
@@ -42,7 +43,7 @@ export class Race {
     this.callEnds = Infinity;  // server time of the last call, fixed by the first one home
     this.homeAt = -Infinity;
     for (const e of this.list) {
-      if (e.character) e.bot = new Bot({ level, slot: e.slot, rivals: this.list.filter((o) => o !== e).map((o) => o.body), character: e.character, random });
+      if (e.character) e.bot = new Bot({ level, slot: e.slot, rivals: this.list.filter((o) => o !== e).map((o) => o.body), character: e.character, random, items });
     }
   }
 
@@ -172,7 +173,7 @@ export class Race {
   grab(id, { index }, now) {
     const e = this.#flying(id), relic = this.level.relics[index];
     const flown = e?.snap ? Math.max(0, (now - this.startAt - e.snap.t) / 1000) * TOP_SPEED : 0;
-    if (!e || !relic || e.item || e.taken.has(index) || relic.s < e.s - RELIC_NEAR || relic.s > e.s + flown + RELIC_NEAR) return this.tell(id, { type: 'item', kind: null });
+    if (!this.items || !e || !relic || e.item || e.taken.has(index) || relic.s < e.s - RELIC_NEAR || relic.s > e.s + flown + RELIC_NEAR) return this.tell(id, { type: 'item', kind: null });
     this.tell(id, { type: 'item', kind: this.#roll(e, index) });
   }
 

@@ -1,5 +1,5 @@
 import { cleanLook } from '../src/net/looks.js';
-import { BOT_LEVELS, COLORS, EMOTES, ITEMS, RANDOM_MAP, cleanChat, cleanCode, cleanName } from '../src/net/protocol.js';
+import { ALLOWS, BOT_LEVELS, COLORS, EMOTES, ITEMS, RANDOM_MAP, cleanChat, cleanCode, cleanName } from '../src/net/protocol.js';
 
 // Each field turns raw JSON into a value the server trusts, or undefined to refuse the message.
 const whole = (lo, hi) => (v) => (Number.isInteger(v) && v >= lo && v <= hi ? v : undefined);
@@ -20,6 +20,7 @@ const FIELDS = new Map(Object.entries({
   vote: { map: (v) => (v === null || v === RANDOM_MAP ? v : whole(0, 1e6)(v)) },
   ready: { on: flag },
   option: { bots: oneOf(BOT_LEVELS) },
+  allow: { what: oneOf(ALLOWS), on: flag },
   loaded: { round: whole(0, 1e9) },
   gate: { index: whole(0, 255), t: seconds },
   finish: { t: seconds },

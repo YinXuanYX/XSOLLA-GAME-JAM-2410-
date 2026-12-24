@@ -50,13 +50,15 @@ const HAND = { thick: 2.6, keep: 0.8, bat: 24, rest: 1.2 };
 export class Racer extends Run {
   // rivals: [{ id, position: Vector3, velocity: Vector3, s, out }], kept up to date by the owner.
   // `solo` flies the map alone: no grid and no signal, the clock starts with the first hook like on any other course.
-  constructor(level, { rivals = [], slot = 0, human = false, solo = false, shared = false } = {}) {
+  // `items` false leaves the relics alone.
+  constructor(level, { rivals = [], slot = 0, human = false, solo = false, shared = false, items = true } = {}) {
     super(level);
     this.rivals = rivals;
     this.slot = slot;
     this.human = human;
     this.solo = solo;
     this.shared = shared;
+    this.items = items;
     this.restart();
   }
 
@@ -353,7 +355,7 @@ export class Racer extends Run {
   }
 
   #collect() {
-    if (this.item) return;
+    if (!this.items || this.item) return;
     this.level.relics.forEach((r, i) => {
       if (this.relics[i] || Math.abs(r.s - this.s) > 30) return;
       if (r.position.distanceToSquared(this.flight.position) > RELIC_REACH * RELIC_REACH) return;

@@ -146,6 +146,15 @@ test('a relic fills the empty slot once and Gale makes you faster', () => {
   assert.equal(run.item, null);
 });
 
+test('with power-ups off a racer flies right through a relic', () => {
+  const run = new Racer(level, { items: false }), relic = level.relics[1];
+  run.begin();
+  run.flight.reset(relic.position.clone().add(new Vector3(0, 0, 4)), new Vector3(0, 0, -60));
+  run.s = relic.s - 4;
+  assert.ok(!steps(run, idle(), 4).some((e) => e.type === 'relic'));
+  assert.equal(run.item, null);
+});
+
 test('flying in a wake builds Flow without touching speed', () => {
   const rival = rivalAt(0, 14, -120), run = flying([rival]), alone = flying();
   for (let i = 0; i < 120; i++) {
