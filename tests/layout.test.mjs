@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { CONTROLS, PRESETS, SIZE, anchor, hit, normalise, orientationOf, resolve } from '../src/ui/layout.js';
+import { COURSE_LIST } from '../src/world/courses.js';
 
 const SCREENS = [[667, 320], [750, 369], [844, 340], [915, 412], [1180, 820], [360, 616], [390, 660], [390, 763], [820, 1180]];
 const IDS = Object.keys(CONTROLS), BUTTONS = IDS.filter((id) => !CONTROLS[id].readout);
@@ -117,4 +119,10 @@ test('a watcher keeps only pause and emotes, and emotes stay in a race when Rest
 test('the smallest button still takes a fingertip', () => {
   const layout = normalise({ landscape: { pause: { x: 300, y: 180, size: SIZE.min } } }).landscape;
   assert.equal(hit(layout, 750, 369, 320, 180), 'pause');
+});
+
+test('the course select holds every course in two rows', () => {
+  const css = readFileSync(new URL('../src/ui/ui.css', import.meta.url), 'utf8'), n = COURSE_LIST.length;
+  const [, , columns] = [...css.matchAll(/\.courses:has\(\.course:nth-child\((\d+)\)\) \{\s*grid-template-columns: repeat\((\d+),/g)].filter(([, from]) => n >= from).at(-1);
+  assert.ok(n <= 2 * columns, `${n} courses need a third row, which pushes the first under the logo. Give the grid in ui.css another column`);
 });

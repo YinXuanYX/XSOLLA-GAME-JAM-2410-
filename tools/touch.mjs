@@ -21,6 +21,7 @@ if (out) mkdirSync(out, { recursive: true });
 const PHONES = {
   phone: { width: 844, height: 390, insets: { left: 47, right: 47, bottom: 21, top: 0 } },
   short: { width: 667, height: 320 },
+  bars: { width: 806, height: 271 },   // on its side, with the bars of Chrome in view
   tall: { width: 390, height: 844, insets: { left: 0, right: 0, bottom: 34, top: 47 } },
   small: { width: 360, height: 616 },
   tablet: { width: 1180, height: 820 },
@@ -78,7 +79,8 @@ async function reload(page) {
 const shot = async (page, name) => { if (out) await page.screenshot({ path: join(out, `${page.where}-${name}.png`) }); };
 const close = (page) => (android ? null : page.browser().close());
 const mode = (page) => page.evaluate(() => game.state.mode);
-const until = (page, fn, ...a) => page.waitForFunction(fn, { timeout: 8000 }, ...a).then(() => true, () => false);
+// Stormchase takes 9 s to open in a browser that has never seen it.
+const until = (page, fn, ...a) => page.waitForFunction(fn, { timeout: 25000 }, ...a).then(() => true, () => false);
 
 const centre = (page, selector) => page.evaluate((s) => {
   const node = [...document.querySelectorAll(s)].find((n) => n.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
@@ -169,12 +171,16 @@ async function screens(name) {
     await shot(page, screen);
   };
   await look('title');
-  for (const [i, act] of ['courses', 'soon', 'race-open', 'profile', 'soon'].entries()) check(page.where, `entry ${i + 1} of the menu can be reached`, await centre(page, `.main[data-main="${i}"][data-act="${act}"]`).then((r) => r && r.left >= 0 && r.right <= (PHONES[name]?.width ?? 1e4) && r.bottom <= (PHONES[name]?.height ?? 1e4) + 1));
-  await tap(page, '.main[data-main="1"]');
+  check(page.where, 'the logo is clear of the menu', await page.evaluate(() => {
+    const { right, bottom } = document.querySelector('.logo-type').getBoundingClientRect();
+    return [...document.querySelectorAll('.main')].map((n) => n.getBoundingClientRect()).every((r) => r.left > right || r.top >= bottom);
+  }));
+  for (const [i, act] of ['courses', 'ranked', 'race-open', 'profile', 'soon'].entries()) check(page.where, `entry ${i + 1} of the menu can be reached`, await centre(page, `.main[data-main="${i}"][data-act="${act}"]`).then((r) => r && r.left >= 0 && r.right <= (PHONES[name]?.width ?? 1e4) && r.bottom <= (PHONES[name]?.height ?? 1e4) + 1));
+  await tap(page, '.main[data-main="4"]');
   check(page.where, 'an entry that is not ready says so and stays', await page.evaluate(() => document.querySelector('.menu').dataset.view === 'title' && /still being built/.test(document.querySelector('.main-line').textContent)));
   await tap(page, '.main[data-act="courses"]');
   await look('courses');
-  for (const id of [1, 2, 3, 4]) check(page.where, `course ${id} can be reached`, await centre(page, `.course[data-id="${id}"]`).then((r) => r && r.left >= 0 && r.right <= (PHONES[name]?.width ?? 1e4) && r.bottom <= (PHONES[name]?.height ?? 1e4) + 1));
+  for (const id of [1, 2, 3, 4, 7, 13]) check(page.where, `course ${id} can be reached`, await centre(page, `.course[data-id="${id}"]`).then((r) => r && r.left >= 0 && r.top >= 0 && r.right <= (PHONES[name]?.width ?? 1e4) && r.bottom <= (PHONES[name]?.height ?? 1e4) + 1));
   await tap(page, '.to-settings');
   await look('settings');
   await page.evaluate(() => document.querySelector('.sheet [data-act="close"]').scrollIntoView());

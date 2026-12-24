@@ -664,7 +664,7 @@ html {
 .soar-ui .results.on .earned .medal-feather { animation: soar-wing .55s calc(.76s + var(--i) * .1s) cubic-bezier(.2, 1.3, .4, 1) both; }
 .soar-ui .results.on .earned .medal-star { animation: soar-pop .5s 1.15s var(--out) both; }
 
-/* Keep the courses in two rows, with room for the longer names to grow on focus. */
+/* Keep the courses in two rows, with room for the longer names to grow on focus. A third row would push the first off the top. */
 @media (orientation: landscape) {
   .soar-ui .courses:has(.course:nth-child(11)) {
     grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -674,6 +674,7 @@ html {
     & .course.is-focus .course-name { transform: scale(1.08); }
     & .course-best { flex-wrap: wrap; column-gap: .3rem; }
   }
+  .soar-ui .courses:has(.course:nth-child(13)) { grid-template-columns: repeat(7, minmax(0, 1fr)); column-gap: 1.6vw; }
 }
 
 /* ---- portrait ---- */
@@ -808,6 +809,13 @@ html {
   .soar-ui .res-next { margin-top: .2rem; }
   .soar-ui .splits { margin-top: .9rem; padding-top: .6rem; line-height: 1.5; }
   .soar-ui .actions { bottom: calc(var(--safe-b) + 1rem); gap: 2.4rem; }
+}
+/* A phone on its side with the bars of the browser in view. Five entries under each other would run into the logo. */
+@media (orientation: landscape) and (max-height: 345px) {
+  .soar-ui { --logo-title: .46; }
+  .soar-ui .course-top { height: 2rem; }
+  .soar-ui .course .medal { width: 3.6rem; }
+  .soar-ui .mains { display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, auto); justify-items: start; column-gap: 4rem; }
 }
 
 /* ---- touch ---- */

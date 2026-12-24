@@ -197,7 +197,7 @@
 @media (orientation: landscape) and (max-height: 300px) {
   .soar-ui .results .res-main { bottom: calc(var(--safe-b) + 4rem); }
   .soar-ui .results .res-course { font-size: 1.5rem; }
-  .soar-ui .results .res-time { margin-top: .5rem; font-size: 5.4rem; }
+  .soar-ui .results .res-time { margin-top: .8rem; font-size: 5.4rem; }
   .soar-ui .results .res-compare { margin-top: .6rem; }
   .soar-ui .results .res-place { margin-top: 0; }
   .soar-ui .results .stats { margin-top: 0; }
