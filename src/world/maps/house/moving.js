@@ -122,11 +122,11 @@ export class Moving {
     this.root = new THREE.Group();
     this.fx = new THREE.Group();
     const wood = this.wood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42 }), dull = this.dull = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), brass = this.brass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.9 });
-    this.shapes = made('house moving', () => ({ dart: bare(dart), toast: bare(toast), trolleys: STRINGS.map((s) => bare((k) => trolley(k, s.drop))), train: [engine, wagon(BLUE, blocks), wagon(YELLOW, balls)].map(bare) }));
+    this.shapes = made('house moving', () => ({ dart: bare(dart), toast: bare(toast), trolleys: STRINGS.filter((s) => !s.bird).map((s) => bare((k) => trolley(k, s.drop))), train: [engine, wagon(BLUE, blocks), wagon(YELLOW, balls)].map(bare) }));
     const add = (geometry, material) => { const mesh = new THREE.Mesh(geometry, material); mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; this.root.add(mesh); return mesh; };
     this.darts = level.rides.map((plan, i) => ({ plan, i })).filter(({ plan }) => plan.kind === 'plane').map((d) => ({ ...d, mesh: add(this.shapes.dart, dull) }));
     this.slices = [-2.6, 2.6].map((z) => ({ z, mesh: add(this.shapes.toast, dull) }));
-    this.trolleys = this.shapes.trolleys.map((g) => add(g, brass));
+    this.trolleys = this.shapes.trolleys.map((g) => add(g, brass));   // the last string is a bird, see garden/wings.js
     this.cars = this.shapes.train.map((g) => add(g, wood));
     // How far along the rails each of their points lies.
     this.rail = LOOP.map((p) => new THREE.Vector3(...p)); this.miles = [0];

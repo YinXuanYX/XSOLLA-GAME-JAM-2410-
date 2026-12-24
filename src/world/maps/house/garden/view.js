@@ -15,6 +15,7 @@ import { drawLeaves, drawSkins, readyPaint } from './paint.js';
 import { LAWN, OAK, SPRINKLER, WATER, landAt } from './plan.js';
 import { FLYERS, castYard, lit, yard } from './shade.js';
 import { THINGS } from './things.js';
+import { Wings } from './wings.js';
 
 // The garden as you see it. It owns the order in which things are drawn once: the pictures, then the shadows, then what
 // the pond mirrors.
@@ -94,7 +95,7 @@ export class Yard {
   constructor(level) {
     this.level = level; this.root = new THREE.Group(); this.fx = new THREE.Group();
     this.land = new Land(); this.flora = new Flora(); this.meadow = new Meadow(); this.prop = new THREE.Mesh(props(), lit({ ...PROP, uniforms: { tStuff: shared.tStuff }, side: THREE.DoubleSide })); this.prop.matrixAutoUpdate = false;
-    this.flies = fireflies(level); this.jets = jets(); this.root.add(this.land.root, this.flora.root, this.meadow.root, this.prop); this.fx.add(this.land.fx, this.flies, this.jets); this.parts = [this.land, this.flora, this.meadow];
+    this.flies = fireflies(level); this.jets = jets(); this.root.add(this.land.root, this.flora.root, this.meadow.root, this.prop); this.wings = new Wings(level); this.root.add(this.wings.root); this.fx.add(this.land.fx, this.flies, this.jets, this.wings.fx); this.parts = [this.land, this.flora, this.meadow, this.wings];
   }
 
   setQuality(q) { this.quality = q; for (const p of this.parts) p.setQuality(q); const m = this.prop.material; if (Boolean(m.defines.LIGHT) !== Boolean(q.light)) { if (q.light) m.defines.LIGHT = 1; else delete m.defines.LIGHT; m.needsUpdate = true; } this.jets.geometry.instanceCount = Math.round(900 * Math.max(0.25, Math.min(1, q.particles * 1.4))); this.drawn = false; }
@@ -112,15 +113,15 @@ export class Yard {
   // What the pond mirrors: one picture all round from its middle.
   mirror(renderer, scene) {
     this.seen = true; if (this.quality.light) return this.land.mirror(null);
-    const was = renderer.getRenderTarget(), cube = this.round = new THREE.WebGLCubeRenderTarget(384, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), camera = new THREE.CubeCamera(2, 6000, cube), grass = this.meadow.root.visible;
-    this.meadow.root.visible = false; camera.position.copy(MIRROR); camera.updateMatrixWorld(true); camera.update(renderer, scene); this.meadow.root.visible = grass; renderer.setRenderTarget(was); this.land.mirror(cube.texture);
+    const was = renderer.getRenderTarget(), cube = this.round = new THREE.WebGLCubeRenderTarget(384, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), camera = new THREE.CubeCamera(2, 6000, cube), { meadow, wings } = this;
+    meadow.root.visible = wings.root.visible = false; camera.position.copy(MIRROR); camera.updateMatrixWorld(true); camera.update(renderer, scene); meadow.root.visible = wings.root.visible = true; renderer.setRenderTarget(was); this.land.mirror(cube.texture);
   }
 
   update(dt, time, run, camera) {
     const now = run.time ?? time, you = run.flight.position; yard.uTime.value = time;
     // Those who fly near cast a shadow and part the grass. You come first.
     yard.uFly.value.forEach((v, i) => { const who = i ? run.rivals?.[i - 1] : run.flight; if (who && !who.out) v.set(who.position.x, who.position.y, who.position.z, 1); else v.w = 0; });
-    this.flora.update(camera, you); this.meadow.update(camera, you); this.land.update(now, time, yard.uFly.value);
+    this.flora.update(camera, you); this.meadow.update(camera, you); this.land.update(now, time, yard.uFly.value); this.wings.update(now, dt, run, camera);
     const on = onBeat(SPRINKLER.beat, now) ? 1 : 0; const u = this.jets.material.uniforms.uOn; u.value += (on - u.value) * Math.min(1, (dt || 0.02) * 7); this.jets.visible = u.value > 0.02 && camera.position.distanceTo(_p.set(SPRINKLER.x, 0, SPRINKLER.z)) < 900;
     this.flies.visible = camera.position.distanceTo(_p.set(OAK.x, 100, OAK.z)) < 1100;
   }

@@ -138,6 +138,21 @@ export class Effects {
     } else if (kind === 'bubble') {
       this.run('glock', this.tones(79, 3), { every: 0.035, gain: 0.5, verb: 0.35 });
       mixer.play('gust', { gain: 0.8, rate: 1.5 * this.vary(0.06), verb: 0.15 });
+    } else if (kind === 'stool') {
+      // A cap as tight as a drum, and the hollow knock of the stalk under it.
+      mixer.play('tom', { gain: 1.1, rate: 1.45 * this.vary(0.05), verb: 0.12 });
+      this.run('marimba', this.tones(55, 2), { every: 0.05, gain: 0.7, verb: 0.15 });
+    } else if (kind === 'seed') {
+      mixer.play('swish', { gain: 0.8, rate: 1.5 * this.vary(0.06), pan: -0.4, panTo: 0.4, verb: 0.12 });
+      this.run('marimba', this.tones(76, 3), { every: 0.045, gain: 0.42, verb: 0.2 });
+    } else if (kind === 'bell') {
+      // Each one is a step higher, so flying through all of them plays you home.
+      const up = scale(this.music.key, 72, 108);
+      this.run('bell', [up[Math.min(i, up.length - 1)] - 12], { gain: 0.62, length: 1.4, release: 1.2, verb: 0.4 });
+      this.run('chime', [up[Math.min(i + 2, up.length - 1)]], { delay: 0.05, gain: 0.5, verb: 0.4 });
+    } else if (kind === 'sprinkler') {
+      mixer.play('gust', { gain: 1.2, rate: 1.7 * this.vary(0.05), verb: 0.12 });
+      this.run('glock', this.tones(88, 5).reverse(), { every: 0.04, gain: 0.34, fade: 0.1, verb: 0.3 });
     } else return this.burst();
     mixer.duck(0.45, 0.16, 0.4);
   }

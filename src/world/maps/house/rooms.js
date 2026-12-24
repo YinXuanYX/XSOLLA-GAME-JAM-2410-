@@ -1,6 +1,7 @@
 import { Joiner, pack } from './kit.js';
 import * as shell from './shell.js';
 import { KITCHEN_THINGS } from './kitchen.js';
+import { cut } from './parts.js';
 import { GARDEN_THINGS, PARLOUR_THINGS } from './parlour.js';
 import { HALL_THINGS, STAIR_THINGS } from './passage.js';
 import { gardenString, kitchenString, loftString } from './strings.js';
@@ -25,10 +26,10 @@ export function join(name, full) {
 // The whole house, ready to draw: one geometry a room, all on one light picture.
 const WIDE = 2048;
 export function house() {
-  const kits = Object.keys(ROOMS).map((name) => [name, join(name, true)]), { seats, high } = pack(kits.flatMap(([, k]) => k.charts), WIDE), rooms = {}, lamps = [], blind = [];
+  const kits = Object.keys(ROOMS).map((name) => [name, join(name, true)]), { seats, high } = pack(kits.flatMap(([, k]) => k.charts), WIDE), rooms = {}, parts = {}, lamps = [], blind = [];
   let at = 0;
-  for (const [name, k] of kits) { rooms[name] = k.geometry(seats.slice(at, at + k.charts.length), WIDE, high); at += k.charts.length; lamps.push(...k.lamps); for (const v of k.blind) blind.push(v); }
-  return { rooms, lamps, blind: Float32Array.from(blind), wide: WIDE, high };
+  for (const [name, k] of kits) { rooms[name] = k.geometry(seats.slice(at, at + k.charts.length), WIDE, high); parts[name] = cut(rooms[name]); at += k.charts.length; lamps.push(...k.lamps); for (const v of k.blind) blind.push(v); }
+  return { rooms, parts, lamps, blind: Float32Array.from(blind), wide: WIDE, high };
 }
 
 // One line that changes whenever something in the house moves. The baker writes down which house it lit, and a test looks

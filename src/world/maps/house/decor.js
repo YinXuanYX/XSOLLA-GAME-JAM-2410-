@@ -35,12 +35,13 @@ export class Decor {
     this.root = new THREE.Group();
     this.fx = new THREE.Group();
     built = made('house', house);
-    this.rooms = Object.fromEntries(Object.entries(built.rooms).map(([name, geometry]) => {
+    // Each room is a list of meshes, drawn only when they are in sight.
+    this.rooms = Object.fromEntries(Object.entries(built.parts).map(([name, parts]) => [name, parts.map((geometry) => {
       const mesh = new THREE.Mesh(geometry, roomMaterial(name, BOXES[name]));
       mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.name = name;
       this.root.add(mesh);
-      return [name, mesh];
-    }));
+      return mesh;
+    })]));
     const shell = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(built.blind, 3));
     this.shell = new THREE.Mesh(shell, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }));
     Object.assign(this.shell, { castShadow: true, matrixAutoUpdate: false, name: 'shell' });
@@ -64,7 +65,7 @@ export class Decor {
 
   setQuality(q) {
     this.light = Boolean(q.light);
-    for (const mesh of Object.values(this.rooms)) mesh.geometry.setDrawRange(0, this.light ? mesh.geometry.userData.main : Infinity);
+    for (const { geometry: g } of Object.values(this.rooms).flat()) g.setDrawRange(g.userData.start, this.light ? g.userData.main : g.userData.all);
     this.near = q.lod < Infinity ? q.distance : 0;
     this.beams.setQuality(q);
     this.moving.setQuality(q);
@@ -87,8 +88,11 @@ export class Decor {
     this.mirrored = false;
   }
 
-  // Deep in the garden nothing is left of the rooms, only the front of the house.
-  #show(from, deep = false) { for (const [name, mesh] of Object.entries(this.rooms)) mesh.visible = SEEN[from].includes(name) && (name === 'garden' || !deep); this.yard.root.visible = this.yard.fx.visible = SEEN[from].includes('garden'); }
+  // The room you are in goes first, because it hides most of the others. Deep in the garden only the front of the house is left.
+  #show(from, deep = false) {
+    for (const [name, parts] of Object.entries(this.rooms)) for (const mesh of parts) { mesh.visible = mesh.geometry.drawRange.count > 0 && SEEN[from].includes(name) && (name === 'garden' || !deep); mesh.renderOrder = name === from ? 0 : 1; }
+    this.yard.root.visible = this.yard.fx.visible = SEEN[from].includes('garden');
+  }
 
   // Takes a picture all round from the middle of every room, for whatever shines in it.
   #mirror(pipeline) {
@@ -97,16 +101,16 @@ export class Decor {
     for (const o of scene.children) if (o.visible && !o.isLight && o !== this.root.parent && !(o.isMesh && o.renderOrder === 900)) { o.visible = false; hidden.push(o); }
     for (const o of this.root.parent.children) if (o.visible && o !== this.root) { o.visible = false; hidden.push(o); }
     this.mirrors?.forEach((m) => m.dispose());
-    this.cubes = {}; this.mirrors = Object.entries(this.rooms).flatMap(([name, mesh]) => {
+    this.cubes = {}; this.mirrors = Object.entries(this.rooms).flatMap(([name, [{ material }]]) => {
       const cube = camera.renderTarget = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType });
       this.#show(name); camera.position.set(...BOXES[name].eye); camera.updateMatrixWorld(true);
       camera.update(renderer, scene);
       const picture = pmrem.fromCubemap(cube.texture);
-      mesh.userData.env = picture.texture;
+      material.userData.env = picture.texture;
       this.cubes[name] = cube.texture;
       return [picture, cube];
     });
-    for (const mesh of Object.values(this.rooms)) { mesh.material.envMap = mesh.userData.env; mesh.material.userData.room.uMirror.value = 1; }
+    for (const [{ material: m }] of Object.values(this.rooms)) { m.envMap = m.userData.env; m.userData.room.uMirror.value = 1; }
     for (const o of hidden) o.visible = true;
     this.moving.root.visible = true; this.moving.mirror(this.cubes);
     pmrem.dispose(); renderer.setRenderTarget(was);
