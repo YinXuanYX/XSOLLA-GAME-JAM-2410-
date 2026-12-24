@@ -197,7 +197,7 @@ export const SIGHTS = {
     const sky = new CandySky();
     sky.setQuality(q);
     candy('candy', true);
-    place.add({ scene: sky.root, paint: (renderer) => sky.strokes(renderer, fine(q)), update: ({ dt, time, run, eye, pipeline }) => sky.update(dt, time, run, eye, pipeline), dispose: () => sky.dispose() });
+    place.add({ scene: sky.root, paint: (renderer) => sky.strokes(renderer, q.light ? 32 : 8), update: ({ dt, time, run, eye, pipeline }) => sky.update(dt, time, run, eye, pipeline), dispose: () => sky.dispose() });
     yield;
     if (q.light) {
       const map = new LiteCandy(place.own);

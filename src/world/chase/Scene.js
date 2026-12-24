@@ -123,7 +123,7 @@ const labelOf = (mesh) => `${mesh.material.userData.kind ?? mesh.material.type} 
 // map, by an eye that stands there as you stand here.
 export class ChaseScene {
   constructor(level, atmosphere) {
-    Object.assign(this, { level, atmosphere, renderer: atmosphere.renderer, root: new THREE.Group(), fx: new THREE.Group(), places: new Map(), storm: new Storm(), leg: -1, here: null, job: null, waiting: false, held: 0, slow: [] });
+    Object.assign(this, { level, atmosphere, renderer: atmosphere.renderer, root: new THREE.Group(), fx: new THREE.Group(), places: new Map(), storm: new Storm(), leg: -1, here: null, job: null, waiting: false, held: 0, usual: 1, slow: [] });
     this.eye = new THREE.PerspectiveCamera();
     this.eye.matrixAutoUpdate = this.eye.matrixWorldAutoUpdate = false;
     this.sun = atmosphere.sun.clone();
@@ -268,10 +268,11 @@ export class ChaseScene {
       const next = [leg + 1, leg + 2].find((i) => i < stretches.length && !places.has(i));
       if (next) this.job = this.#build(next);
     }
-    // About as much each second at any frame rate, but never so much that one slow frame makes the next one slower still.
-    // More when time runs short, and nothing in a squall while all is well.
+    // One thing a frame, more only where frames are long by nature: as much as a slow frame allows would make the next one
+    // slower still. More too when time runs short, and nothing in a squall while all is well.
+    this.usual = Math.min(dt, this.usual * 1.001);
     const late = leg + 1 < stretches.length && !places.get(leg + 1)?.ready, rush = this.held ? 12 : late && to - s < 600 ? 3 : 1;
-    if (deep === 0 || late) this.#work(clamp(dt * 180, 3, 7) * rush, clamp(Math.round(dt * 90), 1, 3) * rush);
+    if (deep === 0 || late) this.#work(clamp(this.usual * 240, 3, 7) * rush, clamp(Math.floor(this.usual * 90), 1, 3) * rush);
 
     camera.updateMatrixWorld();
     eye.projectionMatrix.copy(camera.projectionMatrix);
