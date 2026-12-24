@@ -5,6 +5,7 @@ import { simplify } from '../../batches.js';
 import { prefab } from '../../prefabs.js';
 import { rng } from '../../setpieces/util.js';
 import { locate } from './route.js';
+import { made } from '../../../core/made.js';
 
 // The rest of the bay: teeth out to the horizon, drawn from cheap copies of the near ones.
 const KINDS = ['tooth2', 'tooth3', 'tooth4', 'tooth7'];
@@ -57,7 +58,7 @@ export class Horizon {
     this.groups = KINDS.flatMap((name) => [false, true].map((close) => {
       const list = spots().filter((s) => s.name === name && s.close === close);
       if (!list.length) return null;
-      const mesh = new THREE.InstancedMesh(far(name, close), surface('karst', true), list.length), ball = prefab(name).geometry.boundingSphere;
+      const mesh = new THREE.InstancedMesh(made(`bay far ${name} ${close}`, () => far(name, close)), surface('karst', true), list.length), ball = prefab(name).geometry.boundingSphere;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
       this.root.add(mesh);

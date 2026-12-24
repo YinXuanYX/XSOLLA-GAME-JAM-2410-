@@ -4,6 +4,7 @@ import { surface } from '../../../render/surfaces.js';
 import { floorAt, sampleChart } from './chart.js';
 import { locate } from './route.js';
 import { clamp } from './sdf.js';
+import { made } from '../../../core/made.js';
 
 // The sea floor along the course. Pieces near a beach are fine, deep ones coarse.
 // Along a border every piece uses the coarsest grid, so neighbours always meet.
@@ -11,6 +12,16 @@ const WIDE = 72, LONG = 144, EDGE = 12, X0 = -396, Z0 = -3240;
 
 export function seafloor(chart) {
   const root = new THREE.Group(), material = surface('seabed');
+  for (const g of made('bay floor', () => sheetsOf(chart))) {
+    const mesh = new THREE.Mesh(g, material);
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    root.add(mesh);
+  }
+  return root;
+}
+
+function sheetsOf(chart) {
   const height = (x, z, rock) => {
     const y = floorAt(x, z, rock);
     // Heads of coral stand up from the shallows.
@@ -42,16 +53,12 @@ export function seafloor(chart) {
       idx.push(a, c, b, b, c, d);
     }
   }
-  for (const { pos, uv, idx } of sheets.values()) {
+  return [...sheets.values()].map(({ pos, uv, idx }) => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeVertexNormals();
-    const mesh = new THREE.Mesh(g, material);
-    mesh.receiveShadow = true;
-    mesh.matrixAutoUpdate = false;
-    root.add(mesh);
-  }
-  return root;
+    return g;
+  });
 }

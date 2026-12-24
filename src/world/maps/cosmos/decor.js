@@ -16,6 +16,8 @@ import { BOW, STERN, track } from './route.js';
 import { Heavens } from './sky.js';
 import { REACTOR, hullMaterial, setLamps } from './surfaces.js';
 
+import { made } from '../../../core/made.js';
+
 const OPEN = [5000, 6000, 0];
 const nameOf = (placement) => placement.name.slice(3);
 export const insideShip = ({ x, y, z }, spare = 2) => {
@@ -24,6 +26,22 @@ export const insideShip = ({ x, y, z }, spare = 2) => {
   return Math.abs(x) < w - spare && y < top - spare && y > low + spare;
 };
 
+// One kind of piece as the bigger presets draw it.
+export const shapeOf = (name) => made(`space ${name}`, () => {
+  let p;
+  if (ROCKS[name]) {
+    const meshes = [{ kind: 'cs_rock', geometry: rock(name, 15) }], far = [rock(name, 6)];
+    if (ROCKS[name].veins) { const g = crystals(name); meshes.push({ kind: 'cs_crystal', geometry: g }); far.push(g); }
+    p = { name, meshes, far, lod: 190, lamps: [] };
+  } else {
+    const full = build(name, true, true), far = build(name, true, false);
+    p = { name, meshes: [{ kind: 'cs_hull', geometry: full.geometry() }], far: [far.geometry()], lod: PIECES[name].room === 'hall' ? 330 : 420, lamps: full.lamps };
+  }
+  for (const { geometry } of p.meshes) if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+  p.sphere = p.meshes[0].geometry.boundingSphere;
+  return p;
+});
+
 // Everything that stands still, as ultra, high and medium draw it. Three lots of batches: out in the open, the outside
 // of the mothership and its inside. You never see much of two of them at once, so the others rest.
 class Full {
@@ -31,25 +49,10 @@ class Full {
     this.root = new THREE.Group();
     this.fx = new THREE.Group();
     hullMaterial();
-    const made = new Map(), lots = { open: [], shell: [], hall: [] }, lamps = [], gain = [];
-    const visual = (name) => {
-      if (made.has(name)) return made.get(name);
-      let p;
-      if (ROCKS[name]) {
-        const meshes = [{ kind: 'cs_rock', geometry: rock(name, 15) }], far = [rock(name, 6)];
-        if (ROCKS[name].veins) { const g = crystals(name); meshes.push({ kind: 'cs_crystal', geometry: g }); far.push(g); }
-        p = { name, meshes, far, lod: 190, lamps: [] };
-      } else {
-        const full = build(name, true, true), far = build(name, true, false);
-        p = { name, meshes: [{ kind: 'cs_hull', geometry: full.geometry() }], far: [far.geometry()], lod: PIECES[name].room === 'hall' ? 330 : 420, lamps: full.lamps };
-      }
-      for (const { geometry } of p.meshes) if (!geometry.boundingSphere) geometry.computeBoundingSphere();
-      p.sphere = p.meshes[0].geometry.boundingSphere;
-      made.set(name, p);
-      return p;
-    };
+    const shapes = new Map(), lots = { open: [], shell: [], hall: [] }, lamps = [], gain = [];
     for (const placement of level.placements) {
-      const name = nameOf(placement), prefab = visual(name), { matrix, scale } = placement;
+      const name = nameOf(placement), prefab = shapeOf(name), { matrix, scale } = placement;
+      shapes.set(name, prefab);
       lots[PIECES[name]?.room ?? 'open'].push({ prefab, matrix, scale, item: { sphere: prefab.sphere.clone().applyMatrix4(matrix) } });
       for (const l of prefab.lamps) { lamps.push([matrix, l]); gain.push(flood(l) ? 0 : PIECES[name]?.room === 'hall' && !l[6] ? 0.4 : 1); }
     }
@@ -66,7 +69,7 @@ class Full {
       this.root.add(batches.root);
       return [room, batches];
     }));
-    this.made = made;
+    this.shapes = shapes;
   }
 
   setQuality(q) { this.glows.setQuality(q); this.glows.mesh.material.uniforms.uReach.value = 2600; }
@@ -88,7 +91,7 @@ class Full {
 
   dispose() {
     for (const lot of Object.values(this.lots)) lot.dispose();
-    for (const { meshes, far } of this.made.values()) for (const g of [...meshes.map((m) => m.geometry), ...far]) g.dispose();
+    for (const { meshes, far } of this.shapes.values()) for (const g of [...meshes.map((m) => m.geometry), ...far]) g.dispose();
     this.glows.dispose();
     this.volume.dispose();
   }

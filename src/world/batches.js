@@ -104,17 +104,24 @@ const vp = new THREE.Matrix4(), frustum = new THREE.Frustum();
 const world = new THREE.Matrix4();
 
 export class SceneryBatches {
-  constructor(level, palette) {
+  constructor(level, palette, { slow = false } = {}) {
     this.root = new THREE.Group();
     this.cells = new Map();
     this.batches = new Map();
     this.grass = new Set();
-    level.placements.forEach((p, i) => {
+    this.filling = this.#fill(level, palette);
+    if (!slow) for (const step of this.filling) void step;
+  }
+
+  // One step for each piece, for whoever builds while the game goes on.
+  *#fill(level, palette) {
+    for (const [i, p] of level.placements.entries()) {
       const s = level.course.props[i]?.[1] ?? level.track.project(p.position, 0, 0, level.track.length);
       this.add(p, s, palette);
-    });
-    for (const w of level.waymarks) this.add(w, w.s, palette);
-    for (const batch of this.batches.values()) batch.build();
+      yield;
+    }
+    for (const w of level.waymarks) { this.add(w, w.s, palette); yield; }
+    for (const batch of this.batches.values()) { batch.build(); yield; }
   }
 
   batch(geometry, material, count, customDepth) {

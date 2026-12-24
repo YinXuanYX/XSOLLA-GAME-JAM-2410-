@@ -146,7 +146,10 @@ export class CloudDome {
 
   get texture() { return this.target?.texture ?? null; }
 
-  bake(renderer, mood) {
+  bake(renderer, mood) { for (const strip of this.strokes(renderer, mood)) void strip; }
+
+  // Paints the panorama one strip at a time.
+  *strokes(renderer, mood) {
     if (this.size === this.wide) return;
     this.size = this.wide;
     this.target?.dispose();
@@ -154,14 +157,18 @@ export class CloudDome {
     const raw = new THREE.WebGLRenderTarget(w, h, { ...options, minFilter: THREE.LinearFilter });
     this.target = new THREE.WebGLRenderTarget(w, h, { ...options, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true });
     const pass = new Pass(march(this.horizon), { ...ATMOS, tVolume: this.volume, uStrip: new THREE.Vector2(), uSteps: this.steps, uLit: new THREE.Vector3(...mood.cloudLit), uShade: new THREE.Vector3(...mood.cloudShade) });
-    const was = renderer.getRenderTarget();
+    const soften = new Pass(SOFTEN, { tMap: raw.texture, uTexel: new THREE.Vector2(1 / w, 1 / h) });
+    yield [pass.material, soften.material];
     // In strips, so a slow GPU never sits on one long draw.
     for (let i = 0; i < strips; i++) {
       pass.uniforms.uStrip.value.set(i / strips, (i + 1) / strips);
       raw.viewport.set(0, (i * h) / strips, w, h / strips);
+      const was = renderer.getRenderTarget();
       pass.render(renderer, raw);
+      renderer.setRenderTarget(was);
+      yield;
     }
-    const soften = new Pass(SOFTEN, { tMap: raw.texture, uTexel: new THREE.Vector2(1 / w, 1 / h) });
+    const was = renderer.getRenderTarget();
     soften.render(renderer, this.target);
     renderer.setRenderTarget(was);
     pass.material.dispose();

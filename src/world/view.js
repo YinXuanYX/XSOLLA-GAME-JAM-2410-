@@ -9,9 +9,10 @@ import { prefab } from './prefabs.js';
 import { Gates, Motes, windTunnel } from './markers.js';
 import { Lanterns } from './lanterns.js';
 import { SignLights } from './bulbs.js';
-import { Drift, Mist, StormWall, waterfall } from './scenery.js';
+import { Drift, Mist, waterfall } from './scenery.js';
 import { createBirds, createWhale } from './setpieces.js';
 import { LOOKS } from './maps/looks.js';
+import { ChaseScene } from './chase/Scene.js';
 import { Pointer } from './waymarks/pointer.js';
 import './waymarks/surfaces.js';
 
@@ -58,13 +59,12 @@ export class LevelView {
 
     this.mist = new Mist();
     this.fx.add(this.mist.mesh);
-    // The endless course passes through every biome, so it carries all three kinds of weather.
-    this.drifts = (level.endless ? ['dawn', 'storm', 'night'] : [biome]).filter((kind) => Drift.KINDS[kind]).map((kind) => ({ kind, drift: new Drift(kind), share: kind === biome ? 1 : 0 }));
+    // A chase passes through many places, so it carries the weather of each, and rain for the squalls.
+    this.drifts = (level.endless ? [...new Set(['storm', ...level.stretches.map((s, i) => level.biomeAt(s.from + 1))])] : [biome]).filter((kind) => Drift.KINDS[kind]).map((kind) => ({ kind, drift: new Drift(kind), share: kind === biome ? 1 : 0 }));
     for (const d of this.drifts) this.fx.add(d.drift.mesh);
-    if (level.endless) this.fx.add((this.wall = new StormWall()).mesh);
 
     this.#creatures();
-    this.decor = LOOKS[biome]?.createDecor?.(level, atmosphere) ?? null;
+    this.decor = level.endless ? new ChaseScene(level, atmosphere) : LOOKS[biome]?.createDecor?.(level, atmosphere) ?? null;
     this.hours = LOOKS[biome]?.hours ?? null;
     if (this.decor) {
       this.root.add(this.decor.root);
@@ -137,7 +137,7 @@ export class LevelView {
   }
 
   setQuality(q) {
-    for (const mesh of [this.gates.membrane, ...this.tunnels, this.wall?.mesh]) {
+    for (const mesh of [this.gates.membrane, ...this.tunnels]) {
       if (!mesh || !!mesh.material.defines.LIGHT === !!q.light) continue;
       if (q.light) mesh.material.defines.LIGHT = 1;
       else delete mesh.material.defines.LIGHT;
@@ -182,12 +182,7 @@ export class LevelView {
     this.gates.reset();
     this.motes.reset();
     this.pointer.reset();
-  }
-
-  // Blends to another palette, used when the endless course changes biome.
-  recolour(from, to, t) {
-    applyPalette(PALETTES[from], PALETTES[to], t);
-    for (const d of this.drifts) d.share = (d.kind === from ? 1 - t : 0) + (d.kind === to ? t : 0);
+    this.decor?.reset?.();
   }
 
   update(dt, time, run, camera, pipeline) {
@@ -241,15 +236,19 @@ export class LevelView {
     }
     this.mist.mesh.geometry.instanceCount = Math.round(90 * q.particles);
     this.mist.mesh.visible = !q.light && this.level.course.mist !== false;
+    if (this.level.endless) this.mist.uniforms.uAmount.value = MISTY.has(this.level.biomeAt(run.s)) ? Math.max(0, 1 - 4 * Math.abs(this.level.squallAt(run.s))) : 0;
     this.mist.uniforms.tDepth.value = pipeline.linear?.texture;
     this.mist.uniforms.uScreen.value.set(pipeline.w, pipeline.h);
+    if (this.level.endless) {
+      const here = this.level.biomeAt(run.s), wet = Math.max(Math.abs(this.level.squallAt(run.s)), run.threat * 0.8);
+      for (const d of this.drifts) d.share = d.kind === 'storm' ? Math.max(wet, Number(here === 'storm')) : d.kind === here ? 1 - wet : 0;
+    }
     for (const { kind, drift, share } of this.drifts) {
       drift.mesh.geometry.instanceCount = Math.round(Drift.KINDS[kind].count * (q.light ? 0.07 : q.particles));
       drift.mesh.visible = !q.flat && share > 0.02;
       drift.uniforms.uVel.value.copy(run.flight.velocity);
       drift.uniforms.uK.value.z = Drift.KINDS[kind].alpha * share;
     }
-    this.wall?.update(this.level.track, run.wall, run.threat);
     this.decor?.update(dt, time, run, camera, pipeline);
     if (this.whale) {
       if (q.flat) this.whale.object3D.visible = false;
@@ -317,3 +316,4 @@ function rimDistance(geometry, angle) {
 }
 
 const _p = new THREE.Vector3();
+const MISTY = new Set(['dawn', 'storm', 'night']);

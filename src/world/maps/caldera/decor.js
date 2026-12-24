@@ -22,6 +22,41 @@ const JETS = [1, 2, 3], SHADES = 48;
 const DOT = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0], 3));
 const DIM = [0.105, 0.066, 0.066], OPEN = [5000, 6000, 0], RED = [0.42, 0.125, 0.070];
 
+// All the lava that falls: off pieces, down the mountain and down the crater wall.
+export const pour = (level) => new Falls(level.placements.flatMap(({ prefab, matrix, scale }) => (prefab.falls ?? []).map((f) => ({
+  at: new THREE.Vector3(...f.at).applyMatrix4(matrix), dir: new THREE.Vector3(...f.dir).transformDirection(matrix).setY(0).normalize(),
+  width: f.width * scale, thick: f.thick, speed: f.speed, lift: f.lift ?? 0,
+}))), runs(), made('caldera spills', spills));
+// The lake, hot where something pours into it.
+export const basin = (level, falls) => new Lake(level, [
+  ...falls.list.map(({ foot, width }) => ({ x: foot.x, z: foot.z, reach: 26 + width * 1.6 })),
+  ...made('caldera spills', spills).map(({ foot, width }) => ({ x: foot.x, z: foot.z, reach: 40 + width * 2.4 })),
+  ...level.pads.filter((p) => p.kind === 'vent').map(({ position: p, radius }) => ({ x: p.x, z: p.z, reach: radius * 2.7 })),
+]);
+// Every fall as a column of light.
+export const torches = (falls) => falls.list.map((f) => ({ x: f.foot.x * 0.4 + f.at.x * 0.6, y0: LAKE, y1: f.at.y, z: f.foot.z * 0.4 + f.at.z * 0.6, power: 430 * f.width ** 0.7, d: 0 }));
+// Hands the nearest columns of light to the rock shaders.
+export function shine(lights, time, eye) {
+  const { uFire, uFirePower } = LAVA;
+  for (const l of lights) l.d = l.power > 0 ? (l.x - eye.x) ** 2 + (l.z - eye.z) ** 2 : Infinity;
+  for (let i = 0; i < FIRES; i++) {
+    let best = null;
+    for (const l of lights) if (l.d < Infinity && (!best || l.d < best.d)) best = l;
+    uFirePower.value[i] = best ? best.power * (0.92 + 0.08 * Math.sin(time * 7.3 + i * 2) * Math.sin(time * 3.1 + i)) : 0;
+    if (!best) continue;
+    uFire.value[i].set(best.x, best.y0, best.y1, best.z);
+    best.d = Infinity;
+  }
+}
+export const far = (level) => farRocks(level.course.distant);
+// The whole place as phones draw it. `cones` are the vents.
+export const plainly = (level, falls, cones) => made('caldera lite', () => {
+  const m = new THREE.Matrix4(), vents = level.pads.filter((p) => p.kind === 'vent').map((p, i) => ({ kind: 'cinderRock', geometry: cones.geometry, matrix: cones.getMatrixAt(i, m) ?? m.clone(), s: p.s }));
+  const pieces = level.placements.flatMap(({ prefab, matrix, item }) => { const s = level.track.project(item.sphere.center, 0, 0, level.track.length); return prefab.lite.map((part) => ({ ...part, matrix, s })); });
+  const back = [...plainCrater().map((part) => ({ ...part, matrix: new THREE.Matrix4(), s: null })), ...far(level).map(({ prefab, matrix }) => ({ kind: 'cinderRock', geometry: coarsen(prefab.lite[0].geometry, 9), matrix, s: null }))];
+  return litBands([...pieces, ...vents, ...back], torches(falls));
+});
+
 export class Decor {
   // `above` is the light over the ash.
   constructor(level, atmosphere, above) {
@@ -32,16 +67,9 @@ export class Decor {
     this.root = new THREE.Group();
     this.fx = new THREE.Group();
     this.paint = new THREE.Group();   // never drawn, only there so that the game can ready these shaders too
-    const sheets = this.sheets = made('caldera spills', spills), vents = level.pads.filter((p) => p.kind === 'vent');
-    this.falls = new Falls(level.placements.flatMap(({ prefab, matrix, scale }) => (prefab.falls ?? []).map((f) => ({
-      at: new THREE.Vector3(...f.at).applyMatrix4(matrix), dir: new THREE.Vector3(...f.dir).transformDirection(matrix).setY(0).normalize(),
-      width: f.width * scale, thick: f.thick, speed: f.speed, lift: f.lift ?? 0,
-    }))), runs(), sheets);
-    this.lake = new Lake(level, [
-      ...this.falls.list.map(({ foot, width }) => ({ x: foot.x, z: foot.z, reach: 26 + width * 1.6 })),
-      ...sheets.map(({ foot, width }) => ({ x: foot.x, z: foot.z, reach: 40 + width * 2.4 })),
-      ...vents.map(({ position: p, radius }) => ({ x: p.x, z: p.z, reach: radius * 2.7 })),
-    ]);
+    this.sheets = made('caldera spills', spills);
+    this.falls = pour(level);
+    this.lake = basin(level, this.falls);
     this.river = new River();
     this.sky = new EmberSky(VENT, HOLE);
     this.fountains = new Fountains();
@@ -58,7 +86,7 @@ export class Decor {
     this.root.add(this.lake.mesh, this.river.mesh, this.falls.mesh, this.vents.cones, this.vents.bubble, this.shot.dome, this.hooks.rocks, this.sky.mesh, this.sky.card);
     this.fx.add(this.haze.mesh, this.bombs.mesh, this.fountains.mesh, this.smoke.mesh, this.sparks.mesh, this.draft.mesh, this.vents.ash, this.vents.jet, this.shot.fire, this.shot.ball, this.hooks.tail, this.hooks.glow, this.blaze.mesh, this.wake.mesh);
     // Every column of light in the place: falls first, then the vents that are blowing and the fire in the shaft.
-    this.lights = this.falls.list.map((f) => ({ x: f.foot.x * 0.4 + f.at.x * 0.6, y0: LAKE, y1: f.at.y, z: f.foot.z * 0.4 + f.at.z * 0.6, power: 430 * f.width ** 0.7, d: 0 }));
+    this.lights = torches(this.falls);
     this.jets = this.vents.pads.map(({ position: p }) => ({ x: p.x, y0: LAKE, y1: LAKE + 46, z: p.z, power: 0, d: 0 }));
     this.lights.push(...this.jets, this.shot.light);
     this.held = [];
@@ -103,17 +131,9 @@ export class Decor {
 
   // Only the version a preset needs is ever built.
   #rocks(light) {
-    const { level, vents } = this, far = farRocks(level.course.distant);
-    if (light && !this.lite) {
-      this.lite = new Lite(made('caldera lite', () => {
-        const m = new THREE.Matrix4(), cones = vents.pads.map((p, i) => ({ kind: 'cinderRock', geometry: vents.cones.geometry, matrix: vents.cones.getMatrixAt(i, m) ?? m.clone(), s: p.s }));
-        const pieces = level.placements.flatMap(({ prefab, matrix, item }) => { const s = level.track.project(item.sphere.center, 0, 0, level.track.length); return prefab.lite.map((part) => ({ ...part, matrix, s })); });
-        const back = [...plainCrater().map((part) => ({ ...part, matrix: new THREE.Matrix4(), s: null })), ...far.map(({ prefab, matrix }) => ({ kind: 'cinderRock', geometry: coarsen(prefab.lite[0].geometry, 9), matrix, s: null }))];
-        return litBands([...pieces, ...cones, ...back], this.lights.slice(0, this.falls.list.length));
-      }));
-      this.root.add(this.lite.root);
-    }
-    if (!light && !this.crater) this.root.add((this.crater = new Crater(far)).root);
+    const { level, vents } = this;
+    if (light && !this.lite) this.root.add((this.lite = new Lite(plainly(level, this.falls, vents.cones))).root);
+    if (!light && !this.crater) this.root.add((this.crater = new Crater(far(level))).root);
     if (this.lite) this.lite.root.visible = light;
     if (this.crater) this.crater.root.visible = !light;
     vents.cones.visible = !light;
@@ -142,7 +162,7 @@ export class Decor {
     this.haze.uniforms.uSkim.value = heat;
     this.lake.uniforms.uBreath.value = run.time;
     this.#warm(heat, pipeline);
-    if (this.light) this.#flash(camera.position); else this.#shine(time, camera.position);
+    if (this.light) this.#flash(camera.position); else shine(this.lights, time, camera.position);
   }
 
   // The light changes twice: hidden by the shaft on the way up, and by the ash itself on the way down.
@@ -213,20 +233,6 @@ export class Decor {
     const { uRage: { value: rage }, uAbove: { value: above } } = LAVA, hot = heat + rage * 0.45 * (1 - above);
     this.hemi.groundColor.setRGB(...[0.46 + 1.7 * hot, 0.155 + 0.50 * hot, 0.055 + 0.10 * hot].map((v, i) => lerp(v, this.above.hemiGround[i] + heat * [1.2, 0.36, 0.07][i], above)));
     this.hemi.color.setRGB(...MOODS.ember.hemiSky.map((v, i) => lerp(lerp(v, [0.95, 0.42, 0.30][i], rage * 0.75), this.above.hemiSky[i], above)));
-  }
-
-  // Hands the nearest columns of light to the rock shaders.
-  #shine(time, eye) {
-    const { uFire, uFirePower } = LAVA;
-    for (const l of this.lights) l.d = l.power > 0 ? (l.x - eye.x) ** 2 + (l.z - eye.z) ** 2 : Infinity;
-    for (let i = 0; i < FIRES; i++) {
-      let best = null;
-      for (const l of this.lights) if (l.d < Infinity && (!best || l.d < best.d)) best = l;
-      uFirePower.value[i] = best ? best.power * (0.92 + 0.08 * Math.sin(time * 7.3 + i * 2) * Math.sin(time * 3.1 + i)) : 0;
-      if (!best) continue;
-      uFire.value[i].set(best.x, best.y0, best.y1, best.z);
-      best.d = Infinity;
-    }
   }
 
   // Phones only get the light of the three nearest blasts. The rest is in the corners already.

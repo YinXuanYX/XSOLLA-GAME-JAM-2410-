@@ -102,3 +102,6 @@ export function receive(things) {
 }
 
 export const names = () => [...store.keys()];
+
+// Lets go of everything whose name passes.
+export const forget = (test) => { for (const name of [...store.keys()]) if (test(name)) store.delete(name); };

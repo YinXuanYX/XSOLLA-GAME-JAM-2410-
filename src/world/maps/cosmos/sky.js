@@ -191,7 +191,10 @@ export class Heavens {
   }
 
   // Paints the nebula when the size changes. It needs a renderer, so it waits for the first frame.
-  bake(renderer) {
+  bake(renderer) { for (const face of this.strokes(renderer)) void face; }
+
+  // Paints it one face at a time. Like every painter in here it first hands over the shaders it is about to use.
+  *strokes(renderer) {
     const key = `${this.wide}/${this.half}`;
     if (this.baked === key) return;
     this.baked = key;
@@ -204,7 +207,18 @@ export class Heavens {
       vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: NEBULA,
     }));
     scene.add(ball);
-    new THREE.CubeCamera(0.1, 50, this.target).update(renderer, scene);
+    yield [ball.material];
+    const eye = new THREE.CubeCamera(0.1, 50, this.target);
+    eye.coordinateSystem = renderer.coordinateSystem;
+    eye.updateCoordinateSystem();
+    eye.updateMatrixWorld();
+    for (const [face, look] of eye.children.entries()) {
+      const was = renderer.getRenderTarget();
+      renderer.setRenderTarget(this.target, face);
+      renderer.render(scene, look);
+      renderer.setRenderTarget(was);
+      yield;
+    }
     ball.geometry.dispose();
     ball.material.dispose();
     this.uniforms.tNebula.value = this.target.texture;

@@ -38,6 +38,7 @@ export class Run {
   restart() {
     const { level, flight } = this;
     flight.reset(level.spawn);
+    level.enter(0);
     this.state = 'ready';
     this.time = 0;
     this.clock = 0;
@@ -107,6 +108,7 @@ export class Run {
     if (level.track.leaps.length) this.#leap();
     if (level.dials.length) this.#shortcut();
     this.farthest = Math.max(this.farthest, this.s);
+    level.enter(this.s);
 
     if (flight.impact > 26) {
       this.emit('crash', { strength: flight.impact });
@@ -255,7 +257,7 @@ export class Run {
   // would fall all the way back down along it.
   #lost() {
     const { level, flight: { position: p, up } } = this;
-    if (level.fall === Infinity) return p.y < level.deathY;
+    if (level.fall === Infinity) return p.y < level.deathAt(this.s);
     const ring = level.gates[this.checkpoint], line = level.flown(Math.max(this.s, ring && this.s > ring.s - 200 ? ring.s : 0), _to);
     return (line.y - p.y) * up > level.fall;
   }
@@ -358,7 +360,7 @@ export class Run {
   // Extra pull for this step. Flight always falls at the usual rate, so a course with its own `gravity` (1 is usual)
   // gets the difference back here, on every fixed step like the wind.
   #wind() {
-    const { level, flight } = this, g = level.course.gravity ?? 1;
+    const { level, flight } = this, g = level.gravityAt(this.s);
     this.inCurrent = null;
     // Only a `wild` wind carries you past the hard cap, and only while it has you.
     flight.overdrive = Math.min(flight.overdrive, FLIGHT.HARD_CAP - FLIGHT.CAP);
@@ -456,7 +458,8 @@ export class Run {
 
   #threat(dt) {
     if (!this.level.endless) return;
-    const pace = Math.min(66, 34 + this.time * 0.32);
+    // In the end it is faster than anybody, so every chase ends with it.
+    const pace = Math.min(96, 36 + this.time * 0.26) * this.level.paceAt(this.wall);
     this.wall = Math.max(this.wall + pace * dt, this.s - 330);
     if (this.wall > this.s - 4) {
       this.state = 'over';
@@ -501,7 +504,7 @@ export class Run {
       _dir.subVectors(level.flown(s + 24, _u), _to).normalize().multiplyScalar(46);
       // The hop back into the air is as high under any gravity.
       const up = level.upAt(s);
-      _dir.y = Math.max(_dir.y * up, 11 * Math.sqrt(level.course.gravity ?? 1)) * up;
+      _dir.y = Math.max(_dir.y * up, 11 * Math.sqrt(level.gravityAt(s))) * up;
       flight.reset(_to, _dir);
       this.s = s;
       this.yaw = level.track.yaw(s + 30);
@@ -510,6 +513,7 @@ export class Run {
       this.s = 0;
       this.yaw = level.track.yaw(20);
     }
+    level.enter(this.s);
     this.used.clear();
     this.charges = Math.max(this.charges, 1);
     this.state = 'running';

@@ -17,6 +17,12 @@ const DOT = new THREE.BufferGeometry().setAttribute('position', new THREE.Float3
 // How finely the far copy of a piece is cut, and from how far away it is drawn, for each metre of the piece's size.
 const FAR = 0.42, AWAY = { least: 150, per: 3.2 };
 
+// One kind of piece as the bigger presets draw it.
+export function sweetOf(name) {
+  const { geometry, far, lamps } = made(`candy ${name}`, () => { const near = build(name, { q: 1 }); return { geometry: near.geometry(), far: build(name, { q: FAR }).geometry(), lamps: near.lamps }; });
+  return { name, meshes: [{ kind: 'candy', geometry }], far: [far], lod: Math.max(AWAY.least, geometry.boundingSphere.radius * AWAY.per), lamps };
+}
+
 // Everything that stands still, as Ultra, High and Medium draw it: group far scenery together once all its pieces show their distant copies.
 class Full {
   constructor(level) {
@@ -25,10 +31,7 @@ class Full {
     candy('candy', true);
     const kinds = new Map(), lamps = [], at = new THREE.Vector3();
     const visual = (name) => {
-      if (!kinds.has(name)) {
-        const { geometry, far, lamps: own } = made(`candy ${name}`, () => { const near = build(name, { q: 1 }); return { geometry: near.geometry(), far: build(name, { q: FAR }).geometry(), lamps: near.lamps }; });
-        kinds.set(name, { name, meshes: [{ kind: 'candy', geometry }], far: [far], lod: Math.max(AWAY.least, geometry.boundingSphere.radius * AWAY.per), lamps: own });
-      }
+      if (!kinds.has(name)) kinds.set(name, sweetOf(name));
       return kinds.get(name);
     };
     const placements = level.placements.filter(({ name }) => PIECES[name.slice(3)]).map(({ name, matrix, scale }) => {

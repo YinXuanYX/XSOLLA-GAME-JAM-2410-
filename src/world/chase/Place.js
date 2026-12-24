@@ -1,0 +1,131 @@
+import * as THREE from 'three';
+import { SEA_Y } from '../../core/constants.js';
+import { MOODS, shareAtmosphere } from '../../render/atmosphere.js';
+import { setLightMaterial } from '../../render/light.js';
+import { PALETTES, applyPalette } from '../../render/surfaces.js';
+import { SceneryBatches } from '../batches.js';
+import { COURSES } from '../courses.js';
+import { Solids } from '../../core/solids.js';
+import { Level, matrixOf } from '../level.js';
+import { sweetOf } from '../maps/candy/decor.js';
+import { shapeOf } from '../maps/cosmos/decor.js';
+import { prefab } from '../prefabs.js';
+import { native } from './plan.js';
+import { SIGHTS } from './sights.js';
+
+const FOG = new THREE.FogExp2(0xffffff, 0.001), LAYERS = ['scene', 'under', 'fx'];
+
+const maps = new Map();
+// A map with everything on it, for those that draw themselves from that.
+function whole(id, bakes) {
+  if (!maps.has(id)) maps.set(id, new Level(COURSES[id], bakes[id], { waymarks: false }));
+  return maps.get(id);
+}
+
+// Moods leave out what they do not need. To blend any two, both have to say everything.
+export const complete = (mood) => { const clouds = mood.clouds === 0 ? 0 : 1; return { ...mood, clouds, cloudFade: clouds && (mood.cloudFade ?? 1), cloudLift: mood.cloudLift ?? 0, fogBase: mood.fogBase ?? SEA_Y }; };
+
+// What the shape of a piece looks like, for maps that keep that apart from what you bump into.
+function lookOf(name, light) {
+  const p = prefab(name);
+  if (p.meshes.length || light) return p.meshes.length ? p : null;
+  return name.startsWith('cd_') ? sweetOf(name.slice(3)) : name.startsWith('cs_') ? shapeOf(name.slice(3)) : null;
+}
+
+// One leg as you see it. It is a piece of its own map in scenes of its own, where everything is where that map has it, so
+// each map can be drawn by its own code. Only the eye is moved there, see `Scene.js`.
+export class Place {
+  constructor(level, index) {
+    const stretch = level.stretches[index], course = COURSES[stretch.map];
+    Object.assign(this, { level, index, stretch, course, biome: course.biome, mood: complete(MOODS[course.biome]), name: `${stretch.map}:${stretch.a}-${stretch.b}`, parts: [], range: null, airAt: null, ready: false });
+    this.layers = Object.fromEntries(LAYERS.map((name) => { const scene = new THREE.Scene(); scene.fog = FOG; return [name, scene]; }));
+    // From here to there: `out` is the way from its own map into the chase.
+    this.out = new THREE.Matrix4().makeRotationY(stretch.turn).setPosition(...stretch.shift);
+    this.back = this.out.clone().invert();
+    this.track = native(stretch.map, level.bakes).track;
+  }
+
+  get own() { return whole(this.stretch.map, this.level.bakes); }
+
+  add(part) {
+    for (const name of LAYERS) if (part[name]) this.layers[name].add(part[name]);
+    this.parts.push(part);
+    return part;
+  }
+
+  // Of a list of [kind, matrix elements], what stands within `reach` of the leg.
+  near(list, reach) {
+    this.spots ??= Array.from({ length: Math.ceil((this.stretch.b - this.stretch.a) / 90) + 1 }, (_, i) => this.track.at(this.stretch.a + i * 90).clone());
+    return list.filter(([, e]) => this.spots.some((p) => (p.x - e[12]) ** 2 + (p.z - e[14]) ** 2 < reach * reach));
+  }
+
+  // Builds it in small steps. The worker runs through them at once, so that here they have little left to do.
+  *raise(q) {
+    const { level, stretch, biome } = this, pieces = [], ships = [];
+    level.raise(this.index);
+    yield;
+    for (const [name, from, to, x, y, z, yaw, tilt, scale, pitch] of level.rowsOf(stretch)) {
+      const look = lookOf(name, q.light);
+      if (!look) continue;
+      const matrix = matrixOf(_a.set(x, y, z), yaw, tilt, scale, pitch);
+      if (look.build) { ships.push([look, matrix]); continue; }
+      if (!look.name) look.name = name;
+      const ball = look.geometry?.boundingSphere ?? look.meshes[0].geometry.boundingSphere;
+      pieces.push({ prefab: look, matrix, scale, item: { sphere: ball.clone().applyMatrix4(matrix) }, s: (from + to) / 2 });
+      yield;
+    }
+    if (pieces.length) {
+      const batches = new SceneryBatches({ placements: pieces, waymarks: [], track: this.track, course: { props: pieces.map((p) => [null, p.s]) } }, PALETTES[biome], { slow: true });
+      yield* batches.filling;
+      this.add({ scene: batches.root, meshes: () => batches.used(this.q), update: ({ eye, shadow, q: now }) => batches.update(eye, shadow, now, now.lod < Infinity ? now.distance : 2600, now.trees), dispose: () => batches.dispose() });
+    }
+    for (const [look, matrix] of ships) {
+      const ship = look.build();
+      ship.object3D.applyMatrix4(matrix);
+      this.add({ scene: ship.object3D, update: ({ dt, time }) => ship.update(dt, time) });
+      yield;
+    }
+    this.q = q;
+    if (SIGHTS[biome]) yield* SIGHTS[biome](this, q);
+    for (const layer of Object.values(this.layers)) shareAtmosphere(layer);
+    if (q.light) for (const mesh of this.meshes().keys()) setLightMaterial(mesh, q);
+    yield;
+  }
+
+  // Every lamp on the pieces of its map: [matrix, lamp].
+  lampsOfMap() {
+    return this.level.rowsOf({ ...this.stretch, a: 0, b: Infinity }).flatMap(([name, , , x, y, z, yaw, tilt, scale, pitch]) => { const lamps = lookOf(name, false)?.lamps ?? []; return lamps.length ? lamps.map((lamp) => [matrixOf(_a.set(x, y, z), yaw, tilt, scale, pitch), lamp]) : []; });
+  }
+
+  // Every mesh it can ever show, and the layer it shows in.
+  meshes() {
+    const out = new Map();
+    for (const [name, layer] of Object.entries(this.layers)) layer.traverse((o) => { if (o.isMesh) out.set(o, name); });
+    for (const part of this.parts) for (const mesh of part.meshes?.() ?? []) out.set(mesh, 'scene');
+    return out;
+  }
+
+  // Its palette and lamps are shared with every other place, so they go on when it comes in sight.
+  wear() {
+    applyPalette(PALETTES[this.biome]);
+    for (const part of this.parts) part.wear?.();
+  }
+
+  update(now) { for (const part of this.parts) part.update?.(now); }
+
+  dispose() {
+    for (const part of this.parts) part.dispose?.();
+    this.env?.dispose();
+    this.parts.length = 0;
+  }
+}
+
+const _a = new THREE.Vector3();
+
+// Runs through all it takes to show map `id`, so that every shape and picture is made. For the worker.
+export function rehearse(id, book, bakes, q) {
+  const { length } = native(id, bakes).track, stretch = { map: id, a: 0, b: length, turn: 0, cos: 1, sin: 0, shift: [0, 0, 0] };
+  const solids = new Solids(), rows = book.props[id], level = { stretches: [stretch], bakes, book, rowsOf: () => rows, raise: () => rows.forEach(([name]) => solids.add(prefab(name), _still)) };
+  for (const step of new Place(level, 0).raise(q)) void step;
+}
+const _still = new THREE.Matrix4();

@@ -102,6 +102,7 @@ vec3 lightAir(vec3 d) {
 }
 `;
 
+const SKY = ['uZenith', 'uMid', 'uHorizon', 'uAirGlow'];
 let installed = false;
 
 // Replaces three's flat fog with height fog that takes its colour from the sky behind it.
@@ -239,11 +240,25 @@ export class Atmosphere {
 
   refreshEnvironment() {
     if (this.light) return;
-    this.pmrem ??= new THREE.PMREMGenerator(this.renderer);
-    const next = this.pmrem.fromScene(this.envScene, 0.02);
+    const next = this.#picture();
     this.scene.environment = next.texture;
     this.env?.dispose();
     this.env = next;
+  }
+
+  #picture() {
+    this.pmrem ??= new THREE.PMREMGenerator(this.renderer);
+    return this.pmrem.fromScene(this.envScene, 0.02);
+  }
+
+  // What polished things mirror under another mood. Whoever asks for it throws it away.
+  environmentOf(mood) {
+    if (this.light) return null;
+    const held = [...SKY, 'uSunDir', 'uSunCol'].map((key) => [ATMOS[key].value, ATMOS[key].value.slice()]);
+    for (const [key, value] of [['uSunDir', mood.sunDir], ['uSunCol', mood.sun.map((c) => c * mood.sunPower)], ['uZenith', mood.zenith], ['uMid', mood.mid], ['uHorizon', mood.horizon], ['uAirGlow', mood.glow.map((c) => c * mood.glowPower)]]) ATMOS[key].value.set(value);
+    const picture = this.#picture();
+    for (const [value, was] of held) value.set(was);
+    return picture;
   }
 
   flash(amount, heading = ATMOS.uClock.value[2]) {
@@ -257,13 +272,12 @@ export class Atmosphere {
     this.hemi.intensity = this.mood.hemiPower * (1 + ATMOS.uClock.value[1] * 2.2);
     this.skyUniforms.uInvViewProj.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert();
     this.skyUniforms.uEye.value.setFromMatrixPosition(camera.matrixWorld);
-    this.#aimShadow(focus);
+    this.aimShadow(this.sun, this.mood.sunDir, focus);
   }
 
   // Shadow map follows the player in whole texels, so edges never crawl.
-  #aimShadow(focus) {
-    const { sun, shadowRadius: r } = this;
-    const [sx, sy, sz] = this.mood.sunDir;
+  aimShadow(sun, [sx, sy, sz], focus) {
+    const r = this.shadowRadius;
     if (!sun.shadow.mapSize.x) return;
     const texel = (r * 2) / sun.shadow.mapSize.x;
     const side = _a.set(sz, 0, -sx).normalize();
