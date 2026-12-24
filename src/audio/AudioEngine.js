@@ -4,7 +4,7 @@ import { Effects } from './effects.js';
 import { Mixer } from './mixer.js';
 import { Music } from './music.js';
 
-const MOODS = ['menu', 'dawn', 'storm', 'night', 'neon', 'ember', 'tide', 'cosmos', 'gorge'];
+const MOODS = ['menu', 'dawn', 'storm', 'night', 'neon', 'ember', 'tide', 'cosmos', 'gorge', 'candy', 'clock', 'home'];
 const FINALES = { author: 'triumph', gold: 'triumph', silver: 'success', bronze: 'arrival' };
 const PODIUM = ['triumph', 'success', 'arrival'];
 
@@ -185,6 +185,37 @@ export class AudioEngine {
     this.effects?.nearMiss(strength);
   }
 
+  // A giant's arm: drawn back, thrown, and landed on you, or not. `near` is 0 far off and 1 within its reach, `back`
+  // tells a backhand, which comes from your left.
+  windup(near) {
+    this.effects?.windup(near);
+  }
+
+  swing(near, back) {
+    this.effects?.swing(near, back);
+  }
+
+  slap() {
+    this.effects?.slap();
+  }
+
+  dodge(strength) {
+    this.effects?.dodge(strength);
+  }
+
+  // Things that throw you, by what they are, and strings you ride. `note` counts along a row of them.
+  pad(kind, note) {
+    this.effects?.pad(kind, note);
+  }
+
+  zip(side) {
+    this.effects?.zip(side);
+  }
+
+  fling(side) {
+    this.effects?.fling(side);
+  }
+
   crash() {
     this.effects?.crash();
   }
@@ -219,6 +250,10 @@ export class AudioEngine {
 
   breach() {
     this.effects?.breach();
+  }
+
+  toll(distance) {
+    this.effects?.toll(distance);
   }
 
   count(n) {

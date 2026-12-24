@@ -1,4 +1,4 @@
-# AERO-HOOK rework
+# Soar rework
 
 Goal: keep the flying, replace everything around it. The levels, gameplay and graphics must be good enough that a stranger keeps playing.
 
@@ -33,6 +33,20 @@ Goal: keep the flying, replace everything around it. The levels, gameplay and gr
 ## Module contract
 
 Units are metres and seconds. Y is up. Forward at yaw 0 is -Z. `three` is r160. Modules never import `main.js`. The only files loaded at run time are in `public`.
+
+### `src/core/made.js`
+
+```js
+export const rockTile = () => made('rock tile', () => { ... return texture; });
+```
+
+A map takes seconds to work out on a phone, and the page must not stand still for it. So a worker (`src/world/maker.js`) builds the map with the game's own code before it is opened, and sends home everything that went through `made(name, build)`. The game then runs the same code and finds it all ready. Without a worker it builds the map itself.
+
+- Put anything that takes more than a few milliseconds and depends only on the code through `made`. Prefabs go through it on their own.
+- One name, one result, in the whole game.
+- The result can hold geometry, data textures, typed arrays, three's vectors, matrices, boxes and colours, and plain data. A function, material or mesh in it means it cannot travel, and the page builds it after all.
+- The code runs in a worker, so it has no `document`.
+- `node tools/switch.mjs 9` shows how a map change feels on a slow computer.
 
 ### `src/audio/AudioEngine.js`
 

@@ -1,0 +1,131 @@
+# Accounts
+
+Goal: sign in once and find your settings, name, look and best runs on every device. Signed-in players share a leaderboard for each map.
+
+Playing never needs an account. A guest keeps everything in the browser, as before.
+
+## Who owns what
+
+| Fact | Owner on the page | Kept in |
+| --- | --- | --- |
+| Name, colour, look, flying lessons | `Profile`, `src/game/profile.js` | `soar.racer` |
+| Settings, best runs | `Save`, `src/game/save.js` | `soar.v5` |
+| How things stand with the server, and who is still being signed out | `Account`, `src/game/account.js` | `soar.account` |
+
+`Account` copies between those two and the server. Nothing else on the page talks to `/api/`.
+
+Both keys also say whose they are. `owner` is the player's id, or missing for a guest. `heard` is the server's copy as the page last knew it, and what differs from it is what the server has not heard yet. `away` holds what other players left in this browser. All of it is written in one go, so a page that closes halfway cannot mix two players up. `src/game/owned.js` does this for both.
+
+On the server, `server/accounts.js` answers `/api/`, `server/store.js` keeps the SQLite file, `server/google.js` talks to Google and `server/referee.js` checks flights. They run inside the race server.
+
+## Signing in
+
+Google only. There are no passwords, so there are none to leak or reset. The server asks for the `openid` scope alone, so it learns one number for each account and never sees an email address or a real name.
+
+1. The page opens `/api/auth/google?to=<place>`.
+2. The server sends the browser to Google with a `state`, a `nonce` and a PKCE challenge. What it needs to check the answer goes into a cookie that lives for ten minutes.
+3. Google sends the browser back to `/api/auth/google/callback`. The server compares `state`, trades the code for an ID token over HTTPS, and checks `iss`, `aud`, `exp` and `nonce`.
+4. The player gets a session: 32 random bytes in a cookie. The database only has their SHA-256. A session this browser still had is ended.
+
+`to` says where the player was: `popup`, or a place like `profile` or `board-3`. Anything else counts as `profile`.
+
+| `to` | After signing in | When it did not work |
+| --- | --- | --- |
+| `popup` | `/signed-in.html` | `/signed-in.html?no` |
+| a place | `/?open=<place>` | `/?open=<place>&signin=no` |
+
+The game does not hear from the small window itself, because Google's pages cut the link between the two. `/signed-in.html` says `signed-in` or `not-signed-in` on a BroadcastChannel named `soar`, and every open tab of the game asks who is here now. Tabs say `turned` there when they give the browser to somebody else.
+
+The cookie is `__Host-soar`: `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`. On plain http, which is only the dev server, it is `soar` without `Secure`. A session lasts 180 days from the last visit.
+
+## The API
+
+Everything is JSON with `cache-control: no-store`. An error is a status and `{ "error": "<code>" }`. Anything but a GET needs `content-type: application/json` when it has a body, and an `Origin` header that is this site.
+
+The page sends `soar-player: <id>` with everything but `GET /api/me`: the player it speaks for. Another tab may have let somebody else in since, and then the cookie is theirs. When the two differ the answer is 401 `guest` and nothing happens.
+
+| Request | Body | Answer |
+| --- | --- | --- |
+| `GET /api/me` | | `{ signIn, player }` |
+| `PUT /api/me` | any of `name`, `color`, `look`, `settings` | the same four as they are kept now |
+| `DELETE /api/me` | | 204. Everything about the player is gone |
+| `POST /api/runs` | `{ course, value, splits, ghost }` | `{ better, best, place, of }` |
+| `GET /api/board/<course>` | | `{ rows, me, of }` |
+| `POST /api/signout` | | 204 |
+
+- `signIn` is false when the server has no Google keys or does not know its own address. `player` is null for a guest.
+- `player` is `{ id, name, color, look, settings, runs }`. `name`, `color`, `look` and `settings` are null until the page has sent them once. The server cleans all four, so the page takes over what comes back. A name with nothing left after that is `bad`.
+- `runs` has one entry for each course slot (`slotOf` in `save.js`): `{ best, splits, ghost, place, of }`. In Endless `ghost` is null. Slots of routes that were redrawn since can be among them.
+- `course` is a course id, `value` is seconds, or metres in Endless, and `ghost` is what `Recorder` made. Endless needs its ghost too, or nobody could check it.
+- `better` says whether this run replaced the one on file. `best`, `place` and `of` are about the run on file afterwards.
+- `rows` are the first 100: `{ place, id, name, color, look, value, at }`, `at` in milliseconds. `me` is `{ place, value }` or null. `of` counts everyone on the board.
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 400 | `bad` | Not JSON, or a field that is missing or of the wrong kind |
+| 401 | `guest` | Not signed in. The leaderboard needs it too |
+| 403 | `origin` | The request came from another site |
+| 404, 405 | `nothing` | No such thing here |
+| 413 | `big` | More than 256 KB |
+| 422 | `flight` | The referee does not believe the run, or one this good was taken off the board by hand |
+| 429 | `often` | Too many requests. `retry-after` has the seconds |
+| 500 | `oops` | Our fault. The log has a line, the answer says nothing |
+
+The two addresses under `/api/auth/` are opened by the browser itself, so they never answer with one of these. Whatever goes wrong there, too many tries included, leads to the last column of the table under Signing in.
+
+## Merging
+
+What is on the page meets what is on the server each time the page opens, right after signing in, and when the line comes back. The result is the same however often it runs.
+
+- **A save belongs to one player.** Records made as a guest go to whoever signs in first. If the browser holds another player's records, they are put away and nothing of theirs is sent or shown until that player is back.
+- **Best runs:** the better one stays on both sides. A run the server lacks is sent with its ghost. An old Endless record without one stays in the browser.
+- **A refused run** stays in the browser and is not sent again for a week. After that the referee may have learned better.
+- **Name, colour, look and settings:** the server's copy wins, unless this page changed them and could not say so yet. This goes for each setting by itself, so two devices can change different ones. What an account does not have yet it takes from the page, but only what somebody chose there: a default is no choice, and would overrule what was set up on another device.
+- **Graphics stay on the device.** Quality, frame limit, FPS counter and what Auto found out about the graphics card are never sent, because a phone and a PC want different ones. `SHARED_SETTINGS` in `save.js` lists what is, and `cleanSettings` is the only way in, on both sides.
+- **Signing out** sends what is left, ends the session on the server, and gives the browser back to a new guest with a new name. Settings stay. Without a connection the page is a guest's at once, and the rest follows when the line is back. What the server does not have by then, like a refused run, is put away for that player and not shown to the next one.
+- **A session that ended elsewhere** makes the page a guest's too, with everything of the player put away.
+- **Deleting the account** leaves name, settings and records in this browser, as a guest's.
+
+## The leaderboard
+
+- One for each map, for flights flown alone. A race has items and rivals to pull on, so its times do not count here.
+- Only signed-in players are on it, and only they can see it.
+- Level times rank by who flew it first.
+- A redrawn route gets a new slot and so starts with an empty board.
+
+## On the screen
+
+| Part | File |
+| --- | --- |
+| The Profile screen: name, wardrobe, best runs, account | `src/ui/Profile.js` |
+| The courier in the dressing room behind it | `src/game/wardrobe.js` |
+| The leaderboard, a sheet like Settings | `src/ui/Board.js` |
+| Every sentence about the account and a place | `src/ui/standing.js` |
+| Styles of all of it | `src/ui/account.css` |
+
+- `ui.join({ profile, save, account, courses })` hands the screens the owners from the table at the top. They listen, and draw only what changed.
+- `onProfile(action, data)` tells the game about the dressing room: `enter`, `leave`, `turn` with pixels dragged, `show` with the part that was changed.
+- The dressing room is the start platform of the map behind the menu. The flight waits meanwhile, with its own run, and goes on afterwards. The courier stands in the middle of `.room`, wherever the styles put that box, and is as big as it allows. `tests/wardrobe.test.mjs` checks for every map that nothing stands in the way of the camera.
+- `ui.visit(place)` goes to a place by its name in the address. `main.js` does that for `?open=` and then cleans the address.
+- The leaderboard keeps the last answer for each map. News replaces it, a lost line does not.
+- Names of other players are set as text, never as markup.
+
+## Checking a flight
+
+The page sends the flight's ghost: the position 12 times a second, in decimetres. The referee flies along it against the server's own copy of the course and refuses a run whose ghost
+
+- does not have as many points as its time allows,
+- does not begin at the start,
+- moves faster than anything in the game can, apart from a fall, which goes back to the last gate,
+- misses a gate, passes them out of order, or does not reach the line or the distance it claims,
+- reaches a gate later than the gate times say.
+
+Where the game itself is not exact the referee sides with the player: a time may be a tenth of a second better than the ghost shows, and in Endless the last 20 m are not checked. What it lets through by mistake can be taken off the board, see `server/README.md`.
+
+The autopilot (`?auto=1`) flies well enough to pass, so the page marks its runs with `auto` and never sends them. They stay in the browser until a flown run replaces them, whatever its time. In a dev build they count like any other, because our browser checks fly with it.
+
+This stops typed-in times and edited clocks. Someone who writes a program to draw a believable flight can still cheat, as in any game that runs on the player's own machine.
+
+## What is stored
+
+Google's number for the account, the name, colour and look, the settings, and for each map the best run with its gate times and ghost. Sessions are stored as hashes. No email address, no real name, no IP address. **Delete account** in the profile removes all of it at once. The daily copies of the database forget it within a week.

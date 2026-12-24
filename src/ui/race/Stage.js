@@ -1,10 +1,10 @@
-import { ITEMS, PHASES } from '../../net/protocol.js';
+import { ITEMS, PHASES, RANDOM_MAP } from '../../net/protocol.js';
 import { calm, onChange } from '../Hud.js';
 import { keycap } from '../art.js';
 import { escapeHtml } from '../format.js';
 import { chip, mapPicture, tick } from './art.js';
 import { cupTicks } from './Lobby.js';
-import { REEL_CARDS, plural, reelAt, reelStart, tally } from './logic.js';
+import { REEL_CARDS, plural, reelAt, reelStart, tally, voteChoices } from './logic.js';
 
 // One thing to know per race, in the order a new player needs them.
 const TIPS = [
@@ -106,10 +106,19 @@ export class Stage {
   }
 
   #why(room, courses, tied) {
-    if (tied) return `A tie between ${tied.length === 2 ? tied.map((id) => courses[id]?.name).join(' and ') : `${tied.length} maps`}`;
+    const { votes, leaders } = tally(room.players, voteChoices(room.maps));
+    if (tied) {
+      if (leaders.length === 1 && leaders[0] === RANDOM_MAP) return 'Random map draw';
+      if (leaders.length > 1) {
+        const names = leaders.map((id) => (id === RANDOM_MAP ? 'Random' : courses[id]?.name));
+        return `A tie between ${leaders.length === 2 ? `${names[0]} and ${names[1]}` : `${leaders.length} ${leaders.includes(RANDOM_MAP) ? 'picks' : 'maps'}`}`;
+      }
+      return `A tie between ${tied.length === 2 ? tied.map((id) => courses[id]?.name).join(' and ') : `${tied.length} maps`}`;
+    }
     const race = `Race ${room.cup.race} of ${room.cup.of}`;
     if (room.phase !== 'draw') return race;
-    const { votes } = tally(room.players, room.maps), count = votes.get(room.map)?.length ?? 0;
+    if (leaders.length === 1 && leaders[0] === RANDOM_MAP) return `${race}, picked at random`;
+    const count = votes.get(room.map)?.length ?? 0;
     return count ? `${race}, picked with ${plural(count, 'vote')}` : `${race}, picked by lot`;
   }
 

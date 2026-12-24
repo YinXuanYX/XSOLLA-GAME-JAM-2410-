@@ -9,6 +9,7 @@ const _d = new Vector3(), _acc = new Vector3(), _wish = new Vector3();
 export class Flight {
   constructor(solids, waterline = -Infinity) {
     this.solids = solids;
+    this.up = 1;   // -1 where the world is turned over and everything falls up
     this.waterline = waterline;
     this.position = new Vector3();
     this.previous = new Vector3();
@@ -57,7 +58,7 @@ export class Flight {
     const { position: p, velocity: v, hooks } = this;
     this.previous.copy(p);
     this.impact = 0;
-    _acc.set(0, -F.GRAVITY, 0);
+    _acc.set(0, -F.GRAVITY * this.up, 0);
     if (field) _acc.add(field);
 
     const both = hooks.left.active && hooks.right.active;
@@ -66,6 +67,7 @@ export class Flight {
       const h = hooks[side];
       if (!h.active) continue;
       h.time += dt;
+      if (h.lantern?.swing) continue;   // this rope whirls you round, see Run
       _d.subVectors(h.anchor, p);
       const len = _d.length();
       if (len < 1e-4) continue;
@@ -110,7 +112,7 @@ export class Flight {
       this.velocity.addScaledVector(normal, -into * (1 + (into < -6 ? F.BOUNCE : 0)));
       this.impact = Math.max(this.impact, -into);
     }
-    if (normal.y > 0.6) this.grounded = true;
+    if (normal.y * this.up > 0.6) this.grounded = true;
   };
 }
 

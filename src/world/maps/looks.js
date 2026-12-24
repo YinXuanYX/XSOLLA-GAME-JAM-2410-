@@ -7,11 +7,13 @@ import caldera from './caldera/look.js';
 import lagoon from './lagoon/look.js';
 import cosmos from './cosmos/look.js';
 import canyon from './canyon/look.js';
-
+import hourfall from './hourfall/look.js';
+import house from './house/look.js';
 import atlantis from './atlantis/look.js';
+import candy from './candy/look.js';
 
 // How each race map looks, by biome. Importing this files its sky, colours, weather and surfaces with the renderer.
-export const LOOKS = { neon: skyline, ember: caldera, tide: lagoon, cosmos, gorge: canyon, atlantis };
+export const LOOKS = { neon: skyline, ember: caldera, tide: lagoon, cosmos, gorge: canyon, atlantis, candy, clock: hourfall, home: house };
 
 for (const [biome, look] of Object.entries(LOOKS)) {
   MOODS[biome] = look.mood;

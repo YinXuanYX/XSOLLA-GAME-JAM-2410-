@@ -3,11 +3,11 @@ import { ATMOS, LIGHT_AIR_GLSL } from '../../../render/atmosphere.js';
 import { rng } from '../../setpieces/util.js';
 import { FAR } from './karst.js';
 import { clamp, mix, smooth } from './sdf.js';
+import { made } from '../../../core/made.js';
 
 // Low and Ultra Low draw all stone, sand and leaves of the bay from this one tile, 40 m wide and 80 m high:
 // limestone with its light, cracks and rain streaks painted in, square-rooted, and leafy clumps in alpha.
 const N = 512;
-let tile = null;
 
 // Smooth noise 0 to 1 that repeats after `w` by `h` cells.
 function noise(w, h, r) {
@@ -19,8 +19,7 @@ function noise(w, h, r) {
   };
 }
 
-export function rockTile() {
-  if (tile) return tile;
+export const rockTile = () => made('rock tile', () => {
   const r = rng(5), f = (w, h) => noise(w, h, r), high = new Float32Array(N * N), out = new Uint8Array(N * N * 4), M = N - 1;
   const flute = f(11, 3), thin = f(31, 9), chunk = f(9, 15), knob = f(24, 40), grit = f(150, 190), warp = f(6, 4), crackA = f(13, 3), crackB = f(8, 5), eaten = f(8, 7);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
@@ -55,14 +54,14 @@ export function rockTile() {
     for (let k = 0; k < 3; k++) out[(y * N + x) * 4 + k] = Math.sqrt(clamp(c[k])) * 255;
     out[(y * N + x) * 4 + 3] = leaf * 255;
   }
-  tile = new THREE.DataTexture(out, N, N, THREE.RGBAFormat);
+  const tile = new THREE.DataTexture(out, N, N, THREE.RGBAFormat);
   tile.wrapS = tile.wrapT = THREE.RepeatWrapping;
   tile.minFilter = THREE.LinearMipmapLinearFilter;
   tile.magFilter = THREE.LinearFilter;
   tile.generateMipmaps = true;
   tile.needsUpdate = true;
   return tile;
-}
+});
 
 // The air in front of a point, without the wall of fog the other courses need on Low: its colour, and how much of the
 // point still shows through it.

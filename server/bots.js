@@ -2,12 +2,16 @@ import { Vector3 } from 'three';
 import { clamp, lerp } from '../src/core/noise.js';
 import { Pilot } from '../src/game/pilot.js';
 import { Racer } from '../src/race/Racer.js';
+import { CRESTS, SCARVES, SKINS } from '../src/net/looks.js';
 import { FLAG } from '../src/net/protocol.js';
 
 export const BOT_NAMES = [
   'Kestrel', 'Marlo', 'Tansy', 'Biscuit', 'Otis', 'Pim', 'Juniper', 'Rook', 'Wren', 'Sprocket', 'Nilo', 'Fable',
   'Hopper', 'Maple', 'Zuzu', 'Dash', 'Pepper', 'Quill', 'Bramble', 'Tully', 'Odette', 'Gizmo', 'Swift', 'Clover',
 ];
+
+// `pick` takes one of a list.
+export const dressBot = (pick) => ({ skin: pick(SKINS).id, crest: pick(CRESTS).id, scarf: pick(SCARVES).id });
 
 // Ranges run from the slowest bot in a field to the fastest.
 // effort: how hard it flies when nobody is near, `top`: the most it ever gives. hands: Pilot skill.
@@ -87,15 +91,16 @@ export class Bot {
     this.rush -= dt;
     this.steady -= dt;
     this.fumbling -= dt;
-    const line = level.flown(Math.min(racer.s + 12, level.track.length), this.line).y, under = line - flight.position.y;
+    const line = level.flown(Math.min(racer.s + 12, level.track.length), this.line).y, { up } = flight, under = (line - flight.position.y) * up;
     const flatOut = this.rush > 0 || line - level.deathY < LOW || racer.s > level.track.length - SPRINT;
     const pace = flatOut ? CRUISE[1] : lerp(CRUISE[0], CRUISE[1], this.effort);
     const loose = !racer.inCurrent && under < 6, fast = flight.speed > pace;
-    if (early || this.fumbling > 0 || (loose && fast && !(v.y < 0 && under > 0) && !pilot.side)) pilot.wait = Math.max(pilot.wait, 0.05);
+    if (early || this.fumbling > 0 || (loose && fast && !(v.y * up < 0 && under > 0) && !pilot.side)) pilot.wait = Math.max(pilot.wait, 0.05);
 
     const input = pilot.step(dt);
-    if (pilot.side && (this.fumbling > 0 || (loose && fast && v.y > -2 && pilot.held > 0.12))) input[pilot.side] = false;
-    if (!racer.inCurrent && Math.hypot(v.x, v.z) > pace && !(under > 6 && v.y < 0)) input.moveZ = -1;
+    // Letting go of a swing halfway round would throw it off the course, so it rides those out.
+    if (pilot.side && !pilot.goal.swing && (this.fumbling > 0 || (loose && fast && v.y * up > -2 && pilot.held > 0.12))) input[pilot.side] = false;
+    if (!racer.inCurrent && Math.hypot(v.x, v.z) > pace && !(under > 6 && v.y * up < 0)) input.moveZ = -1;
     if (early) { input.moveX = input.moveZ = 0; input.burst = false; }
     if (this.fumbling > 0) input.burst = false;
 

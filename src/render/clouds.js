@@ -11,11 +11,13 @@ uniform sampler3D tVolume;
 uniform mat4 uInvViewProj;
 uniform vec3 uEye, uLit, uShade;
 uniform vec4 uCourseRect; // minX, minZ, 1/width, 1/depth
-uniform float uFrame, uCover, uSteps;
+uniform float uFrame, uCover, uSteps, uLift, uFade;
 ${SKY_GLSL}
 const float BOTTOM = -105.0;
 const float CEIL = 96.0;
 
+// From high above, the one tile the clouds are made of would show. Then wide slow shapes bend and lift it.
+float gHigh;
 float crown(vec2 p) {
   vec2 q = (p - uCourseRect.xy) * uCourseRect.zw;
   float far = textureLod(tCourse, clamp(q, 0.0, 1.0), 0.0).r;
@@ -25,13 +27,16 @@ float crown(vec2 p) {
 float topAt(vec2 p, out float tower) {
   tower = crown(p);
   float swell = textureLod(tVolume, vec3(p * 0.0021 + uClock.x * 0.0004, 0.13), 0.0).r;
-  return -52.0 + swell * 20.0 + tower * 118.0;
+  float top = -52.0 + swell * 20.0 + tower * 118.0;
+  if (gHigh > 0.0) top = min(top + (textureLod(tVolume, vec3(p.y * 0.00023 + p.x * 0.00012, p.x * 0.00027 - p.y * 0.00009, 0.57), 0.0).r - 0.56) * 190.0 * gHigh, 78.0);
+  return top;
 }
 float density(vec3 p, float lod) {
   float tower;
   float top = topAt(p.xz, tower);
   if (p.y > top + 24.0) return 0.0;
   vec3 q = p * vec3(0.0072, 0.0088, 0.0072) + vec3(uClock.x * 0.0011, -uClock.x * 0.0004, 0.0);
+  if (gHigh > 0.0) q.xz += (vec2(textureLod(tVolume, vec3(p.xz * 0.00061, 0.23), 0.0).r, textureLod(tVolume, vec3(p.zx * 0.00053, 0.71), 0.0).r) - 0.55) * 1.5 * gHigh;
   float billow = textureLod(tVolume, q, lod).r;
   float d = top + (billow - 0.60 + uCover * 0.14) * (62.0 + tower * 46.0) - p.y;
   if (d <= 0.0) return 0.0;
@@ -44,14 +49,15 @@ float density(vec3 p, float lod) {
   return clamp(d / 15.0, 0.0, 1.0);
 }
 void main() {
+  gHigh = smoothstep(150.0, 330.0, uEye.y);
   vec4 far = uInvViewProj * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
   vec3 ray = far.xyz / far.w - uEye;
-  vec3 dir = normalize(ray);
+  vec3 dir = normalize(ray), eye = uEye - vec3(0.0, uLift, 0.0);
   float sceneT = texture2D(tDepth, vUv).r;
   float t0 = 0.0, t1 = min(sceneT, 4800.0);
-  if (uEye.y > CEIL) { if (dir.y >= -0.0001) { gl_FragColor = vec4(0.0); return; } t0 = (CEIL - uEye.y) / dir.y; }
-  else if (dir.y > 0.0001) t1 = min(t1, (CEIL - uEye.y) / dir.y);
-  if (dir.y < -0.0001) t1 = min(t1, (BOTTOM - uEye.y) / dir.y);
+  if (eye.y > CEIL) { if (dir.y >= -0.0001) { gl_FragColor = vec4(0.0); return; } t0 = (CEIL - eye.y) / dir.y; }
+  else if (dir.y > 0.0001) t1 = min(t1, (CEIL - eye.y) / dir.y);
+  if (dir.y < -0.0001) t1 = min(t1, (BOTTOM - eye.y) / dir.y);
   if (t1 <= t0) { gl_FragColor = vec4(0.0); return; }
 
   float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + uFrame * 0.61803399);
@@ -65,7 +71,7 @@ void main() {
   for (int i = 0; i < 80; i++) {
     if (float(i) >= uSteps) break;
     if (t > t1 || trans < 0.012) break;
-    vec3 p = uEye + dir * t;
+    vec3 p = eye + dir * t;
     float lod = clamp(t * 0.0016, 0.0, 3.0);
     float dn = density(p, lod);
     if (dn > 0.001) {
@@ -98,14 +104,14 @@ void main() {
   vec3 col = uShade * (0.34 + 0.80 * amb * amb) + uLit * sunCol * light * (0.22 + 0.13 * power) + uSunCol * light * silver * 0.07;
   col += uClock.y * vec3(0.26, 0.29, 0.48) * (0.15 + amb * amb);
   col = applyAir(col, uEye, dir * meanT);
-  gl_FragColor = vec4(col * alpha, alpha);
+  gl_FragColor = vec4(col * alpha, alpha) * uFade;
 }`;
 
 const RESOLVE = /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D tNow, tPast;
 uniform mat4 uInvViewProj, uPrevViewProj;
-uniform vec3 uEye; uniform vec2 uTexel; uniform float uKeep;
+uniform vec3 uEye; uniform vec2 uTexel; uniform float uKeep, uLift;
 void main() {
   vec4 now = texture2D(tNow, vUv);
   vec4 lo = now, hi = now, sum = now;
@@ -116,7 +122,7 @@ void main() {
   }
   vec4 f = uInvViewProj * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
   vec3 dir = normalize(f.xyz / f.w - uEye);
-  float t = dir.y < -0.01 ? clamp((-40.0 - uEye.y) / dir.y, 40.0, 1600.0) : 1600.0;
+  float t = dir.y < -0.01 ? clamp((uLift - 40.0 - uEye.y) / dir.y, 40.0, 1600.0) : 1600.0;
   vec4 q = uPrevViewProj * vec4(uEye + dir * t, 1.0);
   vec2 p = q.xy / q.w * 0.5 + 0.5;
   bool ok = q.w > 0.0 && p.x > 0.0 && p.x < 1.0 && p.y > 0.0 && p.y < 1.0;
@@ -132,10 +138,10 @@ export class CloudSea {
       ...ATMOS, ...this.shared,
       tDepth: null, tCourse: null, tVolume: cloudVolume(),
       uLit: new THREE.Vector3(1, 1, 1), uShade: new THREE.Vector3(0.4, 0.4, 0.6),
-      uCourseRect: new THREE.Vector4(0, 0, 0.001, 0.001), uFrame: 0, uCover: 0.5, uSteps: 56,
+      uCourseRect: new THREE.Vector4(0, 0, 0.001, 0.001), uFrame: 0, uCover: 0.5, uSteps: 56, uLift: 0, uFade: 1,
     });
     this.resolve = new Pass(RESOLVE, {
-      ...this.shared, tNow: null, tPast: null, uPrevViewProj: new THREE.Matrix4(), uTexel: new THREE.Vector2(), uKeep: 0.86,
+      ...this.shared, uLift: this.march.uniforms.uLift, tNow: null, tPast: null, uPrevViewProj: new THREE.Matrix4(), uTexel: new THREE.Vector2(), uKeep: 0.86,
     });
     this.viewProj = new THREE.Matrix4();
     this.frame = 0;
@@ -166,6 +172,8 @@ export class CloudSea {
     u.uLit.value.fromArray(mood.cloudLit);
     u.uShade.value.fromArray(mood.cloudShade);
     u.uCover.value = mood.cloudCover;
+    u.uLift.value = mood.cloudLift ?? 0;
+    u.uFade.value = mood.cloudFade ?? 1;
   }
 
   // Bakes distance from the racing line so tall cloud towers never sit on the course.

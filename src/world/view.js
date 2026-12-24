@@ -6,7 +6,8 @@ import { shareAtmosphere } from '../render/atmosphere.js';
 import { detailTexture } from '../render/textures.js';
 import { PALETTES, applyPalette, surface } from '../render/surfaces.js';
 import { prefab } from './prefabs.js';
-import { Gates, Lanterns, Motes, windTunnel } from './markers.js';
+import { Gates, Motes, windTunnel } from './markers.js';
+import { Lanterns } from './lanterns.js';
 import { SignLights } from './bulbs.js';
 import { Drift, Mist, StormWall, waterfall } from './scenery.js';
 import { createBirds, createWhale } from './setpieces.js';
@@ -64,6 +65,7 @@ export class LevelView {
 
     this.#creatures();
     this.decor = LOOKS[biome]?.createDecor?.(level, atmosphere) ?? null;
+    this.hours = LOOKS[biome]?.hours ?? null;
     if (this.decor) {
       this.root.add(this.decor.root);
       this.fx.add(this.decor.fx);
@@ -141,6 +143,7 @@ export class LevelView {
       else delete mesh.material.defines.LIGHT;
       mesh.material.needsUpdate = true;
     }
+    this.lanterns.setQuality(q);
     if (q.shadow === 0 && !this.blob) this.fx.add(this.blob = createBlob());
     if (this.blob) this.blob.visible = false;
     this.decor?.setQuality(q);
@@ -286,7 +289,7 @@ export class LevelView {
       node.traverse((o) => {
         o.geometry?.dispose();
         if (o.isInstancedMesh) o.dispose();
-        if (o.material && o.material !== surface('gold', true)) o.material.dispose();
+        if (o.material && ![surface('gold', true), surface('gilt', true)].includes(o.material)) o.material.dispose();
         o.customDepthMaterial?.dispose();
       });
     }

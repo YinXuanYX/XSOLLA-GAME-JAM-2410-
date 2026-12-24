@@ -5,7 +5,7 @@ import { VERSION } from '../../src/net/protocol.js';
 import { PORT, rig, sleep } from './rig.mjs';
 
 const name = process.argv[2], say = (...a) => console.log(name + ':', ...a);
-const screen = () => document.querySelector('.ah-ui').dataset.screen;
+const screen = () => document.querySelector('.soar-ui').dataset.screen;
 const home = () => game.race.finished;   // the local racer crossed the line
 
 const RUN = {
@@ -27,7 +27,7 @@ const RUN = {
     for (const s of r.line.sockets) s.destroy();
     await sleep(4000);
     await page.keyboard.press('KeyR'); await sleep(1500);
-    say(JSON.stringify(await page.evaluate(() => ({ link: game.race.link.state, stillInRoom: game.race.room?.code, screen: document.querySelector('.ah-ui').dataset.screen, ready: game.race.me?.ready, phase: game.race.room?.phase, me: game.race.id, notice: document.querySelector('.race-lost').classList.contains('on') }))), 'server rooms', r.hub.rooms.size);
+    say(JSON.stringify(await page.evaluate(() => ({ link: game.race.link.state, stillInRoom: game.race.room?.code, screen: document.querySelector('.soar-ui').dataset.screen, ready: game.race.me?.ready, phase: game.race.room?.phase, me: game.race.id, notice: document.querySelector('.race-lost').classList.contains('on') }))), 'server rooms', r.hub.rooms.size);
     return r;
   },
   // Esc just after the line, then Resume.
@@ -109,7 +109,7 @@ const RUN = {
   // The line is cut in every phase of two races in a row, on 200 ms with jitter and stalls for lost packets.
   async cuts() {
     const r = await rig({ delay: 100, jitter: 30, phases: { results: { ms: 5000 }, lobby: { ms: 6000 } } }), page = await r.open({ auto: '1' });
-    await page.evaluate(() => { window.seen = []; setInterval(() => { const x = `${game.race.room?.phase}/${game.race.stage}/${document.querySelector('.ah-ui').dataset.screen}`; if (seen.at(-1) !== x) seen.push(x); }, 60); });
+    await page.evaluate(() => { window.seen = []; setInterval(() => { const x = `${game.race.room?.phase}/${game.race.stage}/${document.querySelector('.soar-ui').dataset.screen}`; if (seen.at(-1) !== x) seen.push(x); }, 60); });
     const loss = setInterval(() => { r.line.delay = Math.random() < 0.05 ? 400 : 100; }, 50);
     await r.start(page);
     for (let round = 1; round <= 2; round++) {
@@ -133,7 +133,7 @@ const RUN = {
     friend.send(JSON.stringify({ type: 'hello', v: VERSION, name: 'F', color: 3 })); friend.send(JSON.stringify({ type: 'join', code }));
     let on = 0; const busy = setInterval(() => friend.send(JSON.stringify({ type: 'vote', map: 5 + (on++ % 3) })), 120);
     await sleep(1000);
-    say(await page.evaluate(async () => { const seen = [], t = performance.now(), id = setInterval(() => { const x = document.querySelector('.ah-ui').dataset.screen; if (seen.at(-1)?.[0] !== x) seen.push([x, Math.round(performance.now() - t)]); }, 5); game.race.act('leave'); await new Promise((d) => setTimeout(d, 900)); clearInterval(id); return JSON.stringify(seen); }));
+    say(await page.evaluate(async () => { const seen = [], t = performance.now(), id = setInterval(() => { const x = document.querySelector('.soar-ui').dataset.screen; if (seen.at(-1)?.[0] !== x) seen.push([x, Math.round(performance.now() - t)]); }, 5); game.race.act('leave'); await new Promise((d) => setTimeout(d, 900)); clearInterval(id); return JSON.stringify(seen); }));
     clearInterval(busy); friend.close();
     return r;
   },

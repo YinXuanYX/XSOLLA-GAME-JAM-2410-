@@ -3,6 +3,7 @@
 // node tools/touch.mjs [screens controls editor fly] [--out directory] [--url http://localhost:3105/] [--jobs 3]
 // --jobs is how many browsers are open at once.
 // --android runs in Chrome on a connected Android device. Set ANDROID_SERIAL when several are attached.
+// With a cloned Chrome on the phone it finds the one on the screen by itself. CHROME_SOCKET overrules it.
 import puppeteer from 'puppeteer-core';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -57,7 +58,7 @@ async function open(name, { settings = {}, query = '' } = {}) {
   page.on('pageerror', (e) => check(name, 'no page errors', false, e.message));
   // Seeds storage once per page, so reload() still sees what the game saved
   await page.goto(target, { waitUntil: 'domcontentloaded' });
-  await page.evaluate((s) => localStorage.setItem('aerohook.v5', JSON.stringify({ settings: s })), { ...(android ? {} : { quality: 'ultraLow' }), master: 0, ...settings });
+  await page.evaluate((s) => localStorage.setItem('soar.v5', JSON.stringify({ settings: s })), { ...(android ? {} : { quality: 'ultraLow' }), master: 0, ...settings });
   await reload(page);
   page.where = android ? 'android' : name;
   return page;
@@ -113,7 +114,7 @@ async function start(page, course = 1) {
     await wait(400);
   }
   await tap(page, `.course[data-id="${course}"]`);
-  check(page.where, 'tapping a course starts it', await until(page, () => game.state.mode === 'playing' && document.querySelector('.ah-ui').dataset.screen === 'game'));
+  check(page.where, 'tapping a course starts it', await until(page, () => game.state.mode === 'playing' && document.querySelector('.soar-ui').dataset.screen === 'game'));
   await until(page, () => document.querySelector('.hud').checkVisibility({ opacityProperty: true, visibilityProperty: true }) && getComputedStyle(document.querySelector('.hud')).opacity === '1');
   await wait(android ? 1500 : 300);
 }
@@ -121,7 +122,7 @@ async function start(page, course = 1) {
 // Every visible piece of text must sit inside the safe area and clear of all other text.
 const audit = (page, insets = {}) => page.evaluate(({ left = 0, right = 0, top = 0, bottom = 0 }) => {
   const bad = [], leaves = [];
-  const root = document.querySelector('.ah-ui');
+  const root = document.querySelector('.soar-ui');
   const shown = (n) => n.checkVisibility({ visibilityProperty: true, opacityProperty: true });
   const scroller = (n) => { for (let p = n; p && p !== root; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1) return p; };
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -168,7 +169,7 @@ async function screens(name) {
     await shot(page, screen);
   };
   await look('title');
-  for (const [i, act] of ['courses', 'soon', 'race-open', 'soon', 'soon'].entries()) check(page.where, `entry ${i + 1} of the menu can be reached`, await centre(page, `.main[data-main="${i}"][data-act="${act}"]`).then((r) => r && r.left >= 0 && r.right <= (PHONES[name]?.width ?? 1e4) && r.bottom <= (PHONES[name]?.height ?? 1e4) + 1));
+  for (const [i, act] of ['courses', 'soon', 'race-open', 'profile', 'soon'].entries()) check(page.where, `entry ${i + 1} of the menu can be reached`, await centre(page, `.main[data-main="${i}"][data-act="${act}"]`).then((r) => r && r.left >= 0 && r.right <= (PHONES[name]?.width ?? 1e4) && r.bottom <= (PHONES[name]?.height ?? 1e4) + 1));
   await tap(page, '.main[data-main="1"]');
   check(page.where, 'an entry that is not ready says so and stays', await page.evaluate(() => document.querySelector('.menu').dataset.view === 'title' && /still being built/.test(document.querySelector('.main-line').textContent)));
   await tap(page, '.main[data-act="courses"]');
@@ -178,6 +179,9 @@ async function screens(name) {
   await look('settings');
   await page.evaluate(() => document.querySelector('.sheet [data-act="close"]').scrollIntoView());
   await tap(page, '.sheet [data-act="close"]');
+  await tap(page, '.to-board');
+  await look('board');
+  await tap(page, '.board [data-act="close"]');
   await start(page);
   await page.evaluate(() => { game.ui.toast('Close call', 'near'); });
   await look('game');
@@ -483,7 +487,9 @@ async function fly(name) {
 if (android) {
   const port = 9344, at = new URL(url);
   adb('reverse', `tcp:${at.port}`, `tcp:${at.port}`);
-  adb('forward', `tcp:${port}`, 'localabstract:chrome_devtools_remote');
+  // A phone with cloned apps runs a second Chrome. The one that started later has its process number in the name of its door.
+  const pid = adb('shell', 'ps -A -o USER,PID,NAME').match(/u0_\S+\s+(\d+)\s+com\.android\.chrome\s/)?.[1], own = `chrome_devtools_remote_${pid}`;
+  adb('forward', `tcp:${port}`, `localabstract:${process.env.CHROME_SOCKET ?? (adb('shell', 'cat /proc/net/unix').includes(own) ? own : 'chrome_devtools_remote')}`);
   adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', url, 'com.android.chrome');
   await wait(3000);
   // Attach to the game's own tab only. The other tabs belong to whoever owns the phone.

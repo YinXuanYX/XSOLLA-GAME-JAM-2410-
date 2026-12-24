@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { Avatar } from '../actors/Avatar.js';
 import { courierGeometry } from '../actors/courier.js';
 import { RopeSet } from '../game/effects.js';
+import { cleanLook } from '../net/looks.js';
 import { COLORS, FLAG, SEATS } from '../net/protocol.js';
 import { setLightMaterial } from '../render/light.js';
-import { simplify } from '../world/batches.js';
 import { Crowd } from './Crowd.js';
 import { Motion, blankSample } from './motion.js';
 
@@ -15,6 +15,7 @@ const DETAIL = [[120, 0.055], [30, 0.021]];
 // On Low a pose lasts a little longer the smaller it is on the screen: [distance, seconds].
 const HOLD = [[45, 0.05], [15, 0.025]], UNSEEN = 0.1;
 const SIDES = ['left', 'right'];
+const HIDDEN = new THREE.MeshBasicMaterial({ visible: false });
 const _v = new THREE.Vector3(), _m = new THREE.Vector3();
 
 export const colorOf = (player) => new THREE.Color(COLORS[player?.color]?.hex ?? COLORS[0].hex);
@@ -27,6 +28,8 @@ export class Rivals {
     this.bodies = [];
     this.list = [];
     this.byId = new Map();
+    this.shapes = new THREE.Group();
+    scene.add(this.shapes);
     this.lines = new RopeSet(Array.from({ length: (SEATS - 1) * 2 }, (_, i) => SIDES[i % 2]), { shy: true });
     fx.add(this.lines.mesh);
     scene.add(this.lines.claws);
@@ -47,6 +50,7 @@ export class Rivals {
     players.filter((p) => p.id !== me && p.racing).slice(0, SEATS - 1).forEach((player, i) => {
       const body = this.#body(i), color = colorOf(player), now = blankSample();
       const rival = { id: player.id, player, track: i + 1, body, color, motion: new Motion(), now, position: now.position, velocity: now.velocity, s: 0, out: true, seen: false, gone: 0, flags: 0, skip: 0, spin: false };
+      body.avatar.wear(cleanLook(player.look), player.color);
       body.avatar.setTeam(color);
       body.avatar.bodyMaterial.userData.uniforms.uAura.value = 1;
       this.wakes.reset(rival.track, color);
@@ -63,6 +67,7 @@ export class Rivals {
       this.wakes.reset(track);
     }
     this.lines.reset();
+    this.shapes.clear();
     this.crowd?.dispose();
     this.crowd = null;
     this.close = false;
@@ -81,12 +86,22 @@ export class Rivals {
   #place() {
     this.crowd?.dispose();
     this.crowd = null;
-    if (!this.list.length) return;
-    const avatars = this.list.map((r) => r.body.avatar), together = this.quality?.light && !this.close;
+    this.shapes.clear();
+    if (!this.list.length || !this.quality) return;
+    const avatars = this.list.map((r) => r.body.avatar), together = this.quality.light && !this.close;
     for (const avatar of avatars) together ? this.#leave(avatar) : this.scene.add(avatar.object3D, avatar.scarf.mesh);
-    if (!together) return;
+    if (!together) {
+      // Nobody is in sight while a race loads. So every shape they can take on the way is built now, and goes to the graphics
+      // card with the frame that is drawn behind the title card.
+      if (!this.close) for (const crest of new Set(avatars.map((a) => a.look.crest))) for (const cell of [0, ...DETAIL.map((d) => d[1])]) {
+        const shape = new THREE.Mesh(courierGeometry(crest, cell), HIDDEN);
+        shape.frustumCulled = shape.matrixAutoUpdate = false;
+        this.shapes.add(shape);
+      }
+      return;
+    }
     this.crowd = new Crowd(avatars, this.quality.flat);
-    this.list.forEach((r, i) => { this.crowd.dye(i, r.color); this.crowd.pose(i, r.body.avatar); });
+    this.list.forEach((r, i) => { this.crowd.dress(i, r.body.avatar); this.crowd.pose(i, r.body.avatar); });
     this.scene.add(this.crowd.root);
   }
 
@@ -129,12 +144,14 @@ export class Rivals {
     }
   }
 
-  draw(dt, camera) {
+  // `upAt(s)` says which way is up along the course, for places where the world is turned over.
+  draw(dt, camera, upAt = () => 1) {
     const { crowd } = this, eye = camera.position;
     crowd?.look(camera);
     this.list.forEach((r, i) => {
       const { avatar, ropes, hooks } = r.body, p = r.position, v = r.velocity;
-      const far = p.distanceTo(eye), near = r.shown && far < FAR;
+      const far = p.distanceTo(eye), near = r.shown && far < FAR, over = upAt(r.s) < 0 ? 1 : 0;
+      r.over = Math.abs(over - (r.over ?? over)) < 0.01 ? over : r.over + (over - r.over) * Math.min(1, dt * 6);
       if (r.seen && !r.shown && far < FAR) this.effects.spray(p, r.color, { count: 40, speed: 16, size: 0.26, life: 0.8, gravity: 5, carry: _v.copy(v).multiplyScalar(0.3) });
       for (const side of SIDES) {
         const h = hooks[side], was = h.active;
@@ -152,8 +169,7 @@ export class Rivals {
       r.seen = r.shown;
       if (!near) { for (const side of SIDES) { ropes[side].state = 'idle'; ropes[side].shown = false; } return; }
       if (!crowd) {
-        const cell = DETAIL.find(([beyond]) => far > beyond)?.[1];
-        const shape = cell ? simplify(courierGeometry(), cell) : courierGeometry();
+        const shape = courierGeometry(avatar.look.crest, DETAIL.find(([beyond]) => far > beyond)?.[1]);
         if (avatar.body.geometry !== shape) avatar.body.geometry = shape;
       }
       const seen = !crowd || crowd.sees(p);
@@ -161,7 +177,7 @@ export class Rivals {
       r.skip += dt;
       if (r.flags & FLAG.gale && !(r.before & FLAG.gale)) r.spin = true;
       if (r.skip > (crowd ? (seen ? HOLD.find(([beyond]) => far > beyond)?.[1] ?? 0 : UNSEEN) : far < 90 ? 0 : 0.03)) {
-        avatar.update(r.skip, { position: p, velocity: v, yaw: r.now.yaw, hooks, grounded: Boolean(r.flags & FLAG.grounded), flow: r.now.flow, burst: Number(r.spin) });
+        avatar.update(r.skip, { position: p, velocity: v, yaw: r.now.yaw, hooks, grounded: Boolean(r.flags & FLAG.grounded), flow: r.now.flow, burst: Number(r.spin), over: r.over });
         crowd?.pose(i, avatar);
         r.skip = 0;
         r.spin = false;
@@ -180,7 +196,7 @@ export class Rivals {
     return this.list.map((r) => {
       const tag = r.tag ??= { id: r.id, x: 0, y: 0, distance: 0, on: false };
       tag.distance = r.position.distanceTo(camera.position);
-      _v.copy(r.position).y += 1.9 + tag.distance * 0.012;
+      _v.copy(r.position).y += (1.9 + tag.distance * 0.012) * (r.over > 0.5 ? -1 : 1);
       _v.project(camera);
       tag.hit = performance.now() - (r.hitAt ?? -1e9) < 600;
       tag.on = near.includes(r) && _v.z < 1 && Math.abs(_v.x) < 1.05 && Math.abs(_v.y) < 1.05 && tag.distance > 4 && tag.distance < 700;

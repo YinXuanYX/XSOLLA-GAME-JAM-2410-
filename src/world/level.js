@@ -36,6 +36,9 @@ export class Level {
     // How far down the line markers show. A course that crosses over itself keeps this short.
     this.sight = this.course.sight ?? Infinity;
     this.deathY = this.course.deathY ?? DEATH_Y;
+    // Which way is up at distance s: -1 inside a turnover.
+    this.upAt = (s) => (this.course.turnovers?.some((z) => s >= z.from && s < z.to) ? -1 : 1);
+    this.fall = this.course.fall ?? Infinity;   // metres under the line that end a run, for a course with no one floor
     this.motes = [];
     this.line = null;
     if (baked) this.#index(baked.line);
@@ -47,11 +50,14 @@ export class Level {
     this.waymarks = waymarks ? raiseWaymarks(this) : [];
     if (baked) this.#sowMotes();
     this.relics = this.#relics();
+    // Dials that hang off the line: { s, r, u, radius, to }. You go in along the course there and come out at `to`.
+    this.dials = (this.course.dials ?? []).map((d) => ({ radius: 9, ...d, position: this.track.place(d.s, d.r, d.u).clone(), normal: this.track.tangent(d.s).clone() }));
     // What makes a race map its own: things to be thrown by, to hitch a ride on, and to skim.
-    this.pads = (this.course.pads ?? []).map((p) => ({ radius: 9, kick: 18, lift: 0, ...p, position: this.flown(p.s).clone().addScaledVector(this.track.right(p.s, _a), p.r ?? 0).add(_b.set(0, p.u ?? 0, 0)) }));
+    this.pads = (this.course.pads ?? []).map((p) => ({ radius: 9, kick: 18, lift: 0, ...p, position: p.world ? new Vector3(...p.world) : this.flown(p.s).clone().addScaledVector(this.track.right(p.s, _a), p.r ?? 0).add(_b.set(0, p.u ?? 0, 0)) }));
     this.rides = this.course.rides ?? [];
     this.skim = this.course.skim ?? null;
     this.waves = this.course.waves ?? [];
+    this.slaps = this.course.slaps ?? [];
   }
 
   // Start line for races: two rows of four, the front row level with the solo spawn.
@@ -83,6 +89,7 @@ export class Level {
     let lo = 0, hi = this.lineS.length - 1;
     while (lo < hi - 1) { const m = (lo + hi) >> 1; this.lineS[m] <= s ? (lo = m) : (hi = m); }
     const a = this.lineS[lo], b = this.lineS[hi];
+    if (this.track.leaps.some((l) => l.s >= a && l.s < b)) return this.track.at(s, out);
     return out.lerpVectors(this.line[lo], this.line[hi], b > a ? Math.min(1, Math.max(0, (s - a) / (b - a))) : 0);
   }
 
@@ -108,7 +115,10 @@ export class Level {
         const bend = a.add(b).multiplyScalar(0.5).sub(center).dot(right);
         r = Math.sign(bend || 1) * 9 + sign * 6;
       }
-      return { index, s: l.s, side: l.side, home: this.track.place(l.s, r, l.u ?? 15).clone(), sway: l.sway ?? 0, position: new Vector3() };
+      // A swing hangs in the middle of the circle it whirls you round, from `s` to `to`. `until` is the last place from
+      // which a lantern is still worth going for.
+      if (l.swing) return { index, s: l.s, to: l.to, until: l.to - 80, side: 'both', swing: l.swing, home: new Vector3(...l.swing.center), sway: 0, position: new Vector3() };
+      return { index, s: l.s, to: l.s, until: l.s, side: l.side, low: Boolean(l.low), home: this.track.place(l.s, r, (l.u ?? 15) * this.upAt(l.s)).clone(), sway: l.sway ?? 0, position: new Vector3() };
     });
   }
 
@@ -125,7 +135,7 @@ export class Level {
   lanternsNear(s) {
     const list = this.lanterns, out = this._near ??= [];
     out.length = 0;
-    for (const l of list) if (l.s > s - 40 && l.s < s + FLIGHT.LANTERN_RANGE + 40) out.push(l);
+    for (const l of list) if (l.to > s - 40 && l.s < s + FLIGHT.LANTERN_RANGE + 40) out.push(l);
     return out;
   }
 
@@ -165,13 +175,14 @@ export class Level {
     const p = prefab(name), scale = o.scale ?? 1, reach = p.geometry.boundingSphere.radius * scale + 12;
     const want = p.clearance ?? (p.lethal ? 11 : /basalt|airship/.test(name) ? 19 : CLEARANCE), push = this.track.right(s, new Vector3()).multiplyScalar(Math.sign(r) * 3);
     const center = new Vector3();
-    const near = this.line.filter((q) => Math.hypot(q.x - position.x, q.z - position.z) < reach + 60);
+    const range2 = (reach + 60) ** 2;
+    const near = this.line.filter((q) => (q.x - position.x) ** 2 + (q.z - position.z) ** 2 < range2);
     if (!p.bvh) p.bvh = new MeshBVH(p.geometry, { maxLeafTris: 6 });
     for (let tries = 0; tries < 24; tries++) {
       const inverse = matrixOf(position, yaw, o.tilt ?? 0, scale).invert();
       center.copy(p.geometry.boundingSphere.center).applyMatrix4(matrixOf(position, yaw, o.tilt ?? 0, scale));
       const tight = near.some((q) => {
-        if (q.distanceTo(center) > reach) return false;
+          if (q.distanceToSquared(center) > reach * reach) return false;
         const hit = p.bvh.closestPointToPoint(_a.copy(q).applyMatrix4(inverse), _hit, 0, want / scale);
         return Boolean(hit);
       });

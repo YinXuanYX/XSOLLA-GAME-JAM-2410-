@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CLOTH } from './courier.js';
+import { CLOTH, SIDE } from './paint.js';
 
 const STEP = 1 / 120, COARSE = 1 / 60;
 
@@ -42,6 +42,8 @@ export class Scarf {
     this.normal = new THREE.BufferAttribute(new Float32Array(verts * 3), 3).setUsage(THREE.DynamicDrawUsage);
     const color = new Float32Array(verts * 3);
     const cloth = new Float32Array(verts * 2);
+    const part = new Float32Array(verts).fill(SIDE.R);
+    part.fill(SIDE.L, 0, verts / 2);
     const idx = [];
     const c = new THREE.Color();
     let i = 0;
@@ -66,6 +68,7 @@ export class Scarf {
     g.setAttribute('normal', this.normal);
     g.setAttribute('color', new THREE.BufferAttribute(color, 3));
     g.setAttribute('aCloth', new THREE.BufferAttribute(cloth, 2));
+    g.setAttribute('aPart', new THREE.BufferAttribute(part, 1));
     g.setIndex(idx);
     return g;
   }

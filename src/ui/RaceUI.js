@@ -1,7 +1,7 @@
 import './race.css';
 import './lobby.css';
 import './chat.css';
-import { EMOTES } from '../net/protocol.js';
+import { EMOTES, RANDOM_MAP } from '../net/protocol.js';
 import { Chat } from './race/Chat.js';
 import { Home } from './race/Home.js';
 import { Lobby } from './race/Lobby.js';
@@ -9,10 +9,10 @@ import { RaceHud } from './race/RaceHud.js';
 import { Stage } from './race/Stage.js';
 import { Table } from './race/Table.js';
 import { watchPictures } from './race/art.js';
-import { boxToward, lobbyNext } from './race/logic.js';
+import { lobbyNext } from './race/logic.js';
+import { WAYS, neighbour } from './steer.js';
 
 const SCREEN = { lobby: 'lobby', draw: 'stage', load: 'stage', grid: 'game', race: 'game', results: 'table' };
-const WAYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down' };
 const CONFIRM_MS = 3000;
 const NOBODY = { name: 'Someone', color: 7 };
 
@@ -113,7 +113,10 @@ export class RaceUI {
     if (['grid', 'race'].includes(this.#room?.phase)) this.#fly();
   }
 
-  count(n) { this.hud.count(n); }
+  count(n) {
+    if (n === 0) this.chat.close();
+    this.hud.count(n);
+  }
 
   frame(dt, live) {
     if (!this.on) return;
@@ -171,7 +174,7 @@ export class RaceUI {
       case 'race-close': return this.#back();
       case 'race-quick': case 'race-create': case 'race-join': return this.finder.press(act.slice(5));
       case 'race-colour': return this.finder.colour(Number(dataset.colour));
-      case 'race-vote': { const map = Number(dataset.map); return emit('vote', { map: me?.vote === map ? null : map }); }
+      case 'race-vote': { const map = dataset.map === RANDOM_MAP ? RANDOM_MAP : Number(dataset.map); return emit('vote', { map: me?.vote === map ? null : map }); }
       case 'race-ready': return emit('ready', { on: !me?.ready });
       case 'race-go': if (this.lobby.turning) return; return lobbyNext(room, this.#context.me).act === 'start' ? emit('start') : emit('ready', { on: !me?.ready });
       case 'race-bots': return emit('option', { bots: dataset.bots });
@@ -200,9 +203,8 @@ export class RaceUI {
       if (!e.code.startsWith('Arrow') || way === 'left' || way === 'right') return false;
     }
     if (way) {
-      const items = this.#host.items(), at = items.indexOf(current);
-      const next = at < 0 ? 0 : boxToward(items.map((n) => n.getBoundingClientRect()), at, way);
-      if (next >= 0) { this.#host.focus(items[next]); items[next].scrollIntoView({ block: 'nearest' }); }
+      const next = neighbour(this.#host.items(), current, way);
+      if (next) { this.#host.focus(next); next.scrollIntoView({ block: 'nearest' }); }
       return true;
     }
     if (e.repeat) return false;
@@ -358,7 +360,7 @@ export class RaceUI {
   async #invite() {
     const url = this.#context.invite, say = (text) => { this.lobby.set.invite(text); setTimeout(() => this.lobby.set.invite(this.#inviteLabel), 2200); };
     if (this.#inviteLabel === 'Share link') {
-      try { await navigator.share({ title: 'AERO-HOOK', text: `Race me. Room ${this.#room?.code}`, url }); } catch { /* the player closed the sheet */ }
+      try { await navigator.share({ title: 'Soar', text: `Race me. Room ${this.#room?.code}`, url }); } catch { /* the player closed the sheet */ }
       return;
     }
     try { await navigator.clipboard.writeText(url); say('Link copied'); } catch { say(copyByHand(url) ? 'Link copied' : url); }

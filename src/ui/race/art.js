@@ -91,8 +91,18 @@ function atlantis() {
     + shards(14, 368, 90, '#40cbc9', '#177598') + stars(40, '#bbfff0');
 }
 
+// A dial on a tower, a planet on its arm, and a town upside down along the top.
+function clockwork() {
+  const roofs = Array.from({ length: 15 }, (_, i) => { const x = i * 46 - 20, h = 26 + ((i * 37) % 23); return `M${x} 0v${h}l21 ${18 + (i % 3) * 6} 21-${18 + (i % 3) * 6}V0z`; }).join('');
+  const hours = Array.from({ length: 12 }, (_, i) => `<path d="M0-58v-11" transform="rotate(${i * 30})"/>`).join('');
+  return `<path fill="#6d3b38" d="${roofs}"/><path fill="#3c2b45" d="M0 0H640V24H0z"/><path fill="#8b7a72" d="M250 360V120l20-16V60h100v44l20 16v240h-30v-60q-40-70-80 0v60z"/><path fill="#5f5260" d="M250 360V120l20-16V60h12v300z"/>
+    <g transform="translate(320 178)"><circle r="78" fill="#e8c27a"/><circle r="72" fill="#f4ecdc"/><circle r="48" fill="#1d2f5c"/><g stroke="#26222c" stroke-width="5">${hours}</g><path fill="#10204a" stroke="#e8c27a" stroke-width="1.5" d="M-4 0 0-60 4 0 30 34-2 6z"/><circle r="7" fill="#e8c27a"/></g>
+    ${disc(118, 214, 34, '#c9794a', 0.16)}<path fill="none" stroke="#d9a24e" stroke-width="5" d="M118 172a42 42 0 1 1-1 0M118 256v34H250"/>${disc(520, 236, 26, '#ffcf6a', 0.4)}<path fill="#f1dcd6" d="M0 322Q80 292 170 318T360 312T520 318T640 306V360H0z"/>`;
+}
+
 const PLACES = {
   atlantis,
+  clock: clockwork,
   dawn: () => disc(440, 170, 34, '#fff3cf', 0.35) + islands([[130, 150, 62], [330, 120, 30], [560, 210, 74]], '#79a86a', '#7a5a63') + islands([[240, 262, 96], [470, 330, 120]], '#5b8f5a', '#53405a'),
   storm: () => `<path fill="#4a3a74" d="M0 250Q160 190 320 230T640 200V360H0z"/><path fill="#241b45" d="M292 360l16-250 14-34 14 34 18 250z"/><path fill="#171030" d="M270 220h100l-12 16h-76zM278 150h84l-10 13h-64z"/><path fill="none" stroke="#efe4ff" stroke-width="4" d="M470 0l-26 74 30 6-44 92"/><path fill="#171030" d="M0 320Q180 270 330 316T640 290V360H0z"/>`,
   night: () => disc(470, 96, 40, '#e8f4ff', 0.18) + shards(9, 330, 200, '#4d86b8', '#24507f') + shards(7, 372, 170, '#9fd0ec', '#3b76a6'),
@@ -103,6 +113,31 @@ const PLACES = {
   cosmos: () => stars(90, '#e9efff') + `<g transform="rotate(-14 176 128)"><ellipse cx="176" cy="128" rx="190" ry="34" fill="none" stroke="#e6cfae" stroke-width="16" opacity=".75"/><circle cx="176" cy="128" r="92" fill="#d79f73"/><path fill="#9c5a41" d="M88 104q88 22 176 0l5 14q-93 24-186 0zM84 146q92 22 184 0l-8 18q-84 18-168 0z"/><path fill="none" stroke="#f3e2c8" stroke-width="16" d="M-14 128A190 34 0 0 0 366 128"/></g>`
     + `<path fill="#10132f" d="M276 214l70-26 40-44 12 40 118 0 12-40 38 44 60 26-22 74-60 30H366l-62-30z"/><path fill="#1d2450" d="M236 210h64v44h-64zM610 210h64v44h-64z"/><path fill="#ffb94f" d="M396 214h112l26 22v44l-26 20H396l-26-20v-44z"/><path fill="#5b2a18" d="M406 226h92l22 18v30l-22 16h-92l-22-16v-30z"/><path fill="#ffdf9c" d="M446 290l6-34 6 34zM430 290l10-26 4 26zM460 290l4-26 10 26z"/><path stroke="#52e0ff" stroke-width="3" d="M386 146l12 38M528 146l-12 38M276 216l70-26M638 216l-70-26" fill="none"/>`
     + '<path fill="#2b2536" d="M38 300l40-34 58 8 26 34-34 36-66-6zM566 78l22-20 34 8 10 24-26 18-34-8z"/><path fill="#463d4c" d="M38 300l40-34 58 8-44 30zM566 78l22-20 34 8-24 18z"/>',
+  // King Crumble, one hand up. You know where it is going.
+  candy: () => `<path fill="#d9b6ea" d="M0 300V214l18-34 18 34v24h26v-60l22-40 22 40v60h20v-34l14-28 14 28v90zM520 300v-70h22v-40l18-34 18 34v24h24v-34l19-36 19 36v120z"/>`
+    + `<path fill="#ffc7d9" d="M-10 372V268q22-36 62-22 24-44 74-22 34-36 82-8 40-30 84-6 36-36 88-10 44-30 84 2 40-26 78 8 60-30 118 28v134z"/>`
+    + `<g transform="translate(38 52) scale(.78)"><path fill="none" stroke="#8a4a22" stroke-width="50" stroke-linecap="round" stroke-linejoin="round" d="M262 226l-58 40 22 70M398 218l76-6 22-86"/><path fill="none" stroke="#b9682f" stroke-width="42" stroke-linecap="round" stroke-linejoin="round" d="M262 224l-58 40 22 70M398 215l76-6 22-86"/>`
+    + `<path fill="none" stroke="#b9682f" stroke-width="23" stroke-linecap="round" d="M476 76l-20-50M494 66l-6-56M514 68l12-54M530 82l30-42M478 98l-40-18"/><ellipse cx="502" cy="92" rx="38" ry="34" fill="#b9682f" transform="rotate(14 502 92)"/><path fill="none" stroke="#8a4a22" stroke-width="4" stroke-linecap="round" d="M482 92q18-14 38-4M486 106q16-6 30 4"/>`
+    + `<path fill="#8a4a22" d="M250 372q-18-116 18-150 62-34 124 0 36 34 18 150z"/><path fill="#b9682f" d="M258 372q-16-110 16-144 56-30 112 0 32 34 16 144z"/><ellipse cx="330" cy="142" rx="76" ry="68" fill="#8a4a22"/><ellipse cx="330" cy="138" rx="72" ry="64" fill="#c97838"/>`
+    + `<path fill="none" stroke="#fff4ec" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M470 142q10 12 20 2t20 4 18-2M206 322q10 10 18 0t18 2 16-6M278 236q14 14 26 0t26 0 26 0 26 0"/><circle cx="330" cy="268" r="11" fill="#5fd3ac"/><circle cx="330" cy="304" r="11" fill="#ffd24a"/>`
+    + `<ellipse cx="304" cy="134" rx="10" ry="13" fill="#3a1608"/><ellipse cx="356" cy="134" rx="10" ry="13" fill="#3a1608"/><circle cx="307" cy="129" r="4" fill="#fff"/><circle cx="359" cy="129" r="4" fill="#fff"/><path fill="none" stroke="#fff4ec" stroke-width="7" stroke-linecap="round" d="M288 112l28 8M372 112l-28 8M298 164q32 26 64 0"/><circle cx="284" cy="156" r="10" fill="#ff8fae"/><circle cx="376" cy="156" r="10" fill="#ff8fae"/>`
+    + `<path fill="#e0962a" d="M276 92l-12-52 34 22 32-42 32 42 34-22-12 52q-54-20-108 0z"/><path fill="#ffcf55" d="M276 86l-12-50 34 22 32-42 32 42 34-22-12 50q-54-20-108 0z"/><circle cx="264" cy="36" r="7" fill="#ff7fa6"/><circle cx="330" cy="15" r="8" fill="#5fd3ac"/><circle cx="396" cy="36" r="7" fill="#ff7fa6"/>`
+    + `<path fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".75" d="M582 60q14 34 4 70M604 48q20 46 6 98"/></g><path fill="#ff9dbd" d="M-10 372v-52q30-34 70-16 30-36 80-14 36-30 84-4 34-28 76 0 44-26 84 2 38-30 86-2 40-26 78 6 60-16 112 24v56z"/><path fill="#ffe4ec" d="M-10 372v-22q40-28 84-10 44-26 92-2 48-24 96 0 50-24 98 2 46-24 92 0 48-20 92 4 60-14 106 14v14z"/>`,
+  // Seen from the floor: a window as high as a cathedral's, the legs of a chair and one very big marble.
+  home: () => `<path fill="#ffe7ad" d="M250 214V74q0-62 70-62t70 62v140z"/><path fill="none" stroke="#6b3d22" stroke-width="7" d="M250 214V74q0-62 70-62t70 62v140zM320 12v202M250 82h140M250 148h140"/>`
+    + `<path fill="#ffe2a0" opacity=".26" d="M254 60 20 360h270zM322 14l10 346h150zM390 70l-40 100 170 190h120z"/>`
+    + `<path fill="#8c4f29" d="M0 262h640v98H0z"/><path fill="#a9653a" d="M250 262h140l150 98H100z"/><path fill="none" stroke="#5f3319" stroke-width="3" d="M0 262h640M286 262 200 360M354 262l86 98M214 262 0 356M426 262l214 94"/>`
+    + `<path fill="#3f2013" d="M52 0h40l-8 330H64zM548 0h40l-14 344h-20zM0 0h640v26H0z"/><path fill="#6b3a20" d="M52 0h12l4 330h-4zM548 0h12l0 344h-6zM0 20h640v6H0z"/>`
+    + `<ellipse cx="410" cy="330" rx="86" ry="12" fill="#4a2512" opacity=".6"/><circle cx="394" cy="262" r="70" fill="#2f8f8a"/><path fill="#ff9c3a" d="M348 296q-10-66 46-76 40-6 44 30-34-14-52 16-12 22-38 30z"/><path fill="#fff1c9" d="M352 306q50 8 84-52-8 66-84 52z"/><path fill="#e2573a" d="M366 232q34-22 62 4-34-8-62-4z"/><path fill="none" stroke="#bff3ea" stroke-width="5" opacity=".6" d="M330 280a66 66 0 0 0 116 24"/><ellipse cx="366" cy="222" rx="16" ry="10" fill="#fff" opacity=".9" transform="rotate(-34 366 222)"/>`,
+  random: () => `<path fill="#1b6d80" d="M-40 0h190L74 360H-116z"/><path fill="#3b206e" d="M150 0h165L239 360H74z"/><path fill="#8e3534" d="M315 0h165L404 360H239z"/><path fill="#173868" d="M480 0h220L624 360H404z"/>`
+    + `<path fill="#5fe3ff" opacity=".2" d="M126 0h24L74 360H50zM530 0h18L472 360h-18z"/><path fill="#ff7ac0" opacity=".24" d="M292 0h23L239 360h-23z"/><path fill="#ffc36b" opacity=".24" d="M458 0h22L404 360h-22z"/>`
+    + `<path fill="#fff" opacity=".16" d="M148 0h4L76 360h-4zM313 0h4L241 360h-4zM478 0h4L406 360h-4z"/>`
+    + `<g transform="translate(365 180) skewX(-12)">`
+    + `<path fill="none" stroke="#0e1030" stroke-width="17" stroke-linecap="square" opacity=".45" d="M-15-16c0-11 7-17 17-17 10 0 17 6 17 15 0 8-5 12-11 16-5 3-8 6-8 12v3"/>`
+    + `<rect x="-8" y="21" width="16" height="16" fill="#0e1030" opacity=".45"/>`
+    + `<path fill="none" stroke="#fff" stroke-width="11" stroke-linecap="square" opacity=".92" d="M-15-16c0-11 7-17 17-17 10 0 17 6 17 15 0 8-5 12-11 16-5 3-8 6-8 12v3"/>`
+    + `<rect x="-6" y="23" width="12" height="12" fill="#ffc66b"/>`
+    + `</g>`,
 };
 const drawn = new Map();
 function place(biome) {
@@ -115,6 +150,7 @@ function place(biome) {
 
 const FILES = import.meta.env?.BASE_URL ?? './';
 export const mapPicture = (course) => `<span class="pic" data-biome="${escapeHtml(course?.biome ?? 'dawn')}">${place(course?.biome)}${course ? `<img alt="" decoding="async" src="${FILES}maps/${Number(course.id)}.webp">` : ''}</span>`;
+export const randomPicture = () => `<span class="pic" data-biome="random">${place('random')}</span>`;
 
 // The picture shows once it has loaded and leaves for good when there is none.
 export function watchPictures(root) {

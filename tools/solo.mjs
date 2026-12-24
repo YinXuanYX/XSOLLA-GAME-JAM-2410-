@@ -1,13 +1,13 @@
 // Flies courses alone the way a player gets there: hover the card, start it, finish, retry, back to the menu.
 // npx vite --port 3105 --strictPort
-// node tools/solo.mjs [ids, default 5 6 7 8 9 10] [--port 3105] [--shots folder]
+// node tools/solo.mjs [ids, default 5 6 7 8 9 10 11 12 13] [--port 3105] [--shots folder]
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';
 import { existsSync, mkdirSync } from 'node:fs';
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(`--${name}`); return i < 0 ? fallback : args.splice(i, 2)[1]; };
-const port = opt('port', 3105), shots = opt('shots', null), ids = args.length ? args.map(Number) : [5, 6, 7, 8, 9, 10];
+const port = opt('port', 3105), shots = opt('shots', null), ids = args.length ? args.map(Number) : [5, 6, 7, 8, 9, 10, 11, 12, 13];
 if (shots) mkdirSync(shots, { recursive: true });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -23,7 +23,7 @@ async function fly(id) {
     // Changing the song stops the download of the last one, which is no fault. A missing file still shows as a console error.
     page.on('requestfailed', (r) => { const why = r.failure()?.errorText; if (why !== 'net::ERR_ABORTED' || !r.url().includes('/audio/music/')) faults.push(`${why} ${r.url()}`); });
     page.on('console', (m) => m.type() === 'error' && faults.push(m.text().slice(0, 300)));
-    await page.evaluateOnNewDocument(() => { if (!localStorage.getItem('aerohook.v5')) localStorage.setItem('aerohook.v5', JSON.stringify({ settings: { quality: 'low' } })); });
+    await page.evaluateOnNewDocument(() => { if (!localStorage.getItem('soar.v5')) localStorage.setItem('soar.v5', JSON.stringify({ settings: { quality: 'low' } })); });
     const open = async () => {
       await page.goto(`http://localhost:${port}/?auto=1`, { waitUntil: 'load' });
       await page.waitForFunction(() => window.game?.state.run && !document.getElementById('boot'), { timeout: 60000 });
@@ -35,7 +35,7 @@ async function fly(id) {
     await page.keyboard.press('Enter');
     // Arrow keys to the card, so the preview flies the map first.
     await page.waitForSelector('.course.is-focus');
-    for (let i = 0; i < 10 && (await page.$eval('.course.is-focus', (n) => Number(n.dataset.id))) !== id; i++) await page.keyboard.press('ArrowRight');
+    for (let i = 0; i < 12 && (await page.$eval('.course.is-focus', (n) => Number(n.dataset.id))) !== id; i++) await page.keyboard.press('ArrowRight');
     await page.waitForFunction((id) => game.state.level.course.id === id, { timeout: 20000 }, id);
     await wait(900);
     await shot('menu');
@@ -53,7 +53,7 @@ async function fly(id) {
     await wait(1200);
     await shot('results');
     const end = await now(), events = await page.evaluate(() => window.seen), at = await page.evaluate(() => game.state.run.flight.position.y);
-    assert.ok(end.records.includes(String(id)), 'no record was saved');
+    assert.ok(end.records.includes(String(await page.evaluate(() => game.state.level.course.slot ?? game.state.level.course.id))), 'no record was saved');
     const next = await page.evaluate(() => game.ui.result.nextCourseId);
     await wait(1500);
     assert.ok(Math.abs(at - await page.evaluate(() => game.state.run.flight.position.y)) < 0.5, 'the racer drifts behind the results');

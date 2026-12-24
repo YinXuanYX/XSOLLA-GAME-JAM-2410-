@@ -20,7 +20,7 @@ const editor = new LayoutEditor({
 });
 
 const root = document.createElement('div');
-root.className = 'ah-ui';
+root.className = 'soar-ui';
 Object.assign(root.dataset, { input: 'touch', screen: 'game', biome: document.body.className === 'dark' ? 'storm' : 'dawn' });
 root.append(touch.el, editor.el);
 document.body.append(root);

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
 import { detailTexture } from '../../../render/textures.js';
 import { noise3, rng } from '../../setpieces/util.js';
-import { SINK, SKYLIGHTS } from './karst.js';
+import { BARE, SINK, SKYLIGHTS } from './karst.js';
 import { leafSheet } from './leaves.js';
 import { PLANT_NAMES, plantGeometry } from './plants.js';
 import { clamp, smooth } from './sdf.js';
@@ -123,7 +123,7 @@ export function sow(placements, extra = []) {
   const list = [], m = new THREE.Matrix4(), r = rng(9);
   for (const { prefab, matrix } of placements) {
     if (prefab.meshes[0]?.kind !== 'karst') continue;
-    for (const [name, local] of grow(prefab, prefab.bare)) list.push([name, m.multiplyMatrices(matrix, local).elements.slice()]);
+    for (const [name, local] of grow(prefab, BARE[prefab.name])) list.push([name, m.multiplyMatrices(matrix, local).elements.slice()]);
   }
   for (const [name, matrix] of extra) list.push([name, matrix.elements.slice()]);
   for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }

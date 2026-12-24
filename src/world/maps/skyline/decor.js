@@ -9,8 +9,9 @@ import { Glows, LightVolume, worldLamps } from './glows.js';
 import { Air, Ceiling, NightDome, SmogSheet } from './air.js';
 import { Street } from './street.js';
 import { Life, netting } from './life.js';
-import { LiteCity, skyline } from './lite.js';
+import { LiteCity, liteMaterial, litStretches, skyline } from './lite.js';
 import { Rides } from './rides.js';
+import { made } from '../../../core/made.js';
 
 // How far off the line a building may stand and still be seen on Low.
 const SIGHT = 480;
@@ -130,31 +131,38 @@ class FullCity {
   }
 }
 
+function paintCity(level, stock) {
+  const parts = [], lamps = [], halos = [], nets = [], { track } = level;
+  for (const [name, items] of stock) {
+    const kit = PIECES[name] ? buildPiece(name, track, true, false) : buildTower(name, true, false);
+    for (const { matrix, inst, s, off } of items) {
+      if (off > SIGHT) continue;
+      let facing = null;
+      if (off > 45) { facing = track.at(s, new THREE.Vector3()).sub(_v.setFromMatrixPosition(matrix)).setY(0).normalize(); facing.y = off > 160 ? 9 : 2.5; }
+      parts.push({ kit, matrix, inst, facing, s: s ?? track.project(kitCentre(kit), 0, 0, track.length) });
+      for (const l of kit.lamps) lamps.push([matrix, dim(l, inst), inst[2]]);
+      if (kit.nets.length) nets.push([matrix, kit.nets]);
+      if (!off) for (const l of kit.lamps) if (l[3] > 11 && !l[6]) halos.push([matrix, dim(l, inst, 0.75), inst[2]]);
+    }
+  }
+  const volume = new LightVolume(worldLamps(lamps), track.at(track.length / 2), 12);
+  return { stretches: litStretches(parts, volume.at), halos: worldLamps(halos), nets };
+}
+
 // The same plan painted for phones.
 class PhoneCity {
   constructor(level, stock) {
     this.fx = new THREE.Group();
-    const parts = [], lamps = [], halos = [], nets = [], { track } = level;
-    for (const [name, items] of stock) {
-      const kit = PIECES[name] ? buildPiece(name, track, true, false) : buildTower(name, true, false);
-      for (const { matrix, inst, s, off } of items) {
-        if (off > SIGHT) continue;
-        let facing = null;
-        if (off > 45) { facing = track.at(s, new THREE.Vector3()).sub(_v.setFromMatrixPosition(matrix)).setY(0).normalize(); facing.y = off > 160 ? 9 : 2.5; }
-        parts.push({ kit, matrix, inst, facing, s: s ?? track.project(kitCentre(kit), 0, 0, track.length) });
-        for (const l of kit.lamps) lamps.push([matrix, dim(l, inst), inst[2]]);
-        if (kit.nets.length) nets.push([matrix, kit.nets]);
-        if (!off) for (const l of kit.lamps) if (l[3] > 11 && !l[6]) halos.push([matrix, dim(l, inst, 0.75), inst[2]]);
-      }
-    }
-    const volume = new LightVolume(worldLamps(lamps), track.at(track.length / 2), 12);
-    this.glows = new Glows(worldLamps(halos));
+    const { stretches, halos, nets } = made('phone city', () => paintCity(level, stock)), { track } = level;
+    this.glows = new Glows(halos);
     this.nets = netting(nets);
     this.fx.add(this.glows.mesh, ...(this.nets ? [this.nets] : []));
-    this.city = new LiteCity(parts, volume.at);
+    this.city = new LiteCity(stretches);
     this.parts = [new Street(track, true), new SmogSheet(), new NightDome()];
     this.root = this.city.root;
-    this.far = skyline([...CITY.near, ...CITY.far], (t) => temper(t));
+    this.far = new THREE.Mesh(made('far city', () => skyline([...CITY.near, ...CITY.far], temper)), liteMaterial());
+    this.far.frustumCulled = false;
+    this.far.renderOrder = 720;
     this.root.add(this.far, ...this.parts.map((p) => p.mesh));
   }
 

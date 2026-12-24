@@ -2,21 +2,24 @@ import * as THREE from 'three';
 import { surface } from '../render/surfaces.js';
 import { dress } from './foliage.js';
 
-const reduced = new WeakMap();
-
 // Collapse small features on distant scenery without touching the collision mesh.
 export function simplify(source, spacing) {
-  if (!reduced.has(source)) reduced.set(source, new Map());
-  const variants = reduced.get(source);
+  const variants = source.reduced ??= new Map();
   if (variants.has(spacing)) return variants.get(spacing);
   const p = source.attributes.position, cells = new Map();
   // Points on different bones stay apart, or a raised arm would drag the chest along.
   const bone = source.attributes.skinIndex;
   const remap = new Uint32Array(p.count);
   for (let i = 0; i < p.count; i++) {
-    const key = [p.getX(i), p.getY(i), p.getZ(i)].map((n) => Math.round(n / spacing)).join(',') + (bone ? `,${bone.getX(i)}` : '');
-    if (!cells.has(key)) cells.set(key, i);
-    remap[i] = cells.get(key);
+    const x = Math.round(p.getX(i) / spacing), y = Math.round(p.getY(i) / spacing), z = Math.round(p.getZ(i) / spacing);
+    const b = bone ? bone.getX(i) : 0;
+    // 16 bits per axis and 5 for the bone fit exactly in a JS number.
+    const key = x >= -32768 && x < 32768 && y >= -32768 && y < 32768 && z >= -32768 && z < 32768 && b >= 0 && b < 32 && Number.isInteger(b)
+      ? ((x + 32768) * 65536 + y + 32768) * 2097152 + (z + 32768) * 32 + b
+      : `${x},${y},${z},${b}`;
+    const first = cells.get(key);
+    if (first === undefined) cells.set(key, i);
+    remap[i] = first ?? i;
   }
   // Only the points still in use are kept, in the order they are drawn. Most of them fall away.
   const index = [], order = [], place = new Int32Array(p.count).fill(-1);

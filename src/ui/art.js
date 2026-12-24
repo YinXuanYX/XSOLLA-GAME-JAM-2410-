@@ -1,39 +1,31 @@
 import { touchIcon } from './touch-art.js';
 
-// The logotype: the crossbars of A, E, R and H are the hook lines themselves.
-// Red slings in from off screen and catches the first O. Blue leaves that O,
-// becomes the hyphen and the H, and catches the next one.
-const ring = (x) =>
-  `M${x + 27} 0h8a27 27 0 0 1 27 27v46a27 27 0 0 1-27 27h-8a27 27 0 0 1-27-27V27a27 27 0 0 1 27-27z` +
-  `M${x + 28} 17a10 10 0 0 0-10 10v46a10 10 0 0 0 10 10h6a10 10 0 0 0 10-10V27a10 10 0 0 0-10-10z`;
-
+// The logotype: the bars of S and A are the hook lines themselves.
+// Red slings in from off screen, becomes the spine of the S and catches the O.
+// Blue leaves the O, becomes the bar of the A and catches the R.
 export const logo = () => `
-<svg class="logo-art" viewBox="-12 -8 616 116" role="img" aria-label="AERO-HOOK">
+<svg class="logo-art" viewBox="-12 -8 316 116" role="img" aria-label="Soar">
   <defs>
-    <clipPath id="ah-slice"><path d="M-40-20H700V47.5H-40zM-40 62.5H700V120H-40z"/></clipPath>
+    <clipPath id="soar-slice"><path d="M-40-20H400V47.5H-40zM-40 62.5H400V120H-40z"/></clipPath>
   </defs>
   <g transform="translate(11.7) skewX(-12)">
     <g class="logo-line logo-red">
-      <path d="M-2400 51.5H217v7H-2400z"/>
+      <path d="M-2400 51.5H81v7H-2400z"/>
     </g>
     <g class="logo-line logo-blue">
-      <path d="M266 51.5H386v7H266z"/>
+      <path d="M130 51.5H237v7H130z"/>
     </g>
     <g class="logo-type" fill-rule="evenodd">
-      <g clip-path="url(#ah-slice)">
-        <path d="M0 100 27 0h22l27 100H57L38 28 19 100z"/>
-        <path d="M86 0h49v17h-31v66h31v17H86z"/>
-        <path d="M145 0h33a24 24 0 0 1 24 24v6a24 24 0 0 1-10 19.5V60l14 40h-19.5L173 60v-9h-10v49h-18zM163 17v19h13a8 8 0 0 0 8-8v-3a8 8 0 0 0-8-8z"/>
-        <path d="M312 0h18v100h-18zM356 0h18v100h-18z"/>
+      <g clip-path="url(#soar-slice)">
+        <path d="M62 31V27A27 27 0 0 0 35 0H27A27 27 0 0 0 0 27V37.5A25 25 0 0 0 25 62.5H34A10 10 0 0 1 44 72.5V73A10 10 0 0 1 34 83H28A10 10 0 0 1 18 73V69H0V73A27 27 0 0 0 27 100H35A27 27 0 0 0 62 73V72.5A25 25 0 0 0 37 47.5H28A10 10 0 0 1 18 37.5V27A10 10 0 0 1 28 17H34A10 10 0 0 1 44 27V31z"/>
+        <path d="M146 100 173 0h22l27 100h-19L184 28 165 100z"/>
       </g>
-      <path d="${ring(212)}"/>
-      <path d="${ring(384)}"/>
-      <path d="${ring(455)}"/>
-      <path d="M527 0h18v43L567 0h21l-24 47 26 53h-20.5L553 66l-8 15v19h-18z"/>
+      <path d="M103 0h8a27 27 0 0 1 27 27v46a27 27 0 0 1-27 27h-8a27 27 0 0 1-27-27V27a27 27 0 0 1 27-27zM104 17a10 10 0 0 0-10 10v46a10 10 0 0 0 10 10h6a10 10 0 0 0 10-10V27a10 10 0 0 0-10-10z"/>
+      <path d="M232 0h33a24 24 0 0 1 24 24v12a24 24 0 0 1-12 20.8L293 100h-19.5L259 60h-9v40h-18zM250 17v26h13a8 8 0 0 0 8-8V25a8 8 0 0 0-8-8z"/>
     </g>
-    <circle class="logo-pin logo-pin-red" cx="221" cy="55" r="5.5"/>
-    <circle class="logo-pin logo-pin-blue" cx="265" cy="55" r="5.5"/>
-    <circle class="logo-pin logo-pin-blue logo-pin-end" cx="393" cy="55" r="5.5"/>
+    <circle class="logo-pin logo-pin-red" cx="85" cy="55" r="5.5"/>
+    <circle class="logo-pin logo-pin-blue" cx="129" cy="55" r="5.5"/>
+    <circle class="logo-pin logo-pin-blue logo-pin-end" cx="241" cy="55" r="5.5"/>
   </g>
 </svg>`;
 
@@ -133,6 +125,15 @@ export const slidersIcon = () => `
 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
   <path d="M3 8h9M18 8h3M3 16h3M12 16h9"/><circle cx="15" cy="8" r="3"/><circle cx="9" cy="16" r="3"/>
 </svg>`;
+
+// Google's button as their rules want it: white, their mark in its own colours, their words.
+export const googleButton = () => `
+<button class="google" data-act="sign-in"><svg viewBox="0 0 18 18" aria-hidden="true">
+  <path fill="#4285F4" d="M17.64 9.205c0-.639-.057-1.252-.164-1.841H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615z"/>
+  <path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"/>
+  <path fill="#FBBC05" d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.042z"/>
+  <path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z"/>
+</svg><span>Sign in with Google</span></button>`;
 
 const arc = (side, r) => {
   const s = side === 'left' ? -1 : 1;

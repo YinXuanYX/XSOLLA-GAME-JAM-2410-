@@ -15,7 +15,7 @@ const PLAN = {
 const b = await puppeteer.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: 'new', args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--window-size=960,540'], defaultViewport: { width: 960, height: 540 } });
 try {
   const page = await b.newPage(); page.on('pageerror', (e) => console.log('[pageerror]', e.message));
-  await page.evaluateOnNewDocument(() => localStorage.setItem('aerohook.v5', JSON.stringify({ settings: { quality: 'low' } })));
+  await page.evaluateOnNewDocument(() => localStorage.setItem('soar.v5', JSON.stringify({ settings: { quality: 'low' } })));
   await page.goto(`http://localhost:${port}/?course=${PLAN.course}&fixed`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.game?.state.run && !document.getElementById('boot'), { timeout: 60000 });
   await page.mouse.move(480, 270); await page.mouse.click(480, 270); await new Promise((r) => setTimeout(r, 400));

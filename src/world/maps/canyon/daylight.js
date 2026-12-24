@@ -3,6 +3,7 @@ import { clamp, lerp } from '../../../core/noise.js';
 import { chunk, chunksOf, land } from './land.js';
 import { mesaTop } from './mesa.js';
 import { DAM_AT, MOUTH_AT, beside, gorge, wash } from './route.js';
+import { made } from '../../../core/made.js';
 
 // Late sun, low over the lake at the end of the run. Azimuth 0 is straight ahead at the start, positive to the right.
 const AZIMUTH = 205, ELEVATION = 27;
@@ -14,8 +15,7 @@ export const SUN = Float32Array.of(Math.sin(a) * Math.cos(e), Math.sin(e), -Math
 const X0 = -720, Z0 = -1960, CELL = 4, NX = 380, NZ = 720;
 const ROW = 6, COLUMN = 5;   // points in one patch of rock, for the light it throws
 let tall = null;
-export function lightLand(placements) {
-  if (tall) return tall;
+export const lightLand = (placements) => (tall = made('canyon light', () => {
   tall = new Float32Array(NX * NZ).fill(-50);
   const mark = (x, y, z) => { const i = Math.floor((x - X0) / CELL), k = Math.floor((z - Z0) / CELL); if (i >= 0 && k >= 0 && i < NX && k < NZ && y > tall[k * NX + i]) tall[k * NX + i] = y; };
   for (const name of ['gorge', 'wash']) { const { pos, void1 } = land(name); for (let k = 0; k < void1.length; k++) if (!void1[k]) mark(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]); }
@@ -25,7 +25,7 @@ export function lightLand(placements) {
   // Stones that stand in one place only, and in the shade of the canyon for part of it.
   for (const { name, prefab, matrix } of placements) if (SINGLE.has(name)) for (const g of [prefab.meshes[0].geometry, prefab.far[0]]) if (name === 'portal') likeLand(g); else sunStone(g, matrix);
   return tall;
-}
+}));
 const SINGLE = new Set(['jam0', 'jam1', 'jam2', 'portal', 'bridge1', 'bridge2', 'sunArch', 'overlook', 'delicate']);
 function sunStone(g, matrix) {
   const p = new Vector3(), n = new Vector3(), turn = new Matrix3().getNormalMatrix(matrix), { position, normal, color } = g.attributes;

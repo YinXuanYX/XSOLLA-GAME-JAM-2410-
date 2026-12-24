@@ -6,7 +6,7 @@ const WORLD = new URL('../src/world/', import.meta.url);
 const read = (path) => { try { return JSON.parse(readFileSync(new URL(path, WORLD), 'utf8')); } catch { return null; } };
 
 // The flown line of every course. The game's own table imports JSON the way Vite does, which Node refuses.
-async function readBakes() {
+export async function readBakes() {
   const bakes = read('baked.json') ?? {};
   for (const dir of readdirSync(new URL('maps/', WORLD), { withFileTypes: true }).filter((d) => d.isDirectory())) {
     const { default: course } = await import(new URL(`maps/${dir.name}/course.js`, WORLD));

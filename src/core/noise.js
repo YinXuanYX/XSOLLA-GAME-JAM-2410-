@@ -28,26 +28,31 @@ const fade = (t) => t * t * t * (t * (t * 6 - 15) + 10);
 const mix = (a, b, t) => a + (b - a) * t;
 
 function grad(h, x, y, z) {
-  const u = (h & 15) < 8 ? x : y;
-  const v = (h & 15) < 4 ? y : (h & 15) === 12 || (h & 15) === 14 ? x : z;
+  const u = (h & 8) === 0 ? x : y;
+  const v = (h & 12) === 0 ? y : (h & 13) === 12 ? x : z;
   return ((h & 1) === 0 ? u : -u) + ((h & 2) === 0 ? v : -v);
 }
 
-// Gradient noise in -1..1. `period` makes it tile (integer, 256 at most).
+// Gradient noise in -1..1. `period` makes it tile (integer, 256 at most). Every rock in the game is carved with it,
+// so it is written out flat: nothing in here calls back into a closure.
 export function noise3(x, y, z, period = 256) {
   const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z);
-  const fx = x - X, fy = y - Y, fz = z - Z;
-  const m = (v) => ((v % period) + period) % period;
-  const x0 = m(X), x1 = m(X + 1), y0 = m(Y), y1 = m(Y + 1), z0 = m(Z), z1 = m(Z + 1);
-  const u = fade(fx), v = fade(fy), w = fade(fz);
-  const h = (a, b, c) => PERM[(PERM[(PERM[a & 255] + b) & 255] + c) & 255];
+  const fx = x - X, fy = y - Y, fz = z - Z, gx = fx - 1, gy = fy - 1, gz = fz - 1;
+  let x0, x1, y0, y1, z0, z1;
+  if (period === 256) { x0 = X & 255; x1 = (X + 1) & 255; y0 = Y & 255; y1 = (Y + 1) & 255; z0 = Z & 255; z1 = (Z + 1) & 255; } else {
+    x0 = ((X % period) + period) % period; x1 = (((X + 1) % period) + period) % period;
+    y0 = ((Y % period) + period) % period; y1 = (((Y + 1) % period) + period) % period;
+    z0 = ((Z % period) + period) % period; z1 = (((Z + 1) % period) + period) % period;
+  }
+  const u = fade(fx), v = fade(fy), w = fade(fz), a = PERM[x0 & 255], b = PERM[x1 & 255];
+  const a0 = PERM[(a + y0) & 255], b0 = PERM[(b + y0) & 255], a1 = PERM[(a + y1) & 255], b1 = PERM[(b + y1) & 255];
   return mix(
     mix(
-      mix(grad(h(x0, y0, z0), fx, fy, fz), grad(h(x1, y0, z0), fx - 1, fy, fz), u),
-      mix(grad(h(x0, y1, z0), fx, fy - 1, fz), grad(h(x1, y1, z0), fx - 1, fy - 1, fz), u), v),
+      mix(grad(PERM[(a0 + z0) & 255], fx, fy, fz), grad(PERM[(b0 + z0) & 255], gx, fy, fz), u),
+      mix(grad(PERM[(a1 + z0) & 255], fx, gy, fz), grad(PERM[(b1 + z0) & 255], gx, gy, fz), u), v),
     mix(
-      mix(grad(h(x0, y0, z1), fx, fy, fz - 1), grad(h(x1, y0, z1), fx - 1, fy, fz - 1), u),
-      mix(grad(h(x0, y1, z1), fx, fy - 1, fz - 1), grad(h(x1, y1, z1), fx - 1, fy - 1, fz - 1), u), v), w);
+      mix(grad(PERM[(a0 + z1) & 255], fx, fy, gz), grad(PERM[(b0 + z1) & 255], gx, fy, gz), u),
+      mix(grad(PERM[(a1 + z1) & 255], fx, gy, gz), grad(PERM[(b1 + z1) & 255], gx, gy, gz), u), v), w);
 }
 
 export function fbm3(x, y, z, octaves = 4, period = 256) {
@@ -74,11 +79,39 @@ export function ridged3(x, y, z, octaves = 4) {
 
 const cellHash = (x, y, z, k) => PERM[(PERM[(PERM[(x + k * 31) & 255] + y) & 255] + z) & 255] / 255;
 
+// Texture samples revisit the same few cells. Include one extra cell on each
+// face so the inner loop can read all 27 neighbours without wrapping.
+const tiles = [];
+function featurePoints(period) {
+  const n = period + 2, points = new Float64Array(n ** 3 * 3);
+  let at = 0;
+  for (let x = -1; x <= period; x++) for (let y = -1; y <= period; y++) for (let z = -1; z <= period; z++) {
+    const a = (x + period) % period, b = (y + period) % period, c = (z + period) % period;
+    points[at++] = x + cellHash(a, b, c, 0);
+    points[at++] = y + cellHash(a, b, c, 1);
+    points[at++] = z + cellHash(a, b, c, 2);
+  }
+  return points;
+}
+
 // Distance to the nearest and second nearest feature point, tiling over `period` cells.
 export function worley3(x, y, z, period = 256) {
   const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z);
-  const m = (v) => ((v % period) + period) % period;
   let d1 = 9, d2 = 9;
+  if (period <= 16 && X >= 0 && Y >= 0 && Z >= 0 && X < period && Y < period && Z < period) {
+    const points = tiles[period] ??= featurePoints(period), n = period + 2;
+    for (let i = X; i <= X + 2; i++) for (let j = Y; j <= Y + 2; j++) {
+      const start = ((i * n + j) * n + Z) * 3;
+      for (let k = start; k < start + 9; k += 3) {
+        const dx = points[k] - x, dy = points[k + 1] - y, dz = points[k + 2] - z;
+        const d = dx * dx + dy * dy + dz * dz;
+        if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+      }
+    }
+    return [Math.sqrt(d1), Math.sqrt(d2)];
+  }
+  // cellHash already wraps at 256 for the scenery.
+  const m = (v) => period === 256 ? v : ((v % period) + period) % period;
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
     const cx = X + i, cy = Y + j, cz = Z + k;
     const a = m(cx), b = m(cy), c = m(cz);

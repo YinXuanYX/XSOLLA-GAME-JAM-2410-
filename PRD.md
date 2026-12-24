@@ -1,5 +1,5 @@
 # PRODUCT REQUIREMENTS DOCUMENT (PRD)
-**Project Title:** SOAR  
+**Project Title:** SOAR
 **Document Version:** 1.0.0 (Master Specification for Autonomous Coding Agents)  
 **Target Platform:** Desktop Web Browser (HTML5 / WebGL2)  
 **Input Scheme:** Mouse (PointerLock) + Keyboard (WASD)  

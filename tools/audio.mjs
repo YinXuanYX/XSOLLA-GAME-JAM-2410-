@@ -227,7 +227,7 @@ ${listed('freesound').map((s) => `- [${s.title}](${s.page}) by ${s.author}`).joi
 
 ## Instruments
 
-Drums, cymbals, bells and marimba from the [Versilian Community Sample Library](https://github.com/sgossner/VCSL) and [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) by Versilian Studios, released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+Drums, cymbals, bells, marimba and piano from the [Versilian Community Sample Library](https://github.com/sgossner/VCSL) and [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) by Versilian Studios, released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 `);
 
 const size = [...files.map(({ file }) => `sfx/${file}`), ...Object.keys(MUSIC).map((name) => `music/${name}`)].map((f) => [f, readFileSync(new URL(`${f}.mp3`, out)).length]);

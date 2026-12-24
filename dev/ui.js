@@ -1,6 +1,11 @@
 // Interface preview with mock data.
-// ui.html?screen=title|courses|hud|endless|pause|results|settings|editor&bg=dawn|storm|night|cloud|busy&input=touch
+// ui.html?screen=title|courses|hud|endless|pause|results|settings|editor|profile|board&bg=dawn|storm|night|cloud|busy&input=touch
+//   &tab=runs, &sure (Delete was pressed once) for the profile   &map=id for the leaderboard   &all (every course)
+//   &said=placed|worse|refused|cut|never: what the server answered to the run on the results
+// dev/accounts.js has the options for the account and the leaderboard.
 import { UI } from '../src/ui/UI.js';
+import { COURSE_LIST } from '../src/world/courses.js';
+import { makeOwners } from './accounts.js';
 
 const params = new URLSearchParams(location.search);
 const screen = params.get('screen') || 'title';
@@ -66,6 +71,8 @@ const RECORDS = params.has('fresh') ? {} : {
   2: { best: 63.08, medal: 'silver' },
   4: { best: 5230, medal: 'author' },
 };
+const every = params.has('all') || ['profile', 'board'].includes(screen), owners = makeOwners(params, COURSE_LIST);
+const LIST = every ? COURSE_LIST : COURSES, records = () => (every ? owners.save.records : RECORDS);
 let settings = { sensitivity: 1, master: 0.8, music: 0.7, sfx: 0.9, fov: 75, invertY: false, shake: 1, quality: 'auto' };
 
 const SPLITS = [4.12, 7.9, 11.35, 14.88, 19.02, 23.4, 27.71, 31.05, 34.66, 36.42]
@@ -88,10 +95,11 @@ let running = false;
 let frozen = null;
 
 const ui = new UI({
-  onStart: (id) => { note('onStart')(id); play(COURSES.find((c) => c.id === id)); },
+  onStart: (id) => { note('onStart')(id); play(LIST.find((c) => c.id === id)); },
   onRestart: () => { note('onRestart')(); play(course); },
   onResume: () => { note('onResume')(); ui.showGame(course); running = true; },
-  onMenu: () => { note('onMenu')(); running = false; ui.showMenu({ courses: COURSES, records: RECORDS, settings }); },
+  onMenu: () => { note('onMenu')(); running = false; ui.showMenu({ courses: LIST, records: records(), settings }); },
+  onProfile: note('onProfile'),
   onSettings: (next) => { note('onSettings')(next); settings = next; },
   onHover: note('onHover'),
   onSelect: note('onSelect'),
@@ -99,6 +107,8 @@ const ui = new UI({
   onPress: (action) => { note('onPress')(action); if (action === 'pause') { running = false; ui.showPause(); } },
 });
 ui.setInput(params.get('input') || 'mouse');
+ui.join(owners);
+if (every) owners.save.listen((what) => { if (what === 'records') ui.showRecords(records()); });
 
 function mockHud(t) {
   const beat = t % 2.4;
@@ -173,14 +183,23 @@ function still(over = {}, extras = {}) {
   ui.showGame(course);
 }
 
-const menu = () => ui.showMenu({ courses: COURSES, records: RECORDS, settings });
+const menu = () => { ui.showMenu({ courses: LIST, records: records(), settings }); ui.flying(LIST[0]); };
+const SAID = { placed: { better: true, best: 36.42, place: 3, of: 12 }, worse: { better: false, best: 35.9, place: 3, of: 12 }, refused: { refused: true }, cut: null };
+const sent = () => { const said = params.get('said'); return said === null ? {} : { placed: said === 'never' ? new Promise(() => {}) : Promise.resolve(SAID[said]), isBest: said !== 'worse' }; };
 const open = {
   title: menu,
   courses: () => { menu(); document.querySelector('[data-act="courses"]').click(); },
   hud: () => (params.has('live') ? play(COURSES[0]) : still({ speed: 68, charges: 2, flow: 0.62, left: true, right: false })),
   endless: () => { course = COURSES[3]; if (params.has('live')) play(course); else still({ speed: 84, charges: 3, flow: 0.9, threat: 0.82, distance: 2384 }); },
   pause: () => { ui.showGame(course); ui.showPause(); },
-  results: () => ui.showResults(results()),
+  results: () => ui.showResults(results(sent())),
+  profile: () => {
+    menu();
+    document.querySelector('[data-act="profile"]').click();
+    if (params.has('tab')) document.querySelector(`[data-tab="${params.get('tab')}"]`).click();
+    if (params.has('sure')) document.querySelector('[data-act="me-erase"]').click();
+  },
+  board: () => { menu(); ui.visit(`board-${params.get('map') ?? 1}`); },
   settings: () => { menu(); document.querySelector('.to-settings').click(); },
   editor: () => { open.pause(); document.querySelector('.pause [data-act="layout"]').click(); },
 };
@@ -190,4 +209,4 @@ paintSky(bg);
 addEventListener('resize', () => paintSky(bg));
 open[screen]();
 
-window.preview = { ui, log, results, still, play, open, COURSES, paintSky: (name) => paintSky((bg = name)), get settings() { return settings; } };
+window.preview = { ...owners, ui, log, results, still, play, open, COURSES, paintSky: (name) => paintSky((bg = name)), get settings() { return settings; } };

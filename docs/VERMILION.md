@@ -2,13 +2,13 @@
 
 Race map 9, slug `canyon`, biome `gorge`. The dam will not hold.
 
-Goal: a map that feels like a real place, plays unlike the others, and has one moment everybody talks about afterwards.
+The dam changes how you race the second half. Stay high and swing around the bend, or let go over the flood, skim through a low ring and hook a lantern to vault back up.
 
 ## Why this place
 
 The other maps float: islands, spires, towers, cones and teeth with nothing solid under you. This one has ground. You fly over it, down into it and between its walls, so almost everything within reach can be hooked, and a mistake over the first third lands you on sand instead of killing you.
 
-The race rules already had `waves`, a front that rolls down a course, and no map used it. A dam gives it a reason.
+Nebula Reach uses long gaps to teach you to let go and float. Here the reason to let go is below you. The same river that ends a run before the dam breaks can carry you around the horseshoe afterwards.
 
 ## The run
 
@@ -18,23 +18,38 @@ The race rules already had `waves`, a front that rolls down a course, and no map
 | 445 to 600 | The dive into the crack | Let go and ride the wind |
 | 600 to 1250 | The slot: 40 m wide, 60 m deep, light coming over the rim | Quick taps. Any wall will do |
 | 1250 to 1740 | The dam, all at once | Half a turn along its face. The outlets throw spray that lifts you |
-| 1740 to 2160 | The gorge, with the river below | Low and fast |
-| 2160 to 2770 | The horseshoe round a butte | One long bend, 180 degrees |
-| 2770 to 3467 | Under the natural bridge, then out through the arch into the sun | Ride the flood home |
-
-An expert run takes 43 s.
+| 1740 to 2160 | The gorge, with the river below | The flood overtakes you. Hook the wreckage on it |
+| 2160 to 2770 | The horseshoe round a butte | Let go after the ring at 2088 m, ride through the low ring at 2360 m and vault out of the bend. Or stay up on the lanterns |
+| 2770 to the finish | Under the natural bridge, then through the arch into the sun | The same choice again, with the low ring at 3046 m |
 
 ## The flood
 
-- The dam goes at 19 s of race time, right as the leaders fly past its face. It cracks for seven seconds before that. The water needs six more to fill the basin.
-- Its front sets out at 25 s and runs at 93 m/s, a little faster than anyone can fly. It reaches the leaders on the last straight and everyone else sooner.
-- Below 46 m on its front you are carried, with a higher top speed, and the face holds you up. Higher than that nothing happens.
-- The crest you see runs `lead` metres (128) ahead of the part that carries you. Without that the leaders would ride a flood they never see, because it would always be behind them.
-- Wreckage rides on the crest: a tree, a slab of the dam and a boat. They are `rides`, so you can hook them.
-- Behind the front the river stays 3.5 m higher, and it no longer kills. Whoever falls in is thrown back out, slower and with half their Flow (`toss`).
-- Three more surges follow at 32, 39 and 46 s, for those who are not past the dam yet.
-- Measured with 20 bots of each skill against a dry river: expert -1.6 s, good -1.9, casual -1.8, beginner -3.4, and beginners fall 0.6 times less. `tests/canyon.test.mjs` fails when the flood helps the fast more than the slow. The first version did: it drowned beginners.
-- A rumble and a warning come when it is 150 m behind you.
+- The dam breaks at 19 s of race time, as the leaders fly past its face. The first surge leaves 3 s later, so everyone meets water before the horseshoe. More follow at 29, 36 and 43 s, for those further back.
+- Each surge runs at 98 m/s and carries two pieces of wreckage. They are `rides`, so you can hook them.
+- Below 40 m on its front you are pushed along with a higher top speed, and the face holds you up.
+- The crest you see runs `lead` metres (128) ahead of that push, so whoever surfs has it in view.
+- Behind it the river stays 3.5 m higher and no longer kills. A slow fall is thrown back out with less speed and half the Flow (`toss`). A fast one is a ride.
+
+## The ride
+
+1. Let go of both hooks over the flood. Come down on it at 42 m/s or more along the river and it catches you (`RAPID` in `Racer.js`, `rapids` in `course.js`).
+2. For 1.35 s it carries you at 95 m/s and round the bends. Looking and strafing pick your side of the river.
+3. Hook anything before it ends and you vault: 30 m/s up, 12 more forward, and Flow. Wait and you only bounce. A Burst ends the ride too. One ride for each time you let go.
+
+It works anywhere from 1800 to 3430 m. Two gates, at 2360 and 3046 m, have a second ring down on the water. Either ring opens the same checkpoint. The two nearly touch, so a rider who hooks early comes out through the high one and a rider who hooks late goes through the low one.
+
+"Let go and ride the flood" shows once a split gate is the next one, and "Hook to vault out" during the ride. A fall takes about a second and a half, so letting go has to start right after the ring before.
+
+Half of the bots dive and half stay high, by their seed. Averages over 20 bots on each route:
+
+| Bot | Low route | High route | Flood against a dry river |
+| --- | --- | --- | --- |
+| Expert | 43.0 s | 43.8 s | -2.1 s |
+| Good | 43.7 s | 44.8 s | -1.8 s |
+| Casual | 46.1 s | 47.5 s | -0.7 s |
+| Beginner | 51.3 s | 49.7 s | -3.8 s, and falls drop from 0.80 to 0.15 |
+
+So the river is the faster way for whoever can hit it, and staying high is the safe one. `tests/canyon.test.mjs` fails when the flood helps the fast more than the slow, when a diving bot misses a low ring, or when the low route stops being the faster one.
 
 ## How it is built
 
