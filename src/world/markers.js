@@ -195,28 +195,28 @@ export class Motes {
   }
 }
 
-// Visible wind: long streaks that spiral along the flown line. `show` draws it narrower than it reaches.
+// Visible wind: long streaks that spiral along the flown line. `show` draws it narrower than it reaches, `faint` thinner.
 export function windTunnel(level, current, detail) {
   const points = [];
   for (let s = current.from - 20; s <= current.to + 10; s += 12) points.push(level.flown(Math.max(0, s)).clone());
   const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), points.length * 5, (current.show ?? current.radius) * 0.8, 40, false);
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: { ...ATMOS, tDetail: { value: detail }, uLength: { value: current.to - current.from } },
+    uniforms: { ...ATMOS, tDetail: { value: detail }, uLength: { value: current.to - current.from }, uFaint: { value: current.faint ?? 1 } },
     vertexShader: 'varying vec2 vUv; varying float vD; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
     fragmentShader: /* glsl */ `
-      varying vec2 vUv; varying float vD; uniform sampler2D tDetail; uniform vec3 uClock, uSunCol, uHorizon; uniform float uLength;
+      varying vec2 vUv; varying float vD; uniform sampler2D tDetail; uniform vec3 uClock, uSunCol, uHorizon; uniform float uLength, uFaint;
       void main() {
         #ifdef LIGHT
         float band = fract(vUv.y*17.0 + vUv.x*3.0 - uClock.x*0.72);
         float strength = smoothstep(0.76,1.0,band) * smoothstep(1.0,16.0,vD) * sin(vUv.x*3.14159);
-        gl_FragColor = vec4((uHorizon + 0.16) * 0.27 * strength,1.0);
+        gl_FragColor = vec4((uHorizon + 0.16) * 0.27 * strength * uFaint,1.0);
       #else
       float along = vUv.x * uLength / 260.0, t = uClock.x;
         float a = texture2D(tDetail, vec2(along * 0.35 - t * 0.42, vUv.y * 3.0 + along * 0.8)).r;
         float b = texture2D(tDetail, vec2(along * 0.16 - t * 0.30, vUv.y * 7.0 + along * 1.7)).r;
         float streak = smoothstep(0.56, 0.80, a) * 0.55 + smoothstep(0.62, 0.82, b) * 0.8;
         float ends = smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
-        gl_FragColor = vec4((uHorizon * 0.5 + uSunCol * 0.13) * streak * ends * smoothstep(1.0, 14.0, vD) * 0.55, 1.0);
+        gl_FragColor = vec4((uHorizon * 0.5 + uSunCol * 0.13) * streak * ends * smoothstep(1.0, 14.0, vD) * 0.55 * uFaint, 1.0);
       #endif
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,

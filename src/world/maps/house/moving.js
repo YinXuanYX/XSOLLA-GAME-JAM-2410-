@@ -4,6 +4,7 @@ import { ATMOS } from '../../../render/atmosphere.js';
 import { detailTexture } from '../../../render/textures.js';
 import { Joiner, M, TAU, V, pose } from './kit.js';
 import { SUN_GLSL } from './daylight.js';
+import { Draught } from './draught.js';
 import { MARBLES, RADIUS } from './marbles.js';
 import { reach } from './piano.js';
 import { GROUND, KITCHEN, PARLOUR, PIANO, SUN, TOASTER, UP, roomAt } from './plan.js';
@@ -163,17 +164,20 @@ export class Moving {
     this.slots = new THREE.Mesh(new THREE.PlaneGeometry(17, 7.6).rotateX(-Math.PI / 2), flat(/* glsl */ `
       uniform float uGlow; void main() { float z = abs(abs(vP.z) - 2.6); gl_FragColor = vec4(vec3(1.0, 0.20, 0.03) * uGlow * (smoothstep(1.3, 0.7, z) * 1.6 + 0.10 * smoothstep(3.8, 0.0, z)) * smoothstep(8.6, 7.0, abs(vP.x)), 1.0); }`, { ...u, uGlow: { value: 0 } }));
     this.slots.position.set(TOASTER.x, TOASTER.y + 16.0, TOASTER.z); this.slots.rotation.y = 1.35;
-    this.fx.add(this.skin, this.harp, this.slots);
+    this.draught = new Draught(level);
+    this.root.add(this.draught.scraps);
+    this.fx.add(this.skin, this.harp, this.slots, this.draught.bubbles);
     this.toaster = level.pads.find((p) => p.kind === 'toaster');
   }
 
   setQuality(q) {
     for (const { glass } of this.marbles) if (Boolean(glass.defines.LIGHT) !== Boolean(q.light)) { if (q.light) glass.defines.LIGHT = 1; else delete glass.defines.LIGHT; glass.needsUpdate = true; }
     this.light = Boolean(q.light);
+    this.draught.setQuality(q);
   }
 
   // What a marble mirrors: the picture taken in the room it is in.
-  mirror(cubes) { this.cubes = cubes; }
+  mirror(cubes) { this.cubes = cubes; this.draught.mirror(cubes.stairs); }
 
   #onRails(d, out) {
     const { miles, rail } = this, all = miles.at(-1), at = ((d % all) + all) % all; let i = 0; while (miles[i + 1] < at) i++;
@@ -184,6 +188,8 @@ export class Moving {
     const { uniforms: u } = this, now = run.time ?? time;
     u.uTime.value = now;
     if (run.padAt) for (let i = 0; i < Math.min(7, run.padAt.length); i++) u.uHit.value[i] = run.padAt[i];
+
+    this.draught.update(now, run, camera);
 
     for (const m of this.marbles) {
       const ride = run.rides?.[m.i], { mesh, glass, spot, turn, was } = m;
@@ -221,6 +227,7 @@ export class Moving {
   }
 
   dispose() {
+    this.draught.dispose();
     const { dart: d, toast: t, trolleys, train } = this.shapes;
     for (const g of [d, t, ...trolleys, ...train, this.ball, this.floor, this.sheet, this.skin.geometry, this.slots.geometry]) g.dispose();
     for (const m of [this.wood, this.dull, this.brass, this.skin.material, this.harp.material, this.slots.material, ...this.marbles.flatMap(({ glass, spot }) => [glass, spot.material])]) m.dispose();

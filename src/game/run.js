@@ -374,10 +374,21 @@ export class Run {
       // It holds you in its middle, so you do not swing from wall to wall.
       if (c.wild) this.field.addScaledVector(flight.velocity, -5).addScaledVector(_dir, along * 5);
       this.field.y += (FLIGHT.GRAVITY * (1 - g) + FLIGHT.GRAVITY * g * 0.55) * flight.up;
+      if (c.carry) this.#carry(c, along, g);
       flight.overdrive = Math.max(flight.overdrive, (c.wild ? c.speed : Math.min(c.speed, FLIGHT.HARD_CAP)) - FLIGHT.CAP);
       return this.field;
     }
     return g === 1 ? null : this.field.set(0, FLIGHT.GRAVITY * (1 - g) * flight.up, 0);
+  }
+
+  // A wind that `carry`s you takes you round its bends, and the picture with you, instead of blowing you into the wall
+  // behind them. It takes hold gently and bears your weight. `_dir` is the way it blows here.
+  #carry(c, along, g) {
+    const { flight, level: { track }, field } = this, grip = clamp((this.s - c.from) / 70, 0, 1), hold = c.hold ?? 1.3;
+    const bend = _u.subVectors(track.tangent(this.s + 9, _u), track.tangent(this.s - 3, _v)).multiplyScalar(1 / 12);
+    field.multiplyScalar(grip).addScaledVector(bend, along * along).addScaledVector(_v.copy(flight.velocity).addScaledVector(_dir, -along), -1.5 * Math.sqrt(hold) * grip);
+    field.y += FLIGHT.GRAVITY * g * 0.45 * grip * flight.up;
+    this.turned += ((bend.x * _dir.z - bend.z * _dir.x) / Math.max(0.05, _dir.x ** 2 + _dir.z ** 2)) * along * FLIGHT.STEP;
   }
 
   gain(amount) {

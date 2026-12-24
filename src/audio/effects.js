@@ -135,6 +135,9 @@ export class Effects {
       const chord = scale(this.music.key, 48, 96).slice(Math.min(i, 4) * 2);
       this.run('piano', [0, 3, 5, 7, 10].map((k) => chord[k]), { every: 0.018, gain: 0.75, fade: 0.08, verb: 0.35 });
       mixer.play('gust', { gain: 0.8, rate: 1.2 * this.vary(0.04), verb: 0.2 });
+    } else if (kind === 'bubble') {
+      this.run('glock', this.tones(79, 3), { every: 0.035, gain: 0.5, verb: 0.35 });
+      mixer.play('gust', { gain: 0.8, rate: 1.5 * this.vary(0.06), verb: 0.15 });
     } else return this.burst();
     mixer.duck(0.45, 0.16, 0.4);
   }
