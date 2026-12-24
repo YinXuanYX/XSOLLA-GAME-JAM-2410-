@@ -44,7 +44,7 @@ On Android the game goes full screen when you start a course. iPhone browsers do
 | First Light | Grass islands and marble ruins at dawn |
 | Stormcrown | Two laps up one giant tower, then the drop. LED arrows show the way |
 | Moonwake | Crystal cave, aurora and a sky whale |
-| Stormchase | Endless. A storm wall hunts you |
+| Stormchase | Endless, another course every time. A storm wall hunts you |
 
 The eight race maps below can be flown alone too, with medals and a ghost.
 
