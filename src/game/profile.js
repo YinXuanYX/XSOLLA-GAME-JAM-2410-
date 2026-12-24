@@ -39,7 +39,7 @@ export class Profile extends Owned {
     const part = this.part(all, this.owner);
     Object.assign(this, this.#guest, clean(part));
     this.hooked = Number.isInteger(all.hooked) ? all.hooked : 0;
-    this.heard = part.heard;
+    this.heard = this.recall(part.heard);
     return { profile: this.wire };
   }
 
@@ -66,6 +66,8 @@ export class Profile extends Owned {
     Object.assign(part, facts);
   }
   said(player) { return clean(player); }
+  // A look can have more to it since then. Nobody has chosen that yet, so it must not count as a change of ours.
+  recall(heard) { return heard && clean(heard); }
   pack(facts, keys) { return Object.fromEntries(keys.map((key) => [key, facts[key]])); }
   after() { return this.#guest = makeUp(); }
 }

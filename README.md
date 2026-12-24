@@ -96,7 +96,9 @@ To try it on one computer, run `npm run dev` and open `http://ann.localhost:3000
 
 ## Your profile and the leaderboards
 
-Press **Profile** on the title screen for your name, your look and your best runs. The courier on the start platform wears what you pick. Drag to turn them, or press Q and E.
+Press **Profile** on the title screen for your name, your look, your trail and your best runs. The courier on the start platform wears what you pick, and takes off to show you the trail. Drag to turn them, or press Q and E.
+
+There are nine trails in ten sets of colours and three lengths, and everybody you race sees yours. `docs/TRAILS.md` says how they work.
 
 **Sign in with Google** and all of it is there on every device, and your best runs go on the leaderboard of each map. Apart from Ranked, playing never needs an account. L opens the leaderboard from the course select and from the results, and so does a row of **Best runs**. `docs/ACCOUNTS.md` has the design.
 

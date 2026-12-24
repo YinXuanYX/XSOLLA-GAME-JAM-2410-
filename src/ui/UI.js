@@ -42,7 +42,7 @@ const MENU = [
   { act: 'courses', name: 'Play', line: 'Fly a course alone, beat your time and earn medals.' },
   { act: 'ranked', name: 'Ranked', line: 'One race for your rank, alone or three against three.' },
   { act: 'race-open', name: 'Custom lobby', line: 'Race friends online, up to eight people.' },
-  { act: 'profile', name: 'Profile', line: 'Your look, your best runs and your account.' },
+  { act: 'profile', name: 'Profile', line: 'Your look, your trail, your best runs and your account.' },
   { act: 'soon', name: 'Shop', soon: true, line: 'The shop is still being built.' },
 ];
 const mainHtml = ({ act, name, soon }, i) => `<button class="main${soon ? ' is-soon' : ''}" data-act="${act}" data-main="${i}">

@@ -8,7 +8,8 @@ import { CROWNS } from '../src/actors/crests.js';
 import { createClothMaterial } from '../src/actors/materials.js';
 import { PART, PARTS } from '../src/actors/paint.js';
 import { OUTFITS } from '../src/actors/skins.js';
-import { CRESTS, SCARVES, SKINS, cleanLook } from '../src/net/looks.js';
+import { Trails } from '../src/actors/Trails.js';
+import { CRESTS, REACHES, SCARVES, SKINS, TINTS, TRAILS, cleanLook } from '../src/net/looks.js';
 import { COLORS, MOTION, VERSION, packMotion, unpackMotion } from '../src/net/protocol.js';
 import { Crowd } from '../src/race/Crowd.js';
 import { Rivals } from '../src/race/Rivals.js';
@@ -19,7 +20,9 @@ import { Hub } from '../server/Hub.js';
 import { levels, table } from './server-kit.mjs';
 
 const CELLS = [0, 0.019, 0.021, 0.038, 0.055, 0.07, 0.12];   // every size of triangle a preset or a distance asks for
-const known = ({ skin, crest, scarf }) => SKINS.some((s) => s.id === skin) && CRESTS.some((c) => c.id === crest) && SCARVES.some((s) => s.id === scarf);
+const OLD = { skin: 'courier', crest: 'wings', scarf: 'bands', duo: true, trail: 'streaks', tint: 'own', reach: 'medium' };
+const LISTS = { skin: SKINS, crest: CRESTS, scarf: SCARVES, trail: TRAILS, tint: TINTS, reach: REACHES };
+const known = (look) => Object.entries(LISTS).every(([part, list]) => list.some(({ id }) => id === look[part]));
 
 test('every id has something to wear', () => {
   for (const { id } of SKINS) {
@@ -37,7 +40,7 @@ test('every id has something to wear', () => {
 });
 
 test('the first of each list is the courier of old', () => {
-  assert.deepEqual(cleanLook(), { skin: 'courier', crest: 'wings', scarf: 'bands', duo: true });
+  assert.deepEqual(cleanLook(), OLD);
   const { dye, finish } = OUTFITS.courier;
   for (let i = 0; i < PARTS.length; i++) {
     assert.equal(dye[i * 4 + 3], 0, `${PARTS[i]} keeps its paint`);
@@ -47,10 +50,11 @@ test('the first of each list is the courier of old', () => {
 });
 
 test('any bad look becomes a good one', () => {
-  for (const raw of [null, undefined, 7, 'gilded', [], {}, { skin: {}, crest: 3, scarf: null }, { skin: '__proto__', crest: 'constructor', scarf: 'toString' }, { skin: 'a'.repeat(900), duo: 'yes' }]) {
-    assert.deepEqual(cleanLook(raw), { skin: 'courier', crest: 'wings', scarf: 'bands', duo: true }, JSON.stringify(raw));
+  for (const raw of [null, undefined, 7, 'gilded', [], {}, { skin: {}, crest: 3, scarf: null, trail: [], tint: 0, reach: 9 }, { skin: '__proto__', crest: 'constructor', scarf: 'toString', trail: 'valueOf' }, { skin: 'a'.repeat(900), duo: 'yes' }]) {
+    assert.deepEqual(cleanLook(raw), OLD, JSON.stringify(raw));
   }
-  assert.deepEqual(cleanLook({ skin: 'frost', crest: 'none', scarf: 'dots', duo: false, extra: 1 }), { skin: 'frost', crest: 'none', scarf: 'dots', duo: false });
+  const mine = { skin: 'frost', crest: 'none', scarf: 'dots', duo: false, trail: 'volt', tint: 'rainbow', reach: 'long' };
+  assert.deepEqual(cleanLook({ ...mine, extra: 1 }), mine);
 });
 
 test('every vertex has a part, whatever the crest and the detail', () => {
@@ -108,11 +112,11 @@ test('a courier wears the look, a race paints over it, and the look comes back',
   assert.equal(body.uWash.value, 0);
 });
 
-const nothing = { reset() {}, feed() {}, spray() {}, ring() {} };
+const nothing = { spray() {}, ring() {} };
 const field = CRESTS.map(({ id }, i) => ({ id: i + 1, color: i, racing: true, look: { skin: SKINS[i + 1].id, crest: id, scarf: SCARVES[i % SCARVES.length].id } }));
 
 test('whatever shape a rival takes in flight was there when the race loaded', () => {
-  const scene = new THREE.Scene(), rivals = new Rivals({ scene, fx: scene, wakes: nothing, effects: nothing }), camera = new THREE.PerspectiveCamera();
+  const scene = new THREE.Scene(), rivals = new Rivals({ scene, fx: scene, trails: new Trails(), effects: nothing }), camera = new THREE.PerspectiveCamera();
   rivals.setQuality(resolveQuality({ quality: 'high' }));
   rivals.seat(field, 0);
   const ready = new Set(rivals.shapes.children.map((m) => m.geometry)), worn = new Set();
@@ -172,30 +176,31 @@ test('a look reaches the other players', () => {
     say('hello', { v: VERSION, ...hello });
     return { say, room: () => got.filter((m) => m.type === 'room').at(-1), sees: (name) => got.filter((m) => m.type === 'room').at(-1).players.find((p) => p.name === name)?.look };
   };
-  const ann = join({ name: 'Ann', color: 1, look: { skin: 'gilded', crest: 'horns', scarf: 'flame', duo: false } });
+  const seen = (look) => { const { duo, ...rest } = { ...OLD, ...look }; return rest; };
+  const ann = join({ name: 'Ann', color: 1, look: { skin: 'gilded', crest: 'horns', scarf: 'flame', duo: false, trail: 'comet', tint: 'sunset', reach: 'long' } });
   ann.say('create');
   const ben = join({ name: 'Ben', color: 2, look: { skin: 'tank', crest: 9, scarf: ['dots'], more: 'x' } }), old = join({ name: 'Old', color: 3 });
   for (const p of [ben, old]) p.say('join', { code: ann.room().code });
-  assert.deepEqual(ben.sees('Ann'), { skin: 'gilded', crest: 'horns', scarf: 'flame' }, 'without duo, which only matters alone');
-  assert.deepEqual(ann.sees('Ben'), { skin: 'courier', crest: 'wings', scarf: 'bands' }, 'a bad look is made good');
-  assert.deepEqual(ann.sees('Old'), { skin: 'courier', crest: 'wings', scarf: 'bands' });
+  assert.deepEqual(ben.sees('Ann'), { skin: 'gilded', crest: 'horns', scarf: 'flame', trail: 'comet', tint: 'sunset', reach: 'long' }, 'without duo, which only matters alone');
+  assert.deepEqual(ann.sees('Ben'), seen(), 'a bad look is made good');
+  assert.deepEqual(ann.sees('Old'), seen());
   ben.say('profile', { name: 'Ben', color: 2, look: { skin: 'phantom', crest: 'none', scarf: 'dots', duo: true } });
-  assert.deepEqual(ann.sees('Ben'), { skin: 'phantom', crest: 'none', scarf: 'dots' });
+  assert.deepEqual(ann.sees('Ben'), seen({ skin: 'phantom', crest: 'none', scarf: 'dots' }));
   ben.say('leave');
   ben.say('join', { code: ann.room().code });
-  assert.deepEqual(ann.sees('Ben'), { skin: 'phantom', crest: 'none', scarf: 'dots' }, 'it belongs to the person, not to the seat');
+  assert.deepEqual(ann.sees('Ben'), seen({ skin: 'phantom', crest: 'none', scarf: 'dots' }), 'it belongs to the person, not to the seat');
 });
 
 test('the largest honest hello fits in one message', () => {
   const long = (list) => list.map((o) => o.id).sort((a, b) => b.length - a.length)[0];
-  const hello = { type: 'hello', v: VERSION, token: 'f'.repeat(64), name: '\u{1F984}'.repeat(16), color: 7, look: { skin: long(SKINS), crest: long(CRESTS), scarf: long(SCARVES), duo: false } };
+  const hello = { type: 'hello', v: VERSION, token: 'f'.repeat(64), name: '\u{1F984}'.repeat(16), color: 7, look: { duo: false, ...Object.fromEntries(Object.entries(LISTS).map(([part, list]) => [part, long(list)])) } };
   assert.ok(Buffer.byteLength(JSON.stringify(hello)) < 512);
 });
 
 test('bots dress up, and keep their clothes for the whole visit', () => {
   const t = table({ people: [1], seed: 4 }), dressed = () => t.state.players.filter((p) => p.bot).map((p) => [p.id, p.look]);
   const before = dressed();
-  assert.ok(before.every(([, look]) => known(look)));
+  assert.ok(before.every(([, look]) => known(look) && look.trail !== 'none' && look.tint === 'own'));
   assert.ok(new Set(before.map(([, look]) => JSON.stringify(look))).size > 1, 'they do not all look the same');
   t.race();
   assert.deepEqual(dressed(), before);

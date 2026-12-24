@@ -1,4 +1,4 @@
-// What a courier can wear. The game and the server share this file, so it imports nothing.
+// What a courier can wear, and what they leave behind in the air. The game and the server share this file, so it imports nothing.
 // Ids are saved and sent, so an id never changes its meaning. The first of each list is what everyone starts with.
 export const SKINS = [
   { id: 'courier', name: 'Courier' }, { id: 'midnight', name: 'Midnight' }, { id: 'cinder', name: 'Cinder' }, { id: 'frost', name: 'Frost' },
@@ -12,8 +12,22 @@ export const SCARVES = [
   { id: 'bands', name: 'Bands' }, { id: 'plain', name: 'Plain' }, { id: 'stripes', name: 'Stripes' },
   { id: 'checks', name: 'Checks' }, { id: 'dots', name: 'Dots' }, { id: 'flame', name: 'Flame' },
 ];
+export const TRAILS = [
+  { id: 'streaks', name: 'Streaks' }, { id: 'silk', name: 'Silk' }, { id: 'comet', name: 'Comet' }, { id: 'blaze', name: 'Blaze' }, { id: 'volt', name: 'Volt' },
+  { id: 'aurora', name: 'Aurora' }, { id: 'stardust', name: 'Stardust' }, { id: 'petals', name: 'Petals' }, { id: 'bubbles', name: 'Bubbles' }, { id: 'none', name: 'None' },
+];
+// The colours of a trail. `own` are those the courier wears, src/actors/inks.js has the others.
+export const TINTS = [
+  { id: 'own', name: 'Matching' }, { id: 'sunset', name: 'Sunset' }, { id: 'ember', name: 'Ember' }, { id: 'gold', name: 'Gold' }, { id: 'meadow', name: 'Meadow' },
+  { id: 'lagoon', name: 'Lagoon' }, { id: 'frost', name: 'Frost' }, { id: 'blossom', name: 'Blossom' }, { id: 'midnight', name: 'Midnight' }, { id: 'rainbow', name: 'Rainbow' },
+];
+// How long a trail hangs in the air.
+export const REACHES = [{ id: 'medium', name: 'Medium', seconds: 1.1 }, { id: 'short', name: 'Short', seconds: 0.6 }, { id: 'long', name: 'Long', seconds: 1.7 }];
 
 const known = (list, id) => (list.some((o) => o.id === id) ? id : list[0].id);
 
 // Raw JSON in, a whole look out. `duo` wears the red and blue of the hooks when flying alone, not the racer's own colour.
-export const cleanLook = (raw) => ({ skin: known(SKINS, raw?.skin), crest: known(CRESTS, raw?.crest), scarf: known(SCARVES, raw?.scarf), duo: raw?.duo !== false });
+export const cleanLook = (raw) => ({
+  skin: known(SKINS, raw?.skin), crest: known(CRESTS, raw?.crest), scarf: known(SCARVES, raw?.scarf), duo: raw?.duo !== false,
+  trail: known(TRAILS, raw?.trail), tint: known(TINTS, raw?.tint), reach: known(REACHES, raw?.reach),
+});

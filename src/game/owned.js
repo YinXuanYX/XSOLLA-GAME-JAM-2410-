@@ -62,6 +62,7 @@ function settle(ours, base, theirs) {
 //
 // A kind of fact says how it is kept: `pick(part)` and `put(part, facts)` read and write it, `said(player)` finds it in the
 // server's answer, `mine` is what the page shows, `plain` is what nobody chose, `pack(facts, keys)` is what a PUT looks like.
+// `recall(heard)` reads what an older version of the page heard.
 export class Owned extends Kept {
   owner = null;
   heard = undefined;
@@ -101,7 +102,7 @@ export class Owned extends Kept {
       const guest = (all.owner ?? null) === null;
       if (turn) this.hand(all, player.id, courses);
       const part = this.part(all, player.id), theirs = this.said(player);
-      const facts = settle(this.pick(part), sent ?? part.heard ?? (turn && guest ? asked : undefined), theirs);
+      const facts = settle(this.pick(part), sent ?? this.recall(part.heard) ?? (turn && guest ? asked : undefined), theirs);
       this.put(part, facts);
       part.heard = theirs;
       this.join(part, player, courses);
@@ -114,7 +115,7 @@ export class Owned extends Kept {
     this.edit((all) => {
       const part = all.away?.[player.id];
       if (!part) return;
-      const settled = !this.#news(this.pick(part), part.heard).length;
+      const settled = !this.#news(this.pick(part), this.recall(part.heard)).length;
       if (settled) { this.put(part, {}); delete part.heard; }
       if (this.empty(part, player, courses) && settled) delete all.away[player.id];
     });
@@ -140,6 +141,7 @@ export class Owned extends Kept {
   // everything it never touched, and overrule what was set up on the second.
   #news(facts, heard = {}) { return Object.keys(facts).filter((key) => !same(facts[key], Object.hasOwn(heard, key) ? heard[key] : this.plain[key])); }
 
+  recall(heard) { return heard; }
   join() {}
   empty() { return true; }
 }

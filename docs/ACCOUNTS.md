@@ -113,9 +113,10 @@ What is on the page meets what is on the server each time the page opens, right 
 | Styles of all of it | `src/ui/account.css` |
 
 - `ui.join({ profile, save, account, courses })` hands the screens the owners from the table at the top. They listen, and draw only what changed.
-- `onProfile(action, data)` tells the game about the dressing room: `enter`, `leave`, `turn` with pixels dragged, `show` with the part that was changed.
+- `onProfile(action, data)` tells the game about the dressing room: `enter`, `leave`, `turn` with pixels dragged, `show` with the part that was changed, `fly` with whether the Trail tab is open.
 - The dressing room is the start platform of the map behind the menu. The flight waits meanwhile, with its own run, and goes on afterwards. The courier stands in the middle of `.room`, wherever the styles put that box, and is as big as it allows. `tests/wardrobe.test.mjs` checks for every map that nothing stands in the way of the camera.
 - `ui.visit(place)` goes to a place by its name in the address. `main.js` does that for `?open=` and then cleans the address.
+- On the Trail tab the courier flies on the spot, a little to the side, and the air streams past. See [TRAILS.md](TRAILS.md).
 - The leaderboard keeps the last answer for each map. News replaces it, a lost line does not.
 - Names of other players are set as text, never as markup.
 

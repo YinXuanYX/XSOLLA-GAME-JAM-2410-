@@ -1,5 +1,5 @@
 import { MathUtils, Vector3 } from 'three';
-import { clamp } from '../core/noise.js';
+import { clamp, damp } from '../core/noise.js';
 import { FLIGHT } from '../core/constants.js';
 import { Run } from './run.js';
 
@@ -11,7 +11,9 @@ const TALL = 1.9;                     // metres of courier, from the soles to th
 const LENS = Math.tan(MathUtils.degToRad(19));
 const LINGER = 2.6;                   // seconds at the back before the camera comes round again
 const TURN = 0.011;                   // radians for each pixel dragged
-const CALM = new Vector3(), UP = new Vector3(0, 1, 0), _right = new Vector3(), _aim = new Vector3();
+// Flying on the spot: metres above the platform, the speed that the pose is of, and the one of the air, slow enough to see a trail in it.
+const HOVER = 0.9, POSE = 56, WIND = 13;
+const CALM = new Vector3(), UP = new Vector3(0, 1, 0), _right = new Vector3(), _aim = new Vector3(), _at = new Vector3(), _go = new Vector3(), _boots = new Vector3(), _side = new Vector3();
 
 // Where the courier comes to rest on the start platform of a level.
 export function landing(level) {
@@ -30,16 +32,22 @@ export class Wardrobe {
   #burst = 0;
   #linger = 0;
   #swing = { at: 0, speed: 0 };
+  #flying = false;
+  #lift = 0;                // 0 on the platform, 1 in the air
+  #weave = 0;
+  #travel = new Vector3();  // how far the courier would have come
 
-  // room: the box of the free part of the screen, where the courier stands. calm: a media query for people who want no motion.
-  constructor({ state, avatar, effects, camera, drawn, room, calm }) {
-    Object.assign(this, { state, avatar, effects, camera, drawn, room, calm });
+  // trail: what this courier leaves behind. room: the box of the free part of the screen, where the courier stands. calm: a media query for people who want no motion.
+  constructor({ state, avatar, trail, effects, camera, drawn, room, calm }) {
+    Object.assign(this, { state, avatar, trail, effects, camera, drawn, room, calm });
   }
 
   enter() {
     this.open = true;
     this.#level = null;
-    this.#turned = this.#burst = this.#linger = this.#swing.at = this.#swing.speed = 0;
+    this.#turned = this.#burst = this.#linger = this.#swing.at = this.#swing.speed = this.#lift = this.#weave = 0;
+    this.#travel.set(0, 0, 0);
+    this.trail.cut();
     this.avatar.closeUp(true);
     this.#hide(true);
   }
@@ -48,6 +56,8 @@ export class Wardrobe {
     if (!this.open) return;
     this.open = false;
     this.run = null;
+    this.trail.cut();
+    this.trail.origin.set(0, 0, 0);
     this.avatar.closeUp(false);
     this.#hide(false);
     const { avatar, state: { run, pilot } } = this, { flight } = run, { velocity } = flight;
@@ -60,11 +70,17 @@ export class Wardrobe {
 
   turn(pixels) { this.#turned += pixels * TURN; }
 
-  // Turns to where a change shows. A new skin or crest comes with a quick spin.
+  // Takes off, because only somebody who flies has a trail, or lands again.
+  fly(on) {
+    this.#flying = on;
+    this.#linger = 0;
+  }
+
+  // Turns to where a change shows. A new skin or crest comes with a quick spin, and so does a trail, which winds up in it.
   show(part) {
-    this.#turned = 0;
+    if (!this.#flying) this.#turned = 0;
     this.#linger = part === 'scarf' ? LINGER : 0;
-    if ((part === 'skin' || part === 'crest') && this.#burst < 0.3 && !this.calm.matches) this.#burst = 1;
+    if (['skin', 'crest', 'trail', 'tint'].includes(part) && this.#burst < 0.3 && !this.calm.matches) this.#burst = 1;
   }
 
   update(dt) {
@@ -73,7 +89,8 @@ export class Wardrobe {
     this.run.clock += dt;
     this.#burst = Math.max(0, this.#burst - dt * 1.8);
     this.#linger = Math.max(0, this.#linger - dt);
-    const goal = this.#linger ? Math.PI : 0, swing = this.#swing;
+    const goal = this.#linger ? Math.PI : 0, swing = this.#swing, up = Number(this.#flying);
+    this.#lift = this.calm.matches || Math.abs(up - this.#lift) < 0.002 ? up : this.#lift + (up - this.#lift) * damp(3, dt);
     if (this.calm.matches) swing.at = goal;
     else {
       swing.speed += (20 * (goal - swing.at) - 9 * swing.speed) * dt;
@@ -93,17 +110,33 @@ export class Wardrobe {
     for (let i = 0; i < 20; i++) this.#dress(1 / 30);
   }
 
-  #dress(dt) { this.avatar.update(dt, { position: this.drawn, velocity: CALM, yaw: this.#level.spawnYaw + this.#turned, grounded: true, burst: this.#burst }); }
+  #dress(dt) {
+    const { avatar, trail, drawn } = this, yaw = this.#level.spawnYaw + this.#turned, lift = this.#lift, burst = this.#burst;
+    if (!lift) {
+      avatar.update(dt, { position: drawn, velocity: CALM, yaw, grounded: true, burst });
+      return trail.feed(dt, null);
+    }
+    // They weave a little, so that the trail behind them has a bend to show.
+    const t = this.#weave += this.calm.matches ? 0 : dt;
+    _go.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+    _side.set(Math.cos(yaw), 0, -Math.sin(yaw));
+    _at.copy(drawn).addScaledVector(UP, lift * (HOVER + 0.14 * Math.sin(t * 2.9))).addScaledVector(_side, lift * 0.42 * Math.sin(t * 2.1));
+    this.#travel.addScaledVector(_go, WIND * lift * dt);
+    _aim.copy(_go).multiplyScalar(WIND * lift);
+    avatar.update(dt, { position: _at, velocity: _go.multiplyScalar(POSE * lift).addScaledVector(_side, 8 * lift * Math.cos(t * 2.1)), yaw, grounded: lift < 0.2, flow: lift, burst });
+    trail.origin.copy(this.#travel);
+    trail.feed(dt, avatar.tread(_boots, _side).add(this.#travel), _side, _aim, lift * (1 + 0.8 * burst));
+  }
 
-  // Puts the courier in the middle of the room, as big as it allows, by looking past them.
+  // Puts the courier in the middle of the room, as big as it allows, by looking past them. In the air they give way to their trail.
   #frame() {
-    const { camera, drawn } = this, box = this.room(), wide = innerWidth, high = innerHeight;
-    const share = clamp(Math.min(box.height * 0.9, box.width * 2.1) / high, 0.12, 0.6), half = TALL / share / 2;
-    const far = clamp(half / LENS, NEAR, FAR), at = this.#level.spawnYaw + BESIDE + this.#swing.at;
+    const { camera, drawn } = this, box = this.room(), wide = innerWidth, high = innerHeight, lift = this.#lift;
+    const share = clamp(Math.min(box.height * 0.9, box.width * 2.1) / high, 0.12, 0.6) * (1 - 0.3 * lift), half = TALL / share / 2;
+    const far = clamp(half / LENS, NEAR, FAR), at = this.#level.spawnYaw + BESIDE + 0.2 * lift + this.#swing.at;
     camera.position.set(drawn.x - Math.sin(at) * far, drawn.y + EYE, drawn.z - Math.cos(at) * far);
     _right.set(-Math.cos(at), 0, Math.sin(at));
-    _aim.copy(drawn)
-      .addScaledVector(_right, -((box.left + box.width / 2) / wide * 2 - 1) * half * (wide / high))
+    _aim.copy(drawn).addScaledVector(UP, HOVER * lift)
+      .addScaledVector(_right, -((box.left + box.width * (0.5 - 0.2 * lift)) / wide * 2 - 1) * half * (wide / high))
       .addScaledVector(UP, -(1 - (box.top + box.height / 2) / high * 2) * half);
     camera.up.copy(UP);
     camera.lookAt(_aim);

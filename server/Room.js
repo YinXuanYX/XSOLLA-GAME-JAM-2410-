@@ -106,7 +106,7 @@ export const PHASE = {
 const RACING = ['grid', 'race'];
 
 // In a race everyone wears their colour, so nobody else needs to know about `duo`.
-export const worn = (look) => { const { skin, crest, scarf } = cleanLook(look); return { skin, crest, scarf }; };
+export const worn = (look) => { const { duo, ...seen } = cleanLook(look); return seen; };
 
 // What people say to each other. `place` is a room, or a party in Ranked.
 export const TALK = {
