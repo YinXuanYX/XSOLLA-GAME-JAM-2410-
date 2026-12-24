@@ -31,9 +31,9 @@ export class Pointer {
   update(dt, run, camera, quality, on) {
     const { level, root } = this, flying = on && (run.state === 'running' || run.state === 'ready');
     if (!flying) { this.power = this.out = this.still = 0; this.best = run.s; root.visible = false; return; }
-    // Where the course goes from here: the next ring if it is close, else the line itself.
-    const gate = level.gates[run.nextGate], near = gate && gate.s > run.s && gate.s - run.s < 110;
-    if (near) _to.copy(gate.position); else level.flown(Math.min(level.track.length, run.s + 85), _to);
+    // Where the course goes from here: the next ring if it is close, else the line itself, but never past a leap.
+    const gate = level.gates[run.nextGate], near = gate && gate.s > run.s && gate.s - run.s < 110 && !level.hidden(gate.s, run.s), leap = level.track.leaps.find((l) => l.s >= run.s && l.s < run.s + 85);
+    if (near) _to.copy(gate.position); else if (leap) _to.copy(leap.from); else level.flown(Math.min(level.track.length, run.s + 85), _to);
     camera.updateMatrixWorld();
     _to.applyMatrix4(camera.matrixWorldInverse);
     const tall = Math.tan((camera.fov * Math.PI) / 360), wide = tall * camera.aspect, ahead = -_to.z;

@@ -115,9 +115,9 @@ export class Level {
         r = Math.sign(bend || 1) * 9 + sign * 6;
       }
       // A swing hangs in the middle of the circle it whirls you round, from `s` to `to`. `until` is the last place from
-      // which a lantern is still worth going for.
-      if (l.swing) return { index, s: l.s, to: l.to, until: l.to - 80, side: 'both', swing: l.swing, home: new Vector3(...l.swing.center), sway: 0, position: new Vector3() };
-      return { index, s: l.s, to: l.s, until: l.s, side: l.side, low: Boolean(l.low), home: l.home ? new Vector3(...l.home) : this.track.place(l.s, r, (l.u ?? 15) * this.upAt(l.s)).clone(), sway: l.sway ?? 0, position: new Vector3() };
+      // which a lantern is still worth going for. `reach` is how far a hook flies to it: a wide circle needs a longer rope.
+      if (l.swing) return { index, s: l.s, to: l.to, until: l.to - 80, side: 'both', swing: l.swing, reach: l.swing.reach ?? FLIGHT.LANTERN_RANGE, home: new Vector3(...l.swing.center), sway: 0, position: new Vector3() };
+      return { index, s: l.s, to: l.s, until: l.s, side: l.side, reach: FLIGHT.LANTERN_RANGE, low: Boolean(l.low), home: l.home ? new Vector3(...l.home) : this.track.place(l.s, r, (l.u ?? 15) * this.upAt(l.s)).clone(), sway: l.sway ?? 0, position: new Vector3() };
     });
   }
 
@@ -131,10 +131,17 @@ export class Level {
     return l.position;
   }
 
+  // A swing holds on to something big, which its map draws. Its lantern floats in front of that, `lamp` metres from the middle,
+  // on the side of whoever is at `p`. That is what people see there is to hook, so it is what a rope needs a clear way to.
+  lampOf({ home, swing: { body, lamp = body * 1.5 + 4 } }, p, out) {
+    out.subVectors(p, home).setY(0);
+    return out.multiplyScalar(lamp / Math.max(1, out.length())).add(home);
+  }
+
   lanternsNear(s) {
     const list = this.lanterns, out = this._near ??= [];
     out.length = 0;
-    for (const l of list) if (l.to > s - 40 && l.s < s + FLIGHT.LANTERN_RANGE + 40) out.push(l);
+    for (const l of list) if (l.to > s - 40 && l.s < s + l.reach + 40) out.push(l);
     return out;
   }
 
@@ -177,7 +184,9 @@ export class Level {
   deathAt() { return this.deathY; }
   gravityAt() { return this.course.gravity ?? 1; }
   paceAt() { return 1; }
-  hidden() { return false; }   // whether what hangs at one distance cannot be seen from another
+  // Whether what hangs at one distance is out of sight from another. Beyond a leap lies another place, which you only get
+  // to by leaping, so nothing there may show the way.
+  hidden(s, from) { return this.track.leaps.some((l) => (s > l.s) !== (from > l.s)); }
   enter() {}
 
   // Slides a prop sideways until the flown line has room to breathe past it.

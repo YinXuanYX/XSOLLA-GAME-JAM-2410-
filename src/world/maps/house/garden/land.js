@@ -2,25 +2,22 @@ import * as THREE from 'three';
 import { made } from '../../../../core/made.js';
 import { skins } from './flora.js';
 import { SKIN } from './paint.js';
-import { LAWN, OAK, WATER, WILLOW, YARD, depthAt, landAt } from './plan.js';
+import { LAWN, OAK, SODS, WATER, WILLOW, YARD, depthAt, landAt } from './plan.js';
 import { lit } from './shade.js';
 
 // The ground and the pond.
 const TILE = 4;
-// The ground in tiles. Beyond the garden it runs on, flat and coarse. `rough` is all of it in one sheet with every second
-// corner left out, which is enough for Low.
+// The ground in tiles. Beyond the garden it runs on, flat and coarse. Every preset draws all of its corners, because that is
+// the ground people stand on.
 const ground = () => made('garden ground', () => {
-  const [x0, z0] = YARD.min, [x1, z1] = YARD.max, tiles = [], coarse = { at: [], up: [], index: [] }, sheet = (ax, az, bx, bz, w, h) => {
+  const [x0, z0] = YARD.min, [x1, z1] = YARD.max, tiles = [], sheet = (ax, az, bx, bz, w, h) => {
     const pos = [], index = []; for (let j = 0; j <= h; j++) for (let i = 0; i <= w; i++) { const x = ax + ((bx - ax) * i) / w, z = az + ((bz - az) * j) / h; pos.push(x, landAt(x, z), z); }
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const a = j * (w + 1) + i; index.push(a, a + w + 1, a + 1, a + 1, a + w + 1, a + w + 2); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(index); g.computeVertexNormals(); g.computeBoundingSphere(); const base = coarse.at.length / 3, n = w / 2 + 1, { normal } = g.attributes;
-    for (let j = 0; j <= h; j += 2) for (let i = 0; i <= w; i += 2) { const a = j * (w + 1) + i; coarse.at.push(pos[a * 3], pos[a * 3 + 1], pos[a * 3 + 2]); coarse.up.push(normal.getX(a), normal.getY(a), normal.getZ(a)); if (i < w && j < h) { const c = base + (j / 2) * n + i / 2; coarse.index.push(c, c + n, c + 1, c + 1, c + n, c + n + 1); } }
-    return g;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(index); g.computeVertexNormals(); g.computeBoundingSphere(); return g;
   };
-  for (let j = 0; j < TILE; j++) for (let i = 0; i < TILE; i++) { const w = (x1 - x0) / TILE, h = (z1 - z0) / TILE; tiles.push(sheet(x0 + w * i, z0 + h * j, x0 + w * (i + 1), z0 + h * (j + 1), 40, 40)); }
+  for (let j = 0; j < TILE; j++) for (let i = 0; i < TILE; i++) { const w = (x1 - x0) / TILE, h = (z1 - z0) / TILE; tiles.push(sheet(x0 + w * i, z0 + h * j, x0 + w * (i + 1), z0 + h * (j + 1), SODS / TILE, SODS / TILE)); }
   const far = 2600; for (const [ax, az, bx, bz] of [[x0 - far, z0 - far, x0, z1], [x1, z0 - far, x1 + far, z1], [x0, z0 - far, x1, z0], [x0 - far, z1, -1500, z1 + 900], [-300, z1, x1 + far, z1 + 326]]) tiles.push(sheet(ax, az, bx, bz, 14, 14));
-  const rough = new THREE.BufferGeometry(); rough.setAttribute('position', new THREE.Float32BufferAttribute(coarse.at, 3)); rough.setAttribute('normal', new THREE.Float32BufferAttribute(coarse.up, 3)); rough.setIndex(coarse.index); rough.computeBoundingSphere();
-  return { tiles, rough };
+  return tiles;
 });
 
 const EARTH = {
@@ -90,7 +87,7 @@ export function lilies() {
 export class Land {
   constructor() {
     this.root = new THREE.Group(); this.fx = new THREE.Group(); this.earth = lit({ ...EARTH, uniforms: skins });
-    const { tiles, rough } = ground(), add = (g) => { const mesh = new THREE.Mesh(g, this.earth); mesh.matrixAutoUpdate = false; this.root.add(mesh); return mesh; }; this.tiles = tiles.map(add); this.rough = add(rough);
+    this.tiles = ground().map((g) => { const mesh = new THREE.Mesh(g, this.earth); mesh.matrixAutoUpdate = false; this.root.add(mesh); return mesh; });
     this.wakes = Array.from({ length: 8 }, () => new THREE.Vector4()); this.next = 0; this.last = 0;
     this.water = new THREE.Mesh(made('garden water', sheetOfWater), lit({ ...POND, uniforms: { tRound: { value: null }, uRound: { value: 0 }, uWake: { value: this.wakes } }, transparent: true, depthWrite: false })); this.water.matrixAutoUpdate = false; this.water.renderOrder = -3; this.fx.add(this.water);
   }
@@ -104,5 +101,5 @@ export class Land {
     if (time < this.last) this.last = time;
   }
 
-  dispose() { for (const t of [...this.tiles, this.rough]) t.geometry.dispose(); this.water.geometry.dispose(); this.water.material.dispose(); this.earth.dispose(); }
+  dispose() { for (const t of this.tiles) t.geometry.dispose(); this.water.geometry.dispose(); this.water.material.dispose(); this.earth.dispose(); }
 }

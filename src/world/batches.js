@@ -120,7 +120,7 @@ export class SceneryBatches {
       this.add(p, s, palette);
       yield;
     }
-    for (const w of level.waymarks) { this.add(w, w.s, palette); yield; }
+    for (const w of level.waymarks) { w.part = this.add(w, w.s, palette); yield; }
     for (const batch of this.batches.values()) { batch.build(); yield; }
   }
 
@@ -131,8 +131,9 @@ export class SceneryBatches {
     return b;
   }
 
+  // Gives back the piece as it is drawn. While it is `off` it is not.
   add({ prefab, matrix, item, scale }, s, palette) {
-    if (prefab.build) return;
+    if (prefab.build) return null;
     const key = Math.floor(s / 180);
     if (!this.cells.has(key)) this.cells.set(key, { bounds: new THREE.Sphere(), parts: [] });
     const cell = this.cells.get(key), bounds = item.sphere.clone();
@@ -148,7 +149,7 @@ export class SceneryBatches {
     }
     // A prefab can bring one plain mesh for Low, so a whole piece costs a single small draw there.
     if (prefab.light) part.light = { batch: this.batch(prefab.light.geometry, surface(prefab.light.kind, true), 1), data: matrix.elements };
-    if (!prefab.green) return;
+    if (!prefab.green) return part;
     const group = dress({ prefab }, palette);
     for (const mesh of [...group.children]) {
       if (mesh === group.userData.grass) {
@@ -187,6 +188,7 @@ export class SceneryBatches {
       part.items.push({ kind: rocks ? 'rocks' : 'tree', full: batch(source),
         far: rocks ? null : batch(simple), instances, total: mesh.instanceMatrix.full });
     }
+    return part;
   }
 
   // Every mesh that `update` can pick at some distance.
@@ -215,6 +217,7 @@ export class SceneryBatches {
       if (cell.bounds.distanceToPoint(eye) > reach) continue;
       if (!frustum.intersectsSphere(cell.bounds) && (!shadow || !shadow.intersectsSphere(cell.bounds))) continue;
       for (const part of cell.parts) {
+        if (part.off) continue;
         const d = part.sphere.distanceToPoint(eye);
         // A map that draws its own far copies on Low says from where with `near`.
         if (d > reach || (q.light && d > part.near)) continue;

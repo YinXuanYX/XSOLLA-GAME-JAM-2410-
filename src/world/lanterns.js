@@ -7,7 +7,7 @@ import { join, crease, loft } from './shapes.js';
 import { billboards, sideColor } from './markers.js';
 
 const TAU = Math.PI * 2, { smoothstep, lerp, degToRad } = THREE.MathUtils;
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _sway = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _sway = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler(), _p = new THREE.Vector3();
 
 // The jewel is whatever is left between these planes: tilt in degrees, distance from the centre and where round it starts.
 // The mesh and the light that bounces about inside both come from here.
@@ -28,15 +28,17 @@ registerLight('gilt', `vec3(1.0, 0.58, 0.17)
 
 const BEAM = 110, JEWEL = 0, INLAY = 1, SHARD = 2;
 
+// A lantern is red (0) or blue (1). One for either hand (2) is both, split down the middle as you see it.
 const COLOURS = /* glsl */ `
-#define TINT mix(vec3(1.0, 0.022, 0.050), vec3(0.008, 0.140, 1.0), SIDE)
-#define HOT mix(vec3(1.0, 0.46, 0.34), vec3(0.30, 0.68, 1.0), SIDE)
+#define TINT mix(vec3(1.0, 0.022, 0.050), vec3(0.008, 0.140, 1.0), side)
+#define HOT mix(vec3(1.0, 0.46, 0.34), vec3(0.30, 0.68, 1.0), side)
+float sideOf(float which, float across) { return which > 1.5 ? smoothstep(-0.05, 0.05, across) : which; }
 `;
 
 const CORE = {
   vertexShader: /* glsl */ `
     attribute vec2 aPart; attribute vec4 aLamp;
-    varying vec3 vP, vN, vEye; varying vec4 vLamp; varying vec3 vPart; varying mat3 vTurn;
+    varying vec3 vP, vN, vEye; varying vec4 vLamp; varying vec3 vPart; varying mat3 vTurn; varying float vAcross;
     void main() {
       float heat = aLamp.y, spin = aLamp.z;
       mat4 at = modelMatrix * instanceMatrix;
@@ -58,12 +60,12 @@ const CORE = {
       vP = position; vN = normal; vLamp = aLamp;
       vEye = (cameraPosition - at[3].xyz) * vTurn / size / swell;
       vPart = vec3(aPart, fine);
+      vAcross = dot(world.xyz - at[3].xyz, vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0])) / size;
       gl_Position = projectionMatrix * viewMatrix * world;
     }`,
   fragmentShader: /* glsl */ `
-    varying vec3 vP, vN, vEye; varying vec4 vLamp; varying vec3 vPart; varying mat3 vTurn;
+    varying vec3 vP, vN, vEye; varying vec4 vLamp; varying vec3 vPart; varying mat3 vTurn; varying float vAcross;
     uniform vec3 uSunDir, uSunCol, uZenith, uHorizon, uClock;
-    #define SIDE vLamp.x
     ${COLOURS}
     float daylight(vec3 d) {
       float up = dot(mix(uHorizon, uZenith, smoothstep(0.0, 0.7, d.y)), vec3(0.33));
@@ -89,7 +91,7 @@ const CORE = {
       return dot(c, c * vec3(1.0, 0.42, 1.0));
     }
     void main() {
-      float heat = vLamp.y, power = vLamp.w + heat * 1.1;
+      float heat = vLamp.y, power = vLamp.w + heat * 1.1, side = sideOf(vLamp.x, vAcross);
       vec3 d = normalize(vP - vEye), n = normalize(vN), c;
       if (vPart.x > 0.5) {
         float run = vPart.x < 1.5 ? pow(0.5 + 0.5 * sin(vPart.y * 9.0 - uClock.x * 2.6), 6.0) : 0.35 + 0.65 * abs(n.x);
@@ -143,11 +145,10 @@ const HALO = {
       gl_Position = projectionMatrix * mv;
     }`,
   fragmentShader: /* glsl */ `
-    #define SIDE vTint.x
     ${COLOURS}
     varying float vFill, vFar;
     void main() {
-      float r = length(vQ), heat = vTint.y;
+      float r = length(vQ), heat = vTint.y, side = sideOf(vTint.x, vQ.x);
       if (r > 1.0) discard;
       float edge = 1.0 - smoothstep(0.55, 1.0, r), mist = exp(-r * r * 6.5) * edge * vTint.w;
       // It covers what is behind it as well as shining.
@@ -308,20 +309,18 @@ export class Lanterns {
   update(dt, time, run, camera, quality) {
     const { level, heat, grip, lead, turn, spin } = this, { aPos, aTint, aSize } = this.halos.geometry.attributes, { left, right } = run.flight.hooks;
     let next = null, nextSize = 1, count = 0, lamp = 0;
+    const { position: you } = run.flight;
     const lamps = surfaceUniforms.uLamps.value;
     if (quality.detail) lamps.fill(0);
     const reachLimit = Math.min(900, quality.distance, level.sight), fade = reachLimit > 350 ? Math.min(400, reachLimit - 350) : 70;
     for (const l of level.lanterns) {
-      const ahead = l.s - run.s;
-      // What a swing holds on to belongs to its map, which draws it. Here it only gets the shaft of light.
-      if (l.swing) {
-        if (!next && l.until > run.s && run.clock - (run.used.get(l) ?? -99) >= 1.4) { next = l; nextSize = l.swing.body * 0.6; level.lanternAt(l, run.clock); }
-        continue;
-      }
-      if (Math.abs(ahead) > level.sight || level.hidden(l.s, run.s)) continue;
+      const { swing } = l, held = left.lantern === l || right.lantern === l;
+      // A swing is worth hooking until shortly before you leave it, not just where it begins.
+      const ahead = swing ? Math.max(l.s - run.s, Math.min(20, l.until - run.s)) : l.s - run.s;
+      if (Math.abs(ahead) > level.sight || level.hidden(l.s, run.s) || (swing && !held && run.s > l.to)) continue;
       if (Math.abs(ahead) > reachLimit && l.home.distanceToSquared(camera.position) > 380 ** 2) continue;
-      const i = count++, k = l.index, p = run.zip?.lantern === l ? run.flight.hooks[run.zip.side].anchor : level.lanternAt(l, run.clock);
-      const used = run.clock - (run.used.get(l) ?? -99) < 1.4, held = left.lantern === l || right.lantern === l;
+      const i = count++, k = l.index, p = swing ? level.lampOf(l, you, _p) : run.zip?.lantern === l ? run.flight.hooks[run.zip.side].anchor : level.lanternAt(l, run.clock);
+      const used = run.clock - (run.used.get(l) ?? -99) < 1.4;
       if (!next && !used && ahead > 6 && !l.low) next = l;
       const isNext = next === l, distance = p.distanceTo(camera.position);
       heat[k] *= Math.exp(-dt * 3.2);
@@ -330,33 +329,33 @@ export class Lanterns {
       const flare = heat[k], hold = grip[k], first = lead[k];
       spin[k] = (spin[k] + dt * (0.7 + first * 0.6 + hold * 2 + flare * 9)) % (TAU * 10);
       // A signed intensity carries the hook colour without adding lights to the scene.
-      if (quality.detail && lamp < lamps.length && distance < 120) {
+      if (quality.detail && lamp < lamps.length && distance < 120 && !swing) {
         p.toArray(lamps, lamp);
         const near = 1 - smoothstep(distance, 78, 120);
         lamps[lamp + 3] = (l.side === 'left' ? -1 : 1) * near * (1 + flare);
         lamp += 4;
       }
-      const reach = Math.min(1, Math.max(0, (reachLimit - Math.abs(ahead)) / fade)), blue = Number(l.side !== 'left');
+      const reach = Math.min(1, Math.max(0, (reachLimit - Math.abs(ahead)) / fade)), which = swing ? 2 : Number(l.side !== 'left');
       // A lantern far ahead is drawn larger than it is, so it can be read from where the last one lets go.
       const far = distance * lerp(0.0138 + first * 0.0027, 0.0112 + first * 0.0024, smoothstep(distance, 95, 240)) * (quality.light ? 1.2 : 1);
       const near = 1.12 * (1 + first * (0.06 + 0.03 * Math.sin(time * 3.4)));
-      const size = Math.max(near, lerp(far, near, smoothstep(distance, 190, 330))) * (1 + flare * 0.16) * (level.sight < Infinity ? reach : 1);
+      const size = Math.max(near, lerp(far, near, smoothstep(distance, 190, 330))) * (1 + flare * 0.16) * (level.sight < Infinity ? reach : 1) * (swing ? 1.5 : l.low ? 0.7 : 1);
       // It turns its face to the player and sways. A hook whips the setting once round the jewel.
       const facing = Math.atan2(camera.position.x - p.x, camera.position.z - p.z);
       if (Number.isNaN(turn[k])) turn[k] = facing;
       turn[k] += Math.atan2(Math.sin(facing - turn[k]), Math.cos(facing - turn[k])) * damp(8, dt);
-      _q.setFromAxisAngle(_v.set(0, 1, 0), turn[k] + blue * Math.PI);
+      _q.setFromAxisAngle(_v.set(0, 1, 0), turn[k] + (which === 1 ? Math.PI : 0));
       _q.multiply(_sway.setFromEuler(_e.set(Math.sin(time * 0.9 + k) * 0.10, Math.sin(time * 0.6 + k * 1.7) * 0.34, Math.cos(time * 0.7 + k) * 0.08 + flare ** 1.8 * TAU)));
-      if (isNext) nextSize = size;
+      if (isNext) { nextSize = size; this.beam.position.copy(p); }
       _m.compose(_v.set(p.x, p.y + Math.sin(time * 1.1 + k) * 0.25, p.z), _q, _s.setScalar(size));
       this.frames.setMatrixAt(i, _m);
       this.cores.setMatrixAt(i, _m);
       const power = (ahead < 0 && !held ? 0.5 : 0.9 + first * 0.25) + hold * 0.3, color = sideColor(l.side), shed = power + flare * 2;
-      this.lamps.setXYZW(i, blue, flare, spin[k], power);
+      this.lamps.setXYZW(i, which, flare, spin[k], power);
       this.frames.instanceColor.setXYZ(i, color.r * shed, color.g * shed, color.b * shed);
       const show = reach * smoothstep(ahead, -18, 6) * smoothstep(distance, 7, 20) * (1 - smoothstep(distance, 190, 330));
       aPos.setXYZ(i, _v.x, _v.y, _v.z);
-      aTint.setXYZW(i, blue, flare, first, Math.max(show * (0.8 + first * 0.2), hold * 0.6));
+      aTint.setXYZW(i, which, flare, first, Math.max(show * (0.8 + first * 0.2), hold * 0.6));
       aSize.setXY(i, show || flare > 0.01 || hold > 0.01 ? size * 5.2 : 0, size);
     }
     this.frames.geometry = quality.lod < Infinity ? this.simple : this.full;
@@ -367,7 +366,6 @@ export class Lanterns {
     this.beam.visible = Boolean(next);
     if (next) {
       const u = this.beam.material.uniforms;
-      this.beam.position.copy(next.position);
       u.uColor.value.copy(sideColor(next.side));
       u.uGap.value = nextSize * 2.4 / (BEAM / 2);
       u.uPower.value += (0.55 - u.uPower.value) * damp(4, dt);

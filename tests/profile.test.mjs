@@ -48,6 +48,14 @@ test('broken storage gives a usable profile', () => {
   }
 });
 
+test('races flown home are counted for each map, on this device only', () => {
+  const at = storage('{"name":"Ana","color":1}'), profile = new Profile(at);
+  profile.tour(12); profile.tour(12); profile.tour(5);
+  assert.deepEqual(new Profile(at).toured, { 12: 2, 5: 1 });
+  assert.deepEqual(Object.keys(profile.wire), ['name', 'color', 'look'], 'nobody else hears of it');
+  for (const toured of ['3', '"x"', 'null']) assert.deepEqual(new Profile(storage(`{"toured":${toured}}`)).toured, {});
+});
+
 test('a change is cleaned, kept and told once', () => {
   const at = storage('{"hooked":2,"name":"Ana","color":1}'), profile = new Profile(at), heard = [];
   profile.listen(() => heard.push(profile.wire));

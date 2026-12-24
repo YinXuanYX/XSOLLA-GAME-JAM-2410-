@@ -118,7 +118,7 @@ export function keycap(label) {
     const side = /^(r|right)/i.test(name) ? 'right' : 'left';
     return mouse(side) + onTouch(side);
   }
-  return `<kbd data-on="mouse"${name.length > 2 ? ' class="wide"' : ''}>${name}</kbd>${/^space$/i.test(name) ? onTouch('burst') : ''}`;
+  return `<kbd data-on="mouse"${name.length > 2 ? ' class="wide"' : ''}>${name}</kbd>${/^space$/i.test(name) ? onTouch('burst') : /^f$/i.test(name) ? onTouch('gate') : ''}`;
 }
 
 export const slidersIcon = () => `

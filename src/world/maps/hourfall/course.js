@@ -1,12 +1,12 @@
 import { beat } from '../beat.js';
 import { GLASS, S, circles, path, track } from './route.js';
-import { BODY } from './body.js';
+import { BODY, LAMP } from './body.js';
 import { props } from './solids.js';
 import { END } from './stage.js';
 import { HANDS } from './tower.js';
 
 const at = Math.round;
-const swing = (name, speed, fast = speed) => { const c = circles[name]; return { s: c.s, to: c.to, swing: { center: c.center, turn: c.turn, radius: c.radius, end: c.end, speed, fast, body: BODY[name] } }; };
+const swing = (name, speed, fast = speed) => { const c = circles[name]; return { s: c.s, to: c.to, swing: { center: c.center, turn: c.turn, radius: c.radius, end: c.end, speed, fast, body: BODY[name], lamp: LAMP[name] } }; };
 const { planet1, planet2, sun, saturn, moon1, moon2 } = circles;
 
 // The axle is on the right all the way up, so blue hangs close to it and red far out by the wall.
@@ -61,14 +61,16 @@ export default {
   pads: rings,
   waves: [0, 1].map((n) => ({ from: BELL.from, to: track.length + 40, speed: BELL.speed, at: BELL.at + n * BELL.every, every: BELL.every * 2, length: 80, high: 900, push: 26, over: 20, toll: true })),
   hands: HANDS,
+  // The way winds, flips and crosses over itself, so a band of light runs ahead of you. Down the glass the rings of sand do.
+  ribbon: { spans: [[0, S.glass + 40], [S.face, track.length]], ink: [1.7, 1.02, 0.30], band: [0.010, 0.030, 0.16] },
   relics: [280, planet2.to + 120, S.out + 300, S.over + 100, saturn.to + 320, S.face + 190, S.flop + 90, moon2.to + 160].map(at),
   podium: { ahead: END.ahead, u: END.u + 0.02 },
   hints: [
-    { s: 0, text: 'One race, one day. Fly toward the <b>planets</b>.' },
-    { s: planet1.s - 150, text: 'Hook a <b>planet</b> with either hand. The rope whirls you round it.' }, { s: planet2.s - 90, text: 'Let go on the <b>white-hot</b> end of the rail. A perfect release gives you a <b>Burst</b>.' },
-    { s: S.door - 130, text: 'Up. Mind the <b>hands</b>, they cut your ropes.' }, { s: S.out - 40, text: 'The works block the shaft. <b>Out</b> through the wall, once round, and back in.' },
+    { s: 0, text: 'Follow the <b>band of light</b>. It shows the way.' },
+    { s: planet1.s - 150, text: 'Hook the <b class="l">red</b> and <b class="r">blue</b> lantern with either hand. It whirls you round the <b>planet</b>.' }, { s: planet2.s - 90, text: 'Let go on the <b>white-hot</b> end of the rail. A perfect release gives you a <b>Burst</b>.' },
+    { s: S.door - 130, text: 'Fly in, then <b>up</b>. Mind the clock hands, they cut your ropes.' }, { s: S.out - 40, text: 'The works block the shaft. <b>Out</b> through the wall, once round, and back in.' },
     { s: S.over - 110, text: 'Now the world <b>turns over</b>. Everything falls up.' }, { s: S.under - 60, text: 'Let go. Steer through the <b>gold rings</b>.' },
-    { s: S.face + 60, text: 'Low on the left hangs a <b>second dial</b>. It skips the Earth, if you hit it.' }, { s: BELL.from - 120, text: 'When the <b>bell</b> strikes, ride its rings.' },
+    { s: S.face + 60, text: 'Keep to the <b>band</b>. For the brave: a <b>second dial</b> low on the left skips the Earth.' }, { s: BELL.from - 120, text: 'When the <b>bell</b> strikes, ride its rings.' },
   ],
   get props() { return (all ??= props()); },   // drawn up only for those who come here
   medals: { author: 90, gold: 102, silver: 128, bronze: 185 },

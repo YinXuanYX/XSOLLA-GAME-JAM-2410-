@@ -9,7 +9,7 @@ import { track } from './route.js';
 // the trail and through the log. While you climb the oak they go round its foot, and they cross the bridge that you pass under.
 export const RADIUS = 6;
 // The game sets the medals of a map from the time of its flown line (`main.js`). These have to be the same: a test compares them.
-export const PACE = { author: 120.9, gold: 140.5, silver: 178.5, bronze: 264.9 };
+export const PACE = { author: 119.4, gold: 138.8, silver: 176.3, bronze: 261.6 };
 export const MARBLES = Object.keys(PACE);
 
 // The run through the loft: the bed of the groove, from the funnel by the chest to the top of the stairs.
@@ -25,7 +25,7 @@ const line = [
   [-562, R, -1120], [-562, R, -1240], [-560, R, -1360], [-562, R + 0.2, -1450], [-586, R, -1524], [-650, R + 1, -1570], [-730, R + 1.4, -1580], [-810, R + 0.6, -1604], [-880, R, -1652], [-918, R, -1712], [-922, R, -1780], [-906, R, -1850], [-892, R, -1930], [-890, R, -2030], [-889, R - 0.6, -2076], [-886, GROUND * 0.5 + R, -2100], [-882, GROUND + R, -2130], [-872, GROUND + R, -2210], [-866, GROUND + R, -2300], [-872, GROUND + R + 1, -2380],
 ];
 // How high the ground is for something that rolls: the lawn, and the roots that lie across it.
-const roots = () => trees()[0].limbs.filter((l) => l.root).slice(0, -1);
+const roots = () => trees()[0].limbs.filter((l) => l.root && !l.hollow);
 function bed(x, z) {
   let y = landAt(x, z);
   for (const { points, radii } of roots()) for (let i = 0; i < points.length - 1; i++) {

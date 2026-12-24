@@ -54,6 +54,26 @@ test('lanterns are drawn where they are hooked', () => {
   });
 });
 
+test('what a swing holds on to has a lantern of both colours in front of it, on your side', () => {
+  for (const id of [12, 13]) {
+    const map = new Level(COURSES[id], readBakes()[id], { props: false }), swings = map.lanterns.filter((l) => l.swing);
+    assert.ok(swings.length);
+    for (const l of swings) {
+      const lanterns = new Lanterns(map), run = new Run(map), camera = new PerspectiveCamera(), { body, radius, end = radius } = l.swing;
+      for (const s of [l.s - 60, l.s + 10, (l.s + l.to) / 2]) {
+        run.s = s; run.flight.position.copy(map.track.at(s)); camera.position.copy(map.track.at(s - 6)); camera.updateMatrixWorld();
+        lanterns.update(1 / 60, 3, run, camera, high);
+        const i = Array.from({ length: lanterns.frames.count }, (_, k) => k).find((k) => lanterns.lamps.getX(k) === 2 && (lanterns.frames.getMatrixAt(k, m), at.setFromMatrixPosition(m).distanceTo(l.home) < radius));
+        assert.notEqual(i, undefined, `map ${id}: nothing shows that the swing at ${l.s.toFixed(0)} can be hooked from ${s.toFixed(0)}`);
+        lanterns.frames.getMatrixAt(i, m); at.setFromMatrixPosition(m);
+        const out = at.distanceTo(l.home), side = at.sub(l.home).setY(0).normalize().dot(run.flight.position.clone().sub(l.home).setY(0).normalize());
+        assert.ok(out > body + 3 && out < end - 12, `it hangs ${out.toFixed(0)} m from the middle of something ${body} m thick, you pass at ${end}`);
+        assert.ok(side > 0.99, 'it hangs on the far side');
+      }
+    }
+  }
+});
+
 test('the jewel has no gaps', () => {
   const { position, aPart } = new Lanterns(level).cores.geometry.attributes, open = new Map();
   const key = (i) => at.fromBufferAttribute(position, i).toArray().map((v) => Math.round(v * 1e4)).join();

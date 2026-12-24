@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { made } from '../../../../core/made.js';
-import { noise3, rng } from '../../../../core/noise.js';
+import { rng } from '../../../../core/noise.js';
 import { CELL, SKIN } from './paint.js';
 import { LAWN, YARD, landAt } from './plan.js';
 import { lit } from './shade.js';
-import { trees } from './trees.js';
+import { barked, trees } from './trees.js';
 
 // Trunks, limbs and leaves.
 const TAU = Math.PI * 2, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -13,26 +13,17 @@ export const skins = { tSkin: { value: null }, tLeaves: { value: null } };
 // ---- bark ----
 
 // Skin over every limb of a tree. aBark: round the limb and along it in widths of the picture, which picture, and how
-// mossy it is. Thick wood swells and folds, thin wood only has the picture. Nobody gets close to a tree that is `far`.
-function barkOf(tree, { fine = 1, least = 0 } = {}) {
+// mossy it is. `plain` leaves out the twigs and has the thick wood just as it can be touched.
+function barkOf(tree, plain = false) {
   const far = tree.kind === 'far';
-  const pos = [], nor = [], own = [], index = [], birch = tree.kind === 'birch', skin = birch ? SKIN.birch : SKIN.oak; let trunks = 0; const q = V(), t = V(), x = V(), y = V(), n = V();
+  const pos = [], nor = [], own = [], index = [], birch = tree.kind === 'birch', skin = birch ? SKIN.birch : SKIN.oak; let trunks = 0; const p = V(), n = V();
   for (const [k, l] of tree.limbs.entries()) {
-    const top = Math.max(...l.radii); if (top < least) continue;
-    const thick = top > 24 && !birch && !far, sides = far ? Math.round(5 + top * 0.08) : Math.max(4, Math.round((thick ? Math.min(64, 12 + top * 0.6) : top > 8 ? 18 : top > 3 ? 9 : 5) * fine)), step = far ? 90 : thick ? (top > 60 ? 9 : 13) / fine : top > 8 ? 16 : 26, curve = new THREE.CatmullRomCurve3(l.points, false, 'centripetal'); curve.arcLengthDivisions = l.points.length * 12;
-    const long = curve.getLength(), rows = Math.max(2, Math.ceil(long / step)), wide = birch ? 60 : 74, turns = Math.max(1, Math.round((TAU * top * 0.8) / wide)), base = pos.length / 3; let side = null;
-    for (let j = 0; j <= rows; j++) {
-      const f = j / rows, g = Math.min(l.radii.length - 1.001, curve.getUtoTmapping(f) * (l.radii.length - 1)), i = Math.floor(g), r0 = l.radii[i] + (l.radii[i + 1] - l.radii[i]) * (g - i);
-      curve.getPointAt(f, q); curve.getTangentAt(f, t);
-      side ??= Math.abs(t.y) > 0.9 ? V(1, 0, 0) : V(0, 1, 0); x.copy(side).addScaledVector(t, -side.dot(t)).normalize(); side.copy(x); y.crossVectors(t, x);
-      const low = Math.max(0, 1 - (q.y - LAWN) / 150);
-      for (let s = 0; s <= sides; s++) {
-        const a = (s / sides) * TAU, c = Math.cos(a), e = Math.sin(a); n.set(0, 0, 0).addScaledVector(x, c).addScaledVector(y, e);
-        // Old wood is never round: it swells and folds, most of all where the roots begin.
-        const big = thick ? 1 + 0.055 * noise3(c * 1.7 + k * 9, e * 1.7, f * long * 0.012) + (l.level === 0 ? low ** 1.6 * 0.24 * Math.cos(a * 7 + 1.3 * Math.sin(a * 2)) : 0) : 1, r = r0 * big + (thick ? 1.5 * noise3(c * 6 + k, e * 6, f * long * 0.03) : 0);
-        pos.push(q.x + n.x * r, q.y + n.y * r, q.z + n.z * r); nor.push(n.x, n.y, n.z);
-        own.push((s / sides) * turns, (f * long) / (wide * 1.5) + k * 0.37, skin, birch ? 0 : THREE.MathUtils.clamp(0.25 + 0.75 * n.y + low * 0.7 + (l.root ? 0.35 : 0), 0, 1) * (top > 6 ? 1 : 0));
-      }
+    const top = Math.max(...l.radii); if (plain && top < 2.4) continue;
+    const wood = barked(tree, k, plain), { rings, long } = wood, sides = plain && !wood.old ? Math.max(4, Math.round(wood.sides * 0.3)) : wood.sides, rows = rings.length - 1, wide = birch ? 60 : 74, turns = Math.max(1, Math.round((TAU * top * 0.8) / wide)), base = pos.length / 3;
+    for (const ring of rings) for (let s = 0; s <= sides; s++) {
+      wood.corner(ring, (s / sides) * TAU, p); n.subVectors(p, ring.at).normalize();
+      pos.push(p.x, p.y, p.z); nor.push(n.x, n.y, n.z);
+      own.push((s / sides) * turns, (ring.f * long) / (wide * 1.5) + k * 0.37, skin, birch ? 0 : THREE.MathUtils.clamp(0.25 + 0.75 * n.y + ring.low * 0.7 + (l.root ? 0.35 : 0), 0, 1) * (top > 6 ? 1 : 0));
     }
     if (l.trunk) trunks = index.length + rows * sides * 6;
     const w = sides + 1; for (let j = 0; j < rows; j++) for (let s = 0; s < sides; s++) { const a = base + j * w + s; index.push(a, a + 1, a + w + 1, a, a + w + 1, a + w); }
@@ -173,7 +164,7 @@ function woods() {
 // ---- all of it ----
 
 const PARTS = {
-  bark: () => trees().map((t) => barkOf(t)), plain: () => trees().map((t) => barkOf(t, { fine: 0.3, least: 2.4 })),
+  bark: () => trees().map((t) => barkOf(t)), plain: () => trees().map((t) => barkOf(t, true)),
   leaves: () => trees().filter((t) => t.leaves.length).map((t, i) => sheets(mixed(t.leaves.map((l) => ({ ...l, kind: t.kind })), 5 + i), KINDS, 2)),
   strands: () => ribbons(mixed(trees()[1].strands, 9)), far: () => woods().filter(({ leaves }) => leaves.length).map(({ leaves, tree }) => ({ leaves: sheets(mixed(leaves, 3), KINDS, 1), bark: barkOf(tree) })),
 };
