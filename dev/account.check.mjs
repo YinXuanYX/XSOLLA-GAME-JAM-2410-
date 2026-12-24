@@ -151,7 +151,7 @@ async function profile(p) {
   const pick = async (part, wear) => { await p.see((a, b) => document.querySelector(`.pick[data-part="${a}"] [data-wear="${b}"]`).focus(), part, wear); await p.press('Enter'); };
   const value = (part) => p.text(`.pick[data-part="${part}"] b`), worn = (part) => p.see((a) => [...document.querySelectorAll(`.pick[data-part="${a}"] [aria-checked="true"]`)].map((n) => n.dataset.wear).join(), part);
   check('it shows what is worn by name', await value('skin') === 'Midnight' && await value('crest') === 'Horns' && await value('scarf') === 'Checks' && await value('colour') === 'Red and blue');
-  check('every skin and crest is a helmet, every scarf a cloth', await p.see(() => document.querySelectorAll('.tile .face').length === 15 && document.querySelectorAll('.tile .cloth').length === 6 && document.querySelectorAll('.tile i').length === 9));
+  check('every skin and crest is a helmet, every scarf a cloth', await p.see(() => document.querySelectorAll('.tile .face').length === 15 && document.querySelectorAll('.tile .cloth').length === 6 && document.querySelectorAll('[data-tab="look"] .tile i').length === 9));
   check('with red and blue it says what others see', await p.text('.pick-note') === 'Online everyone wears one colour. Yours is Jade.', await p.text('.pick-note'));
   const before = await p.see(() => document.querySelector('.pick[data-part="crest"] .tile span').innerHTML);
   await pick('skin', 'cinder');
@@ -164,6 +164,26 @@ async function profile(p) {
   check('one colour takes the place of red and blue', (await p.me()).look.duo === false && (await p.me()).color === 4 && await value('colour') === 'Lime' && await worn('colour') === '4' && !(await p.text('.pick-note')));
   await p.click('.pick[data-part="colour"] [data-wear="duo"]');
   check('and back, with the colour kept for races', (await p.me()).look.duo === true && (await p.me()).color === 4 && /Yours is Lime/.test(await p.text('.pick-note')));
+
+  await p.click('[data-tab="trail"]');
+  const note = () => p.text('.panel[data-tab="trail"] .pick-note'), picture = () => p.see(() => document.querySelector('.pick[data-part="trail"] .tile span').innerHTML);
+  check('on the Trail tab the courier takes off', (await p.reports('fly')).at(-1) === true && await p.shown('.pick[data-part="trail"]') && !(await p.shown('.pick[data-part="skin"]')), await p.reports('fly'));
+  check('every trail has a picture, every tint and length a swatch', await p.see(() => document.querySelectorAll('.tile .wisp').length === 10 && document.querySelectorAll('.tile .ink').length === 13));
+  check('it shows what is picked by name', await value('trail') === 'Streaks' && await value('tint') === 'Matching' && await value('reach') === 'Medium');
+  walk = await p.walk('.dresser :is(button, input, a), .to-settings');
+  check('arrows reach everything there', walk.count > 27 && !walk.missed.length && !walk.lost.length, walk);
+  const plain = await picture();
+  await pick('trail', 'comet');
+  check('Enter on a trail picks it', (await p.me()).look.trail === 'comet' && await value('trail') === 'Comet' && await worn('trail') === 'comet' && (await p.reports('show')).at(-1) === 'trail');
+  await pick('tint', 'sunset');
+  check('its colours are on all the pictures', (await p.me()).look.tint === 'sunset' && plain !== await picture() && (await p.reports('show')).at(-1) === 'tint');
+  await p.click('.pick[data-part="reach"] [data-wear="long"]');
+  check('and it can be longer', (await p.me()).look.reach === 'long' && await value('reach') === 'Long');
+  check('it says what others see', await note() === 'From far off, others see it in your race colour, Lime.', await note());
+  await pick('trail', 'none');
+  check('None says that a race still shows one', /you still leave a thin one/.test(await note()), await note());
+  await p.click('[data-tab="look"]');
+  check('back on the look they land', (await p.reports('fly')).at(-1) === false && await p.shown('.pick[data-part="skin"]'));
 
   await p.click('.profile .name input');
   await p.type('wasd qe');
@@ -196,7 +216,7 @@ async function profile(p) {
   check('Best runs has every map with the best and the time still to come', rows.length === await p.see(() => preview.courses.length) && rows[0] === 'First Light 0:36.42' && rows.some((r) => /No time yet/.test(r)) && rows[3] === 'Stormchase 5,230 m', rows);
   await p.press('Escape');
   await p.press('Enter');
-  check('the next visit starts with the look again', await p.shown('.pick') && !(await p.shown('.run')));
+  check('the next visit starts with the look again', await p.shown('.pick[data-part="skin"]') && !(await p.shown('.run')));
 
   await p.open('screen=profile&as=in&tab=runs');
   check('a signed-in player sees their places', (await p.texts('.run'))[0] === 'First Light 0:36.42 3rd of 8', (await p.texts('.run'))[0]);
@@ -378,6 +398,10 @@ async function touch(p) {
     await p.tap('[data-wear="7"]');
     const { look, color } = await p.me();
     check(`every row can be tapped on ${where}`, look.skin === 'blossom' && look.crest === 'halo' && look.scarf === 'dots' && color === 7 && !look.duo, { look, color });
+    await p.tap('[data-tab="trail"]');
+    for (const wear of ['bubbles', 'rainbow', 'short']) await p.tap(`[data-wear="${wear}"]`);
+    const { trail, tint, reach } = (await p.me()).look;
+    check(`and those of the trail on ${where}`, trail === 'bubbles' && tint === 'rainbow' && reach === 'short', { trail, tint, reach });
     await p.tap('[data-tab="runs"]');
     await p.tap('.run[data-board="11"]');
     await wait(400);
@@ -396,6 +420,7 @@ async function touch(p) {
 
 const LOOKS = {
   courses: 'screen=courses&all&as=in', guest: 'screen=profile&as=guest', 'one colour': 'screen=profile&as=in&duo=0', 'long name': 'screen=profile&as=cut&long', sure: 'screen=profile&as=in&sure', failed: 'screen=profile&as=failed', none: 'screen=profile&as=none',
+  trail: 'screen=profile&as=in&tab=trail', 'trail in one colour': 'screen=profile&as=guest&duo=0&tab=trail',
   runs: 'screen=profile&as=in&tab=runs&mine=112&rows=100', 'runs of a guest': 'screen=profile&as=lost&tab=runs', board: 'screen=board&as=in&map=9', 'long board': 'screen=board&as=in&map=1&rows=100&mine=400&long', 'board of a guest': 'screen=board&as=guest&map=11', 'lost board': 'screen=board&as=lost&map=1',
   placed: 'screen=results&as=in&said=placed', refused: 'screen=results&as=in&said=refused', 'results of a guest': 'screen=results&as=guest&said=cut',
 };

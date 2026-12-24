@@ -110,11 +110,11 @@ const VERTEX = /* glsl */ `
         hold = 1.0 - smoothstep(0.35, 1.0, u);
         twin = false;
       } else if (kind == VOLT) {
-        float beat = floor(now * 17.0 + k * 0.25) + k * 40.0;
+        float beat = floor(now * 14.0 + k * 0.25) + k * 40.0;
         vec2 bend = zigzag(born * 62.0, beat * 7.0) * (0.03 + 0.15 * grow) + zigzag(born * 19.0, beat * 3.0) * 0.30 * grow;
         shift = right * (k * 0.10 + bend.x) + up * bend.y;
         wide = 0.17;
-        extra = 0.45 + 0.75 * dice(beat).x;
+        extra = 0.7 + 0.45 * dice(beat).x;
       } else if (kind == AURORA) {
         float tall = (0.35 + 1.15 * smoothstep(0.0, 0.5, age)) * (k < 0.0 ? 1.0 : 0.7);
         shift = right * (k * 0.13 + (0.30 * sin(born * 5.3 + now * 1.3 + k * 0.8) + 0.13 * sin(born * 12.1 - now * 2.0 + k)) * grow) + lift * (tall * 0.5 - 0.2);
@@ -135,14 +135,14 @@ const VERTEX = /* glsl */ `
       if (kind == SILK) {
         vec3 n = normalize(cross(back, axis) + vec3(0.0, 1e-5, 0.0));
         extra = 0.46 + 0.54 * abs(dot(n, uSunDir));
-        mark = pow(1.0 - abs(dot(n, eye / far)), 2.5);
+        mark = pow(max(0.0, 1.0 - abs(dot(n, eye / far))), 2.5);
       }
       // One with an axis of its own still never gets thinner than a line.
       if (kind == SILK || kind == AURORA) p += (axis * wide + across * thin * (dot(axis, across) < 0.0 ? -1.0 : 1.0)) * v;
       else p += across * (wide + thin) * v;
       float known = other * smoothstep(55.0, 170.0, far);
       vInkA = mix(ink(who, twin ? k : -1.0, u, born), uWho[who].rgb, known);
-      vInkB = mix(ink(who, twin ? k : 1.0, kind == AURORA ? u + 0.45 : u, born), uWho[who].rgb, known);
+      vInkB = mix(kind == AURORA ? ink(who, k, u + 0.45, born + 0.35) : ink(who, twin ? k : 1.0, u, born), uWho[who].rgb, known);
       vAt = vec4(u, v, born, mark);
       vMore = vec4(near * hold * min(power, 1.0) * smoothstep(0.0, 0.03, age), power, extra, clamp(log2(far * 0.1), 0.0, 5.0));
       gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
@@ -232,7 +232,7 @@ const FRAGMENT = /* glsl */ `
   #endif
 
   void main() {
-    float u = vAt.x, v = vAt.y, y = abs(v), born = vAt.z, power = vMore.y, extra = vMore.z, cover = 0.0;
+    float u = vAt.x, v = vAt.y, y = min(abs(v), 1.0), born = vAt.z, power = vMore.y, extra = vMore.z, cover = 0.0;
     vec3 ink = mix(vInkA, vInkB, v * 0.5 + 0.5), light = vec3(0.0);
     if (vKind >= CARD) {
       vec2 q = vAt.xy;
