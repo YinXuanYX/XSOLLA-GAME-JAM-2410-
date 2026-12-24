@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { made } from '../../../core/made.js';
 import { rng } from '../../setpieces/util.js';
 
 // One sheet holds every leaf on the map. R is brightness, G how thin the leaf is there, A its outline.
@@ -7,11 +8,10 @@ export const CELLS = {
   spray: [0, 0.5, 0.5, 1], tuft: [0.5, 0.5, 1, 1], frond: [0, 0.25, 1, 0.5], blade: [0, 0.125, 0.5, 0.25], fern: [0.5, 0.125, 1, 0.25],
   vine: [0, 0, 0.7, 0.125], root: [0.7, 0, 0.85, 0.125], bark: [0.86, 0.004, 0.996, 0.121],
 };
-const sheets = new Map();
-
-export function leafSheet(SIZE = 1024) {
-  if (sheets.has(SIZE)) return sheets.get(SIZE);
-  const canvas = document.createElement('canvas'), unit = SIZE / 1024;
+// Drawn by whoever gets there first, usually the worker, which has no page to make a canvas with.
+export const leafSheet = (SIZE = 1024) => made(`leaves ${SIZE}`, () => drawLeaves(SIZE));
+function drawLeaves(SIZE) {
+  const canvas = typeof document === 'undefined' ? new OffscreenCanvas(SIZE, SIZE) : document.createElement('canvas'), unit = SIZE / 1024;
   canvas.width = canvas.height = SIZE;
   const c = canvas.getContext('2d', { willReadFrequently: true }), r = rng(31);
   c.scale(unit, unit);
@@ -128,6 +128,5 @@ export function leafSheet(SIZE = 1024) {
   sheet.generateMipmaps = true;
   sheet.anisotropy = 4;
   sheet.needsUpdate = true;
-  sheets.set(SIZE, sheet);
   return sheet;
 }

@@ -121,7 +121,7 @@ const labelOf = (mesh) => `${mesh.material.userData.kind ?? mesh.material.type} 
 // map, by an eye that stands there as you stand here.
 export class ChaseScene {
   constructor(level, atmosphere) {
-    Object.assign(this, { level, atmosphere, renderer: atmosphere.renderer, root: new THREE.Group(), fx: new THREE.Group(), places: new Map(), storm: new Storm(), leg: -1, here: null, job: null, waiting: false, slow: [] });
+    Object.assign(this, { level, atmosphere, renderer: atmosphere.renderer, root: new THREE.Group(), fx: new THREE.Group(), places: new Map(), storm: new Storm(), leg: -1, here: null, job: null, waiting: false, held: 0, slow: [] });
     this.eye = new THREE.PerspectiveCamera();
     this.eye.matrixAutoUpdate = this.eye.matrixWorldAutoUpdate = false;
     this.sun = atmosphere.sun.clone();
@@ -153,11 +153,14 @@ export class ChaseScene {
   // phone gives up on one that is asked for all of it at once.
   async prepare() {
     const gl = this.renderer.getContext();
+    // Nobody else goes on with it meanwhile.
+    this.waiting = true;
     while (this.job) {
       const { job } = this, { done, value } = job.next();
-      if (this.job !== job) return;
+      if (this.job !== job) break;
       if (done) this.job = null; else if (value?.then) await value; else if (value === FRAME) { gl.flush(); await new Promise((next) => setTimeout(next)); }
     }
+    this.waiting = false;
   }
 
   // Gets place `i` ready out of turn. For looking at it.
@@ -199,8 +202,9 @@ export class ChaseScene {
     place.ready = true;
   }
 
-  // Goes on with the place that comes next, for a little while.
-  #work(budget) {
+  // Goes on with the place that comes next, for a little while: until `budget` milliseconds are gone or the graphics card
+  // has got `parts` things to do.
+  #work(budget, parts) {
     if (!this.job || this.waiting) return;
     const { job } = this, start = performance.now();
     for (;;) {
@@ -208,7 +212,7 @@ export class ChaseScene {
       if (took > 6) this.slow.push(`${Math.round(took)} ms ${[...this.places.values()].at(-1)?.stretch.map} ${[...this.places.values()].at(-1)?.doing}`);
       if (done) { this.job = null; return; }
       if (value?.then) { this.waiting = true; value.then(() => {}, () => {}).finally(() => { if (this.job === job) this.waiting = false; }); return; }
-      if (value === FRAME || performance.now() - start > budget) return;
+      if ((value === FRAME && --parts < 1) || performance.now() - start > budget) return;
     }
   }
 
@@ -229,6 +233,15 @@ export class ChaseScene {
     for (const layer of [under, fx]) if (!layer.children.includes(sun)) layer.children.push(sun, hemi);
     scene.environment = under.environment = fx.environment = atmosphere.scene.environment = here.env?.texture ?? null;
     here.wear();
+  }
+
+  // Whether you have to wait in the mist, because this device is not done with the place behind it. Nothing moves meanwhile,
+  // the storm neither.
+  hold(run) {
+    const { level, places } = this, leg = level.legAt(run.s), next = leg + 1, wait = run.state === 'running' && next < level.stretches.length && !places.get(next)?.ready && run.s > level.stretches[leg].to - 4;
+    if (!wait) this.held = 0;
+    else if (!this.held) this.held = performance.now();
+    return wait && performance.now() - this.held < 12000;
   }
 
   // The sky at distance `s`: that of the place, that of the squall, or something between.
@@ -253,7 +266,9 @@ export class ChaseScene {
       const next = [leg + 1, leg + 2].find((i) => i < stretches.length && !places.has(i));
       if (next) this.job = this.#build(next);
     }
-    if (deep === 0) this.#work(3);
+    // As much each second at any frame rate, more when time runs short, and nothing in a squall while all is well.
+    const late = leg + 1 < stretches.length && !places.get(leg + 1)?.ready, rush = this.held ? 12 : late && to - s < 600 ? 3 : 1;
+    if (deep === 0 || late) this.#work(Math.max(3, dt * 180) * rush, Math.max(1, Math.round(dt * 110)) * rush);
 
     camera.updateMatrixWorld();
     eye.projectionMatrix.copy(camera.projectionMatrix);

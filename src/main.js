@@ -839,7 +839,7 @@ function frame(dt) {
   const flown = race.before(dt);
   if (state.mode !== 'paused') {
     if (wardrobe.open) wardrobe.update(dt);
-    else if (flown) simulate(dt);
+    else if (flown && !(state.level.endless && state.mode === 'playing' && state.view.decor.hold(state.run))) simulate(dt);
     for (const e of state.run.drain()) react(e);
   }
   const { level, view } = state, run = wardrobe.run ?? state.run;
@@ -1146,7 +1146,7 @@ const race = new RaceMode({
   compile: settle,
 });
 
-window.game = { race, bench, wardrobe, strike, lightning, state, play, menu, restart, seek, view, chase, pipeline, atmosphere, renderer, scene, camera, audio, ui, save, profile, account, avatar, THREE };
+window.game = { race, bench, frame, wardrobe, strike, lightning, state, play, menu, restart, seek, view, chase, pipeline, atmosphere, renderer, scene, camera, audio, ui, save, profile, account, avatar, THREE };
 
 function measureBoot() {
   const gl = renderer.getContext(), pixel = new Uint8Array(4), times = [];
