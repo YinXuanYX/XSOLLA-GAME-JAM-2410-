@@ -133,7 +133,7 @@ try {
     }, 200000);
     await follow('everyone to fly', async () => (await Promise.all(pages.map(look))).every((v) => v.stage === 'race'));
     if (bare) for (const page of pages) {
-      const has = await page.evaluate(() => ({ relics: Boolean(game.race.relics), assisted: game.race.assisted, slot: document.querySelector('.held').checkVisibility() }));
+      const has = await page.evaluate(() => ({ relics: Boolean(game.race.relics), assisted: game.race.assist(1) > 0, slot: document.querySelector('.held').checkVisibility() }));
       if (has.relics || has.assisted || has.slot) problems.push(`a bare race still has ${JSON.stringify(has)}`);
     }
     await chat(pages, `in race ${n + 1}`);

@@ -55,6 +55,7 @@
 .soar-ui .slab kbd { font-style: normal; font-size: .42em; background: none; }
 
 .soar-ui .cup-ticks { display: flex; gap: .3rem; }
+.soar-ui .cup-ticks:empty { display: none; }
 .soar-ui .cup-ticks i { width: 1.5rem; height: .3rem; background: #fff; opacity: .34; transform: skewX(-24deg); }
 .soar-ui .cup-ticks .done { opacity: 1; }
 .soar-ui .cup-ticks .next { opacity: 1; transform: skewX(-24deg) scaleY(2.2); }

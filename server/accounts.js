@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { cleanSettings } from '../src/game/save.js';
 import { cleanLook } from '../src/net/looks.js';
 import { COLORS, cleanName } from '../src/net/protocol.js';
+import { MODES } from '../src/net/ranked.js';
 import { COURSE_LIST } from '../src/world/courses.js';
 import { addressOf } from './attach.js';
 import { Refused } from './google.js';
@@ -94,6 +95,19 @@ const ROUTES = [
       return { body: store.board(course, player.id) };
     } },
   } },
+  { path: /^ranked\/me$/, on: {
+    GET: { run: ({ store }, { player: { id } }) => {
+      const { xp, banner, solo, team } = store.card(id);
+      return { body: { xp, banner, banners: store.banners(id), solo, team, flights: store.flights(id) } };
+    } },
+    PUT: { run: ({ store }, { player: { id }, body }) => {
+      if (!isObject(body) || !store.wear(id, body.banner)) throw new No('bad');
+      return { body: { banner: body.banner, banners: store.banners(id) } };
+    } },
+  } },
+  { path: new RegExp(`^ranked/board/(${MODES.join('|')})$`), on: {
+    GET: { run: ({ store }, { player, tail }) => ({ body: store.ladder(tail, player.id) }) },
+  } },
   { path: /^signout$/, on: { POST: { run: ({ store }, { token }) => { store.signOut(token); return { status: 204, session: null }; } } } },
   { path: /^auth\/google$/, on: {
     GET: { open: true, page: true, rate: 'doors', run: ({ google, signIn }, { origin, query, place }) => {
@@ -153,8 +167,20 @@ export class Accounts {
     return true;
   }
 
+  // Who opened a socket, as { id, still() }, or null. A socket can change things, so its cookie counts under the rule for every
+  // request that does: the page has to be one of this site. `still` asks whether the session counts right now. Nothing is
+  // renewed, because a socket cannot be given a new cookie. Never throws.
+  caller(req) {
+    const ask = (question) => { try { return question(); } catch (error) { this.#oops(req, error); return null; } };
+    return ask(() => {
+      const origin = this.originOf(req), { token } = readCookies(req, isSecure(origin));
+      const id = token && origin && req.headers.origin === origin ? this.store.who(token) : null;
+      return id && { id, still: () => ask(() => this.store.who(token)) === id };
+    });
+  }
+
   async #answer(req, res) {
-    const origin = this.originOf(req), secure = Boolean(origin?.startsWith('https:')), cookies = readCookies(req, secure);
+    const origin = this.originOf(req), secure = isSecure(origin), cookies = readCookies(req, secure);
     const [path, search = ''] = req.url.slice(API.length).split('?', 2), query = new URLSearchParams(search);
     const route = ROUTES.find((r) => r.path.test(path)), rule = route?.on[req.method];
     const call = { origin, query, tail: route?.path.exec(path)[1], place: placeIn(cookies.flow && path.endsWith('callback') ? cookies.flow.place : query.get('to')), ...cookies };
@@ -257,6 +283,7 @@ async function readBody(req, { body: most, patience }) {
   return Buffer.concat(chunks);
 }
 
+const isSecure = (origin) => Boolean(origin?.startsWith('https:'));
 // __Host- keeps the cookies of other subdomains out, and browsers only take it over https.
 const cookieName = (kind, secure) => `${secure ? '__Host-' : ''}soar${kind === 'flow' ? '-signin' : ''}`;
 const writeCookie = ([kind, value, seconds], secure) => `${cookieName(kind, secure)}=${value ?? ''}; Path=/; Max-Age=${value === null ? 0 : seconds}; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;

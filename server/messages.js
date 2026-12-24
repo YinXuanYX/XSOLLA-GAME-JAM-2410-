@@ -1,5 +1,6 @@
 import { cleanLook } from '../src/net/looks.js';
 import { ALLOWS, BOT_LEVELS, COLORS, EMOTES, ITEMS, RANDOM_MAP, cleanChat, cleanCode, cleanName } from '../src/net/protocol.js';
+import { MODES } from '../src/net/ranked.js';
 
 // Each field turns raw JSON into a value the server trusts, or undefined to refuse the message.
 const whole = (lo, hi) => (v) => (Number.isInteger(v) && v >= lo && v <= hi ? v : undefined);
@@ -29,6 +30,10 @@ const FIELDS = new Map(Object.entries({
   blocked: { from: whole(1, 255), kind },
   emote: { index: whole(0, EMOTES.length - 1) },
   chat: { text: (v) => cleanChat(text(v)) || undefined },
+  ranked: { mode: (v) => (MODES.includes(v) ? v : null), code: (v) => cleanCode(text(v)) },
+  mode: { mode: oneOf(MODES) },
+  door: { on: flag },
+  kick: { id: whole(1, 239) },
 }));
 
 // Returns a message with exactly the fields in the contract, or null when the bytes are anything else.

@@ -1,7 +1,9 @@
 import { EMOTES, ITEMS, LAST_CALL_MS, SEATS } from '../../net/protocol.js';
+import { TEAMS } from '../../net/ranked.js';
 import { calm, onChange } from '../Hud.js';
 import { keycap } from '../art.js';
 import { escapeHtml } from '../format.js';
+import { teamMark } from '../ranked-art.js';
 import { arrow, chip, colourOf, emoteRow, itemIcon, itemSlot, speech } from './art.js';
 import { firstShown, gapText, ordinal, plateFade } from './logic.js';
 
@@ -28,7 +30,8 @@ const replay = (node, frames, options) => {
 
 // One racer's row in the list, marker on the course bar and plate in the world.
 class Entry {
-  constructor(player, mine) {
+  // mate: flies on my side in a team race.
+  constructor(player, mine, mate = false) {
     this.id = player.id;
     this.row = document.createElement('li');
     this.row.className = `rank${mine ? ' is-me' : ''}`;
@@ -38,9 +41,9 @@ class Entry {
     this.marker.innerHTML = chip(player);
     if (!mine) {
       this.plate = document.createElement('div');
-      this.plate.className = 'plate';
+      this.plate.className = `plate${mate ? ' is-mate' : ''}`;
       this.plate.style.setProperty('--c', colourOf(player.color));
-      this.plate.innerHTML = `<div class="plate-in"><span class="plate-emote"></span><span class="plate-name">${escapeHtml(player.name)}</span><i></i></div>`;
+      this.plate.innerHTML = `<div class="plate-in"><span class="plate-emote"></span><span class="plate-name">${mate ? teamMark(player.team) : ''}${escapeHtml(player.name)}</span><i></i></div>`;
     }
     const icon = this.row.children[2], gap = this.row.children[3];
     this.set = {
@@ -77,6 +80,7 @@ export class RaceHud {
       <div class="plates"></div>
       <div class="way"><div class="way-line"><i class="way-done"></i></div><div class="way-gates"></div><div class="runners"></div></div>
       <div class="place"><b></b><sup></sup><span></span></div>
+      <p class="score" hidden>${TEAMS.map(({ name }, team) => `<span class="${team ? 'is-lunar' : 'is-solar'}">${teamMark(team)}<small>${name}</small><b></b></span>`).join('')}</p>
       <ol class="ranks"></ol>
       <div class="notices">
         <p class="last-call"><span>Last call</span><b></b><i class="meter"><i></i></i></p>
@@ -105,6 +109,7 @@ export class RaceHud {
       place: onChange((place) => this.#place(place)),
       of: text('.place span'),
       done: onChange((permille) => { $('.way-done').style.transform = `scaleX(${permille / 1000})`; }),
+      score: onChange((key) => this.#score(key)),
       call: text('.last-call b'),
       callOn: toggle('.last-call', 'on'),
       callSoon: toggle('.last-call', 'is-soon'),
@@ -120,7 +125,12 @@ export class RaceHud {
   start({ course, players, me, length }) {
     this.#me = me;
     this.#length = length || 1;
-    this.#entries = new Map(players.map((p) => [p.id, Object.assign(new Entry(p, p.id === me), { name: p.name })]));
+    const side = players.find((p) => p.id === me)?.team ?? null;
+    this.#entries = new Map(players.map((p) => [p.id, Object.assign(new Entry(p, p.id === me, side !== null && p.team === side), { name: p.name })]));
+    const score = this.$('.score');
+    score.hidden = side === null;
+    [...score.children].forEach((node, team) => node.classList.toggle('is-mine', team === side));
+    this.set.score(null);
     const all = [...this.#entries.values()];
     this.$ranks.replaceChildren(...all.map((e) => e.row));
     this.$('.runners').replaceChildren(...all.map((e) => e.marker));
@@ -171,6 +181,7 @@ export class RaceHud {
     }
     set.of(`of ${standings.length}`);
     set.place(live.place);
+    if (live.score) set.score(live.score.join(' '));
 
     set.item(live.item);
     for (const kind in STATUS) {
@@ -189,6 +200,14 @@ export class RaceHud {
     if (live.incoming) set.incoming(`${live.incoming.kind}\n${this.nameOf(live.incoming.from)}`);
     if (live.watching !== null && live.watching !== undefined) set.watching(live.watching);
     this.#tags(live.tags);
+  }
+
+  // What a team race would end with if it ended now. The side that has just taken the lead says so.
+  #score(key) {
+    const now = key?.split(' ').map(Number) ?? [0, 0], was = this.lead, lead = key === null || now[0] === now[1] ? null : now[0] > now[1] ? 0 : 1;
+    [...this.$('.score').children].forEach((node, team) => { node.lastElementChild.textContent = key === null ? '' : now[team]; node.classList.toggle('is-lead', team === lead); });
+    this.lead = lead;
+    if (lead !== null && was !== null && was !== undefined && lead !== was) replay(this.$('.score').children[lead].lastElementChild, [{ transform: 'scale(1.7)' }, { transform: 'scale(.95)', offset: 0.4 }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.12,.8,.2,1)' });
   }
 
   #tags(tags) {

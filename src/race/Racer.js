@@ -12,7 +12,8 @@ const RIVAL_RANGE = 95, TOW_SECONDS = 1.6, TOW_REST = 2;
 // The longer you hang on to a rival, the harder you are slung when you let go.
 const SLING = { least: 0.35, full: 1.4, boost: [12, 28], over: 18, flow: 0.25 };
 const HIT = { keep: 0.75, floor: 45 };  // speed left after a strike
-const DRAFT = { near: 7, far: 55, wide: 7, warm: 0.35, flow: 0.10 };
+const DRAFT = { near: 7, far: 55, wide: 7, warm: 0.35, flow: 0.10, mate: 1.5 };
+const FORMATION = { near: 50, speed: 40, warm: 0.6, flow: 0.06 };  // metres to a teammate, m/s, seconds until it counts
 const RELIC_REACH = 8.5;
 const GALE = { seconds: 2, extra: 2, per: 200, push: 42, over: 20 };
 const TAILWIND = { most: 9, per: 22, push: 14 };  // for people far behind: a higher top speed and some help to reach it
@@ -50,8 +51,9 @@ const HAND = { thick: 2.6, keep: 0.8, bat: 24, rest: 1.2 };
 export class Racer extends Run {
   // rivals: [{ id, position: Vector3, velocity: Vector3, s, out }], kept up to date by the owner.
   // `solo` flies the map alone: no grid and no signal, the clock starts with the first hook like on any other course.
-  // `items` false leaves the relics alone.
-  constructor(level, { rivals = [], slot = 0, human = false, solo = false, shared = false, items = true } = {}) {
+  // `items` false leaves the relics alone. `fair` takes away what helps those behind. `team` is 0, 1 or null, and rivals who
+  // have the same `team` are teammates.
+  constructor(level, { rivals = [], slot = 0, human = false, solo = false, shared = false, items = true, fair = false, team = null } = {}) {
     super(level);
     this.rivals = rivals;
     this.slot = slot;
@@ -59,8 +61,12 @@ export class Racer extends Run {
     this.solo = solo;
     this.shared = shared;
     this.items = items;
+    this.fair = fair;
+    this.team = team;
     this.restart();
   }
+
+  #mate(rival) { return this.team !== null && rival.team === this.team; }
 
   restart() {
     super.restart();
@@ -78,6 +84,8 @@ export class Racer extends Run {
     this.place = 1;
     this.behind = 0;     // metres to the next racer ahead. The owner keeps these three up to date
     this.drafting = false;
+    this.formation = 0;  // how settled we are beside a teammate, 1 when it fills Flow
+    this.formed = false;
     this.tailwind = false;
     this.item = null;
     this.launched = this.solo;   // a perfect start needs a signal
@@ -156,7 +164,7 @@ export class Racer extends Run {
     this.primed = best > START.early;
   }
 
-  gain(amount) { super.gain(amount * (this.boon ?? 1)); }
+  gain(amount) { super.gain(amount * (this.fair ? 1 : this.boon ?? 1)); }
 
   step(dt, input) {
     if (this.state === 'grid') return this.#wait(dt, input);
@@ -184,6 +192,7 @@ export class Racer extends Run {
     this.#blow(dt);
     this.#help(dt);
     this.#draft(dt);
+    this.#form(dt);
     this.#collect();
     this.#throw();
     this.#bat();
@@ -224,7 +233,7 @@ export class Racer extends Run {
   // The last ring before the line fills the Burst of everyone but the leader, so it is never over early.
   #surge() {
     const last = this.level.gates.length - 2;
-    if (last < 1 || this.place < 2 || !this.events.some((e) => e.type === 'gate' && e.index === last && !e.seen && (e.seen = true))) return;
+    if (this.fair || last < 1 || this.place < 2 || !this.events.some((e) => e.type === 'gate' && e.index === last && !e.seen && (e.seen = true))) return;
     this.charges = BURST.MAX_CHARGES;
     this.emit('surge');
   }
@@ -324,7 +333,7 @@ export class Racer extends Run {
   // People who have lost touch with the field get a tailwind until they are back in it. Bots do without.
   #help(dt) {
     const { flight } = this, was = this.tailwind;
-    this.tailwind = this.human && this.behind > ADRIFT * (was ? 0.7 : 1);
+    this.tailwind = this.human && !this.fair && this.behind > ADRIFT * (was ? 0.7 : 1);
     if (!this.tailwind) return;
     if (!was) this.emit('tailwind');
     const over = Math.min(TAILWIND.most, 2 + (this.behind - ADRIFT * 0.7) / TAILWIND.per), speed = flight.speed;
@@ -335,23 +344,38 @@ export class Racer extends Run {
   // Flying in someone's wake fills Flow. It never changes your speed by itself.
   #draft(dt) {
     const { flight } = this, v = flight.velocity, speed = v.length();
-    let inWake = false;
+    let inWake = false, worth = 1;
     if (speed > 40) {
       _dir.copy(v).multiplyScalar(1 / speed);
       for (const rival of this.rivals) {
         if (rival.out) continue;
         const ahead = _to.subVectors(rival.position, flight.position).dot(_dir);
         if (ahead < DRAFT.near || ahead > DRAFT.far) continue;
-        if (_to.addScaledVector(_dir, -ahead).length() < DRAFT.wide * smoothstep(0, 1, 1.2 - ahead / DRAFT.far)) { inWake = true; break; }
+        if (_to.addScaledVector(_dir, -ahead).length() >= DRAFT.wide * smoothstep(0, 1, 1.2 - ahead / DRAFT.far)) continue;
+        inWake = true;
+        if (this.#mate(rival)) { worth = DRAFT.mate; break; }
       }
     }
     const before = this.draft;
     this.draft = inWake ? Math.min(1, before + dt / DRAFT.warm) : Math.max(0, before - dt * 2);
     if (this.draft < 0.3) this.drafting = false;
     if (this.draft < 1) return;
-    this.gain(DRAFT.flow * dt);
+    this.gain(DRAFT.flow * worth * dt);
     if (!this.drafting) this.emit('draft');
     this.drafting = true;
+  }
+
+  // Close to a teammate you both fill Flow, whoever is in front. Each works it out alone, from where the other is.
+  #form(dt) {
+    if (this.team === null) return;
+    const { position: p, speed } = this.flight;
+    const near = speed > FORMATION.speed && this.rivals.some((r) => this.#mate(r) && !r.out && r.position.distanceToSquared(p) < FORMATION.near ** 2);
+    this.formation = near ? Math.min(1, this.formation + dt / FORMATION.warm) : Math.max(0, this.formation - dt / 2);
+    if (this.formation === 0) this.formed = false;
+    if (this.formation < 1) return;
+    this.gain(FORMATION.flow * dt);
+    if (!this.formed) this.emit('formation');
+    this.formed = true;
   }
 
   #collect() {
@@ -554,7 +578,7 @@ export class Racer extends Run {
     const kind = this.item;
     if (!ITEMS[kind] || this.state !== 'running') return;
     this.item = null;
-    if (kind === 'gale') this.gale = GALE.seconds + clamp(this.behind / GALE.per, 0, GALE.extra);
+    if (kind === 'gale') this.gale = GALE.seconds + (this.fair ? 0 : clamp(this.behind / GALE.per, 0, GALE.extra));
     if (kind === 'ward') this.ward = WARD_SECONDS;
     this.emit('use', { kind });
   }

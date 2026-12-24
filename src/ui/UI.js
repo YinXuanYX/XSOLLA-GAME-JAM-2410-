@@ -7,7 +7,9 @@ import '@fontsource/barlow/600.css';
 import './ui.css';
 import './touch.css';
 import { Board } from './Board.js';
+import { Guide } from './Guide.js';
 import { Hud } from './Hud.js';
+import { Ladder } from './Ladder.js';
 import { Profile } from './Profile.js';
 import { Settings } from './Settings.js';
 import { Touch } from './Touch.js';
@@ -38,7 +40,7 @@ const legend = () => `<ul class="legend">${CONTROLS
 // The title's menu, in the order of its number keys. An entry marked `soon` is not built yet and only says so.
 const MENU = [
   { act: 'courses', name: 'Play', line: 'Fly a course alone, beat your time and earn medals.' },
-  { act: 'soon', name: 'Ranked', soon: true, line: 'Ranked races are still being built.' },
+  { act: 'ranked', name: 'Ranked', line: 'One race for your rank, alone or three against three.' },
   { act: 'race-open', name: 'Custom lobby', line: 'Race friends online, up to eight people.' },
   { act: 'profile', name: 'Profile', line: 'Your look, your best runs and your account.' },
   { act: 'soon', name: 'Shop', soon: true, line: 'The shop is still being built.' },
@@ -50,7 +52,7 @@ const mainHtml = ({ act, name, soon }, i) => `<button class="main${soon ? ' is-s
 const RESULTS_GUARD_MS = 450;
 const WIPE_MS = 250;
 
-const SCREENS = { menu: '.menu', game: '.hud', pause: '.pause', results: '.results', lobby: '.lobby', stage: '.stage', table: '.table' };
+const SCREENS = { menu: '.menu', game: '.hud', pause: '.pause', results: '.results', lobby: '.lobby', stage: '.stage', table: '.table', ranked: '.ranked', faceoff: '.faceoff', verdict: '.verdict' };
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const portrait = matchMedia('(orientation: portrait)');
@@ -99,6 +101,8 @@ export class UI {
     const host = { items: () => this.#items(), focus: (item) => this.#focus(item), keep: () => this.#keep(), emit: (action, data) => handlers.onProfile?.(action, data) };
     this.profile = new Profile(host);
     this.board = new Board(host);
+    this.ladder = new Ladder(host);
+    this.guide = new Guide(host);
     this.root.innerHTML = `
       <section class="screen menu" data-view="title">
         <div class="scrim scrim-top"></div><div class="scrim scrim-menu"></div><div class="scrim scrim-title"></div>
@@ -137,7 +141,7 @@ export class UI {
     this.root.prepend(this.hud.el, this.race.hud.el, this.touch.el, this.race.hud.top);
     this.race.mount(this.root);
     this.root.querySelector('.menu .logo').before(this.profile.el);
-    this.root.querySelector('.veil').before(this.settings.el, this.board.el, this.editor.el);
+    this.root.querySelector('.veil').before(this.settings.el, this.board.el, this.ladder.el, this.guide.el, this.editor.el);
     this.$ = (selector) => this.root.querySelector(selector);
     this.setInput('mouse');
     document.body.append(this.root);
@@ -175,6 +179,7 @@ export class UI {
     this.account = owners.account;
     this.profile.join(owners);
     this.board.join(owners);
+    this.ladder.join(owners);
     owners.account.listen(() => this.#paintPlace());
   }
 
@@ -314,7 +319,7 @@ export class UI {
   // Only the layer on top takes input: the editor, then an open sheet, then the screen.
   #setInert() {
     const editing = this.#editing, sheet = Boolean(this.#sheet);
-    for (const each of [this.settings, this.board]) each.el.inert = this.#sheet !== each || editing;
+    for (const each of [this.settings, this.board, this.ladder, this.guide]) each.el.inert = this.#sheet !== each || editing;
     this.race.chat.el.inert = sheet || editing;
     for (const node of this.root.querySelectorAll('.screen')) node.inert = sheet || editing || !node.classList.contains('on');
   }
@@ -453,7 +458,9 @@ export class UI {
       case 'board': return this.#openBoard(this.#boardOf(button));
       case 'board-turn': return this.board.turn(Number(button.dataset.step));
       case 'board-retry': return this.board.retry();
-      case 'sign-in': return this.account.signIn(this.#sheet === this.board ? `board-${this.board.course.id}` : 'profile');
+      case 'ranked-ladder': case 'ranked-races': this.ladder.show(button.dataset.act === 'ranked-races' ? 'flights' : this.race.pilot.mode); return this.#openSheet(this.ladder);
+      case 'ranked-guide': this.guide.show(this.race.pilot.rating, this.race.pilot.mode); return this.#openSheet(this.guide);
+      case 'sign-in': return this.#screen === 'ranked' ? handlers.onRace?.('ranked-sign-in') : this.account.signIn(this.#sheet === this.board ? `board-${this.board.course.id}` : 'profile');
       case 'layout': return this.#openEditor();
       case 'start': return this.#start(Number(button.dataset.id));
       case 'resume': return handlers.onResume?.();
@@ -461,7 +468,8 @@ export class UI {
       case 'next': return this.#start(this.result.nextCourseId);
       case 'to-courses': this.#menuView = 'courses'; return handlers.onMenu?.();
       case 'to-title': this.#menuView = 'title'; return handlers.onMenu?.();
-      default: (button.dataset.act.startsWith('me-') ? this.profile : this.race).act(button.dataset.act, button);
+      case 'ranked': this.#led = 'ranked'; return this.race.act('ranked', button);
+      default: (button.dataset.act.startsWith('me-') ? this.profile : button.dataset.act.startsWith('ladder-') ? this.ladder : this.race).act(button.dataset.act, button);
     }
   }
 

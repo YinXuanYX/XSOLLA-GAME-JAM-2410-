@@ -20,10 +20,12 @@ A bot flies a course behind the menu, and a line names that course. The number k
 | Key | Entry | |
 | --- | --- | --- |
 | 1 | Play | The courses, flown alone |
-| 2 | Ranked | Not built yet |
+| 2 | Ranked | One race for a rank, alone or three against three. It needs an account. See [RANKED.md](RANKED.md) |
 | 3 | Custom lobby | Everything in this document |
 | 4 | Profile | Your look, your best runs and your account. See [ACCOUNTS.md](ACCOUNTS.md#on-the-screen) |
 | 5 | Shop | Not built yet |
+
+Everything below is about custom lobbies. Ranked flies on the same rooms, clock, wire and screens, and [RANKED.md](RANKED.md) says what is different there.
 
 An entry that is not built yet is marked **Soon**. Pressing it stays on the title, and the line under the menu says why.
 
@@ -194,7 +196,7 @@ export function attachRace(httpServer, { path = PATH, log } = {})  // -> { hub, 
 
 ### `src/race/Racer.js`
 
-A `Run` for races. `begin()` is the signal, `rivals` is a list its owner keeps up to date, `give(kind)`, `strike(kind, from)`, `input.item`. Extra events: `launch`, `tow`, `slingshot`, `draft`, `relic { index }`, `item { kind }`, `use { kind }`, `struck { kind, from }`, `blocked { kind, from }`, and on a map with a giant `giant`, `windup`, `swing`, `slap`, `dodge`, `braced`.
+A `Run` for races. `begin()` is the signal, `rivals` is a list its owner keeps up to date, `give(kind)`, `strike(kind, from)`, `input.item`. `fair` takes away what helps those behind, `team` makes rivals of the same `team` teammates. Extra events: `launch`, `tow`, `slingshot`, `draft`, `formation`, `relic { index }`, `item { kind }`, `use { kind }`, `struck { kind, from }`, `blocked { kind, from }`, and on a map with a giant `giant`, `windup`, `swing`, `slap`, `dodge`, `braced`.
 
 ### Couriers, `src/actors/`
 
@@ -274,7 +276,7 @@ ui.showPause({ race: true })             // Resume, Settings, Edit controls, Lea
 - `ui.showGame(course)` still shows the normal HUD. The race HUD sits on top of it. `data-race` on `.soar-ui` is set from `start` to `close`.
 - Map pictures are `maps/<id>.webp`, 640 by 360, in `public/maps`. A card without one still looks finished.
 - Touch gets one more control, `item`, shown only in a race. `onPress('item')`. The key is C. Emotes are keys 1 to 6. On touch the Restart button becomes the emote button in a race and opens a tray, which also has the chat, so `onPress('restart')` never fires there. While watching, only Pause and emotes are left.
-- `node dev/race.check.mjs` plays every screen in a browser. Name groups to run only those: `keys`, `chat`, `touch`, `hud`, `tidy`, or one size such as `tidy:portrait`, so that several can run at once. `dev/race.html` shows each screen on its own, with a fake chat: `&chat=0..8` lines, `&talk` to open it.
+- `node dev/race.check.mjs` plays every screen in a browser. Name groups to run only those: `keys`, `chat`, `touch`, `hud`, `ranked`, `tidy`, or one size such as `tidy:portrait`, so that several can run at once. `dev/race.html` shows each screen on its own, with a fake chat: `&chat=0..8` lines, `&talk` to open it.
 
 ### `src/audio/AudioEngine.js` additions
 

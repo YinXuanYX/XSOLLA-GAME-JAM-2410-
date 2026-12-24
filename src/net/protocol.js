@@ -2,7 +2,7 @@
 // Control messages are JSON with a `type`. Motion is binary. Every clock is server time in milliseconds.
 
 // Goes up whenever an open page could no longer keep up: a new message, a new rule or a new map.
-export const VERSION = 11;
+export const VERSION = 12;
 export const PATH = '/race';
 export const SEATS = 8;
 export const TICK_HZ = 20;
@@ -25,11 +25,13 @@ export const CHAT = { length: 120, keep: 40, burst: 5, windowMs: 8000 };
 export const PHASES = {
   lobby: { ms: 20000 },  // players gather, pick a map, get ready
   draw: { ms: 3600 },    // the winning map is revealed, ties are drawn by lot
+  found: { ms: 6500 },   // a ranked match begins with this and has no lobby or draw: who flies against whom, and where
   load: { ms: 15000 },   // everyone builds the map, ends early once all have
   grid: { ms: 4200 },    // on the start line, 3 2 1
   race: { ms: 240000 },  // ends when everyone is home or the clock after the first finisher runs out
   results: { ms: 11000 },
 };
+export const VERDICT_MS = 30000;        // how long the results of a ranked match stay up. Everybody may leave them sooner
 export const COUNT_FROM = 3;            // the last seconds of `grid` count 3, 2, 1
 export const LAST_CALL_MS = 30000;      // time left for the others after the first finisher
 export const POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
