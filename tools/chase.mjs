@@ -1,5 +1,5 @@
 // Draws random chases and flies them whole, to check that what holds for each stretch holds for the lot.
-// node tools/chase.mjs [--seeds 48] [--jobs 12]
+// node tools/chase.mjs [--seeds 48] [--from 0] [--jobs 12]. Other chases with another --from.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { Vector3 } from 'three';
@@ -51,7 +51,7 @@ function chase(seed) {
 if (!isMainThread) parentPort.postMessage(workerData.map(chase));
 else {
   const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i > 0 ? Number(process.argv[i + 1]) : fallback; };
-  const seeds = arg('--seeds', 48), jobs = arg('--jobs', 12), t0 = performance.now(), list = Array.from({ length: seeds }, (_, i) => (i * 2654435761 + 12345) % 32 ** 5);
+  const seeds = arg('--seeds', 48), from = arg('--from', 0), jobs = arg('--jobs', 12), t0 = performance.now(), list = Array.from({ length: seeds }, (_, i) => ((from + i) * 2654435761 + 12345) % 32 ** 5);
   const parts = Array.from({ length: jobs }, (_, j) => list.filter((_, i) => i % jobs === j)).filter((p) => p.length);
   const all = (await Promise.all(parts.map((part) => new Promise((resolve, reject) => new Worker(fileURLToPath(import.meta.url), { workerData: part }).once('message', resolve).once('error', reject))))).flat();
   const mid = (values) => values.sort((a, b) => a - b)[values.length >> 1], worst = (key, pick) => pick(...all.map((c) => c[key])), stuck = all.flatMap((c) => c.stuck.map((where) => `  stuck: seed ${c.seed}, ${where}`));

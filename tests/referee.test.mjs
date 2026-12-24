@@ -94,8 +94,8 @@ test('a flight that turns back before the last gate, or stops short of the line,
 });
 
 test('the longest flight is judged well within one tick of the race server', async () => {
-  const level = await levelOf(4, 4711), flight = [1, 2, 3].map((seed) => fly(level, { skill: 0.4, seed })).sort((a, b) => b.ghost.length - a.ghost.length)[0];
+  const level = await levelOf(4, 4711), flight = [1, 0.7, 0.4].map((skill) => fly(level, { skill, seed: 1 })).sort((a, b) => b.ghost.length - a.ghost.length)[0];
   const took = Array.from({ length: 5 }, () => { const start = performance.now(); assert.equal(judge(level, flight), null); return performance.now() - start; });
-  assert.ok(flight.ghost.length / 3 > 2200, `${flight.ghost.length / 3} points`);
+  assert.ok(flight.ghost.length / 3 > 2400, `${flight.ghost.length / 3} points`);
   assert.ok(Math.min(...took) < 20, `took ${Math.min(...took).toFixed(1)} ms`);
 });
