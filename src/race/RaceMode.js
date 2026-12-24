@@ -8,6 +8,7 @@ import { Podium } from './Podium.js';
 import { Racer } from './Racer.js';
 import { Rivals, colorOf } from './Rivals.js';
 
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const SEND_MS = 1000 / TICK_HZ;
 const ROLL_MS = 750;       // how long the item slot spins at least
 const BOLT_MS = 420;       // time a bolt takes to land, enough to raise a ward
