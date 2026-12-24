@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Vector3 } from 'three';
 import { Avatar } from '../src/actors/Avatar.js';
-import { Trails, strength } from '../src/actors/Trails.js';
+import { Trails, WIDTH, strength } from '../src/actors/Trails.js';
 import { inkAt, stopsOf } from '../src/actors/inks.js';
 import { ACCENT } from '../src/actors/paint.js';
 import { REACHES, TINTS, TRAILS, cleanLook } from '../src/net/looks.js';
 import { COLORS, SEATS } from '../src/net/protocol.js';
 import { resolveQuality } from '../src/render/quality.js';
 
-const WIDTH = 8, RIGHT = new Vector3(1, 0, 0), KINDS = TRAILS.map(({ id }) => id);
+const RIGHT = new Vector3(1, 0, 0), KINDS = TRAILS.map(({ id }) => id);
 const wearing = (track, look = {}, color = 0xffa51f) => track.dress(cleanLook(look), color, color);
 const seconds = (reach) => REACHES.find(({ id }) => id === reach).seconds;
 
@@ -20,7 +20,7 @@ function fly(track, time, { speed = 60, fps = 60, at = new Vector3(), power = 1 
   return at;
 }
 // The points as the graphics card gets them, youngest first.
-const points = (trails, track) => { trails.update(); return Array.from({ length: track.out.length / WIDTH }, (_, k) => { const [x, y, z, born, sx, sy, sz, power] = track.out.slice(k * WIDTH, (k + 1) * WIDTH); return { x, y, z, age: track.now - born, side: [sx, sy, sz], power }; }); };
+const points = (trails, track) => { trails.update(); return Array.from({ length: track.out.length / WIDTH }, (_, k) => { const [x, y, z, born, sx, sy, sz, power, path] = track.out.slice(k * WIDTH, (k + 1) * WIDTH); return { x, y, z, age: track.now - born, side: [sx, sy, sz], power, path }; }); };
 const kindOf = (trails, i) => KINDS[trails.material.uniforms.uTrail.value[i].x];
 
 test('it hangs in the air behind the racer, youngest first', () => {
@@ -28,7 +28,8 @@ test('it hangs in the air behind the racer, youngest first', () => {
     const trails = new Trails(), { own } = trails;
     wearing(own, { trail: id });
     const boots = fly(own, 2), list = points(trails, own);
-    assert.ok(Object.values(list).every((p) => [p.x, p.y, p.z, p.age, p.power].every(Number.isFinite)), id);
+    assert.ok(Object.values(list).every((p) => [p.x, p.y, p.z, p.age, p.power, p.path].every(Number.isFinite)), id);
+    assert.ok(Math.abs(list[0].path - 120) < 1.1 && list.every((p, k) => !k || p.path <= list[k - 1].path), 'patterns go by the metres flown');
     assert.ok(Math.abs(list[0].z - boots.z) < 1e-3 && Math.abs(list[1].z - boots.z) < 1e-3, `${id} begins at the boots`);
     for (let k = 1; k < list.length; k++) assert.ok(list[k].age >= list[k - 1].age - 1e-6 && list[k].z >= list[k - 1].z - 1e-3, `${id} goes back at ${k}`);
     const far = list.findLast((p) => p.age <= 1.1).z - boots.z;
@@ -156,15 +157,13 @@ test('the shader can draw whatever a racer picks', () => {
 
 test('Low draws the same trails with less', () => {
   const trails = new Trails(), corners = () => trails.mesh.geometry.attributes.position.count, wanted = {};
-  for (const quality of ['low', 'ultraLow']) {
+  for (const quality of ['ultraLow', 'low', 'medium', 'high']) {
     trails.setQuality(resolveQuality({ quality }));
-    assert.equal(trails.material.defines.LIGHT, 1);
+    const plain = quality === 'ultraLow', { defines, uniforms: { tDetail } } = trails.material;
+    assert.deepEqual([defines.FLAT === 1, tDetail.value === null], [plain, plain], quality);
     wanted[quality] = corners();
   }
-  trails.setQuality(resolveQuality({ quality: 'high' }));
-  assert.equal(trails.material.defines.LIGHT, undefined);
-  assert.ok(trails.material.uniforms.tDetail.value);
-  assert.ok(wanted.ultraLow < wanted.low && wanted.low < corners(), JSON.stringify(wanted));
+  assert.ok(wanted.ultraLow < wanted.low && wanted.low < wanted.medium && wanted.medium < wanted.high, JSON.stringify(wanted));
   assert.equal(trails.mesh.geometry.index.count % 3, 0);
 });
 

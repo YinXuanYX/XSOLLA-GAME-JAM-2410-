@@ -137,7 +137,7 @@ class Player {
 
 async function profile(p) {
   await p.open('screen=title&all&as=guest');
-  check('Profile is no longer marked Soon', !(await p.see(() => document.querySelector('.main[data-act="profile"] .main-soon'))) && (await p.see(() => document.querySelectorAll('.main-soon').length)) === 2);
+  check('Profile is no longer marked Soon', !(await p.see(() => document.querySelector('.main[data-act="profile"] .main-soon'))) && (await p.see(() => document.querySelectorAll('.main-soon').length)) === 1);
   await p.press('Digit4');
   check('4 opens it, and the courier comes', await p.view() === 'profile' && (await p.reports('enter')).length === 1);
   check('the look comes first, with the focus on its tab', (await p.focus()).tab === 'look' && (await p.focus()).marked && await p.shown('.pick'), await p.focus());
@@ -407,7 +407,7 @@ async function touch(p) {
     await wait(400);
     check(`the last map can be reached and opened on ${where}`, await p.sheet() === 'Leaderboard' && await p.text('.board-map b') === 'Frosting Falls', await p.text('.board-map b'));
     await p.tap('[data-step="1"]');
-    check(`the arrows of the board take a finger on ${where}`, await p.text('.board-map b') === 'First Light');
+    check(`the arrows of the board take a finger on ${where}`, await p.text('.board-map b') === 'Hourfall', await p.text('.board-map b'));
     await p.tap('.board [data-act="close"]');
     await p.tap('.profile .back');
     check(`and the way back on ${where}`, await p.view() === 'title');

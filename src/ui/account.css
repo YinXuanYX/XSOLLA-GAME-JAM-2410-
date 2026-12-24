@@ -204,6 +204,12 @@
   .soar-ui .board .sheet-in { height: calc(100dvh - var(--safe-t) - var(--safe-b) - .8rem); }
   .soar-ui .results .res-place { max-width: calc(100vw - var(--edge-l) - var(--edge-r) - 23rem); margin-top: .7rem; font-size: 1.3rem; }
 }
+/* Three tabs have to end before the settings begin. */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 640px) {
+  .soar-ui .profile header { gap: .9rem; }
+  .soar-ui .profile .name { flex-basis: 8rem; }
+  .soar-ui .tabs { gap: .8rem; }
+}
 @media (orientation: landscape) and (max-height: 345px) {
   .soar-ui .results .res-time { font-size: 6.8rem; }
   .soar-ui .results .stats { margin-top: 1rem; }

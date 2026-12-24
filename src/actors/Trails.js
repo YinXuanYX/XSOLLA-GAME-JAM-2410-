@@ -3,6 +3,7 @@ import { smoothstep } from '../core/noise.js';
 import { REACHES, TRAILS, cleanLook } from '../net/looks.js';
 import { SEATS } from '../net/protocol.js';
 import { ATMOS } from '../render/atmosphere.js';
+import { lightTexture } from '../render/light.js';
 import { detailTexture } from '../render/textures.js';
 import { CYCLES, inkAt, stopsOf } from './inks.js';
 import { ACCENT } from './paint.js';
@@ -10,7 +11,7 @@ import { ACCENT } from './paint.js';
 const GAP = 1 / 40;           // seconds between two points
 const POINTS = Math.ceil(Math.max(...REACHES.map((r) => r.seconds)) / GAP) + 4;
 const STRIDE = POINTS + 2;    // the first and the last point are there twice, so that every piece can see its neighbours
-const WIDTH = 8;              // numbers for each point
+export const WIDTH = 9;       // numbers for each point: where, when, the way to the right, how strong, how many metres into the flight
 const INK = 64;               // steps of colour from the boots to the far end
 const LEAP = 8;               // metres in one frame, beyond what the speed explains, that can only be a respawn
 const PLAIN = 130;            // metres from which on the trail of a rival is only a line
@@ -22,8 +23,9 @@ const SWEPT = {
   streaks: [0.4, 0.22], silk: [0.45, 0.25], comet: [0.36, 0.2], blaze: [0.5, 0.3], volt: [0.36, 0.2], aurora: [0.45, 0.25],
   stardust: [0.72, 0.4], petals: [0.78, 0.45], bubbles: [0.78, 0.45], none: [0, 1],
 };
-// Small things that fly along, for each point.
-const CARDS = { streaks: 1, silk: 0, comet: 2, blaze: 4, volt: 2, aurora: 1, stardust: 5, petals: 3, bubbles: 3, none: 0 };
+// Small things that fly along, for each point, and how big the glow at the boots is, in metres.
+const CARDS = { streaks: 1, silk: 0, comet: 2, blaze: 5, volt: 2, aurora: 2, stardust: 7, petals: 5, bubbles: 4, none: 0 };
+const GLOW = { streaks: 0.13, silk: 0, comet: 0.42, blaze: 0.26, volt: 0.2, aurora: 0.16, stardust: 0.2, petals: 0, bubbles: 0, none: 0 };
 
 /** How strong a trail is. Flow feeds it, and a burst makes it flare. */
 export const strength = (speed, flow = 0, burst = 0) => smoothstep(9, 36, speed) * (0.72 + 0.28 * flow + 0.8 * burst);
@@ -36,29 +38,28 @@ const VERTEX = /* glsl */ `
   ${DEFINES}
   attribute vec4 aBefore, aFrom, aTo, aAfter;  // where, and when it was left there
   attribute vec4 aSideA, aSideB;               // the way to the right, and how strong it was
+  attribute float aPathA, aPathB;              // metres flown until there. Patterns go by them, so they look the same at any speed
   uniform vec4 uTrail[SEATS];                  // kind, clock, seconds it lasts, which way is up
   uniform vec4 uWho[SEATS];                    // the racer's colour, and 1 for everybody but you
   uniform float uCycle[SEATS];
   uniform vec3 uSunDir;
   uniform sampler2D tInk;
-  varying vec4 vAt;             // a strip: how old from 0 to 1, across from -1 to 1, when it was left, its side. A card: the place on it and two numbers of its own
+  varying vec4 vAt;             // a strip: how old from 0 to 1, across from -1 to 1, metres flown, its side. A card: the place on it and two numbers of its own
   varying vec4 vMore;           // how much of it there is, its strength, a number that each kind uses in its own way, how coarse the grain is
   varying vec3 vInkA, vInkB;    // the colours at both edges
   flat varying int vKind, vWho;
   const int CARDS[${TRAILS.length}] = int[${TRAILS.length}](${TRAILS.map(({ id }) => CARDS[id]).join(', ')});
+  const float GLOW[${TRAILS.length}] = float[${TRAILS.length}](${TRAILS.map(({ id }) => GLOW[id].toFixed(2)).join(', ')});
 
   vec4 dice(float n) {
     vec4 q = fract(n * vec4(0.1031, 0.1030, 0.0973, 0.1099));
     q += dot(q, q.wzxy + 33.33);
     return fract((q.xxyz + q.yzzw) * q.zywx);
   }
-  // Straight from one random point to the next, as lightning goes.
-  vec2 zigzag(float x, float n) {
-    float i = floor(x);
-    return mix(dice(i + n).xy, dice(i + n + 1.0).xy, x - i) * 2.0 - 1.0;
-  }
-  vec3 ink(int who, float side, float u, float born) {
-    float q = uCycle[who] > 0.0 ? fract(born * uCycle[who]) : clamp(u, 0.0, 1.0);
+  // The spread keeps the colours of a rainbow apart, so that there are many of them at once.
+  vec3 ink(int who, float side, float u, float born, float spread) {
+    // It turns quickly at first, or all you would ever see of your own trail is the first colour.
+    float q = uCycle[who] > 0.0 ? fract(born * uCycle[who] + side * 0.21 + spread) : sqrt(clamp(u, 0.0, 1.0));
     return textureLod(tInk, vec2((0.5 + q * float(INK - 1)) / float(INK), (float(who * 2) + (side > 0.0 ? 1.5 : 0.5)) / float(SEATS * 2)), 0.0).rgb;
   }
 
@@ -86,53 +87,58 @@ const VERTEX = /* glsl */ `
     vec3 right = mix(aSideA.xyz, aSideB.xyz, t);
     right = normalize(right - back * dot(right, back) + vec3(1e-4, 0.0, 0.0));
     vec3 up = cross(back, right);
-    float born = mix(aFrom.w, aTo.w, t), age = max(now - born, 0.0), power = mix(aSideA.w, aSideB.w, t), grow = smoothstep(0.0, 0.32, age);
+    float born = mix(aFrom.w, aTo.w, t), path = mix(aPathA, aPathB, t), age = max(now - born, 0.0), power = mix(aSideA.w, aSideB.w, t), grow = smoothstep(0.0, 0.32, age);
 
     if (card < 0) {
       float v = position.y, k = position.z * 2.0 - 1.0, u = min(age / life, 1.0), wide = 0.0, hold = pow(1.0 - u, 1.4), extra = 1.0, mark = k;
+      float open = smoothstep(0.0, 0.16, age), loose = smoothstep(0.02, 0.3, age);
       vec3 shift = vec3(0.0), axis = vec3(0.0);   // without an axis of its own a strip faces the camera
       bool twin = true;
       if (kind == STREAKS) {
-        shift = right * k * (0.09 + 0.24 * grow);
-        wide = 0.05 + 0.17 * sqrt(u);
+        shift = right * k * (0.09 + 0.28 * open + 0.14 * u);
+        wide = 0.07 + 0.22 * sqrt(u);
       } else if (kind == SILK) {
-        float wave = born * 8.0 + k * 1.1, turn = k * 0.45 + 1.1 * sin(wave * 0.9 + now * 1.2) * grow + k * age * 1.4;
-        shift = right * k * (0.10 + 0.20 * grow) + (up * sin(wave * 1.9 - now * 3.1) * 0.20 + right * sin(wave * 1.3 - now * 2.3 + 1.7) * 0.15) * smoothstep(0.04, 0.6, age);
+        // Short waves that you see right behind you, on long ones that you see from the side.
+        float turn = k * 0.4 + 1.1 * sin(path * 1.35 - now * 7.0 + k * 1.7) * open + 0.6 * sin(path * 0.2 + now + k) * loose;
+        shift = right * (k * (0.12 + 0.24 * open) + sin(path * 0.9 - now * 6.0 + k * 2.0) * 0.12 * loose) + up * (sin(path * 2.3 - now * 11.0 + k * 1.3) * 0.085 * open + sin(path * 0.31 - now * 4.0 + k) * 0.16 * loose);
         axis = right * cos(turn) + up * sin(turn);
-        wide = (0.045 + 0.13 * smoothstep(0.0, 0.14, age)) * (1.0 - u * u * u);
+        wide = (0.06 + 0.14 * open) * (1.0 - u * u * u);
         hold = 1.0 - smoothstep(0.5, 1.0, u);
       } else if (kind == COMET) {
-        wide = (k < 0.0 ? 0.44 : 0.17) * smoothstep(-0.05, 0.07, age) * pow(1.0 - u, 0.8) + 0.015;
+        wide = k < 0.0 ? 0.62 * smoothstep(-0.04, 0.10, age) * (1.0 - u) + 0.02 : 0.22 * smoothstep(-0.06, 0.05, age) * pow(1.0 - u, 0.8) + 0.02;
+        hold = pow(1.0 - u, 0.9);
         twin = false;
       } else if (kind == BLAZE) {
         shift = lift * (0.20 * age + 0.75 * age * age);
-        wide = k < 0.0 ? 0.20 + 0.62 * sqrt(u) : 0.13 + 0.28 * sqrt(u);
+        wide = k < 0.0 ? 0.24 + 0.70 * sqrt(u) : 0.15 + 0.32 * sqrt(u);
         hold = 1.0 - smoothstep(0.35, 1.0, u);
         twin = false;
       } else if (kind == VOLT) {
-        float beat = floor(now * 14.0 + k * 0.25) + k * 40.0;
-        vec2 bend = zigzag(born * 62.0, beat * 7.0) * (0.03 + 0.15 * grow) + zigzag(born * 19.0, beat * 3.0) * 0.30 * grow;
-        shift = right * (k * 0.10 + bend.x) + up * bend.y;
-        wide = 0.17;
-        extra = 0.7 + 0.45 * dice(beat).x;
+        // Room for a bolt, which strikes anew many times a second.
+        mark = mod(floor(now * 14.0 + k * 0.25), 89.0) * 3.0 + k;
+        shift = right * k * (0.08 + 0.10 * open);
+        wide = 0.10 + 0.42 * open + 0.25 * u;
+        extra = 0.75 + 0.4 * dice(mark).x;
       } else if (kind == AURORA) {
-        float tall = (0.35 + 1.15 * smoothstep(0.0, 0.5, age)) * (k < 0.0 ? 1.0 : 0.7);
-        shift = right * (k * 0.13 + (0.30 * sin(born * 5.3 + now * 1.3 + k * 0.8) + 0.13 * sin(born * 12.1 - now * 2.0 + k)) * grow) + lift * (tall * 0.5 - 0.2);
-        axis = lift;
-        wide = tall * 0.5;
+        // Two curtains that lean apart, so that from behind they are a V and not a line.
+        axis = normalize(lift + right * k * (0.75 + 0.35 * sin(path * 0.4 - now * 2.0 + k)));
+        wide = 0.16 + 0.34 * open + 0.36 * smoothstep(0.1, 0.8, age);
+        shift = right * (k * 0.10 + (0.26 * sin(path * 0.1 + now * 1.3 + k * 0.8) + 0.12 * sin(path * 0.75 - now * 3.0 + k)) * grow) + axis * (wide - 0.05);
       } else {
         // Stars, petals and bubbles come along a thread, which is easier to see from further off.
         if (k > 0.0) return;
-        wide = 0.05 + 0.10 * u;
-        extra = mix(0.2, 0.8, other * smoothstep(20.0, 80.0, distance(cameraPosition, p)));
+        wide = 0.10 + 0.28 * sqrt(u);
+        extra = mix(0.26, 0.8, other * smoothstep(20.0, 80.0, distance(cameraPosition, p)));
         twin = false;
       }
       p += shift;
       vec3 eye = cameraPosition - p;
       float far = length(eye), near = mix(smoothstep(1.2, 4.2, far), smoothstep(3.0, 12.0, far), other), thin = far * mix(0.0009, 0.0026, other);
       vec3 across = normalize(cross(back, eye) + vec3(0.0, 1e-5, 0.0));
-      wide *= (0.4 + 0.6 * near) * (0.72 + 0.34 * power);
+      wide *= (0.4 + 0.6 * near) * (0.72 + 0.34 * power) * (1.0 + 0.3 * other);
       if (kind == SILK) {
+        // It never shows only its edge.
+        axis = normalize(axis + across * (dot(axis, across) < 0.0 ? -0.45 : 0.45));
         vec3 n = normalize(cross(back, axis) + vec3(0.0, 1e-5, 0.0));
         extra = 0.46 + 0.54 * abs(dot(n, uSunDir));
         mark = pow(max(0.0, 1.0 - abs(dot(n, eye / far))), 2.5);
@@ -141,22 +147,27 @@ const VERTEX = /* glsl */ `
       if (kind == SILK || kind == AURORA) p += (axis * wide + across * thin * (dot(axis, across) < 0.0 ? -1.0 : 1.0)) * v;
       else p += across * (wide + thin) * v;
       float known = other * smoothstep(55.0, 170.0, far);
-      vInkA = mix(ink(who, twin ? k : -1.0, u, born), uWho[who].rgb, known);
-      vInkB = mix(kind == AURORA ? ink(who, k, u + 0.45, born + 0.35) : ink(who, twin ? k : 1.0, u, born), uWho[who].rgb, known);
-      vAt = vec4(u, v, born, mark);
+      vInkA = mix(ink(who, twin ? k : -1.0, u, born, -0.09), uWho[who].rgb, known);
+      vInkB = mix(ink(who, twin ? k : 1.0, kind == AURORA ? u + 0.45 : u, born, kind == AURORA ? 0.35 : 0.09), uWho[who].rgb, known);
+      vAt = vec4(u, v, path, mark);
       vMore = vec4(near * hold * min(power, 1.0) * smoothstep(0.0, 0.03, age), power, extra, clamp(log2(far * 0.1), 0.0, 5.0));
       gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       return;
     }
 
-    // Cards are never on the piece that is still growing, or they would be dragged along by it.
+    // Cards are never on the piece that is still growing, or they would be dragged along by it. It has the glow at the boots.
     float own = life * mix(0.5, 1.0, luck.y) * (kind == VOLT ? 0.4 : 1.0), u = age / own;
-    if (piece == 0 || card >= CARDS[kind] || u >= 1.0) return;
+    if (piece == 0 ? card > 0 || GLOW[kind] == 0.0 : card >= CARDS[kind] || u >= 1.0) return;
     vec4 more = dice(luck.z * 977.0 + luck.w * 131.0 + 3.0);
     float angle = more.x * 6.2831853, out_ = sqrt(more.y), size = 0.03, turn = 0.0, flat_ = 1.0, extra = 1.0;
     vec3 way = right * cos(angle) + up * sin(angle), needle = vec3(0.0);
-    if (kind == STREAKS) {
-      p += way * (0.05 + out_ * 0.4 * grow);
+    if (piece == 0) {
+      p = b;
+      size = GLOW[kind] * (0.6 + 0.5 * aSideA.w);
+      extra = 0.85;
+      u = 0.0;
+    } else if (kind == STREAKS) {
+      p += way * (0.05 + out_ * 0.5 * grow);
       size = 0.012;
       needle = back * 16.0;
       extra = 0.7 * step(0.4, luck.w);
@@ -179,22 +190,22 @@ const VERTEX = /* glsl */ `
       extra = 0.4 + 0.3 * sin(now * 4.0 + luck.w * 40.0);
     } else if (kind == STARDUST) {
       p += way * (0.05 + out_ * (0.15 + 0.60 * sqrt(u)));
-      size = 0.055 + 0.15 * luck.w * luck.w * luck.w;
+      size = 0.07 + 0.21 * luck.w * luck.w * luck.w;
       extra = 0.35 + 0.75 * pow(0.5 + 0.5 * sin(now * (5.0 + 7.0 * luck.z) + luck.w * 40.0), 3.0);
     } else if (kind == PETALS) {
       p += way * (0.07 + out_ * (0.16 + 0.70 * u)) - lift * (0.2 * age + 0.8 * age * age) + right * sin(now * 2.6 + luck.z * 9.0) * 0.16 * u;
-      size = mix(0.065, 0.11, more.z);
+      size = mix(0.08, 0.135, more.z);
       turn = now * (more.w - 0.5) * 7.0 + luck.w * 6.2831853;
       flat_ = cos(now * (3.0 + 4.0 * more.w) + luck.z * 6.2831853);
       extra = 0.80 + 0.28 * flat_;
       flat_ = abs(flat_) * 0.85 + 0.15;
     } else {
       p += way * (0.08 + out_ * (0.12 + 0.60 * u)) + lift * (0.30 * age + 0.5 * age * age) + right * sin(now * 3.4 + luck.z * 9.0) * 0.06;
-      size = (0.035 + 0.11 * luck.w * luck.w) * (1.0 + 0.3 * u);
+      size = (0.045 + 0.15 * luck.w * luck.w) * (1.0 + 0.3 * u);
     }
     vec3 eye = cameraPosition - p, ex, ey;
     float far = length(eye), near = mix(smoothstep(0.7, 2.4, far), smoothstep(2.5, 8.0, far), other);
-    size = max(size, far * 0.0012) * smoothstep(0.0, 0.06, age) * smoothstep(1.0, 0.7, u);
+    size = max(size, far * 0.0018) * (piece == 0 ? 1.0 : smoothstep(0.0, 0.06, age)) * smoothstep(1.0, 0.7, u);
     if (dot(needle, needle) > 0.0) {
       ex = normalize(cross(needle, eye) + vec3(0.0, 1e-5, 0.0));
       ey = needle;
@@ -204,7 +215,7 @@ const VERTEX = /* glsl */ `
       ey = (sy * cos(turn) - sx * sin(turn)) * flat_;
     }
     p += (ex * position.x + ey * position.y) * size;
-    vInkA = vInkB = mix(ink(who, cos(angle), u + (luck.z - 0.5) * 0.4, born), uWho[who].rgb, other * smoothstep(55.0, 170.0, far));
+    vInkA = vInkB = mix(ink(who, cos(angle), u + (luck.z - 0.5) * 0.4, born, luck.z - 0.5), uWho[who].rgb, other * smoothstep(55.0, 170.0, far));
     vKind = kind + CARD;
     vAt = vec4(position.xy, luck.w, more.w);
     vMore = vec4(near * min(power, 1.0), power, extra, 0.0);
@@ -219,20 +230,24 @@ const FRAGMENT = /* glsl */ `
   varying vec4 vAt, vMore;
   varying vec3 vInkA, vInkB;
   flat varying int vKind, vWho;
-  #ifdef LIGHT
-    // Low has little to spend, so waves stand in for the picture.
-    vec4 grain(vec2 at) { return vec4(0.5 + 0.24 * sin(at.x * 31.0 + 2.0 * sin(at.y * 23.0)) + 0.18 * sin(at.y * 47.0 - at.x * 17.0)); }
-    vec3 glowing(float q, float v) { return mix(vInkA, vInkB, v * 0.5 + 0.5) * (1.3 - 0.6 * q); }
+  #ifdef FLAT
+    // Ultra Low has nothing to spare, so waves stand in for the picture.
+    vec4 grain(vec2 at, float least) { return vec4(0.5 + 0.24 * sin(at.x * 31.0 + 2.0 * sin(at.y * 23.0)) + 0.18 * sin(at.y * 47.0 - at.x * 17.0)); }
   #else
-    vec4 grain(vec2 at) { return textureLod(tDetail, at, vMore.w); }
-    vec3 glowing(float q, float v) {
-      float x = (0.5 + clamp(q, 0.0, 1.0) * float(INK - 1)) / float(INK), row = float(vWho * 2);
-      return mix(textureLod(tInk, vec2(x, (row + 0.5) / float(SEATS * 2)), 0.0).rgb, textureLod(tInk, vec2(x, (row + 1.5) / float(SEATS * 2)), 0.0).rgb, smoothstep(-0.6, 0.6, v));
-    }
+    vec4 grain(vec2 at, float least) { return textureLod(tDetail, at, max(vMore.w, least)); }
   #endif
+  // Fire has the colours by its heat and not by its age.
+  vec3 glowing(float q, float v) {
+    float x = (0.5 + clamp(q, 0.0, 1.0) * float(INK - 1)) / float(INK), row = float(vWho * 2);
+    return mix(textureLod(tInk, vec2(x, (row + 0.5) / float(SEATS * 2)), 0.0).rgb, textureLod(tInk, vec2(x, (row + 1.5) / float(SEATS * 2)), 0.0).rgb, smoothstep(-0.6, 0.6, v));
+  }
+
+  float chance(float n) { n = fract(n * 0.1031); n *= n + 33.33; return fract(n * (n + n)); }
+  // Straight from one random point to the next, as lightning goes.
+  float zigzag(float x, float n) { float i = floor(x); return mix(chance(i + n * 17.0), chance(i + 1.0 + n * 17.0), x - i) * 2.0 - 1.0; }
 
   void main() {
-    float u = vAt.x, v = vAt.y, y = min(abs(v), 1.0), born = vAt.z, power = vMore.y, extra = vMore.z, cover = 0.0;
+    float u = vAt.x, v = vAt.y, y = min(abs(v), 1.0), path = vAt.z, power = vMore.y, extra = vMore.z, cover = 0.0;
     vec3 ink = mix(vInkA, vInkB, v * 0.5 + 0.5), light = vec3(0.0);
     if (vKind >= CARD) {
       vec2 q = vAt.xy;
@@ -240,8 +255,8 @@ const FRAGMENT = /* glsl */ `
       if (r > 1.0) discard;
       if (vKind == CARD + STARDUST) {
         float star = max(0.0, 1.0 - abs(q.x * q.y) * 30.0) * (1.0 - r) * (1.0 - r), core = exp(-r * r * 26.0);
-        cover = min(1.0, star * 0.8 + core) * 0.6;
-        light = (ink * (star * 1.2 + pow(1.0 - r, 3.0) * 0.45) + core * 1.1) * extra;
+        cover = min(1.0, star * 1.6 + core * 1.4) * (0.55 + 0.4 * extra);
+        light = (ink * (star * 1.3 + pow(1.0 - r, 3.0) * 0.5) + (ink * 0.5 + 0.7) * core) * extra;
       } else if (vKind == CARD + PETALS) {
         // Round, narrow at the stem and notched at the tip.
         float half_ = 0.74 * sqrt(max(0.0, 1.0 - q.y * q.y)) * (0.80 + 0.20 * q.y), tip = 0.94 - 0.30 * exp(-q.x * q.x * 34.0);
@@ -251,48 +266,55 @@ const FRAGMENT = /* glsl */ `
       } else if (vKind == CARD + BUBBLES) {
         float rim = smoothstep(0.62, 0.92, r) * smoothstep(1.0, 0.95, r), glint = exp(-dot(q - vec2(-0.38, 0.42), q - vec2(-0.38, 0.42)) * 40.0) + 0.5 * exp(-dot(q - vec2(0.44, -0.46), q - vec2(0.44, -0.46)) * 60.0);
         ink = mix(ink, 0.55 + 0.45 * cos(6.2831853 * (r * 1.3 + q.y * 0.5 + vAt.z) + vec3(0.0, 2.1, 4.2)), 0.30);
-        cover = rim * 0.55 + 0.08;
-        light = ink * rim * 0.8 + glint;
+        cover = rim * 0.75 + 0.10;
+        light = ink * rim * 0.6 + glint;
       } else {
         float g = (1.0 - r) * (1.0 - r);
-        cover = g * 0.4;
-        light = (ink * 1.5 + g) * g * extra;
+        cover = g * 0.7;
+        light = (ink * 1.3 + g * 0.9) * g * extra;
       }
     } else if (vKind == STREAKS) {
-      float n = grain(vec2(born * 1.1, v * 0.09 + vAt.w * 0.31 + 0.4)).a, core = smoothstep(0.45, 0.0, y) * exp(-u * 4.5);
-      cover = min(1.0, pow(1.0 - y, 1.5) * mix(1.0, smoothstep(0.30, 0.66, n) * 1.35, smoothstep(0.03, 0.3, u)) * 0.72 + core * 0.4);
-      light = (ink * 0.9 + 0.3) * core * (0.35 + 0.65 * power);
-      ink *= 1.15;
+      // It is whole at the boots and tears into fine lines on the way.
+      float n = grain(vec2(path * 0.03, v * 0.10 + vAt.w * 0.31 + 0.4), 0.0).a, core = smoothstep(0.36, 0.0, y) * exp(-u * 3.5);
+      cover = smoothstep(1.0, 0.3, y) * smoothstep(0.0, 0.24, n - mix(-0.3, 0.66, u) + (1.0 - y) * 0.26) * 0.9;
+      light = (ink * 0.6 + 0.28) * core * (0.35 + 0.65 * power) + ink * cover * 0.25;
     } else if (vKind == SILK) {
-      cover = smoothstep(1.0, 0.94, y) * 0.96;
-      light = (ink * 0.5 + 0.22) * vAt.w * 0.7 + ink * 0.22 * power;
-      ink *= extra * (0.95 + 0.05 * sin(v * 48.0)) * mix(1.0, 0.74, smoothstep(0.80, 0.88, y));
-      light *= cover;
+      // Folds run along it, and the light glides over them.
+      float fold = 0.5 + 0.5 * sin(v * 4.4 + 1.7 * sin(path * 0.5) + 1.3 * sin(path * 1.7)), gloss = fold * fold * fold * fold;
+      cover = smoothstep(1.0, 0.93, y) * 0.95;
+      ink *= extra * (0.45 + 0.75 * fold) * mix(1.0, 0.66, smoothstep(0.80, 0.88, y));
+      light = (ink * 0.15 * (1.0 + power) + (ink * 0.9 + 0.2) * (gloss * 0.5 + vAt.w * 0.6) * extra) * cover;
     } else if (vKind == COMET) {
       if (vAt.w < 0.0) {
-        cover = pow(1.0 - y, 2.2) * 0.34 * (0.5 + grain(vec2(born * 1.6, v * 0.16 + 0.2)).a);
-        light = ink * cover * 0.6;
+        cover = pow(1.0 - y, 1.5) * 0.75 * smoothstep(0.18, 0.75, grain(vec2(path * 0.035, v * 0.15 + 0.2), 0.0).a + 0.35 - 0.4 * u);
+        light = ink * cover * 0.5;
       } else {
-        cover = pow(1.0 - y, 1.3) * 0.85;
-        light = (ink * 0.8 + 0.8 * exp(-u * 5.0)) * exp(-y * y * 9.0) * (1.0 - y) * (0.5 + 0.7 * power);
+        float heart = exp(-y * y * 7.0) * (1.0 - y);
+        cover = pow(1.0 - y, 0.8) * 0.95;
+        light = (ink * 0.7 + 0.75 * exp(-u * 6.0)) * heart * (0.5 + 0.6 * power);
       }
     } else if (vKind == BLAZE) {
-      float n = grain(vec2(born * 7.0 - uClock.x * 0.8, v * 0.23 + vAt.w * 0.37)).r, m = grain(vec2(born * 15.0 - uClock.x * 1.9, v * 0.5 + vAt.w * 0.2)).b;
-      float heat = (1.0 - v * v) * 1.15 - u * 1.05 + (n - 0.5) * 1.6 + (m - 0.5) * 0.6, a = smoothstep(0.10, 0.42, heat);
-      ink = glowing(1.0 - smoothstep(0.1, 1.15, heat), v);
-      cover = a * (vAt.w < 0.0 ? 0.62 : 0.85);
-      light = ink * a * (0.25 + 1.1 * max(heat, 0.0) * max(heat, 0.0));
+      // Big soft tongues with smaller ones on them. The texture is read coarse, or fire turns into sand.
+      float n = grain(vec2(path * 0.085 - uClock.x * 0.9, v * 0.16 + vAt.w * 0.37), 2.6).r, m = grain(vec2(path * 0.21 - uClock.x * 2.2, v * 0.34 + vAt.w * 0.2), 2.6).r;
+      float heat = (1.0 - v * v) * 1.2 - u * 1.0 + (n - 0.5) * 2.6 + (m - 0.5) * 1.5, a = smoothstep(0.08, 0.28, heat);
+      ink = glowing(1.0 - smoothstep(0.05, 1.7, heat), v);
+      cover = a * (vAt.w < 0.0 ? 0.80 : 0.92);
+      light = ink * a * (0.10 + 0.55 * max(heat, 0.0));
     } else if (vKind == VOLT) {
-      float core = smoothstep(0.20, 0.04, y), halo = pow(1.0 - y, 2.6);
-      cover = core * 0.55 + halo * 0.22;
-      light = (ink * halo * 0.9 + (ink * 0.5 + 0.8) * core * 1.5) * extra;
+      // One bolt with forks. A fork leaves it at some of the marks along the way and thins out until the next.
+      float bolt = zigzag(path * 0.42, vAt.w) * 0.44 + zigzag(path * 1.25, vAt.w + 31.0) * 0.23 + zigzag(path * 3.4, vAt.w + 57.0) * 0.09;
+      float x = path * 0.33 + vAt.w * 0.37, along = fract(x), way = chance(floor(x) + vAt.w * 5.0), leave = along * (way > 0.5 ? 0.85 : -0.85) + zigzag(path * 2.6, vAt.w + 11.0) * 0.12 * along;
+      float d = abs(v - bolt), e = abs(v - bolt - leave) + along * 0.10 + step(abs(way - 0.5), 0.12);
+      float core = max(smoothstep(0.075, 0.02, d), smoothstep(0.045, 0.01, e)), arc = max(smoothstep(0.17, 0.05, d), smoothstep(0.10, 0.03, e)), halo = max(0.0, 1.0 - d * 1.5), rim = smoothstep(1.0, 0.8, y);
+      cover = min(1.0, arc * 0.85 + halo * halo * halo * 0.35) * rim;
+      light = (ink * (halo * halo * halo * 0.6 + arc * 0.7) + (ink * 0.6 + 0.5) * core) * extra * rim;
     } else if (vKind == AURORA) {
-      float b = v * 0.5 + 0.5, n = grain(vec2(born * 3.0 + vAt.w * 0.3, 0.37 + u * 0.06)).r, ray = smoothstep(0.32, 0.72, n) * 0.7 + smoothstep(0.40, 0.75, grain(vec2(born * 9.0, 0.11 + vAt.w * 0.2)).r) * 0.5;
-      float sheet = smoothstep(0.0, 0.06, b) * pow(max(0.0, 1.0 - b / mix(0.55, 1.0, n)), 1.4);
-      cover = sheet * (0.28 + 0.45 * ray);
-      light = ink * sheet * (0.3 + 1.3 * ray) + 0.3 * ray * smoothstep(0.16, 0.04, b) * smoothstep(0.0, 0.05, b);
+      float b = v * 0.5 + 0.5, n = grain(vec2(path * 0.11 + vAt.w * 0.3, 0.37 + u * 0.06), 1.0).r, ray = smoothstep(0.34, 0.62, n) * 0.55 + smoothstep(0.42, 0.62, grain(vec2(path * 0.38, 0.11 + vAt.w * 0.2), 1.0).r) * 0.65;
+      float sheet = smoothstep(0.0, 0.05, b) * pow(max(0.0, 1.0 - b / mix(0.45, 1.05, ray)), 1.1);
+      cover = min(1.0, sheet * (0.30 + 0.85 * ray));
+      light = ink * sheet * (0.12 + 1.0 * ray) + 0.3 * ray * smoothstep(0.14, 0.04, b) * smoothstep(0.0, 0.05, b);
     } else {
-      cover = (1.0 - y) * (1.0 - y) * extra;
+      cover = pow(1.0 - y, 1.5) * extra * smoothstep(0.25, 0.70, grain(vec2(path * 0.04, v * 0.12), 1.0).a + 0.12);
       light = ink * cover * 0.3;
     }
     gl_FragColor = vec4(ink * cover + light, cover) * vMore.x;
@@ -314,7 +336,10 @@ function piece(points, steps, cards) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
   g.setIndex(index);
   ['aBefore', 'aFrom', 'aTo', 'aAfter'].forEach((name, i) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(points, 4, i * WIDTH)));
-  ['aSideA', 'aSideB'].forEach((name, i) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(points, 4, (i + 1) * WIDTH + 4)));
+  ['A', 'B'].forEach((end, i) => {
+    g.setAttribute(`aSide${end}`, new THREE.InterleavedBufferAttribute(points, 4, (i + 1) * WIDTH + 4));
+    g.setAttribute(`aPath${end}`, new THREE.InterleavedBufferAttribute(points, 1, (i + 1) * WIDTH + 8));
+  });
   g.instanceCount = 0;
   return g;
 }
@@ -332,13 +357,14 @@ class Track {
     this.side = new Float32Array(POINTS * 3);
     this.born = new Float32Array(POINTS);
     this.power = new Float32Array(POINTS);
+    this.path = new Float32Array(POINTS);
     this.team = new THREE.Color();
     this.cut();
   }
 
   // Lets go of all that is there, for a respawn or a new race.
   cut() {
-    this.head = this.filled = this.carry = this.now = 0;
+    this.head = this.filled = this.carry = this.now = this.flown = 0;
     this.live = false;
   }
 
@@ -362,6 +388,7 @@ class Track {
     const h = this.head * 3, leap = LEAP + 3 * dt * velocity.length();
     if (!this.live || Math.hypot(at.x - this.at[h], at.y - this.at[h + 1], at.z - this.at[h + 2]) > leap) this.#begin();
     this.up = up;
+    this.flown += dt * velocity.length();
     this.#put(at, side, velocity, power);
     if ((this.carry += dt) < GAP) return;
     // The youngest point goes along with the boots. This one stays where it is, and the next one takes over.
@@ -388,11 +415,12 @@ class Track {
     velocity.toArray(this.speed, j);
     this.born[i] = this.now;
     this.power[i] = power;
+    this.path[i] = this.flown;
   }
 
   // Lays the points out for the graphics card, youngest first, where the air has taken them by now.
   write() {
-    const { out, at, speed, side, born, power, origin } = this, [share, fade] = SWEPT[this.kind];
+    const { out, at, speed, side, born, power, path, origin } = this, [share, fade] = SWEPT[this.kind];
     for (let k = 0; k < STRIDE; k++) {
       const i = (this.head + POINTS - Math.min(Math.max(k - 1, 0), this.filled - 1)) % POINTS, j = i * 3, o = k * WIDTH;
       const swept = share * fade * (1 - Math.exp((born[i] - this.now) / fade));
@@ -404,6 +432,7 @@ class Track {
       out[o + 5] = side[j + 1];
       out[o + 6] = side[j + 2];
       out[o + 7] = power[i];
+      out[o + 8] = path[i];
     }
   }
 }
@@ -425,7 +454,7 @@ export class Trails {
       uniforms: { ...ATMOS, tDetail: { value: null }, tInk: { value: this.ink }, uTrail: { value: vectors() }, uWho: { value: vectors() }, uCycle: { value: new Float32Array(SEATS) } },
       vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide,
     });
-    this.mesh = new THREE.Mesh(this.#shape(4, 5), this.material);
+    this.mesh = new THREE.Mesh(this.#shape(6, 7), this.material);
     this.mesh.frustumCulled = this.mesh.visible = false;
     this.mesh.renderOrder = 6;
     for (const track of this.tracks) track.dress(track.look, ACCENT.L, ACCENT.R);
@@ -434,11 +463,12 @@ export class Trails {
   get own() { return this.tracks[0]; }
 
   setQuality(q) {
-    this.mesh.geometry = q.light ? this.#shape(q.flat ? 1 : 2, q.flat ? 1 : 2) : this.#shape(4, q.particles < 1 ? 3 : 5);
-    if (!q.light) this.material.uniforms.tDetail.value ??= detailTexture();
-    if (Boolean(this.material.defines.LIGHT) === Boolean(q.light)) return;
-    if (q.light) this.material.defines.LIGHT = 1; else delete this.material.defines.LIGHT;
-    this.material.needsUpdate = true;
+    const { material, mesh } = this;
+    mesh.geometry = q.flat ? this.#shape(2, 2) : q.light ? this.#shape(3, 4) : q.particles < 1 ? this.#shape(4, 4) : this.#shape(6, 7);
+    material.uniforms.tDetail.value = q.flat ? null : q.light ? lightTexture() : detailTexture();
+    if (Boolean(material.defines.FLAT) === q.flat) return;
+    if (q.flat) material.defines.FLAT = 1; else delete material.defines.FLAT;
+    material.needsUpdate = true;
   }
 
   cut() { for (const track of this.tracks) track.cut(); }

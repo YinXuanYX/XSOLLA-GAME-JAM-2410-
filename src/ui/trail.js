@@ -43,10 +43,12 @@ const ART = {
     + band(tone, (t) => 20 - k * 2.2 * (1 - t) ** 1.2, (t) => 2.3 * (1 - t) ** 1.2 + 0.1) + fill(tone(0.1), head)).join('') + fill('#fff', 'M69 20a3 3 0 1 0 6 0 3 3 0 1 0-6 0z') + [[54, 8, 1.3, l], [40, 31, 1.6, r], [30, 11, 1.1, l], [20, 27, 1, r], [58, 33, 1, r]].map(([x, y, s, tone]) => fill(tone(0.2), `M${x - s} ${y}a${s} ${s} 0 1 0 ${s * 2} 0a${s} ${s} 0 1 0 ${-s * 2} 0z`)).join(''),
   blaze: (l, r) => [l, r].map((tone, i) => { const half = FLAME.map((d, k) => fill(tone([0.85, 0.5, 0.05][k]), d)).join(''); return i ? turned(half) : half; }).join(''),
   volt: (l, r) => [l, r].map((tone, i) => [0, 3, 6].map((at) => { const d = bolt(JAGS[i], at, at + 4); return `<path fill="none" stroke="${tone(at / 8 + 0.12)}" stroke-width="${3.4 - at * 0.3}" d="${d}"/><path fill="none" stroke="#fff" stroke-width="${n(1.2 - at * 0.12)}" d="${d}"/>`; }).join('')).join(''),
-  aurora: (l, r) => Array.from({ length: 17 }, (_, i) => {
-    const t = i / 17, tone = i % 2 ? r : l, x = n(X(t) - 4), foot = n(33 + 1.6 * sin(i * 0.8)), tall = (13 + 13 * abs(sin(i * 0.9 + 0.5))) * (1 - 0.35 * t);
-    return fill(tone(t + 0.35), `M${x} ${foot}v${n(-tall)}h3.6v${n(tall)}z`, see(0.5)) + fill(tone(t), `M${x} ${foot}v${n(-tall * 0.55)}h3.6v${n(tall * 0.55)}z`);
-  }).join(''),
+  // Two curtains with a wavy hem. Their rays lean back and get paler towards the top.
+  aurora: (l, r) => [[r, 28, 0.9, 2.2], [l, 35, 1, 0]].map(([tone, hem, size, turn]) => Array.from({ length: 24 }, (_, i) => {
+    const t = i / 24, x = X(t) - 3, foot = (at) => hem - 3.2 * sin((i + at) * 0.55 + turn) - 3 * t, tall = (12 + 11 * abs(sin(i * 1.7 + turn))) * size * (1 - 0.4 * t);
+    const ray = (share, opacity, later) => fill(tone(t + later), `M${n(x)} ${n(foot(1))}L${n(x + 3.1)} ${n(foot(0))}L${n(x + 3.1 - tall * share * 0.3)} ${n(foot(0) - tall * share)}H${n(x - tall * share * 0.3)}z`, see(opacity));
+    return ray(1, 0.35, 0.4) + ray(0.62, 0.45, 0.2) + ray(0.28, 0.9, 0);
+  }).join('')).join(''),
   stardust: (l, r) => [[70, 14, 7, l], [58, 28, 6, r], [47, 11, 5, l], [39, 24, 6.5, r], [28, 13, 4, l], [22, 30, 4.5, r], [12, 19, 4, l], [64, 33, 2.4, r], [55, 6, 2.6, l], [35, 34, 2.6, r], [18, 7, 2.2, l], [48, 20, 2, r], [6, 29, 2.2, r]].map(([x, y, s, tone]) => fill(tone((76 - x) / 72), star(x, y, s))).join(''),
   petals: (l, r) => [[69, 13, 30, 1.2, l], [59, 29, -50, 1.1, r], [47, 14, 100, 1.05, l], [38, 30, 10, 0.95, r], [29, 12, -30, 0.9, l], [20, 26, 70, 0.8, r], [10, 14, 150, 0.7, l]].map(([x, y, turn, size, tone]) => {
     const t = (76 - x) / 72;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { Trails } from '../src/actors/Trails.js';
+import { Trails, WIDTH } from '../src/actors/Trails.js';
 import { BESIDE, EYE, FAR, NEAR, Wardrobe, landing } from '../src/game/wardrobe.js';
 import { Run } from '../src/game/run.js';
 import { COURSES, COURSE_LIST } from '../src/world/courses.js';
@@ -121,7 +121,7 @@ test('for a trail they take off, and it streams away behind them', () => {
   assert.ok(avatar.now.position.distanceTo(drawn) < 1.6, 'on the spot');
   trails.update();
   const { out } = trail, way = new Vector3(-Math.sin(avatar.now.yaw), 0, -Math.cos(avatar.now.yaw)), back = [], young = [];
-  for (let k = 0; k < out.length; k += 8) if (trail.now - out[k + 3] < 1.1) back.push(-way.dot(new Vector3(out[k], out[k + 1], out[k + 2]).sub(avatar.now.position))), young.push(trail.now - out[k + 3]);
+  for (let k = 0; k < out.length; k += WIDTH) if (trail.now - out[k + 3] < 1.1) back.push(-way.dot(new Vector3(out[k], out[k + 1], out[k + 2]).sub(avatar.now.position))), young.push(trail.now - out[k + 3]);
   assert.ok(Math.abs(back[0]) < 0.01 && back.every((far, i) => !i || far >= back[i - 1] - 0.01), 'it starts at them and leads away');
   assert.ok(back.at(-1) > 9 && back.at(-1) < 16, `${back.at(-1)} m of it fit behind the platform`);
   // They stand to the left, which leaves the rest of the room to the trail.

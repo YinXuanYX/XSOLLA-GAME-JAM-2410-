@@ -37,7 +37,7 @@ The ids are in `src/net/looks.js`. They are part of the look, so they are saved,
 - One small mesh is copied for every pair of neighbouring points: two strips and up to five cards. The vertex shader bends the strips along a smooth curve through the points and gives each style its shape. Cards are the sparks, stars, petals and bubbles. Where each one goes follows from when its point was left, so nothing has to keep track of them.
 - The colours of a track are two rows of a small texture, one for each side of the body. `inks.js` has the gradients, and the swatches on the Profile screen use the same ones.
 - The colour goes out premultiplied: `cover` hides what is behind, `light` is added. So a trail shows on a bright sky as well as in the dark.
-- Low has fewer steps and cards and no texture (`LIGHT` in the shader).
+- Low and Medium have fewer steps and cards. Ultra Low also does without the texture (`FLAT` in the shader).
 
 ```js
 const trails = new Trails();                 // scene.add(trails.mesh)
