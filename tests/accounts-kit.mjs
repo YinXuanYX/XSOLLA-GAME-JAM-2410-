@@ -87,7 +87,14 @@ export async function openSite({ limits, origin = SITE, keys = KEYS, patience = 
     server.closeAllConnections();
     server.close();
     site.accounts.close();
-    rmSync(dir, { recursive: true, force: true });
+    clear(40);
+  };
+  // The first backup may still be writing, and Windows keeps a folder with an open file in it.
+  const clear = (tries) => {
+    try { rmSync(dir, { recursive: true, force: true }); } catch (error) {
+      if (!tries) throw error;
+      setTimeout(clear, 50, tries - 1);
+    }
   };
   return site;
 }
