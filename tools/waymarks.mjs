@@ -16,6 +16,7 @@ const UP = new Vector3(0, 1, 0), DEG = Math.PI / 180;
 const IDS = Object.keys(COURSES).map(Number).filter(id => id !== 2);
 const HALF = 13.8, HIGH = 9.8;   // from the middle of an arrow to its tip, and to the corner of its head
 const VIEWS = [150, 120, 90, 60];  // metres before the bend from which a sign is judged
+const LONG = 600;                 // metres without a sign that are too many
 // Rings that people miss most, from docs/RACE-LOG.md. They get a sign first.
 const MISSED = { 5: [3180, 2950], 7: [1330, 1520], 9: [445] };
 
@@ -53,6 +54,13 @@ function survey(id, baked) {
     if (want.s < (level.course.signsFrom ?? 0)) continue;   // some places are best seen without a sign in front
     const gap = Math.min(...done.map((d) => Math.abs(d.s - want.s)), Infinity);
     if (gap < (want.weight < 10 ? filler : spacing) || (level.endless && want.weight < 10)) continue;
+    const spot = place(want);
+    if (spot) done.push(spot);
+  }
+  // Where nobody would see a sign for too long, a ring gets one even if the next sign is a little close.
+  for (const want of level.endless ? [] : wants) {
+    const before = Math.max(0, ...done.map((d) => d.s).filter((s) => s <= want.s)), after = Math.min(long, ...done.map((d) => d.s).filter((s) => s >= want.s));
+    if (!want.ring || after - before < LONG || Math.min(want.s - before, after - want.s) < spacing || want.s > (level.course.waymarksUntil ?? Infinity) || want.s < (level.course.signsFrom ?? 0)) continue;
     const spot = place(want);
     if (spot) done.push(spot);
   }
