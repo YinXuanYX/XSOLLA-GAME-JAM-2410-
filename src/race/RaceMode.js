@@ -624,6 +624,7 @@ export class RaceMode {
     this.finished = performance.now();
     this.time = time;
     this.#cross();
+    this.profile.tour(state.level.course.id);
     state.slow = 0.3;
     chase.kick = 1;
     effects.ring(this.racer.flight.position, GOLD, 30, 1);

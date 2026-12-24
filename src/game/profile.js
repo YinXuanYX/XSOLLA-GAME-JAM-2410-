@@ -16,7 +16,8 @@ function clean(raw) {
   };
 }
 
-// Who the player is to others: `name`, `color` and `look`. `hooked` counts flying lessons and stays on the device.
+// Who the player is to others: `name`, `color` and `look`. `hooked` counts flying lessons, `toured` the races flown home on
+// each map, and both stay on the device.
 export class Profile extends Owned {
   // Only stored once there is a reason to. src/game/moved.js fills an empty place with the name from the old address,
   // and may get to do so on a later visit.
@@ -39,6 +40,7 @@ export class Profile extends Owned {
     const part = this.part(all, this.owner);
     Object.assign(this, this.#guest, clean(part));
     this.hooked = Number.isInteger(all.hooked) ? all.hooked : 0;
+    this.toured = all.toured && typeof all.toured === 'object' ? all.toured : {};
     this.heard = part.heard;
     return { profile: this.wire };
   }
@@ -56,6 +58,9 @@ export class Profile extends Owned {
       all.hooked = hooked;
     });
   }
+
+  // One more race flown home on map `id`.
+  tour(id) { this.edit((all) => { all.toured = { ...this.toured, [id]: (this.toured[id] ?? 0) + 1 }; }); }
 
   // ---- how Owned keeps it apart by player ----
 

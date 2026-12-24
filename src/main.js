@@ -745,20 +745,25 @@ function complete(e) {
   }, level.endless ? 900 : 1500);
 }
 
+const LOST = 5;   // seconds without getting any further
 function hints() {
-  const { run, level } = state;
+  const { run, level } = state, here = !race.active || race.flying;
   let text = race.active ? race.hint() : null;
-  if (!race.active && (!save.records[slotOf(level.course)] || level.endless)) {
+  // A map tells what is special about it until you have flown it home, once alone or in two races.
+  const known = !level.endless && (save.records[slotOf(level.course)] || profile.toured[level.course.id] > 1);
+  if (!text && here && !known) {
     for (const h of level.hints) if (run.s >= h.s && run.s < h.s + 190) text = (ui.input === 'touch' && h.touch) || h.text;
   }
-  if (level.course.rapids && run.state === 'running' && (!race.active || race.flying)) {
+  if (level.course.rapids && run.state === 'running' && here) {
     // Short, because there are under two seconds to read them in. It comes once the split ring is the next one.
     const next = level.gates[run.nextGate];
     if (run.rapid > 0) text = '<b>Hook</b> to vault out';
     else if (Number.isFinite(run.water) && next.also.length && next.s - run.s > 110) text = '<b>Let go</b> and ride the flood';
   }
+  // Whoever gets nowhere hears of the way back.
+  if (here && run.state === 'running' && run.checkpoint >= 0 && state.view.pointer.still > LOST) text = 'Stuck? <kbd>F</kbd> takes you back to the last ring';
   // On a swing it says when, because the moment is short.
-  if (run.whirl && (!race.active || race.flying)) text = run.strain() < 0 ? 'Hold on' : '<b>Let go</b>';
+  if (run.whirl && here) text = run.strain() < 0 ? 'Hold on' : '<b>Let go</b>';
   if (run.state === 'finished') text = null;
   if (text !== state.hint) ui.hint(state.hint = text);
 }
