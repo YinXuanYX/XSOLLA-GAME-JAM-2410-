@@ -13,11 +13,12 @@ uniform vec3 uEye, uAt, uWay, uYou;
 uniform float uThreat, uFloor;
 uniform vec4 uBolt[3];
 vec3 toStorm(vec3 p) { vec3 q = p - uAt; return vec3(dot(q, vec3(-uWay.z, 0.0, uWay.x)), p.y - uAt.y, dot(q, uWay)); }
-// How far ahead of the line its front stands: feet drawn back, a shelf jutting out over your head, arms that reach round.
+// How far ahead of the line its front stands: feet drawn back, a shelf jutting out over your head, arms that reach round. Its
+// head leans away until it ends by itself, or its highest billows would hang in the sky, cut off flat.
 float front(vec2 p) {
   float shelf = smoothstep(18.0, 105.0, p.y) * smoothstep(330.0, 130.0, p.y), top = smoothstep(180.0, 520.0, p.y);
   float arms = smoothstep(170.0, 700.0, abs(p.x)), close = uThreat * uThreat;
-  return shelf * (70.0 + 95.0 * uThreat + 40.0 * close) - top * 210.0 + arms * (80.0 + 130.0 * uThreat + 260.0 * close) - 26.0 * smoothstep(10.0, -60.0, p.y);
+  return shelf * (70.0 + 95.0 * uThreat + 40.0 * close) - top * 210.0 - smoothstep(380.0, 640.0, p.y) * 340.0 + arms * (80.0 + 130.0 * uThreat + 260.0 * close) - 26.0 * smoothstep(10.0, -60.0, p.y);
 }
 float cloud(vec3 q, float lod, out float ahead) {
   ahead = q.z - front(q.xy);

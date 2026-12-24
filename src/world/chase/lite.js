@@ -53,13 +53,15 @@ void main() {
 
 const STORM_VERT = /* glsl */ `
 varying vec2 vUv; varying vec3 vQ, vW; varying float vFar, vFace;
-uniform vec3 uAt, uWay; uniform float uThreat; uniform sampler2D tFront; uniform vec3 uClock;
+uniform vec3 uAt, uWay, uYou; uniform float uThreat; uniform sampler2D tFront; uniform vec3 uClock;
 ${ACROSS}
 FRONT_OF
 vec3 at(vec2 uv) {
   vec2 p = vec2(across(uv.x), ${LOW.toFixed(1)} + uv.y * ${TALL.toFixed(1)}), e = vec2(0.012, 0.03);
   float bulge = (texture2D(tFront, uv).b * 2.0 + texture2D(tFront, uv + e).b + texture2D(tFront, uv - e).b + texture2D(tFront, uv + vec2(e.x, -e.y)).b + texture2D(tFront, uv - vec2(e.x, -e.y)).b) / 6.0;
-  return vec3(p, front(p) + 40.0 - ${RELIEF.toFixed(1)} * 0.55 * (1.0 - bulge));
+  // Room to fly, until it has you: round you the wall gives way and leaves a cave. A hole in it would show the sky behind.
+  vec3 you = uYou - uAt; float z = front(p) + 40.0 - ${RELIEF.toFixed(1)} * 0.55 * (1.0 - bulge), cave = smoothstep(135.0, 50.0, distance(p, vec2(dot(you, vec3(-uWay.z, 0.0, uWay.x)), you.y)));
+  return vec3(p, mix(z, min(z, max(dot(you, uWay) - 80.0, -30.0)), cave));
 }
 void main() {
   vUv = uv; vQ = at(uv);
@@ -82,9 +84,8 @@ void main() {
   vec3 c = mix(deep, pale, clamp(s.r * (0.30 + 0.70 * high), 0.0, 1.0)) * 1.15 + uSunCol / power * s.g * (0.05 + 0.055 * power) * (0.35 + 0.65 * high) + vec3(0.010, 0.034, 0.030) * smoothstep(70.0, -40.0, vQ.y) * s.r;
   for (int i = 0; i < 3; i++) { vec3 v = vQ - uBolt[i].xyz; float d = dot(v, v); c += vec3(0.62, 0.70, 1.25) * uBolt[i].w * (exp(-d / 11000.0) + 0.11 * exp(-d / 120000.0)) * (0.35 + 0.9 * s.r); }
   c = mix(c, uHorizon * 0.55, smoothstep(300.0, 1500.0, vFar) * 0.55);
-  // Room to fly, until it has you.
-  float gone = smoothstep(95.0, 40.0, distance(vW, uYou));
-  float face = smoothstep(0.03, 0.42, abs(vFace) + (s.r - 0.5) * 0.16);
+  float near = distance(vW, uYou), gone = smoothstep(42.0, 18.0, near);
+  float face = max(smoothstep(0.03, 0.42, abs(vFace) + (s.r - 0.5) * 0.16), smoothstep(210.0, 120.0, near));
   gl_FragColor = vec4(c, s.a * face * smoothstep(0.0, 0.05, min(vUv.x, 1.0 - vUv.x)) * (1.0 - gone) * smoothstep(5.0, 30.0, vFar));
 }`;
 
