@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { cleanSettings } from '../src/game/save.js';
 import { cleanLook } from '../src/net/looks.js';
 import { COLORS, cleanName } from '../src/net/protocol.js';
+import { SEEDS } from '../src/world/chase/plan.js';
 import { COURSE_LIST } from '../src/world/courses.js';
 import { addressOf } from './attach.js';
 import { Refused } from './google.js';
@@ -47,10 +48,11 @@ const FACTS = {
   settings: (v, clean) => { const kept = isObject(v) ? clean(v) : undefined; return JSON.stringify(kept)?.length <= 4096 ? kept : undefined; },
 };
 
-function flightIn({ value, splits, ghost }) {
+// A chase is another course every time, so its flights say which one it was.
+function flightIn({ value, splits, ghost, seed }, course) {
   const good = Number.isFinite(value) && value >= 0 && isNumbers(splits, 1000, Number.isFinite)
-    && isNumbers(ghost, LIMITS.body, (v) => Number.isInteger(v) && Math.abs(v) < 1e6) && ghost.length % 3 === 0;
-  return good ? { value, splits, ghost } : null;
+    && isNumbers(ghost, LIMITS.body, (v) => Number.isInteger(v) && Math.abs(v) < 1e6) && ghost.length % 3 === 0 && (!course.endless || (Number.isInteger(seed) && seed >= 0 && seed < SEEDS));
+  return good ? { value, splits, ghost, ...(course.endless && { seed }) } : null;
 }
 
 // Where the player was, as something that is safe to put in an address. See `to` in docs/ACCOUNTS.md.
@@ -76,9 +78,9 @@ const ROUTES = [
   } },
   { path: /^runs$/, on: {
     POST: { rate: 'runs', run: async ({ store, log }, { player, body, still }) => {
-      const course = isObject(body) && courses.get(body.course), flight = course && flightIn(body);
+      const course = isObject(body) && courses.get(body.course), flight = course && flightIn(body, course);
       if (!flight) throw new No('bad');
-      const level = await levelOf(course.id);
+      const level = await levelOf(course.id, flight.seed);
       still();
       const why = judge(level, flight);
       if (why) log(`api: a flight on ${course.name} was refused, ${why}`);

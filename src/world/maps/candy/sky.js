@@ -180,8 +180,8 @@ export class Sky {
   // Painting needs a renderer, so it waits for the first frame.
   paint(renderer) { for (const strip of this.strokes(renderer)) void strip; }
 
-  // Paints it one strip at a time.
-  *strokes(renderer) {
+  // Paints it one strip at a time. `fine` strips are for whoever plays on meanwhile.
+  *strokes(renderer, fine = 1) {
     if (!this.brushes) return;
     const { size, clouds, light } = this.want, [sky, icing] = this.brushes;
     const cube = (wide, o) => new THREE.WebGLCubeRenderTarget(wide, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
@@ -209,9 +209,9 @@ export class Sky {
       target.scissorTest = false;
       texture.generateMipmaps = mips;
     };
-    yield* draw(raw, sky, 4);
+    yield* draw(raw, sky, 4 * fine);
     icing.uniforms.tClouds.value = raw.texture;
-    yield* draw(next, icing, 1);
+    yield* draw(next, icing, fine);
     this.#wash();
     raw.dispose();
     quad.geometry.dispose();

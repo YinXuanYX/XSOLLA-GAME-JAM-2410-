@@ -180,8 +180,8 @@ export class Account extends Kept {
   }
 
   async #deliver(id, course, run) {
-    const { best, splits, ghost } = run;
-    const { status, said } = await this.#call('POST', '/runs', { body: { course: course.id, value: best, splits, ghost }, id });
+    const { best, splits, ghost, seed } = run;
+    const { status, said } = await this.#call('POST', '/runs', { body: { course: course.id, value: best, splits, ghost, seed }, id });
     if (status !== 200) {
       this.save.refuse(id, course, run, this.clock.now());
       return { refused: true };

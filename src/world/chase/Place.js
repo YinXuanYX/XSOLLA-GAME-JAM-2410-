@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SEA_Y } from '../../core/constants.js';
+import { forget } from '../../core/made.js';
 import { MOODS, shareAtmosphere } from '../../render/atmosphere.js';
 import { setLightMaterial } from '../../render/light.js';
 import { PALETTES, applyPalette } from '../../render/surfaces.js';
@@ -37,7 +38,7 @@ function lookOf(name, light) {
 export class Place {
   constructor(level, index) {
     const stretch = level.stretches[index], course = COURSES[stretch.map];
-    Object.assign(this, { level, index, stretch, course, biome: course.biome, mood: complete(MOODS[course.biome]), name: `${stretch.map}:${stretch.a}-${stretch.b}`, parts: [], range: null, airAt: null, ready: false });
+    Object.assign(this, { level, index, stretch, course, biome: course.biome, mood: complete(MOODS[course.biome]), name: `${stretch.map}:${stretch.a}-${stretch.b}`, parts: [], range: null, floor: -1e5, airAt: null, ready: false });
     this.layers = Object.fromEntries(LAYERS.map((name) => { const scene = new THREE.Scene(); scene.fog = FOG; return [name, scene]; }));
     // From here to there: `out` is the way from its own map into the chase.
     this.out = new THREE.Matrix4().makeRotationY(stretch.turn).setPosition(...stretch.shift);
@@ -53,17 +54,24 @@ export class Place {
     return part;
   }
 
-  // Of a list of [kind, matrix elements], what stands within `reach` of the leg.
-  near(list, reach) {
+  // Of what `pack` made, everything within `reach` of the leg, as a list of [kind, matrix elements] again.
+  near({ kinds, which, at }, reach) {
     this.spots ??= Array.from({ length: Math.ceil((this.stretch.b - this.stretch.a) / 90) + 1 }, (_, i) => this.track.at(this.stretch.a + i * 90).clone());
-    return list.filter(([, e]) => this.spots.some((p) => (p.x - e[12]) ** 2 + (p.z - e[14]) ** 2 < reach * reach));
+    const out = [], { spots } = this, most = reach * reach;
+    for (let i = 0, k = 0; i < which.length; i++, k += 16) {
+      const x = at[k + 12], z = at[k + 14];
+      for (const p of spots) if ((p.x - x) ** 2 + (p.z - z) ** 2 < most) { out.push([kinds[which[i]], Array.from(at.subarray(k, k + 16))]); break; }
+    }
+    return out;
   }
 
   // Builds it in small steps. The worker runs through them at once, so that here they have little left to do.
   *raise(q) {
     const { level, stretch, biome } = this, pieces = [], ships = [];
+    this.doing = 'solids';
     level.raise(this.index);
     yield;
+    this.doing = 'pieces';
     for (const [name, from, to, x, y, z, yaw, tilt, scale, pitch] of level.rowsOf(stretch)) {
       const look = lookOf(name, q.light);
       if (!look) continue;
@@ -76,6 +84,7 @@ export class Place {
     }
     if (pieces.length) {
       const batches = new SceneryBatches({ placements: pieces, waymarks: [], track: this.track, course: { props: pieces.map((p) => [null, p.s]) } }, PALETTES[biome], { slow: true });
+      this.doing = 'batches';
       yield* batches.filling;
       this.add({ scene: batches.root, meshes: () => batches.used(this.q), update: ({ eye, shadow, q: now }) => batches.update(eye, shadow, now, now.lod < Infinity ? now.distance : 2600, now.trees), dispose: () => batches.dispose() });
     }
@@ -86,7 +95,8 @@ export class Place {
       yield;
     }
     this.q = q;
-    if (SIGHTS[biome]) yield* SIGHTS[biome](this, q);
+    if (SIGHTS[biome]) { let step = 0; for (const each of SIGHTS[biome](this, q)) { this.doing = `sight ${++step}`; yield each; } }
+    this.doing = 'dress';
     for (const layer of Object.values(this.layers)) shareAtmosphere(layer);
     if (q.light) for (const mesh of this.meshes().keys()) setLightMaterial(mesh, q);
     yield;
@@ -122,10 +132,12 @@ export class Place {
 
 const _a = new THREE.Vector3();
 
-// Runs through all it takes to show map `id`, so that every shape and picture is made. For the worker.
+// Runs through all it takes to show map `id`, so that every shape and picture is made. For the worker. What only served
+// to make something else stays with it: long lists take longer to send than they are worth.
 export function rehearse(id, book, bakes, q) {
   const { length } = native(id, bakes).track, stretch = { map: id, a: 0, b: length, turn: 0, cos: 1, sin: 0, shift: [0, 0, 0] };
   const solids = new Solids(), rows = book.props[id], level = { stretches: [stretch], bakes, book, rowsOf: () => rows, raise: () => rows.forEach(([name]) => solids.add(prefab(name), _still)) };
   for (const step of new Place(level, 0).raise(q)) void step;
+  forget((name) => name === 'canyon plants');
 }
 const _still = new THREE.Matrix4();

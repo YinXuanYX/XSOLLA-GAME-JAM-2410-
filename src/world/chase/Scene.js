@@ -5,7 +5,10 @@ import { clamp, smoothstep } from '../../core/noise.js';
 import { ahead } from '../ahead.js';
 import { COURSES } from '../courses.js';
 import { PLAYER_UNIFORM } from '../foliage.js';
+import { liteMaterial as sweets } from '../maps/candy/lite.js';
+import { LiteStorm } from './lite.js';
 import { Place, complete } from './Place.js';
+import { BRUSHES } from './sights.js';
 import { SQUALL } from './plan.js';
 import { Storm } from './storm.js';
 
@@ -90,10 +93,29 @@ class Dock {
     stand.removeFromParent();
   }
 
+  // Uses a material once, on next to nothing. Some drivers only finish a shader when it is first used.
+  dab(material) {
+    const { renderer, eye } = this, was = renderer.getRenderTarget();
+    renderer.setRenderTarget(this.target);
+    renderer.render(new THREE.Mesh(DOT, material), eye);
+    renderer.setRenderTarget(was);
+  }
+
+  // Resolves when the graphics card has worked through all it was given. Asking it for anything sooner would stop the page.
+  settled() {
+    const gl = this.renderer.getContext(), sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), until = performance.now() + 4000;
+    gl.flush();
+    return new Promise((resolve) => {
+      const look = () => { if (performance.now() < until && gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.UNSIGNALED) return setTimeout(look, 8); gl.deleteSync(sync); resolve(); };
+      setTimeout(look, 8);
+    });
+  }
+
   dispose() { this.target.dispose(); }
 }
 const DOT = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(9), 3));
 const FRAME = 'frame';
+const labelOf = (mesh) => `${mesh.material.userData.kind ?? mesh.material.type} ${mesh.geometry.attributes.position?.count ?? 0}`;
 
 // All there is to see in a chase: the places, the squalls between them and the storm behind. A place is drawn in its own
 // map, by an eye that stands there as you stand here.
@@ -116,6 +138,10 @@ export class ChaseScene {
     this.q = q;
     for (const i of [...this.places.keys()]) this.#close(i);
     this.job = this.here = null;
+    // Low has a storm of its own.
+    this.lite?.dispose();
+    this.lite = q.light ? new LiteStorm(this.storm) : null;
+    if (this.lite) this.fx.add(this.lite.root);
     const at = Math.max(0, this.leg);
     this.leg = -1;
     // The place you start in. Those after it are built on the way.
@@ -146,19 +172,30 @@ export class ChaseScene {
   // One place, from nothing until it can be shown. Yields a promise when it has to wait, and FRAME when a frame has had
   // enough.
   *#build(i) {
+    const { lite } = this;
+    if (lite && !lite.maps) {
+      for (const step of lite.paint(this.renderer)) { if (step) yield this.dock.brushes(step); yield FRAME; }
+      // The slowest shaders of all, for the maps on the way. Kept, they are ready when those want them.
+      const met = [...new Set(this.level.stretches.slice(0, 10).map((s) => COURSES[s.map].biome))];
+      for (const material of this.kept = [sweets(), ...met.flatMap((biome) => BRUSHES[biome]?.(this.q) ?? [])]) { this.dock.dab(material); yield this.dock.settled(); }
+    }
     const place = new Place(this.level, i), { dock, renderer } = this;
     this.places.set(i, place);
     yield ahead(place.stretch.map, this.q, true);
     yield* place.raise(this.q);
     yield FRAME;
+    place.doing = 'mirror';
     place.env = this.atmosphere.environmentOf(place.mood);
     const env = place.env?.texture ?? null;
     yield FRAME;
-    for (const part of place.parts) if (part.paint) for (const step of part.paint(renderer)) { if (step) yield dock.brushes(step); yield FRAME; }
+    // It paints its skies and the like in its own weather, not in that of where you are now.
+    place.doing = 'paint';
+    for (const part of place.parts) if (part.paint) for (let paint = part.paint(renderer), step; !(step = this.atmosphere.under(place.mood, () => paint.next())).done;) { if (step.value) { yield dock.brushes(step.value); yield dock.settled(); } yield FRAME; }
+    yield dock.settled();
     const meshes = [...place.meshes().keys()], waits = [];
-    for (const mesh of meshes) { const wait = dock.compile([mesh], env); if (wait) { waits.push(wait); yield; } }
+    for (const mesh of meshes) { place.doing = `compile ${labelOf(mesh)}`; const wait = dock.compile([mesh], env); if (wait) { waits.push(wait); yield dock.settled(); yield FRAME; } }
     yield Promise.all(waits);
-    for (const mesh of meshes) { dock.send(mesh, env); yield FRAME; }
+    for (const mesh of meshes) { place.doing = `send ${labelOf(mesh)}`; dock.send(mesh, env); yield FRAME; }
     place.ready = true;
   }
 
@@ -168,7 +205,7 @@ export class ChaseScene {
     const { job } = this, start = performance.now();
     for (;;) {
       const t = performance.now(), { done, value } = job.next(), took = performance.now() - t;
-      if (took > 6) this.slow.push([Math.round(took), this.leg, String(value).slice(0, 20)]);
+      if (took > 6) this.slow.push(`${Math.round(took)} ms ${[...this.places.values()].at(-1)?.stretch.map} ${[...this.places.values()].at(-1)?.doing}`);
       if (done) { this.job = null; return; }
       if (value?.then) { this.waiting = true; value.then(() => {}, () => {}).finally(() => { if (this.job === job) this.waiting = false; }); return; }
       if (value === FRAME || performance.now() - start > budget) return;
@@ -247,9 +284,12 @@ export class ChaseScene {
 
     // The squall ahead stands there from afar. The one you came through stays until you are well away from it.
     const next = !leg || s - from > 420 ? leg + 1 : leg, seam = next === leg ? from : to;
-    if (storm.seam !== seam) stretches[next] ? storm.open(level.track, seam, moodOf(stretches[next - 1]), moodOf(stretches[next]), stretches[next].way) : storm.open(level.track, null);
+    storm.lead(dt, level.track, stretches[next] ? seam : null, seam - s, camera.position, () => [moodOf(stretches[next - 1]), moodOf(stretches[next]), stretches[next].way]);
     storm.crackle(dt, s - (storm.seam ?? Infinity));
+    storm.uniforms.uFloor.value = here.floor + here.stretch.shift[1];
     this.bolt = storm.update(dt, level.track, run.wall, clamp(run.threat, 0, 1), run.flight.position);
+    this.lite?.update(level.track, s - (storm.seam ?? Infinity), pipeline);
+    this.camera = camera;
     pipeline.elsewhere = this;
   }
 
@@ -282,8 +322,9 @@ export class ChaseScene {
 
   // Called by the pipeline for the layers of the place you are in.
   draw(renderer, names) {
-    const { here, eye } = this;
+    const { here, eye, lite } = this;
     if (here) this.#there(() => { for (const name of names) if (here.layers[name].visible) renderer.render(here.layers[name], eye); });
+    if (here && lite && names.includes('fx')) renderer.render(lite.front, this.camera);
   }
 
   // A bolt out of the front of the storm.
@@ -293,7 +334,7 @@ export class ChaseScene {
     lightning.strike(eye, Math.atan2(_f.x - eye.x, eye.z - _f.z), Math.max(160, Math.hypot(_f.x - eye.x, _f.z - eye.z)));
   }
 
-  reset() { this.storm.on = false; }
+  reset() { this.storm.on = false; this.storm.uniforms.uShow.value = 0; }
 
   dispose() {
     this.atmosphere.scene.add(this.atmosphere.sky);
@@ -302,6 +343,8 @@ export class ChaseScene {
     if (this.pipeline) Object.getPrototypeOf(this.pipeline).elsewhere = null;
     this.sun.shadow.map?.dispose();
     this.dock.dispose();
+    this.lite?.dispose();
+    for (const material of this.kept ?? []) material.dispose();
     this.storm.dispose();
   }
 }

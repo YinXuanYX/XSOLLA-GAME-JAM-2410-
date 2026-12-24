@@ -8,7 +8,7 @@ import { Track } from '../track.js';
 // that the bots have flown (tools/legs.mjs). Legs are only ever turned about the vertical and moved, never bent, so
 // what was flown there can be flown here. Between two legs blows a squall that carries you, whatever you do. It takes
 // the last and the first `half` metres of the legs on either side of its middle, the seam.
-export const SQUALL = { half: 150, speed: 94, radius: 90, rise: 80 };
+export const SQUALL = { half: 150, speed: 94, radius: 130, rise: 80 };
 export const LEGS = 28;
 // Where the first ring of a leg hangs, just out of the squall. A fall brings you back here at the worst.
 export const EYE = SQUALL.half + 14;
@@ -19,7 +19,8 @@ const FLOORED = new Set([5, 6, 7, 9, 10]);
 // What a squall can look like, and how it may lead: `turn` is how far it swings you round and `lift` the hump or dip
 // on its way.
 export const KINDS = ['whirl', 'bank', 'thunder', 'rift'];
-const TURN = 0.9, LIFT = 30, ROUND = 130;
+export const TURN = 0.9, LIFT = 30;
+const ROUND = 130;
 const crossing = (r) => ({ kind: r.pick(KINDS), turn: r.sign() * TURN * r.range(0.15, 1), lift: r.range(-1, 1) * LIFT, spin: r.sign(), seed: r() });
 const STRAIGHT = { kind: 'whirl', turn: 0, lift: 0, spin: 1, seed: 0.5 };
 
@@ -115,7 +116,8 @@ export function join(legs, bakes) {
     for (let k = 0; k <= n; k++) path.push(place(s, track.at(lerp(s.open, s.shut, k / n))).toArray());
     stretches.push(s);
   }
-  const track = new Track(path);
+  // Its points lie close together, and the server builds one of these for every flight it judges.
+  const track = new Track(path, 8);
   let hint = 0;
   const along = (s, own, around = 300) => (hint = track.project(place(s, native(s.map, bakes).track.at(own)), s.at + own - s.a || hint, around, around));
   let at = 0;
@@ -144,7 +146,7 @@ export function join(legs, bakes) {
   line.sort((a, b) => a[0] - b[0]);
   gates.sort((a, b) => a.s - b.s);
   lanterns.sort((a, b) => a.s - b.s);
-  return { stretches, path, lanterns, gates, currents, line: line.map(([, p]) => p.toArray()) };
+  return { stretches, path, track, lanterns, gates, currents, line: line.map(([, p]) => p.toArray()) };
 }
 
 // Picks the legs of one chase and the way from each to the next. The same seed always gives the same chase, on every
@@ -179,7 +181,8 @@ export function draw(seed, book, bakes, count = LEGS) {
 
 // A seed as people see it and can pass on: five letters nobody mixes up.
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export const newSeed = () => Math.floor(Math.random() * 32 ** 5);
+export const SEEDS = 32 ** 5;
+export const newSeed = () => Math.floor(Math.random() * SEEDS);
 export const codeOf = (seed) => Array.from({ length: 5 }, (_, i) => LETTERS[Math.floor(seed / 32 ** (4 - i)) % 32]).join('');
 export function seedOf(code) {
   const digits = [...String(code).toUpperCase()].map((c) => LETTERS.indexOf(c));

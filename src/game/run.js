@@ -17,6 +17,9 @@ const FLING = {
   perfect: { boost: 26, over: 23, flow: 0.24, hold: 2, charge: 1 },
 };
 const LEAP = { least: 80, reach: 12 };
+// A squall moves you sideways at `SOON` metres a second for each metre you are off, never faster than `SIDEWAYS`, and gets
+// there at the rate `FIRM`.
+const SQUALL_WIND = { SIDEWAYS: 70, SOON: 2.6, FIRM: 7 };
 const restOf = (l) => (l.swing ? SWING.rest : 1.4);
 
 // A gate counts from its plane on, ring or no ring, once the route has come near it: some routes pass the same place twice.
@@ -38,7 +41,7 @@ export class Run {
   restart() {
     const { level, flight } = this;
     flight.reset(level.spawn);
-    level.enter(0);
+    if (level.endless) level.enter(0);
     this.state = 'ready';
     this.time = 0;
     this.clock = 0;
@@ -108,7 +111,7 @@ export class Run {
     if (level.track.leaps.length) this.#leap();
     if (level.dials.length) this.#shortcut();
     this.farthest = Math.max(this.farthest, this.s);
-    level.enter(this.s);
+    if (level.endless) level.enter(this.s);
 
     if (flight.impact > 26) {
       this.emit('crash', { strength: flight.impact });
@@ -257,7 +260,7 @@ export class Run {
   // would fall all the way back down along it.
   #lost() {
     const { level, flight: { position: p, up } } = this;
-    if (level.fall === Infinity) return p.y < level.deathAt(this.s);
+    if (level.fall === Infinity) return p.y < (level.endless ? level.deathAt(this.s) : level.deathY);
     const ring = level.gates[this.checkpoint], line = level.flown(Math.max(this.s, ring && this.s > ring.s - 200 ? ring.s : 0), _to);
     return (line.y - p.y) * up > level.fall;
   }
@@ -360,7 +363,7 @@ export class Run {
   // Extra pull for this step. Flight always falls at the usual rate, so a course with its own `gravity` (1 is usual)
   // gets the difference back here, on every fixed step like the wind.
   #wind() {
-    const { level, flight } = this, g = level.gravityAt(this.s);
+    const { level, flight } = this, g = level.endless ? level.gravityAt(this.s) : level.course.gravity ?? 1;
     this.inCurrent = null;
     // Only a `wild` wind carries you past the hard cap, and only while it has you.
     flight.overdrive = Math.min(flight.overdrive, FLIGHT.HARD_CAP - FLIGHT.CAP);
@@ -370,6 +373,7 @@ export class Run {
       const off = (c.drawn ? level.track.at(this.s + 6, _to) : level.flown(this.s + 6, _to)).sub(flight.position);
       if (off.length() > c.radius) continue;
       this.inCurrent = c;
+      if (c.squall) return this.#squall(c, off);
       level.track.tangent(this.s, _dir);
       const along = flight.velocity.dot(_dir);
       this.field.copy(_dir).multiplyScalar(clamp(c.speed - along, 0, 30) * 2.4).addScaledVector(off, c.hold ?? (c.wild ? 9 : 1.3));
@@ -380,6 +384,18 @@ export class Run {
       return this.field;
     }
     return g === 1 ? null : this.field.set(0, FLIGHT.GRAVITY * (1 - g) * flight.up, 0);
+  }
+
+  // A squall brings you to its middle, however you came in, and holds you there without letting you swing. `off` is how
+  // far that is from you.
+  #squall(c, off) {
+    const { level, flight } = this, v = flight.velocity, way = level.track.tangent(this.s + 9, _dir), along = v.dot(way);
+    off.addScaledVector(way, -off.dot(way));
+    const { SIDEWAYS, SOON, FIRM } = SQUALL_WIND;
+    this.field.copy(off).multiplyScalar(Math.min(SOON, SIDEWAYS / Math.max(off.length(), 0.01))).sub(v).addScaledVector(way, along).multiplyScalar(FIRM).addScaledVector(way, clamp(c.speed - along, 0, 20) * 6);
+    this.field.y += FLIGHT.GRAVITY * flight.up;
+    flight.overdrive = Math.max(flight.overdrive, c.speed - FLIGHT.CAP);
+    return this.field;
   }
 
   gain(amount) {
@@ -504,7 +520,7 @@ export class Run {
       _dir.subVectors(level.flown(s + 24, _u), _to).normalize().multiplyScalar(46);
       // The hop back into the air is as high under any gravity.
       const up = level.upAt(s);
-      _dir.y = Math.max(_dir.y * up, 11 * Math.sqrt(level.gravityAt(s))) * up;
+      _dir.y = Math.max(_dir.y * up, 11 * Math.sqrt(level.endless ? level.gravityAt(s) : level.course.gravity ?? 1)) * up;
       flight.reset(_to, _dir);
       this.s = s;
       this.yaw = level.track.yaw(s + 30);
@@ -513,7 +529,7 @@ export class Run {
       this.s = 0;
       this.yaw = level.track.yaw(20);
     }
-    level.enter(this.s);
+    if (level.endless) level.enter(this.s);
     this.used.clear();
     this.charges = Math.max(this.charges, 1);
     this.state = 'running';

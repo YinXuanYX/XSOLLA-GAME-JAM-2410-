@@ -1,8 +1,8 @@
 // Finds the stretches of the maps that Stormchase may use, and proves each one.
 // node tools/legs.mjs [mapId...] [--jobs 12] [--dry]
-// Bots of four skills fly every stretch from each way a squall can hand you over, and from the ring a fall puts you back
-// at, to the end of the next squall. How they come out there lies within how they may go in here, so any stretch can
-// follow any other. tools/chase.mjs checks the same for squalls that turn, climb and dive.
+// Bots of four skills fly every stretch from the middle of the squall before it, as far off its line as anybody can be
+// there, and from the ring a fall puts you back at, to the middle of the next squall. Where they are then lies well within
+// where they may start here, so any stretch can follow any other. tools/chase.mjs checks that on whole chases.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { writeFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ import { FLIGHT } from '../src/core/constants.js';
 import { Pilot } from '../src/game/pilot.js';
 import { Run } from '../src/game/run.js';
 import { Chase } from '../src/world/chase/Chase.js';
-import { EYE, SQUALL } from '../src/world/chase/plan.js';
+import { EYE, LIFT, SQUALL, TURN } from '../src/world/chase/plan.js';
 import { COURSES } from '../src/world/courses.js';
 import { Level } from '../src/world/level.js';
 import { readBakes } from './bakes.mjs';
@@ -32,8 +32,8 @@ function survey(id) {
     if (near.length) props.push([piece.name, near[0][0], near.at(-1)[0], ...piece.position.toArray().map((v) => round(v)), round(piece.yaw, 3), round(tilt, 3), round(piece.scale, 3), round(piece.options.pitch ?? 0, 3), far ? 1 : 0]);
   };
   // The marquee signs of Stormcrown are made to measure for their place, so they stay there.
-  const signs = new Set(level.signs.flatMap((sign) => Object.values(sign)));
-  for (const p of level.placements) if (/^(brackets|posts|gantry|sling|portal|sign|arrow_)/.test(p.name) || signs.has(p)) continue; else if (!p.options.tunnel) file(p, p.options.tilt ?? 0); else props.push([p.name, p.options.tunnel[0] - VIEW, p.options.tunnel[1] + 40, 0, 0, 0, 0, 0, 1, 0, 0]);
+  const signs = new Set(level.signs.flatMap((sign) => Object.values(sign))), SIGNS = id === 2 ? /^(brackets|posts|gantry|sling|portal|sign|arrow_)/ : /^$/;
+  for (const p of level.placements) if (SIGNS.test(p.name) || signs.has(p)) continue; else if (!p.options.tunnel) file(p, p.options.tilt ?? 0); else props.push([p.name, p.options.tunnel[0] - VIEW, p.options.tunnel[1] + 40, 0, 0, 0, 0, 0, 1, 0, 0]);
   for (const w of level.waymarks) file(w, w.roll && w.name.endsWith('arrow') ? w.roll : 0);
   for (const [name, s, r, u, scale = 3] of course.vistas ?? []) if (s < track.length) file(level.piece(name, track.place(s, r, u).clone(), s * 0.7, 0, scale), 0, true);
   const shut = [...(CLOSED[id] ?? []), ...(course.turnovers ?? []).map((t) => [t.from - 40, t.to + 40]), ...track.leaps.map((l) => [l.s - 200, l.s + 200]),
@@ -53,40 +53,45 @@ function survey(id) {
   return { props, wants };
 }
 
-// Every way a squall can hand you over: [metres right, metres up] of the line at full speed. `null` is the ring a fall
-// puts you back at, at the speed it gives you.
-const WAYS = [null, [0, 0], [8, 0], [-8, 0], [0, 8], [0, -6]];
+// Every way the wind can hold you in the middle of a squall: [metres right, metres up] of its line at full speed, in a
+// squall that turns and climbs as hard as any. No hook reaches anything from there, so this is all there is to know about
+// what came before. tools/chase.mjs measures how far off anybody really is. The last one is the ring a fall puts you back
+// at, at the speed it gives you.
+const WAYS = [[0, 0, 1, 1], [12, 0, -1, 1], [-12, 0, 1, -1], [0, 12, -1, -1], [0, -10, 0.5, 1], null];
 
-// Flies one leg from one of these to the end of the squall behind it.
+// Flies one leg from the middle of the squall before it, or from its first ring, to the middle of the next one.
 function fly(level, which, options, way) {
-  level.endless = false;
-  const run = new Run(level), pilot = new Pilot(run, options), { from, to } = level.stretches[which], leave = to + SQUALL.half, out = { falls: 0, crashes: 0, end: null };
+  const run = new Run(level), pilot = new Pilot(run, options), { from, to } = level.stretches[which], out = { falls: 0, crashes: 0, end: null };
   if (which) {
     const s = from + EYE, ring = level.gates.findIndex((g) => Math.abs(g.s - s) < 1);
     if (ring < 0) throw new Error('no ring behind the squall');
-    run.checkpoint = ring;
-    run.nextGate = ring + 1;
+    run.checkpoint = way ? ring - 1 : ring;
+    run.nextGate = way ? ring : ring + 1;
     run.respawn();
     if (way) {
       const { flight } = run;
-      flight.reset(level.track.place(s, ...way), level.track.tangent(s).clone().multiplyScalar(SQUALL.speed));
+      flight.reset(level.track.place(from, way[0], way[1]), level.track.tangent(from).clone().multiplyScalar(SQUALL.speed));
       flight.overdrive = SQUALL.speed - FLIGHT.CAP;
+      run.s = from;
+      level.enter(from + 1);
     }
     pilot.yaw = level.track.yaw(run.s + 20);
-    if (Math.abs(run.s - s) > 5 || run.state !== 'running') throw new Error('the bot is not where it should be');
+    if (run.state !== 'running') throw new Error('the bot is not where it should be');
   }
-  const begin = run.s;
-  for (let i = 0; i < 60 * 120 && out.end === null; i++) {
+  let since = null;
+  for (let i = 0; i < 60 * 140 && out.end === null; i++) {
+    run.wall = -1e9;   // no storm, only the way
     run.step(FLIGHT.STEP, pilot.step(FLIGHT.STEP));
     for (const e of run.drain()) {
       if (e.type === 'die') { out.falls++; out.where ??= `${e.cause} at ${Math.round(run.s - level.stretches[which].at + level.stretches[which].a)}`; }
-      if (e.type === 'crash') out.crashes++;
+      if (e.type === 'crash') { out.crashes++; out.where ??= `hit at ${Math.round(run.s - level.stretches[which].at + level.stretches[which].a)}`; }
     }
-    if (run.s >= to - SQUALL.half && !out.pace) out.pace = (run.s - begin) / run.time;
-    if (run.s >= leave && run.state === 'running') {
+    if (since === null && run.s >= from + (which ? EYE : 0)) since = [run.s, run.time];
+    if (run.s >= to - SQUALL.half && !out.pace) out.pace = (run.s - since[0]) / (run.time - since[1]);
+    if (run.s >= to && run.state === 'running') {
       out.end = run.time;
-      const far = _v.subVectors(run.flight.position, level.track.at(run.s)), right = level.track.right(run.s);
-      Object.assign(out, { side: Math.abs(far.dot(right)), high: Math.abs(far.y), slow: run.flight.speed });
+      const off = _v.subVectors(run.flight.position, level.track.at(run.s)), right = level.track.right(run.s);
+      Object.assign(out, { side: Math.abs(off.dot(right)), high: Math.abs(off.y), slow: run.flight.speed });
     }
   }
   return out;
@@ -94,14 +99,21 @@ function fly(level, which, options, way) {
 
 const LEAD = { map: 1, a: 0, b: 560 }, TAIL = { map: 1, a: 1300, b: 1900 };
 function prove(leg, props) {
-  const first = leg.a === 0, legs = first ? [leg, TAIL] : [LEAD, leg, TAIL];
-  const level = new Chase(legs, { props }, bakes), flights = [];
-  for (const [name, skill, most, ways] of [['expert', 1, 0, WAYS], ['good', 0.7, 0, WAYS], ['casual', 0.4, 1, WAYS.slice(0, 3)], ['beginner', 0.1, 3, WAYS.slice(0, 2)]]) {
+  const first = leg.a === 0, flights = [];
+  // The squall you come out of is the one the way asks for, and the next one turns the other way.
+  const levels = new Map(), levelFor = (way) => {
+    const [, , turn, lift] = way ?? [0, 0, 0, 0], key = `${turn} ${lift}`, bend = (k) => ({ kind: 'whirl', turn: k * turn * TURN, lift: k * lift * LIFT, spin: 1, seed: 0.5 });
+    if (!levels.has(key)) levels.set(key, new Chase(first ? [leg, { ...TAIL, way: bend(1) }] : [LEAD, { ...leg, way: bend(1) }, { ...TAIL, way: bend(-1) }], { props }, bakes));
+    return levels.get(key);
+  };
+  for (const [name, skill, most, ways] of [['expert', 1, 0, WAYS], ['good', 0.7, 0, WAYS], ['casual', 0.4, 1, WAYS.slice(2, 5)], ['beginner', 0.1, 3, WAYS.slice(4)]]) {
     for (const [i, way] of ways.entries()) {
-      const f = fly(level, first ? 0 : 1, { skill, seed: 5 + i * 97 }, way);
+      const f = fly(levelFor(way), first ? 0 : 1, { skill, seed: 5 + i * 97 }, way);
       if (f.end === null) return { leg, why: `${name} never gets through`, where: f.where };
       if (f.falls > most) return { leg, why: `${name} falls ${f.falls} times`, where: f.where };
-      if (skill === 1 && f.crashes) return { leg, why: 'expert hits something' };
+      if (skill === 1 && f.crashes) return { leg, why: 'expert hits something', where: f.where };
+      // Nobody may leave it further off than others have been let in.
+      if (f.side > 10 || f.high > 8 || f.slow < 90) return { leg, why: `${name} is out of the wind`, where: `${f.side.toFixed(0)} m aside, ${f.high.toFixed(0)} m high or low, ${f.slow.toFixed(0)} m/s, falls ${f.falls}, way ${JSON.stringify(way)}` };
       flights.push(f);
     }
   }
@@ -130,7 +142,7 @@ if (!isMainThread) {
     console.log(`${COURSES[id].name.padEnd(15)} ${String(of(good).length).padStart(3)} of ${of(results).length} proven   ${Object.entries(why).map(([k, n]) => `${n}x ${k}`).join(', ')}`);
   }
   if (args.includes('--why')) for (const r of bad) console.log(`  ${r.leg.map}:${r.leg.a}-${r.leg.b} ${r.why} ${r.where ?? ''}`);
-  console.log(`${good.reduce((n, r) => n + r.flights, 0)} flights through proven stretches. Behind the next squall they were at most ${Math.max(...good.map((r) => r.side)).toFixed(1)} m to the side, ${Math.max(...good.map((r) => r.high)).toFixed(1)} m high or low, and never under ${Math.min(...good.map((r) => r.slow)).toFixed(0)} m/s`);
+  console.log(`${good.reduce((n, r) => n + r.flights, 0)} flights through proven stretches. In the middle of the next squall they were at most ${Math.max(...good.map((r) => r.side)).toFixed(1)} m to the side, ${Math.max(...good.map((r) => r.high)).toFixed(1)} m high or low, and never under ${Math.min(...good.map((r) => r.slow)).toFixed(0)} m/s`);
   console.log(`${((performance.now() - t0) / 1000).toFixed(0)} s`);
   if (!args.includes('--dry')) {
     const legs = good.map((r) => r.leg), book = { maps: maps.filter((id) => legs.some((l) => l.map === id && l.a)), starts: legs.filter((l) => !l.a), legs: legs.filter((l) => l.a), props };

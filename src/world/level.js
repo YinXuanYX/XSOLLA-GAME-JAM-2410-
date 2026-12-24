@@ -25,7 +25,7 @@ export class Level {
   constructor(course, baked = null, { props = true, waymarks = props } = {}) {
     this.course = course;
     this.endless = course.endless;
-    this.track = new Track(this.course.path);
+    this.track = this.course.track ?? new Track(this.course.path);
     this.solids = new Solids();
     this.placements = [];
     this.spawn = this.track.at(0).clone().setY(this.track.at(0).y - 0.4);

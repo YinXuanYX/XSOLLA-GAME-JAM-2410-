@@ -7,8 +7,13 @@ const store = new Map();
 
 export function made(name, build) {
   if (!store.has(name)) store.set(name, build());
+  const thing = store.get(name);
+  if (thing instanceof Sent) store.set(name, thing.unpack());
   return store.get(name);
 }
+
+// What a worker sent, still packed. All of it at once would hold the page up, so each thing is unpacked when it is wanted.
+class Sent { constructor(unpack) { this.unpack = unpack; } }
 
 const MATHS = ['Vector2', 'Vector3', 'Vector4', 'Quaternion', 'Matrix3', 'Matrix4', 'Box2', 'Box3', 'Color'];
 const TEXTURE = ['format', 'type', 'internalFormat', 'colorSpace', 'wrapS', 'wrapT', 'wrapR', 'minFilter', 'magFilter', 'generateMipmaps', 'anisotropy', 'flipY', 'unpackAlignment', 'premultiplyAlpha', 'name'];
@@ -79,7 +84,8 @@ function raise(value, seen) {
 // so what was sent is forgotten here. `stuck` hears of what cannot travel.
 export function packed({ only = null, skip = [], stuck = () => {} } = {}) {
   const seen = new Map(), buffers = new Set(), kept = new Set(), held = new Set(), things = [];
-  for (const [name, value] of store) {
+  for (const name of [...store.keys()]) {
+    const value = made(name);
     if (only ? !only.includes(name) : skip.includes(name)) { if (!only) hold(value, held, kept); continue; }
     const before = seen.size;
     try { things.push([name, flatten(value, seen, buffers)]); } catch (error) {
@@ -98,7 +104,7 @@ export function packed({ only = null, skip = [], stuck = () => {} } = {}) {
 
 export function receive(things) {
   const seen = new Map();
-  for (const [name, value] of things) if (!store.has(name)) store.set(name, raise(value, seen));
+  for (const [name, value] of things) if (!store.has(name)) store.set(name, new Sent(() => raise(value, seen)));
 }
 
 export const names = () => [...store.keys()];

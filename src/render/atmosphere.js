@@ -102,7 +102,7 @@ vec3 lightAir(vec3 d) {
 }
 `;
 
-const SKY = ['uZenith', 'uMid', 'uHorizon', 'uAirGlow'];
+const AIR = ['uSunDir', 'uSunCol', 'uZenith', 'uMid', 'uHorizon', 'uAirGlow', 'uFogParams'];
 let installed = false;
 
 // Replaces three's flat fog with height fog that takes its colour from the sky behind it.
@@ -218,13 +218,7 @@ export class Atmosphere {
 
   setMood(mood, { environment = true } = {}) {
     this.mood = mood;
-    ATMOS.uSunDir.value.set(mood.sunDir);
-    ATMOS.uSunCol.value.set(mood.sun.map((c) => c * mood.sunPower));
-    ATMOS.uZenith.value.set(mood.zenith);
-    ATMOS.uMid.value.set(mood.mid);
-    ATMOS.uHorizon.value.set(mood.horizon);
-    ATMOS.uAirGlow.value.set(mood.glow.map((c) => c * mood.glowPower));
-    ATMOS.uFogParams.value.set([mood.fogDensity, mood.fogFalloff, mood.fogBase ?? SEA_Y]);
+    this.#air(mood);
     this.sun.color.setRGB(...mood.sun);
     this.sun.intensity = mood.sunPower;
     this.hemi.color.setRGB(...mood.hemiSky);
@@ -251,14 +245,26 @@ export class Atmosphere {
     return this.pmrem.fromScene(this.envScene, 0.02);
   }
 
-  // What polished things mirror under another mood. Whoever asks for it throws it away.
-  environmentOf(mood) {
-    if (this.light) return null;
-    const held = [...SKY, 'uSunDir', 'uSunCol'].map((key) => [ATMOS[key].value, ATMOS[key].value.slice()]);
-    for (const [key, value] of [['uSunDir', mood.sunDir], ['uSunCol', mood.sun.map((c) => c * mood.sunPower)], ['uZenith', mood.zenith], ['uMid', mood.mid], ['uHorizon', mood.horizon], ['uAirGlow', mood.glow.map((c) => c * mood.glowPower)]]) ATMOS[key].value.set(value);
-    const picture = this.#picture();
+  // Does something in the air of another mood and puts things back.
+  under(mood, work) {
+    const held = AIR.map((key) => [ATMOS[key].value, ATMOS[key].value.slice()]);
+    this.#air(mood);
+    const out = work();
     for (const [value, was] of held) value.set(was);
-    return picture;
+    return out;
+  }
+
+  // What polished things mirror under another mood. Whoever asks for it throws it away.
+  environmentOf(mood) { return this.light ? null : this.under(mood, () => this.#picture()); }
+
+  #air(mood) {
+    ATMOS.uSunDir.value.set(mood.sunDir);
+    ATMOS.uSunCol.value.set(mood.sun.map((c) => c * mood.sunPower));
+    ATMOS.uZenith.value.set(mood.zenith);
+    ATMOS.uMid.value.set(mood.mid);
+    ATMOS.uHorizon.value.set(mood.horizon);
+    ATMOS.uAirGlow.value.set(mood.glow.map((c) => c * mood.glowPower));
+    ATMOS.uFogParams.value.set([mood.fogDensity, mood.fogFalloff, mood.fogBase ?? SEA_Y]);
   }
 
   flash(amount, heading = ATMOS.uClock.value[2]) {

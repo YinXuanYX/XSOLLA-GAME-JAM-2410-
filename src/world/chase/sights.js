@@ -44,8 +44,27 @@ import { Glows, LightVolume } from '../maps/skyline/glows.js';
 // is light), and may have `paint(renderer)`, again in steps, `wear()` for when it comes on, `update(now)` and `dispose()`.
 const HOLE = new Vector3(0.46, 0.66, -0.76).normalize(), WIDE = [5000, 6000, 0];
 
+// A long list of [kind, matrix elements] as one block.
+function pack(list) {
+  const kinds = [...new Set(list.map(([kind]) => kind))], at = new Float32Array(list.length * 16);
+  list.forEach(([, e], i) => at.set(e, i * 16));
+  return { kinds, which: Uint8Array.from(list, ([kind]) => kinds.indexOf(kind)), at };
+}
+// How many strips a sky is painted in for each one it usually takes. Phones get by far the finest.
+const fine = (q) => (q.light ? 32 : 8);
+
 // A sky that paints itself once.
-const dome = (place, sky, q) => { sky.setQuality(q); return place.add({ scene: sky.root, paint: (renderer) => sky.strokes(renderer, place.mood), update: ({ eye }) => sky.update(eye), dispose: () => sky.dispose() }); };
+const dome = (place, sky, q) => { sky.setQuality(q); return place.add({ scene: sky.root, paint: (renderer) => sky.strokes(renderer, place.mood, fine(q)), update: ({ eye }) => sky.update(eye), dispose: () => sky.dispose() }); };
+
+// The brushes that maps paint with, by biome. A phone builds one shader after the other and stands still meanwhile, so it
+// does that before you start.
+export const BRUSHES = {
+  ember: (q) => [...Object.values(brushes(Boolean(q.light))), ...(q.light ? Object.values(new EmberSky(VENT, HOLE).brushes()) : [])].map(({ material }) => material),
+  tide: () => CloudDome.brushes(),
+  gorge: () => CloudDome.brushes(SKYLINE),
+  cosmos: (q) => { const sky = new Heavens(); sky.setQuality(q); return [sky.brush()]; },
+  candy: (q) => { const sky = new CandySky(); sky.setQuality(q); return sky.brushes; },
+};
 
 export const SIGHTS = {
   *ember(place, q) {
@@ -66,9 +85,9 @@ export const SIGHTS = {
       *paint(renderer) {
         const brush = brushes(Boolean(q.light)), two = q.light ? sky.brushes() : {};
         yield [...Object.values(brush), ...Object.values(two)].map(({ material }) => material);
-        undo = yield* bakeSteps(renderer, Boolean(q.light), brush);
+        undo = yield* bakeSteps(renderer, Boolean(q.light), brush, fine(q));
         for (const { material } of Object.values(brush)) material.dispose();
-        if (q.light) sky.bake(renderer, two);
+        if (q.light) yield* sky.strokes(renderer, two, fine(q));
         for (const { material } of Object.values(two)) material.dispose();
       },
       wear() { LAVA.uRage.value = LAVA.uAbove.value = 0; },
@@ -83,10 +102,11 @@ export const SIGHTS = {
 
   *tide(place, q) {
     const { own } = place, chart = made('bay chart', () => drawChart(own));
+    place.floor = 0;
     yield;
     const lit = made('bay light', () => lightChart(chart, place.mood.sunDir));
     yield;
-    const sky = new CloudDome(), spray = new Spray(), plants = () => made('bay plants', () => sow(own.placements, [...beachPlants(), ...figCrown()]));
+    const sky = new CloudDome(), spray = new Spray(), plants = () => sow(own.placements, [...beachPlants(), ...figCrown()]);
     dome(place, sky, q);
     spray.setQuality(q);
     place.add({ fx: spray.root, update: ({ dt, run }) => spray.update(dt, run, sampleChart(chart, chart.depth, run.flight.position.x, run.flight.position.z)), dispose: () => spray.dispose() });
@@ -102,7 +122,7 @@ export const SIGHTS = {
     const water = new Water(chartTexture(chart, lit)), horizon = new Horizon();
     water.setQuality(q);
     yield;
-    const jungle = new Jungle([...place.near(plants(), 620), ...place.near(made('bay far plants', () => sow(horizon.planted)), 620)]);
+    const jungle = new Jungle([...place.near(made('chase bay plants', () => pack(plants())), 620), ...place.near(made('chase bay far plants', () => pack(sow(horizon.planted))), 620)]);
     jungle.setQuality(q);
     yield;
     place.add({ scene: new Group().add(floor, horizon.root), under: water.mesh, update: ({ eye, pipeline }) => water.update(eye, pipeline, sky.texture, spray), dispose() { for (const mesh of floor.children) mesh.geometry.dispose(); water.dispose(); horizon.dispose(); } });
@@ -124,10 +144,10 @@ export const SIGHTS = {
       land.setQuality(q);
       place.add({ scene: land.root, dispose: () => land.dispose() });
       yield;
-      for (const [list, shapes, kind, thin] of [[sorted(sowCanyon().plants), PLANTS, 'enamel', 0.22], [sorted(sowCanyon().stones, 'rock'), ROCK, 'sandstone', 0.22]]) {
-        const pack = new Pack(place.near(list, 300), shapes, kind, (p) => ({ reach: kind === 'enamel' ? (p.flat ? 170 : 230) : 110, share: p.flat ? 0.10 : thin }));
-        pack.setQuality(q);
-        place.add({ scene: pack.root, update: ({ eye }) => pack.update(eye), dispose: () => pack.dispose() });
+      for (const [list, shapes, kind] of [[made('chase canyon plants light', () => pack(sorted(sowCanyon().plants))), PLANTS, 'enamel'], [made('chase canyon stones light', () => pack(sorted(sowCanyon().stones, 'rock'))), ROCK, 'sandstone']]) {
+        const cover = new Pack(place.near(list, 300), shapes, kind, (p) => ({ reach: kind === 'enamel' ? (p.flat ? 170 : 230) : 110, share: p.flat ? 0.10 : 0.22 }));
+        cover.setQuality(q);
+        place.add({ scene: cover.root, update: ({ eye }) => cover.update(eye), dispose: () => cover.dispose() });
         yield;
       }
       return;
@@ -135,7 +155,7 @@ export const SIGHTS = {
     const mesa = new Mesh(mesaTop(), surface('sandstone')), lake = new Mesh(new PlaneGeometry(7600, 4200, 12, 8).rotateX(-Math.PI / 2).translate(-400, -0.7, 2350), surface('lake')), far = farButtes();
     place.add({ scene: new Group().add(mesa, lake, ...far), dispose() { lake.geometry.dispose(); for (const mesh of far) mesh.dispose(); } });
     yield;
-    const { plants, stones } = sowCanyon(), scree = new Pack(place.near(stones, 380), ROCKS, 'sandstone', (p) => ({ reach: p.grass < 1 ? 190 : 300, share: 1 }));
+    const stones = made('chase canyon stones', () => pack(sowCanyon().stones)), plants = made('chase canyon plants', () => pack(sowCanyon().plants)), scree = new Pack(place.near(stones, 380), ROCKS, 'sandstone', (p) => ({ reach: p.grass < 1 ? 190 : 300, share: 1 }));
     scree.setQuality(q);
     place.add({ scene: scree.root, update: ({ eye }) => scree.update(eye), dispose: () => scree.dispose() });
     yield;
@@ -148,7 +168,7 @@ export const SIGHTS = {
     const { own } = place, heavens = new Heavens();
     heavens.setQuality(q);
     place.range = q.light ? null : WIDE;
-    place.add({ scene: heavens.dome, fx: heavens.stars, paint: (renderer) => heavens.strokes(renderer), update: ({ eye, pipeline }) => heavens.update(eye, pipeline), dispose: () => heavens.dispose() });
+    place.add({ scene: heavens.dome, fx: heavens.stars, paint: (renderer) => heavens.strokes(renderer, fine(q)), update: ({ eye, pipeline }) => heavens.update(eye, pipeline), dispose: () => heavens.dispose() });
     yield;
     if (q.light) {
       const map = new LiteSpace(own);
@@ -169,7 +189,7 @@ export const SIGHTS = {
     const sky = new CandySky();
     sky.setQuality(q);
     candy('candy', true);
-    place.add({ scene: sky.root, paint: (renderer) => sky.strokes(renderer), update: ({ dt, time, run, eye, pipeline }) => sky.update(dt, time, run, eye, pipeline), dispose: () => sky.dispose() });
+    place.add({ scene: sky.root, paint: (renderer) => sky.strokes(renderer, fine(q)), update: ({ dt, time, run, eye, pipeline }) => sky.update(dt, time, run, eye, pipeline), dispose: () => sky.dispose() });
     yield;
     if (q.light) {
       const map = new LiteCandy(place.own);
@@ -197,6 +217,7 @@ export const SIGHTS = {
     yield;
     const sea = ocean(), fish = shoals(own.track), beams = shafts(own.track), line = own.course.waterline;
     beams.visible = !q.flat;
+    place.floor = line;
     // Its air changes at the waterline.
     place.airAt = (y) => airAt(y - line);
     place.add({

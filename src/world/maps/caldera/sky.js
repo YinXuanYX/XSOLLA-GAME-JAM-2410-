@@ -201,24 +201,36 @@ export class EmberSky {
   // Two pictures for phones, and the brushes that paint them. See `brushes` in lava.js.
   brushes() { return Object.fromEntries(['PANORAMA', 'PORTRAIT'].map((way) => [way, new Pass(FRAG, this.uniforms, { defines: { [way]: 1 } })])); }
 
-  bake(renderer, brush) {
+  bake(renderer, brush) { for (const strip of this.strokes(renderer, brush)) void strip; }
+
+  // The same in `fine` strips for whoever plays on meanwhile.
+  *strokes(renderer, brush, fine = 1) {
     if (this.pictures.tPanorama.value) return;
-    const before = renderer.getRenderTarget(), eye = this.uniforms.uEye.value.clone(), { uVent, uEye, uSteps, tVolume } = this.uniforms, puffs = made('caldera puffs', smallVolume);
-    tVolume.value = puffs;
-    this.maps = [[1024, 256, 'PANORAMA'], [384, 384, 'PORTRAIT']].map(([w, h, way]) => {
+    const eye = this.uniforms.uEye.value.clone(), { uVent, uEye, uSteps, tVolume } = this.uniforms, puffs = made('caldera puffs', smallVolume);
+    this.maps = [];
+    for (const [w, h, way] of [[1024, 256, 'PANORAMA'], [384, 384, 'PORTRAIT']]) {
       const map = target(w, h);
       map.texture.wrapS = way === 'PANORAMA' ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
-      uSteps.value = 60;
-      uEye.value.set(uVent.value.x, uVent.value.y + 260, uVent.value.z + 2600);
-      brush[way].render(renderer, map);
-      return map;
-    });
-    uEye.value.copy(eye);
+      map.scissorTest = true;
+      this.maps.push(map);
+      for (let i = 0; i < fine; i++) {
+        const before = renderer.getRenderTarget();
+        eye.copy(uEye.value);
+        tVolume.value = puffs;
+        uSteps.value = 60;
+        uEye.value.set(uVent.value.x, uVent.value.y + 260, uVent.value.z + 2600);
+        map.scissor.set(0, (i * h) / fine, w, h / fine);
+        brush[way].render(renderer, map);
+        uEye.value.copy(eye);
+        tVolume.value = null;
+        renderer.setRenderTarget(before);
+        yield;
+      }
+      map.scissorTest = false;
+    }
     puffs.dispose();
-    tVolume.value = null;
     this.pictures.tPanorama.value = this.maps[0].texture;
     this.pictures.tPortrait.value = this.maps[1].texture;
-    renderer.setRenderTarget(before);
   }
 
   update(dt, camera) {

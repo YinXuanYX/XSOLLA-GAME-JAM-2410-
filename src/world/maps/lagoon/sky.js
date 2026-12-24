@@ -114,6 +114,9 @@ void main() {
 }`;
 
 export class CloudDome {
+  // The shaders it paints with, for whoever wants them ready ahead.
+  static brushes(horizon = TEETH) { return [new Pass(march(horizon), { ...ATMOS, tVolume: null, uStrip: new THREE.Vector2(), uSteps: 1, uLit: new THREE.Vector3(), uShade: new THREE.Vector3() }), new Pass(SOFTEN, { tMap: null, uTexel: new THREE.Vector2() })].map(({ material }) => material); }
+
   constructor(horizon = TEETH) {
     this.horizon = horizon;
     this.volume = cloudVolume();
@@ -148,12 +151,12 @@ export class CloudDome {
 
   bake(renderer, mood) { for (const strip of this.strokes(renderer, mood)) void strip; }
 
-  // Paints the panorama one strip at a time.
-  *strokes(renderer, mood) {
+  // Paints the panorama one strip at a time. `fine` strips are for whoever plays on meanwhile.
+  *strokes(renderer, mood, fine = 1) {
     if (this.size === this.wide) return;
     this.size = this.wide;
     this.target?.dispose();
-    const w = this.wide, h = w / 4, strips = Math.max(4, h / 64), options = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, wrapS: THREE.RepeatWrapping, magFilter: THREE.LinearFilter };
+    const w = this.wide, h = w / 4, strips = Math.max(4, h / 64) * fine, options = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, wrapS: THREE.RepeatWrapping, magFilter: THREE.LinearFilter };
     const raw = new THREE.WebGLRenderTarget(w, h, { ...options, minFilter: THREE.LinearFilter });
     this.target = new THREE.WebGLRenderTarget(w, h, { ...options, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true });
     const pass = new Pass(march(this.horizon), { ...ATMOS, tVolume: this.volume, uStrip: new THREE.Vector2(), uSteps: this.steps, uLit: new THREE.Vector3(...mood.cloudLit), uShade: new THREE.Vector3(...mood.cloudShade) });

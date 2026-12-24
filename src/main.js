@@ -722,7 +722,7 @@ function complete(e) {
   const before = save.records[slotOf(course)];
   // The autopilot is no player, so its runs stay out of accounts. Our own browser checks need them there.
   const auto = Boolean(state.pilot) && !import.meta.env.DEV;
-  const { better, medal, run: flown } = save.submit(course, value, run.splits.slice(), recorder.data.slice(), auto);
+  const { better, medal, run: flown } = save.submit(course, value, run.splits.slice(), recorder.data.slice(), auto, level.seed ?? null);
   const sent = account.finish(course, flown), placed = auto ? null : sent;
   const shown = level.endless ? medalFor(course, value) : medal;
   state.mode = 'finishing';

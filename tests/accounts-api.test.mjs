@@ -14,7 +14,7 @@ import { fly } from './flights.mjs';
 const LOTS = { rate: 1e4, burst: 1e4 };
 const FREE = { calls: LOTS, player: LOTS, runs: LOTS };
 const timed = COURSE_LIST.find((c) => !c.endless), endless = COURSE_LIST.find((c) => c.endless);
-const claim = (course, { value, splits, ghost }) => ({ course: course.id, value, splits, ghost });
+const claim = (course, { value, splits, ghost, seed }) => ({ course: course.id, value, splits, ghost, seed });
 const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
 
 let site, quick, slow, far;
@@ -22,7 +22,7 @@ before(async () => {
   site = await openSite({ limits: FREE });
   const level = await levelOf(timed.id), all = [1, 0.4].map((skill) => fly(level, { skill, seed: 5 })).sort((a, b) => a.value - b.value);
   [quick, slow] = all.map((f) => claim(timed, f));
-  far = claim(endless, fly(await levelOf(endless.id), { skill: 0.4, seed: 5 }));
+  far = claim(endless, fly(await levelOf(endless.id, 4711), { skill: 0.4, seed: 5 }));
 });
 after(() => site.close());
 
@@ -249,6 +249,8 @@ test('a real flight gets on the board, a worse one does not replace it, a false 
   assert.deepEqual((await post(far)).json, { better: true, best: far.value, place: 1, of: 1 });
   assert.equal((await ann.me()).player.runs[slotOf(endless)].ghost, null, 'the ghost of an endless flight is checked and not kept');
   assert.equal((await post({ ...far, value: far.value + 200 })).status, 422);
+  assert.equal((await post({ ...far, seed: far.seed + 1 })).status, 422, 'the same flight through another chase');
+  for (const seed of [undefined, null, -1, 1.5, '4711', 32 ** 5]) assert.equal((await post({ ...far, seed })).status, 400, `seed ${seed}`);
 });
 
 test('a flight that is no flight is refused before anyone flies along it', async () => {

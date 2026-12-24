@@ -6,18 +6,18 @@ import { smoothstep } from '../../core/noise.js';
 
 // The storm behind you: one body of cloud, marched like the cloud sea and at the same small size. It lives in its own
 // frame, `uAt` on the line and `uWay` the way it travels, so it comes on straight however the course winds.
-const BODY = /* glsl */ `
+export const BODY = /* glsl */ `
 precision highp sampler3D;
 uniform sampler3D tVolume;
 uniform vec3 uEye, uAt, uWay, uYou;
-uniform float uThreat, uSpin;
+uniform float uThreat, uFloor;
 uniform vec4 uBolt[3];
 vec3 toStorm(vec3 p) { vec3 q = p - uAt; return vec3(dot(q, vec3(-uWay.z, 0.0, uWay.x)), p.y - uAt.y, dot(q, uWay)); }
 // How far ahead of the line its front stands: feet drawn back, a shelf jutting out over your head, arms that reach round.
 float front(vec2 p) {
   float shelf = smoothstep(18.0, 105.0, p.y) * smoothstep(330.0, 130.0, p.y), top = smoothstep(180.0, 520.0, p.y);
-  float arms = smoothstep(200.0, 760.0, abs(p.x));
-  return shelf * (70.0 + 95.0 * uThreat) - top * 210.0 + arms * (90.0 + 210.0 * uThreat) - 26.0 * smoothstep(10.0, -60.0, p.y);
+  float arms = smoothstep(170.0, 700.0, abs(p.x)), close = uThreat * uThreat;
+  return shelf * (70.0 + 95.0 * uThreat + 40.0 * close) - top * 210.0 + arms * (80.0 + 130.0 * uThreat + 260.0 * close) - 26.0 * smoothstep(10.0, -60.0, p.y);
 }
 float cloud(vec3 q, float lod, out float ahead) {
   ahead = q.z - front(q.xy);
@@ -48,7 +48,9 @@ ${BODY}
 vec4 storm(vec3 dir, float sceneT, float jitter, out float mean) {
   mean = 1.0e5;
   vec3 eye = toStorm(uEye), d = vec3(dot(dir, vec3(-uWay.z, 0.0, uWay.x)), dir.y, dot(dir, uWay));
-  float reach = 250.0 + 300.0 * uThreat, t0 = 0.0, t1 = min(sceneT, 2600.0);
+  float reach = 260.0 + 225.0 * uThreat + 300.0 * uThreat * uThreat, t0 = 0.0, t1 = min(sceneT, 2600.0);
+  // It hangs over the sea and not in it.
+  if (uEye.y > uFloor && dir.y < -0.001) t1 = min(t1, (uFloor - uEye.y) / dir.y);
   // Ahead of the front there is nothing, and above it neither.
   if (eye.z > reach) { if (d.z >= -0.001) return vec4(0.0); t0 = (reach - eye.z) / d.z; }
   else if (d.z > 0.001) t1 = min(t1, (reach - eye.z) / d.z);
@@ -76,7 +78,7 @@ vec4 storm(vec3 dir, float sceneT, float jitter, out float mean) {
       c += vec3(0.010, 0.034, 0.030) * smoothstep(70.0, -40.0, q.y) * round;
       for (int b = 0; b < 3; b++) {
         vec3 v = q - uBolt[b].xyz;
-        float near = exp(-dot(v, v) / 26000.0) + 0.16 * exp(-dot(v, v) / 210000.0);
+        float near = exp(-dot(v, v) / 11000.0) + 0.11 * exp(-dot(v, v) / 120000.0);
         c += vec3(0.62, 0.70, 1.25) * uBolt[b].w * near * (0.35 + 0.9 * round);
       }
       float step = max(5.0, t * 0.016), a = 1.0 - exp(-dn * step * 0.13);
@@ -105,6 +107,7 @@ uniform vec3 uSeam, uAlong;
 uniform vec3 uLit[2], uShade[2], uGlow[2];   // clouds in the sun and in the shade, and the light of the sky, on either side
 uniform vec2 uBend[17];
 uniform vec2 uVein;   // where in the tube it flashes, and how brightly
+uniform float uShow;  // how much of it there is yet
 uniform vec4 uLook;   // how much it whirls and which way, how pale it is, how much light runs in its arms, how much it crackles
 const float MIST = 28.0;
 float swell(vec3 q, float wide, float rho, out float big, out float mid, out float fine, out float arm) {
@@ -120,6 +123,7 @@ vec2 middle(float z) { float at = clamp(z / 32.0 + 8.0, 0.0, 15.999); int k = in
 float open(float z) { float f = clamp((abs(z) - 108.0) / 128.0, 0.0, 1.0); return 30.0 + 205.0 * f * f; }
 vec4 squall(vec3 dir, float sceneT, float jitter, out float mean) {
   mean = 1.0e5;
+  if (uShow < 0.004) return vec4(0.0);
   vec3 e = uEye - uSeam; float b = dot(e, dir), h = b * b - dot(e, e) + 340.0 * 340.0;
   if (h <= 0.0) return vec4(0.0);
   h = sqrt(h);
@@ -131,6 +135,7 @@ vec4 squall(vec3 dir, float sceneT, float jitter, out float mean) {
   vec3 hit = eye + d * sceneT;
   bool ghost = abs(hit.z) < 112.0 && distance(hit, o * turn) > 7.0 && length(hit.xy - middle(hit.z)) < open(hit.z) + 45.0;
   if (ghost) sceneT = 1.0e5;
+  if (uEye.y > uFloor && dir.y < -0.001) sceneT = min(sceneT, (uFloor - uEye.y) / dir.y);
   float t0 = max(0.0, -b - h), t1 = min(sceneT, -b + h);
   if (t1 <= t0) return vec4(0.0);
   float trans = 1.0, t = t0 + 4.0 * jitter, far = 0.0, weight = 0.0; vec3 sum = vec3(0.0);
@@ -186,7 +191,7 @@ vec4 squall(vec3 dir, float sceneT, float jitter, out float mean) {
   if (ghost) { vec3 rest = mix(skyBase(normalize(vec3(dir.x, abs(dir.y) * 0.45, dir.z))), mix(uLit[0], uLit[1], step(0.0, hit.z)) * 0.5, 0.35); col = mix(rest, col, alpha); alpha = 1.0; at = min(at, 130.0); }
   if (alpha < 0.002) return vec4(0.0);
   mean = at;
-  return vec4(col * alpha, alpha);
+  return vec4(col * alpha, alpha) * uShow;
 }
 
 void main() {
@@ -240,9 +245,9 @@ export class Storm {
     this.shared = { uInvViewProj: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() } };
     this.uniforms = {
       ...ATMOS, ...this.shared, tDepth: { value: null }, tVolume: { value: null }, uAt: { value: new THREE.Vector3() }, uWay: { value: new THREE.Vector3(0, 0, -1) }, uYou: { value: new THREE.Vector3() },
-      uThreat: { value: 0 }, uSpin: { value: 0 }, uFrame: { value: 0 }, uSteps: { value: 56 }, uBolt: { value: this.bolts },
+      uThreat: { value: 0 }, uFloor: { value: -1e5 }, uFrame: { value: 0 }, uSteps: { value: 56 }, uBolt: { value: this.bolts },
       uSeam: { value: new THREE.Vector3(0, -1e5, 0) }, uAlong: { value: new THREE.Vector3(0, 0, -1) }, uBend: { value: Array.from({ length: 17 }, () => new THREE.Vector2()) },
-      uLit: { value: pair() }, uShade: { value: pair() }, uGlow: { value: pair() }, uVein: { value: new THREE.Vector2() }, uLook: { value: new THREE.Vector4() },
+      uLit: { value: pair() }, uShade: { value: pair() }, uGlow: { value: pair() }, uVein: { value: new THREE.Vector2() }, uLook: { value: new THREE.Vector4() }, uShow: { value: 0 },
     };
     this.seam = null;
     this.flash = 0;
@@ -312,6 +317,14 @@ export class Storm {
     });
     const [whirl, ...rest] = LOOKS[way?.kind] ?? LOOKS.whirl;
     uLook.value.set(whirl * (way?.spin ?? 1), ...rest);
+  }
+
+  // Shows the squall at `seam`, or lets it go first when that is another one than there is now. `way` is how far you still
+  // have to it along the course. Where that winds past the place long before, there is nothing yet, or you would be in it.
+  lead(dt, track, seam, way, eye, moods) {
+    const { uShow, uSeam } = this.uniforms, wanted = seam !== null && seam === this.seam && (Math.abs(way) < 330 || eye.distanceTo(uSeam.value) > 410);
+    uShow.value += (Number(wanted) - uShow.value) * (1 - Math.exp(-dt * 4.5));
+    if (seam !== this.seam && uShow.value < 0.02) { uShow.value = 0; seam === null ? this.open(track, null) : this.open(track, seam, ...moods()); }
   }
 
   // `off` is how far you are past the middle of the squall.
