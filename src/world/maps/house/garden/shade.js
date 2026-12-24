@@ -45,27 +45,28 @@ vec3 skyLight(vec3 n, float open) { float up = n.y * 0.5 + 0.5, to = max(dot(nor
 vec3 yardLight(vec3 p, vec3 n, float open) { return SUN_E * max(dot(n, SUN_DIR), 0.0) * yardSun(p) + skyLight(n, open); }
 vec3 through(vec3 v, vec3 n, float sun) { float mu = max(dot(v, SUN_DIR), 0.0); return SUN_E * sun * (0.16 + 0.34 * mu * mu + 0.55 * pow(mu, 8.0)) * (0.45 + 0.55 * abs(dot(n, SUN_DIR))); }
 // Late light hangs in the air: gold towards the sun and blue away from it. It makes the trees as far away as they look.
+vec3 glowOf(vec3 d) { float mu = max(dot(d, SUN_DIR), 0.0); return vec3(0.52, 0.72, 0.92) + vec3(1.25, 0.74, 0.30) * mu * mu + vec3(1.9, 1.1, 0.42) * pow(mu, 14.0); }
 vec3 air(vec3 c, vec3 p) {
-  vec3 ray = p - cameraPosition; float d = length(ray), mu = max(dot(ray / d, SUN_DIR), 0.0), low = exp(-max(0.0, 0.5 * (p.y + cameraPosition.y) - ${LAWN.toFixed(1)}) * 0.0016), k = 1.0 - exp(-max(0.0, d - 60.0) * 0.00044 * (0.35 + 0.65 * low));
-  return mix(c, vec3(0.80, 0.98, 1.10) + vec3(2.6, 1.55, 0.62) * mu * mu + vec3(3.4, 2.1, 0.95) * pow(mu, 12.0), k) * uEye;
+  vec3 ray = p - cameraPosition; float d = length(ray), low = exp(-max(0.0, 0.5 * (p.y + cameraPosition.y) - ${LAWN.toFixed(1)}) * 0.0022), k = 1.0 - exp(-max(0.0, d - 160.0) * 0.00023 * (0.30 + 0.70 * low));
+  return mix(c, glowOf(ray / d), k) * uEye;
 }`;
 
 // ---- how the ground lies ----
 
 const LIE = 384;
+export const logFar = (x, z) => { const [ax, az] = LOG.from, dx = LOG.to[0] - ax, dz = LOG.to[1] - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - ax - t * dx, z - az - t * dz); };
 export const lie = () => made('garden lie', () => {
   const data = new Float32Array(LIE * LIE * 4), p = { x: 0, y: 0, z: 0 };
-  const logA = LOG.from, logB = LOG.to, l2 = (logB[0] - logA[0]) ** 2 + (logB[1] - logA[1]) ** 2;
   for (let j = 0; j < LIE; j++) for (let i = 0; i < LIE; i++) {
     const x = x0 + ((i + 0.5) / LIE) * SPAN.x, z = z0 + ((j + 0.5) / LIE) * SPAN.z, k = (j * LIE + i) * 4, y = landAt(x, z), deep = depthAt(x, z);
     p.x = x; p.y = y + 34; p.z = z;
-    const off = clearance(p, 190), t = Math.min(1, Math.max(0, ((x - logA[0]) * (logB[0] - logA[0]) + (z - logA[1]) * (logB[1] - logA[1])) / l2)), log = Math.hypot(x - logA[0] - t * (logB[0] - logA[0]), z - logA[1] - t * (logB[1] - logA[1]));
+    const off = clearance(p, 190), log = logFar(x, z);
     // Wild grass stands away from the trail, the trunks, the log, the water and the terrace.
     const s = (a, b, v) => { const q = Math.min(1, Math.max(0, (v - a) / (b - a))); return q * q * (3 - 2 * q); };
-    data[k] = y; data[k + 1] = deep; data[k + 2] = off;
+    data[k] = y; data[k + 1] = Math.max(-500, deep); data[k + 2] = off;
     data[k + 3] = s(30, 64, off) * s(LOG.r + 4, LOG.r + 26, log) * s(OAK.girth * 1.4, 280, Math.hypot(x - OAK.x, z - OAK.z)) * s(-4, -30, deep) * s(z1 - 16, z1 - 110, z);
   }
-  const t = new THREE.DataTexture(data, LIE, LIE, THREE.RGBAFormat, THREE.FloatType);
+  const t = new THREE.DataTexture(Uint16Array.from(data, THREE.DataUtils.toHalfFloat), LIE, LIE, THREE.RGBAFormat, THREE.HalfFloatType);
   t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
   return t;
 });

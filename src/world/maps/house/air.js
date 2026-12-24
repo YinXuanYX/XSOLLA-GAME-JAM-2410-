@@ -3,6 +3,7 @@ import { ATMOS } from '../../../render/atmosphere.js';
 import { detailTexture } from '../../../render/textures.js';
 import { STAINED, STAINED_GLSL, SKY_GLSL, SUN_GLSL } from './daylight.js';
 import { HALL, KITCHEN, LOFT, OPEN, PARLOUR, SUN, WINDOWS } from './plan.js';
+import { shared } from './material.js';
 import { readied } from './stuff.js';
 
 const ROOMS = { loft: LOFT, hall: { min: HALL.min, max: [HALL.max[0], LOFT.max[1], -560] }, kitchen: KITCHEN, parlour: PARLOUR };
@@ -87,11 +88,12 @@ export function greatWindow() {
 // the ground. It is painted once into a cube, so it costs one read.
 export class Garden {
   constructor() {
-    this.uniforms = { tCube: { value: null } };
+    this.uniforms = { tCube: { value: null }, uEye: shared.uEye };
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       uniforms: this.uniforms, depthWrite: false,
       vertexShader: 'uniform mat4 uBack; varying vec3 vDir; void main() { vec4 p = inverse(projectionMatrix * viewMatrix) * vec4(position.xy, 1.0, 1.0); vDir = p.xyz / p.w - cameraPosition; gl_Position = vec4(position.xy, 1.0, 1.0); }',
-      fragmentShader: 'varying vec3 vDir; uniform samplerCube tCube; void main() { gl_FragColor = vec4(textureCube(tCube, normalize(vDir) * vec3(-1.0, 1.0, 1.0)).rgb, 1.0); }',
+      fragmentShader: `// Low down it fades into the air of the real garden in front of it.
+        varying vec3 vDir; uniform samplerCube tCube; uniform float uEye; ${SUN_GLSL} void main() { vec3 d = normalize(vDir); float mu = max(dot(d, SUN_DIR), 0.0); vec3 c = textureCube(tCube, d * vec3(-1.0, 1.0, 1.0)).rgb, haze = vec3(0.52, 0.72, 0.92) + vec3(1.25, 0.74, 0.30) * mu * mu + vec3(1.9, 1.1, 0.42) * pow(mu, 14.0); gl_FragColor = vec4(mix(c, haze, smoothstep(0.34, 0.02, d.y) * 0.92) * uEye, 1.0); }`,
     }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 901;

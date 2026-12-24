@@ -85,7 +85,7 @@ export default {
     ...STOOLS.map(([x, z, high, r], i) => spot(x, landAt(x, z) + high - 2, z, S.grass + 250 + i * 170, { kind: 'stool', radius: r, column: 15, kick: 14, lift: 36 })),
     ...[0, 10, -6, -13, 2, 12].map(seed),
     spot(SPRINKLER.x, landAt(SPRINKLER.x, SPRINKLER.z) + 14, SPRINKLER.z, S.border - 70, { kind: 'sprinkler', radius: 17, column: 58, kick: 22, lift: 18, beat: SPRINKLER.beat }),
-    ...BELLS.map((_, i) => { const [x, y, z] = mouth(i); return spot(x, y, z, S.border + 90 + i * 62, { kind: 'bell', note: i, radius: 12, kick: 13, lift: 4 }); }),
+    ...BELLS.map((_, i) => { const [x, y, z] = mouth(i); return spot(x, y, z, S.border + 90 + i * 62, { kind: 'bell', note: i, radius: 13, kick: 13, lift: 4 }); }),
   ],
   hints: [
     { s: 0, text: 'Four marbles roll at the pace of the <b>medals</b>. Beat the gold one.' }, { s: 250, text: 'This lantern hangs on a <b>string</b>. Hook it, <b>hold on</b> and ride.' },

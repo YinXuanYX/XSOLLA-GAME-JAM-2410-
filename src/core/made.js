@@ -29,7 +29,7 @@ function flatten(value, seen, buffers) {
   if (Array.isArray(value)) { const out = keep([]); for (const v of value) out.push(inner(v)); return out; }
   if (value instanceof Map) { const out = keep(new Map()); for (const [k, v] of value) out.set(inner(k), inner(v)); return out; }
   if (value instanceof Set) { const out = keep(new Set()); for (const v of value) out.add(inner(v)); return out; }
-  if (value.isBufferGeometry) return fill(keep({ $: 'geometry' }), pick(value, GEOMETRY));
+  if (value.isBufferGeometry) return fill(keep({ $: 'geometry' }), pick(value, [...GEOMETRY, 'instanceCount']));
   if (value.isBufferAttribute) return fill(keep({ $: 'attribute', each: value.isInstancedBufferAttribute ? value.meshPerAttribute : 0 }), pick(value, ['array', 'itemSize', 'normalized', 'usage', 'full', 'bounds']));
   const texture = ['DataTexture', 'Data3DTexture', 'DataArrayTexture'].find((name) => value[`is${name}`]);
   if (texture) return fill(keep({ $: 'texture', kind: texture }), { image: { ...value.image }, ...pick(value, TEXTURE) });
@@ -58,7 +58,7 @@ function raise(value, seen) {
   if (value instanceof Set) { const out = keep(new Set()); for (const v of value) out.add(inner(v)); return out; }
   switch (value.$) {
     case undefined: return fill(keep({}), value);
-    case 'geometry': return fill(keep(new THREE.BufferGeometry()), value);
+    case 'geometry': return fill(keep(value.instanceCount === undefined ? new THREE.BufferGeometry() : new THREE.InstancedBufferGeometry()), value);
     case 'attribute': {
       const { $, array, itemSize, normalized, each, ...rest } = value;
       return fill(keep(each ? new THREE.InstancedBufferAttribute(array, itemSize, normalized, each) : new THREE.BufferAttribute(array, itemSize, normalized)), rest);

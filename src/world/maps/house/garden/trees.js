@@ -1,15 +1,18 @@
 import { Vector3 } from 'three';
-import { made } from '../../../../core/made.js';
 import { noise3, rng, smoothstep } from '../../../../core/noise.js';
 import { track } from '../route.js';
-import { BIRCHES, HUT, LAWN, OAK, WATER, WILLOW, landAt } from './plan.js';
+import { STRINGS, lineOf } from '../strings.js';
+import { BIRCHES, HUT, LAWN, LOG, OAK, WATER, WILLOW, landAt } from './plan.js';
 
 // How the trees grow. Each is a list of limbs, thick ones first, and of places where leaves sit. What people bump into and
 // what they see are both made from it, so they always agree. Nothing grows into the way through.
 const V = (x, y, z) => new Vector3(x, y, z), UP = V(0, 1, 0), TAU = Math.PI * 2;
 
-// The way through the garden as a string of points, for asking how far something is from it.
-const way = () => made('garden way', () => { const out = []; for (let s = 2900; s < track.length; s += 11) { const p = track.at(s); out.push(p.x, p.y, p.z); } return Float32Array.from(out); });
+// The way through the garden and the way of the bird, as a string of points, for asking how far something is from them.
+let string = null;
+const way = () => { if (!string) { string = []; for (let s = 2900; s < track.length; s += 11) { const p = track.at(s); string.push(p.x, p.y, p.z); } const bird = STRINGS.find((q) => q.bird), line = lineOf(bird), p = V(0, 0, 0); for (let d = 0; d < line.length; d += 11) { line.at(d, p); string.push(p.x, p.y - bird.drop - 8, p.z); } } return string; };
+// How deep a point is in the tree house, below 0 outside of it.
+const inHut = (p) => { const c = Math.cos(HUT.yaw), s = Math.sin(HUT.yaw), x = p.x - HUT.x, z = p.z - HUT.z, u = x * c - z * s, v = x * s + z * c; return Math.min(HUT.d / 2 + 34 - Math.abs(u), HUT.w / 2 + 22 - Math.abs(v), HUT.h + 36 - (p.y - HUT.y), p.y - HUT.y + 6); };
 export function clearance(p, most = 200) {
   const w = way(); let best = most * most;
   for (let i = 0; i < w.length; i += 3) { const x = w[i] - p.x, z = w[i + 2] - p.z; if (x * x + z * z >= best) continue; const y = w[i + 1] - p.y, d = x * x + y * y + z * z; if (d < best) best = d; }
@@ -50,7 +53,7 @@ function sprout(r, parent, { count, from = 0.25, spread = 52, share = 0.55, thin
     const go = b.clone().sub(a).normalize(), turn = i * 2.4 + r() * 0.9; side.crossVectors(go, Math.abs(go.y) > 0.9 ? V(1, 0, 0) : UP).normalize(); const up = side.clone().cross(go);
     const tilt = ((spread + r.range(-12, 12)) * Math.PI) / 180, dir = go.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(side, Math.cos(turn) * Math.sin(tilt)).addScaledVector(up, Math.sin(turn) * Math.sin(tilt) * 0.8 + 0.12);
     const l = limb(r, { from: p, dir, long: whole * share * (1.05 - 0.55 * t) * r.range(0.8, 1.15), r0: Math.max(least, thick * thin), r1: least * 0.5, level, step, stray, lift });
-    if (l.points.some((q) => clearance(q, keep) < keep)) { r(); continue; }
+    if (l.points.some((q) => clearance(q, keep) < keep || inHut(q) > 0)) { r(); continue; }
     out.push(l);
   }
   return out;
@@ -62,7 +65,7 @@ function dress(r, twigs, leaves, { each, size, heart, wide, high, keep }) {
   for (const twig of twigs) for (let i = 0; i < each; i++) {
     const t = 0.15 + 0.85 * r(); along(twig, t, p);
     const s = r.range(...size); p.x += r.range(-0.42, 0.42) * s; p.y += r.range(-0.30, 0.36) * s; p.z += r.range(-0.42, 0.42) * s;
-    if (clearance(p, keep + s * 0.5) < keep + s * 0.42) continue;
+    if (clearance(p, keep + s * 0.62) < keep + s * 0.60 || inHut(p) > -s * 0.45) continue;
     const out = V((p.x - heart.x) / wide, (p.y - heart.y) / high, (p.z - heart.z) / wide), deep = out.length();
     leaves.push({ x: p.x, y: p.y, z: p.z, out: out.normalize().add(V(r.range(-0.7, 0.7), r.range(-0.2, 0.9), r.range(-0.7, 0.7))).normalize(), size: s, turn: r() * TAU, tone: r(), open: smoothstep(0.35, 1.0, deep) });
   }
@@ -75,7 +78,7 @@ function oak() {
   const girth = [OAK.girth * 1.9, OAK.girth * 1.22, OAK.girth, OAK.girth * 0.92, OAK.girth * 0.90, OAK.girth * 0.96, OAK.girth * 0.78, OAK.girth * 0.56, OAK.girth * 0.42, OAK.girth * 0.30, OAK.girth * 0.18, 5];
   const trunk = { points: spine.map(([x, y], i) => at(x, y, Math.sin(i * 0.8) * 5)), radii: girth, level: 0 };
   // The great limb carries the tree house, so it goes where that is.
-  const great = { points: [[-34, 318, -20], [-120, 334, -78], [-216, 346, -134], [HUT.x - OAK.x, HUT.y - 18, HUT.z - OAK.z], [-398, 372, -236], [-470, 398, -262], [-532, 436, -276]].map((p) => at(...p)), radii: [36, 33, 28, 23, 17, 11, 5], level: 1 };
+  const great = { points: [[-34, 318, -20], [-120, 334, -78], [-216, 336, -134], [HUT.x - OAK.x, HUT.y - 40, HUT.z - OAK.z], [-398, 344, -170], [-470, 352, -150], [-545, 372, -120]].map((p) => at(...p)), radii: [36, 33, 28, 23, 17, 11, 5], level: 1 };
   limbs.push(trunk, great);
   for (const [deg, y, long, thick, tilt] of [[203, 304, 470, 33, 12], [252, 338, 450, 30, 16], [304, 372, 470, 32, 16], [350, 424, 440, 28, 20], [38, 462, 430, 27, 22], [92, 500, 380, 25, 30], [140, 520, 400, 24, 26], [222, 560, 380, 21, 28], [280, 600, 360, 19, 32], [345, 640, 330, 17, 34], [60, 690, 310, 15, 36], [170, 720, 300, 14, 38], [260, 780, 260, 11, 44], [20, 820, 230, 9, 50]]) {
     const from = V(0, 0, 0); along(trunk, spine.findIndex(([, h]) => h > y) / (spine.length - 1) - 0.03, from); from.y = y;
@@ -94,6 +97,8 @@ function oak() {
     for (let j = 0; j <= 9; j++) { const t = j / 9, d = heading(a + bend * t * t), far = OAK.girth * 0.72 + long * t, x = OAK.x + d.x * far, z = OAK.z + d.z * far, thick = (30 - 25 * t ** 0.7) * (1 + 0.12 * Math.sin(j * 2.1 + i)); points.push(V(x, landAt(x, z) + thick * (0.55 - 0.5 * t) + 34 * (1 - t) ** 4, z)); radii.push(thick); }
     limbs.push({ points, radii, level: 1, root: true });
   }
+  // One limb came down long ago. It lies by the way, hollow, with its bark still on.
+  const [ax, az] = LOG.from, [bx, bz] = LOG.to; limbs.push({ points: Array.from({ length: 9 }, (_, i) => { const t = 0.012 + (i / 8) * 0.976; return V(ax + (bx - ax) * t, LOG.y, az + (bz - az) * t); }), radii: [44, 46, 45, 46, 47, 45, 46, 46, 44], level: 1, root: true });
   return { kind: 'oak', limbs: [...limbs, ...twigs], leaves };
 }
 
@@ -127,7 +132,8 @@ function birch(plan, i) {
   return { kind: 'birch', limbs: [...limbs, ...twigs], leaves };
 }
 
-export const trees = () => made('garden trees', () => [oak(), willow(), ...BIRCHES.map(birch)]);
+let grown = null;
+export const trees = () => (grown ??= [oak(), willow(), ...BIRCHES.map(birch)]);
 export { LAWN };
 
 // A round skin along a limb. `sides` corners a ring, `reach` skips points closer together than that.

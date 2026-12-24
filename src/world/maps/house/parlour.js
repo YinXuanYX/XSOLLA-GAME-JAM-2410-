@@ -132,8 +132,6 @@ export const PARLOUR_THINGS = [rug, sofas, table, hearth, drapes, parlourThings,
 export function terrace(k) {
   const z = PARLOUR.min[2], r = rng(21);
   k.firm(() => {
-    // The lawn, as far as the hedge.
-    k.use(M.RUG, { tint: [0.085, 0.150, 0.026], density: 12 }); k.face([-2700, GROUND - 1, z - 330], [1300, GROUND - 1, z - 330], [1300, GROUND - 1, z - 1500], [-2700, GROUND - 1, z - 1500]);
     k.use(M.STONE, { tint: [0.46, 0.43, 0.37], density: 5 }); k.box(-900, GROUND - 6, z - 333, 1220, 8, 12, { bevel: 1.2 });
   });
   // Pots of lavender and geraniums along the edge.
@@ -152,11 +150,4 @@ export function terrace(k) {
     k.use(M.RUG, { tint: [0.52, 0.36, 0.16], density: 3 }); const q = rng(3); for (let i = 0; i < 46; i++) k.ball(q.range(-25, 25), 94.6, q.range(-18, 18), q.range(0.7, 1.3), 6, { squash: 0.7 }); 
   }));
 }
-// What closes the garden off: hedges cut square, and behind them the painted trees.
-export function hedges(k) {
-  const z = PARLOUR.min[2] - 1500; k.use(M.RUG, { tint: [0.045, 0.105, 0.022], density: 14 });
-  const n = 60, line = (a, b, h, deep) => k.patch([[0, 0], [1, 0], [1, deep]].map(([y, o], j) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n, w = Math.sin(i * 1.7) * 7 + Math.sin(i * 0.61) * 9; return [a[0] + (b[0] - a[0]) * t, GROUND + y * (h + w * 0.8), a[1] + (b[1] - a[1]) * t - o + (j < 2 ? w : 0)]; })));
-  line([-2700, z], [1300, z], 150, 90);
-}
-
-export const GARDEN_THINGS = [terrace, hedges];
+export const GARDEN_THINGS = [terrace];

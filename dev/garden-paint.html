@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><title>Garden materials</title><style>body { margin: 0; background: #222; } canvas { display: block; }</style></head>
+  <body><script type="module">
+    // Bark and ground, two tiles by two, and the sheet of leaves below them.
+    import * as THREE from 'three';
+    import { SKIN, drawLeaves, drawSkins } from '../src/world/maps/house/garden/paint.js';
+    const n = Object.keys(SKIN).length, w = 1800, top = w / n, low = w / 2.6667, renderer = new THREE.WebGLRenderer({ preserveDrawingBuffer: true }); renderer.setSize(w, top + low); renderer.autoClear = false; document.body.append(renderer.domElement);
+    const t = performance.now(), stack = drawSkins(renderer, 1024), leaves = drawLeaves(renderer, 1024); renderer.getContext().finish(); console.warn(`drawn in ${(performance.now() - t).toFixed(0)} ms`);
+    const show = (y, h, fragmentShader, uniforms) => { renderer.setViewport(0, y, w, h); renderer.render(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms, depthTest: false, vertexShader: 'out vec2 v; void main() { v = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader })), new THREE.Camera()); };
+    renderer.setRenderTarget(null);
+    show(low, top, `precision highp sampler2DArray; uniform sampler2DArray t; in vec2 v; out vec4 o; void main() { float x = v.x * ${n}.0; vec4 c = texture(t, vec3(vec2(fract(x), v.y) * 1.4, floor(x))); o = vec4(pow(c.rgb * c.rgb * 2.0, vec3(1.0 / 2.2)), 1.0); }`, { t: { value: stack.texture } });
+    show(0, low, `uniform sampler2D t; in vec2 v; out vec4 o; void main() { vec4 c = texture(t, v); vec3 leaf = mix(vec3(0.07, 0.16, 0.03), vec3(0.24, 0.30, 0.05), c.g) * c.r * 1.6 + vec3(0.30, 0.34, 0.03) * c.b * 0.4; o = vec4(pow(mix(vec3(0.45, 0.6, 0.8), leaf, c.a), vec3(1.0 / 2.2)), 1.0); }`, { t: { value: leaves.texture } });
+    window.ready = true;
+  </script></body>
+</html>
