@@ -340,7 +340,7 @@ export class ChaseScene {
   draw(renderer, names) {
     const { here, eye, lite, camera, storm } = this;
     // On the way to the middle of a squall there is soon nothing left of the old place, unless you look back.
-    const gone = this.off < 0 && this.off > (lite ? -16 : -100) && camera.getWorldDirection(_d).dot(storm.uniforms.uAlong.value) > 0.3;
+    const gone = this.off < 0 && this.off > (lite ? -84 : -100) && camera.getWorldDirection(_d).dot(storm.uniforms.uAlong.value) > 0.3;
     if (here && !gone) this.#there(() => { for (const name of names) if (here.layers[name].visible) renderer.render(here.layers[name], eye); });
     if (here && lite && names.includes('fx')) renderer.render(lite.front, camera);
   }

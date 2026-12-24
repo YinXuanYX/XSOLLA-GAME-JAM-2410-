@@ -194,7 +194,8 @@ vec4 squall(vec3 dir, float sceneT, float jitter, out float mean) {
     float veil = (1.0 - exp(-slab * 0.17 * (0.55 + 0.9 * wisp))) * within;
     vec3 mist = mistOf(smoothstep(-30.0, 30.0, eye.z), wisp, wisp2);
     // The light of the world to come breaks through from ahead.
-    mist += (uLit[1] * 0.42 + uGlow[1] * 0.46) * pow(max(d.z, 0.0), 7.0) * smoothstep(-46.0, 6.0, eye.z) * (0.55 + 0.75 * wisp);
+    vec3 dawn = uLit[1] * 0.42 + uGlow[1] * 0.46;
+    mist += dawn / (1.0 + max(dawn.r, max(dawn.g, dawn.b))) * pow(max(d.z, 0.0), 7.0) * smoothstep(-46.0, 6.0, eye.z) * (0.55 + 0.75 * wisp);
     col = mix(col * alpha, mist, veil); alpha = 1.0 - (1.0 - alpha) * (1.0 - veil); col /= max(alpha, 0.001);
     at = min(at, max(at * (1.0 - veil), 1.0));
   }

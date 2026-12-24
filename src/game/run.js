@@ -17,9 +17,9 @@ const FLING = {
   perfect: { boost: 26, over: 23, flow: 0.24, hold: 2, charge: 1 },
 };
 const LEAP = { least: 80, reach: 12 };
-// A squall moves you sideways at `SOON` metres a second for each metre you are off, never faster than `SIDEWAYS`, and gets
-// there at the rate `FIRM`.
-const SQUALL_WIND = { SIDEWAYS: 70, SOON: 2.6, FIRM: 7 };
+// A squall blows at one speed. For each metre you are off its middle, `SOON` metres a second of it go into bringing you
+// there, `SIDEWAYS` at the most, and the rest into carrying you on. `FIRM` is how fast you give in to it.
+const SQUALL_WIND = { SIDEWAYS: 88, SOON: 2.6, FIRM: 7 };
 const restOf = (l) => (l.swing ? SWING.rest : 1.4);
 
 // A gate counts from its plane on, ring or no ring, once the route has come near it: some routes pass the same place twice.
@@ -111,7 +111,7 @@ export class Run {
     if (level.track.leaps.length) this.#leap();
     if (level.dials.length) this.#shortcut();
     this.farthest = Math.max(this.farthest, this.s);
-    if (level.endless) level.enter(this.s);
+    if (level.endless) level.enter(this.s, this.inCurrent?.squall !== undefined);
 
     if (flight.impact > 26) {
       this.emit('crash', { strength: flight.impact });
@@ -391,8 +391,8 @@ export class Run {
   #squall(c, off) {
     const { level, flight } = this, v = flight.velocity, way = level.track.tangent(this.s + 9, _dir), along = v.dot(way);
     off.addScaledVector(way, -off.dot(way));
-    const { SIDEWAYS, SOON, FIRM } = SQUALL_WIND;
-    this.field.copy(off).multiplyScalar(Math.min(SOON, SIDEWAYS / Math.max(off.length(), 0.01))).sub(v).addScaledVector(way, along).multiplyScalar(FIRM).addScaledVector(way, clamp(c.speed - along, 0, 20) * 6);
+    const { SIDEWAYS, SOON, FIRM } = SQUALL_WIND, far = Math.max(off.length(), 0.01), aside = Math.min(SOON * far, SIDEWAYS), on = Math.sqrt(c.speed ** 2 - aside ** 2);
+    this.field.copy(off).multiplyScalar(aside / far).sub(v).addScaledVector(way, along).multiplyScalar(FIRM).addScaledVector(way, clamp(on - along, -30, 20) * 6);
     this.field.y += FLIGHT.GRAVITY * flight.up;
     flight.overdrive = Math.max(flight.overdrive, c.speed - FLIGHT.CAP);
     return this.field;

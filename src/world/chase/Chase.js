@@ -48,9 +48,10 @@ export class Chase extends Level {
   // The next place only comes in sight in the middle of the squall.
   hidden(s, from) { return this.legAt(s) !== this.legAt(from); }
 
-  // Called with every step of a run.
-  enter(s) {
-    const leg = this.legAt(s), solid = Math.abs(this.squallAt(s)) < 0.2;
+  // Called with every step of a run. Nothing stands in your way while a squall has you: it brings you to its middle from
+  // wherever it caught you, and no rock may hold you there.
+  enter(s, caught = false) {
+    const leg = this.legAt(s), solid = !caught && Math.abs(this.squallAt(s)) < 0.2;
     if (leg === this.leg && solid === this.solid) return;
     this.leg = leg;
     this.solid = solid;

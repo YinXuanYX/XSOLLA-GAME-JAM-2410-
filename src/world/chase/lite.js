@@ -98,10 +98,10 @@ void main() {
 }`;
 const TUBE_FRAG = /* glsl */ `
 varying vec3 vT; varying float vFar;   // once round 0 to 1, metres along, metres from the middle
-uniform sampler2D tWall; uniform vec3 uClock, uSunCol, uHorizon, uLit[2], uShade[2], uGlow[2]; uniform vec4 uLook; uniform vec2 uVein; uniform float uShow;
+uniform sampler2D tWall; uniform vec3 uClock, uSunCol, uHorizon, uLit[2], uShade[2], uGlow[2]; uniform vec4 uLook; uniform vec2 uVein; uniform float uShow, uOff;
 void main() {
-  float z = vT.y, f = clamp((abs(z) - 108.0) / 128.0, 0.0, 1.0), wide = smoothstep(0.0, 0.5, f);
-  float spin = uLook.x * (uClock.x * 0.37 + z * 0.0068 - log(max(vT.z, 12.0) / 30.0)) * 0.15915494;
+  float z = vT.y, f = clamp((abs(z) - 108.0) / 128.0, 0.0, 1.0) * smoothstep(32.0, 33.0, vT.z), wide = smoothstep(0.0, 0.5, f);
+  float spin = uLook.x * (uClock.x * 0.37 + z * 0.0068 - log(max(vT.z, 5.0) / 30.0)) * 0.15915494;
   vec2 q = vec2(vT.x + spin, z / 113.6 - uClock.x * 0.035);
   vec3 s = texture2D(tWall, q).rgb, d = texture2D(tWall, q * vec2(3.0, 2.0) + vec2(0.0, 0.37)).rgb; float light = s.r * mix(1.0, 0.45, wide) + d.r * mix(0.25, 0.75, wide), big = mix(s.b, d.b, wide);
   float side = smoothstep(-90.0, 90.0, z), near = smoothstep(20.0, 210.0, abs(z)), arm = cos((vT.x + spin) * 6.2831853);
@@ -113,7 +113,13 @@ void main() {
   if (uLook.w > 0.6) { float h = z + (d.b - 0.5) * 40.0, hoop = (fract(h / 78.0 + uClock.x * 0.62) - 0.5) * 78.0; c += vec3(0.42, 0.60, 1.40) * (exp(-hoop * hoop / 5.0) * 1.7 + exp(-hoop * hoop / 160.0) * 0.16) * smoothstep(0.25, 0.6, d.r + s.r); }
   c = mix(c, uHorizon * 0.7, smoothstep(160.0, 700.0, vFar) * 0.45);
   float rim = f + ((big - 0.5) * 1.35 + (d.r - 0.4) * 0.5) * 0.62;
-  gl_FragColor = vec4(c, (1.0 - smoothstep(0.34, 0.92, rim)) * uShow);
+  // The end you cannot see out of yet is closed by mist, with the light of the world to come in it.
+  float lid = smoothstep(33.0, 30.0, vT.z), ahead = uOff * z;
+  vec3 dawn = lit * 0.42 + glow * 0.46;
+  c = mix(c, mix(mix(vec3(0.075, 0.086, 0.140), lit * 0.10 + glow * 0.34, 0.45), lit * 0.62 + glow * 0.12, uLook.y) * (0.45 + 0.9 * light) + dawn / (1.0 + max(dawn.r, max(dawn.g, dawn.b))) * exp(-vT.z * vT.z / 330.0) * smoothstep(-190.0, -30.0, uOff), smoothstep(34.0, 14.0, vT.z));
+  // The end you come out of tears open.
+  float torn = smoothstep(0.0, 8.0, uOff) * smoothstep(172.0, 118.0, uOff) * step(0.0, z) * smoothstep(0.50, 1.05, (z - 62.0) / 58.0 + (big - 0.5) * 1.5 + (light - 0.45) * 0.9);
+  gl_FragColor = vec4(c, (1.0 - smoothstep(0.34, 0.92, rim)) * mix(1.0 - torn, step(ahead, 0.0), lid) * uShow);
 }`;
 
 // A sheet of mist in front of you, but behind yourself, where the places change.
@@ -125,13 +131,15 @@ void main() {
   float side = smoothstep(-30.0, 30.0, uOff); vec3 lit = mix(uLit[0], uLit[1], side), glow = mix(uGlow[0], uGlow[1], side), dim = mix(vec3(0.075, 0.086, 0.140), lit * 0.10 + glow * 0.34, 0.45);
   vec3 c = mix(dim, lit * 0.62 + glow * 0.12, uLook.y) * (0.55 + 0.45 * w + 0.35 * w2) + glow * uLook.z * 0.4 * w + vec3(0.50, 0.62, 1.25) * uVein.y * 0.22;
   // The light of the world to come breaks through from ahead.
-  c += (uLit[1] * 0.42 + uGlow[1] * 0.46) * exp(-r * r * 1.6) * smoothstep(-46.0, 6.0, uOff) * (0.55 + 0.6 * w);
+  vec3 dawn = uLit[1] * 0.42 + uGlow[1] * 0.46;
+  c += dawn / (1.0 + max(dawn.r, max(dawn.g, dawn.b))) * exp(-r * r * 1.6) * smoothstep(-46.0, 6.0, uOff) * (0.55 + 0.6 * w);
   // Ahead of the middle you see it coming, past it you are out at once.
   float k = uOff < 0.0 ? smoothstep(-70.0, -14.0, uOff) : smoothstep(38.0, 6.0, uOff);
   gl_FragColor = vec4(c, clamp(k * (1.15 + 0.5 * (w - 0.5)), 0.0, 0.985) * uShow);
 }`;
 
-const ROUND = 40, RINGS = 44;
+// The lids that close the tube reach from its wall to its middle.
+const ROUND = 40, RINGS = 44, LID = [33, 28, 21, 13, 6, 0.4], LID_AT = 104;
 export class LiteStorm {
   constructor(storm) {
     const u = storm.uniforms, clear = { transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }, mesh = (geometry, vertexShader, fragmentShader, uniforms, order) => {
@@ -193,8 +201,8 @@ export class LiteStorm {
   // Lays the tube along the course.
   #bend(track, seam) {
     const { position, aTube } = this.tube.geometry.attributes;
-    for (let i = 0, k = 0; i <= RINGS; i++) {
-      const z = (i / RINGS - 0.5) * 2 * (SQUALL.half + 86), f = Math.min(1, Math.max(0, (Math.abs(z) - 108) / 128)), rho = 33 + 200 * f * f;
+    let k = 0;
+    const ring = (z, rho, along = z) => {
       track.at(seam + z, _c);
       track.tangent(seam + z, _t);
       _r.set(-_t.z, 0, _t.x).normalize();
@@ -203,9 +211,11 @@ export class LiteStorm {
         // Never quite round.
         const a = (j / ROUND) * Math.PI * 2, wide = rho * (1 + 0.055 * Math.sin(a * 3 + z * 0.045) + 0.04 * Math.sin(a * 5 - z * 0.083 + 2)), x = Math.cos(a) * wide, y = Math.sin(a) * wide;
         position.setXYZ(k, _c.x + _r.x * x + _u.x * y, _c.y + _r.y * x + _u.y * y, _c.z + _r.z * x + _u.z * y);
-        aTube.setXYZ(k, j / ROUND, z, rho);
+        aTube.setXYZ(k, j / ROUND, along, rho);
       }
-    }
+    };
+    for (const end of [-1, 1]) for (const rho of LID) ring(end * LID_AT, rho, end * (LID_AT + (LID[0] - rho) * 2));
+    for (let i = 0; i <= RINGS; i++) { const z = (i / RINGS - 0.5) * 2 * (SQUALL.half + 86), f = Math.min(1, Math.max(0, (Math.abs(z) - 108) / 128)); ring(z, 33 + 200 * f * f); }
     position.needsUpdate = aTube.needsUpdate = true;
   }
 
@@ -219,8 +229,11 @@ export class LiteStorm {
 const _c = new THREE.Vector3(), _t = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3();
 
 function tube() {
-  const n = (ROUND + 1) * (RINGS + 1), index = [], g = new THREE.BufferGeometry();
-  for (let i = 0; i < RINGS; i++) for (let j = 0; j < ROUND; j++) { const a = i * (ROUND + 1) + j, b = a + ROUND + 1; index.push(a, b, a + 1, b, b + 1, a + 1); }
+  const n = (ROUND + 1) * (RINGS + 1 + 2 * LID.length), index = [], g = new THREE.BufferGeometry(), skin = (first, rings) => { for (let i = first; i < first + rings; i++) for (let j = 0; j < ROUND; j++) { const a = i * (ROUND + 1) + j, b = a + ROUND + 1; index.push(a, b, a + 1, b, b + 1, a + 1); } };
+  // The lids come first, so the walls lie over them.
+  skin(0, LID.length - 1);
+  skin(LID.length, LID.length - 1);
+  skin(2 * LID.length, RINGS);
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
   g.setAttribute('aTube', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
   g.setIndex(index);
