@@ -1,7 +1,8 @@
 // Plays the race screens the way a person does and checks what they would see.
-// NO_HMR=1 npx vite --port 3118 --strictPort, then: node dev/race.check.mjs [keys] [chat] [touch] [hud] [tidy]
+// NO_HMR=1 npx vite --port 3118 --strictPort, then: node dev/race.check.mjs [keys] [chat] [touch] [hud] [ranked] [tidy]
 // No group means all of them. `tidy:desk` checks one screen size, so sizes can run side by side:
 // for size in desk 720p wide landscape portrait short small tablet tabletTall; do node dev/race.check.mjs tidy:$size & done; wait
+// CHROME_URL=http://127.0.0.1:9222 uses a browser that is running already. ONLY=ranked keeps `tidy` to the screens with that word.
 import puppeteer from 'puppeteer-core';
 import { existsSync } from 'node:fs';
 
@@ -10,21 +11,23 @@ const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Appli
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const DESK = [1600, 900], PHONES = { landscape: [844, 390], portrait: [390, 844], short: [667, 320], small: [360, 616], tablet: [1180, 820], tabletTall: [820, 1180] };
 const SIZES = { desk: [DESK, false], '720p': [[1280, 720], false], wide: [[2560, 1080], false], ...Object.fromEntries(Object.entries(PHONES).map(([name, size]) => [name, [size, true]])) };
-const GROUPS = ['keys', 'chat', 'tidy', 'touch', 'hud', ...Object.keys(SIZES).map((name) => `tidy:${name}`)], unknown = groups.filter((name) => !GROUPS.includes(name));
+const GROUPS = ['keys', 'chat', 'tidy', 'touch', 'hud', 'ranked', ...Object.keys(SIZES).map((name) => `tidy:${name}`)], unknown = groups.filter((name) => !GROUPS.includes(name));
 if (unknown.length) { console.log(`no group ${unknown.join(', ')}. There are ${GROUPS.join(', ')}`); process.exit(2); }
 
 let passes = 0, failures = 0;
 const check = (name, ok, detail) => { if (ok) passes++; else { failures++; console.log(`FAIL ${name}${detail === undefined ? '' : ` ${JSON.stringify(detail)}`}`); } };
 
-const browser = await puppeteer.launch({ executablePath: chrome, headless: 'new', args: ['--mute-audio'] });
+const borrowed = process.env.CHROME_URL, browser = borrowed ? await puppeteer.connect({ browserURL: borrowed }) : await puppeteer.launch({ executablePath: chrome, headless: 'new', args: ['--mute-audio'] });
 const page = await browser.newPage(), cdp = await page.createCDPSession();
 page.on('pageerror', (e) => check(`no page errors`, false, e.message));
 
+// `query` belongs to dev/race.html, or with `ranked:` in front to dev/ranked.html.
 async function open(query, [width, height] = DESK, touch = false) {
+  const [where, options] = query.startsWith('ranked:') ? ['ranked', query.slice(7)] : ['race', query];
   await page.setViewport({ width, height, deviceScaleFactor: 1, isMobile: touch, hasTouch: touch });
   const insets = !touch ? {} : width === 844 ? { left: 47, right: 47, bottom: 21, top: 0 } : height === 844 ? { left: 0, right: 0, bottom: 34, top: 47 } : {};
   await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets });
-  await page.goto(`${base}/dev/race.html?${query}${touch ? '&input=touch' : ''}`, { waitUntil: 'load' });
+  await page.goto(`${base}/dev/${where}.html?${options}${touch ? '&input=touch' : ''}`, { waitUntil: 'load' });
   await page.evaluate(() => document.fonts.ready);
   await wait(450);
   return insets;
@@ -47,8 +50,8 @@ const tap = async (selector) => {
 };
 
 // Walks everywhere the arrow keys lead from here and returns the buttons on screen they never get to.
-const unreached = () => page.evaluate(() => {
-  const act = (n) => [n.dataset.act ?? n.name, n.dataset.map ?? n.dataset.bots ?? n.dataset.emote ?? ''].join(' ').trim(), seen = new Set([document.activeElement]), lost = [];
+const unreached = (inside = '.lobby') => page.evaluate((inside) => {
+  const act = (n) => [n.dataset.act ?? n.name, n.dataset.map ?? (n.dataset.rule && `${n.dataset.rule} ${n.dataset.level}`) ?? n.dataset.emote ?? ''].join(' ').trim(), seen = new Set([document.activeElement]), lost = [];
   for (const from of seen) for (const code of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) {
     from.focus();
     from.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true }));
@@ -56,20 +59,20 @@ const unreached = () => page.evaluate(() => {
     if (!now.checkVisibility({ visibilityProperty: true }) || !now.closest('.is-focus')) lost.push(`${code} from ${act(from)}`);
     else seen.add(now);
   }
-  const all = [...document.querySelectorAll('.lobby button, .chat :is(button, input)')].filter((n) => n.checkVisibility({ visibilityProperty: true }) && n.getClientRects().length && !n.closest('.chat-log'));
-  return { count: all.length, lost, missed: all.filter((n) => !seen.has(n)).map(act) };
-});
+  const all = [...document.querySelectorAll(`${inside} :is(button, input), .chat :is(button, input)`)].filter((n) => n.checkVisibility({ visibilityProperty: true }) && n.getClientRects().length && !n.closest('.chat-log'));
+  return { count: all.length, lost, missed: all.filter((n) => !seen.has(n) && !n.disabled).map(act) };
+}, inside);
 
 async function keys() {
   await open('screen=title');
   const menu = await page.evaluate(() => [...document.querySelectorAll('.menu .main')].filter((n) => n.checkVisibility({ visibilityProperty: true })).map((n) => [n.querySelector('.main-name').textContent, Boolean(n.querySelector('.main-soon'))]));
-  check('the title has five entries and says which are not ready', JSON.stringify(menu) === JSON.stringify([['Play', false], ['Ranked', true], ['Custom lobby', false], ['Profile', false], ['Shop', true]]), menu);
+  check('the title has five entries and says which are not ready', JSON.stringify(menu) === JSON.stringify([['Play', false], ['Ranked', false], ['Custom lobby', false], ['Profile', false], ['Shop', true]]), menu);
   const entry = () => page.evaluate(() => document.activeElement.querySelector?.('.main-name')?.textContent), view = () => page.evaluate(() => document.querySelector('.menu').dataset.view);
   check('Play has the focus', await entry() === 'Play');
   await page.mouse.click(DESK[0] * 0.62, DESK[1] * 0.45);
   await press('KeyR');
   check('a click on the sky or R goes nowhere', await view() === 'title' && !(await seen('.race-home')) && !(await seen('.course')) && (await page.evaluate(() => preview.log.length)) === 0);
-  for (const [key, name] of [['Digit2', 'Ranked'], ['Digit5', 'Shop']]) {
+  for (const [key, name] of [['Digit5', 'Shop']]) {
     await press(key);
     const line = await text('.main-line');
     check(`${key} goes to ${name}, which stays on the title and says why`, await entry() === name && await view() === 'title' && await screen() === 'menu' && await seen('.main-line') && /still being built/.test(line), { entry: await entry(), line });
@@ -84,6 +87,8 @@ async function keys() {
   const walked = [await entry()];
   for (let i = 0; i < 4; i++) { await press('ArrowDown'); walked.push(await entry()); }
   check('arrows walk the entries in order', walked.join() === 'Play,Ranked,Custom lobby,Profile,Shop', walked);
+  await press('Digit2');
+  check('2 asks for Ranked', (await reports('ranked')).length === 1 && await entry() === 'Ranked');
   await press('Digit3');
   check('3 opens the custom lobby', await seen('.race-home') && (await reports('open')).length === 1);
   check('Create has the focus', (await focused()).act === 'race-create' && (await focused()).marked);
@@ -189,7 +194,10 @@ async function keys() {
   check('the host has one button, and it starts the race', now.buttons.join() === 'Start race' && now.says === 'Waiting for Juno', now);
   walk = await unreached();
   check('arrows reach every button the host has', walk.count > 16 && !walk.missed.length && !walk.lost.length, walk);
-  await page.evaluate(() => { document.querySelector('[data-bots="hard"]').focus(); preview.room.host = 1; preview.send(); });
+  await page.evaluate(() => { for (const at of ['items', 'assist', 'items']) document.querySelector(`[data-rule="${at}"] [aria-checked="false"]`).click(); });
+  const allowed = await reports('allow');
+  check('the host switches power-ups and aim assist', JSON.stringify(allowed) === JSON.stringify([{ what: 'items', on: false }, { what: 'assist', on: false }, { what: 'items', on: true }]), allowed);
+  await page.evaluate(() => { document.querySelector('[data-rule="bots"] [data-level="hard"]').focus(); preview.room.host = 1; preview.send(); });
   await wait(60);
   check('losing the host seat does not lose the focus', (await focused()).shown && (await focused()).marked, await focused());
   check('and the button turns into the one of a guest', (await lobby()).buttons.join() === 'Ready up');
@@ -268,15 +276,16 @@ async function keys() {
 
 // Every visible word sits inside the safe area and clear of all others, and every button takes a finger.
 const audit = (insets, touch) => page.evaluate(({ left = 0, right = 0, top = 0, bottom = 0 }, touch) => {
-  const bad = [], leaves = [], root = document.querySelector('.soar-ui'), shown = (n) => n.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  // An open sheet lies over the rest, so only the sheet counts.
+  const bad = [], leaves = [], ui = document.querySelector('.soar-ui'), root = ui.querySelector('.sheet.on') ?? ui, shown = (n) => n.checkVisibility({ visibilityProperty: true, opacityProperty: true });
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) {
     const text = walk.currentNode.textContent.trim(), node = walk.currentNode.parentElement;
-    if (!text || !shown(node) || node.closest('.veil, svg, .plates, .runners, .scraps, .lock, .tr-place')) continue;
+    if (!text || !shown(node) || node.closest('.veil, svg, .plates, .runners, .scraps, .lock, .tr-place, .flag-emote')) continue;
     const range = document.createRange();
     range.selectNodeContents(walk.currentNode);
-    // Lines that scrolled out of the chat are not on screen.
-    const log = node.closest('.chat-log')?.getBoundingClientRect();
+    // Lines that scrolled out of the chat or of a list are not on screen.
+    const log = node.closest('.chat-log, .board-list, .how-in')?.getBoundingClientRect();
     const clip = node.getBoundingClientRect(), clips = getComputedStyle(node).overflow !== 'visible';
     for (const r of range.getClientRects()) {
       if (r.width < 1 || (log && (r.bottom > log.bottom + 1 || r.top < log.top - 1))) continue;
@@ -287,7 +296,7 @@ const audit = (insets, touch) => page.evaluate(({ left = 0, right = 0, top = 0, 
     }
   }
   // On a small screen the open chat is a sheet over the rest. That only counts where it is solid and on top everywhere.
-  const chat = root.querySelector('.chat'), at = chat.getBoundingClientRect(), spots = [0.02, 0.25, 0.5, 0.75, 0.98];
+  const chat = ui.querySelector('.chat'), at = chat.getBoundingClientRect(), spots = [0.02, 0.25, 0.5, 0.75, 0.98];
   const sheet = shown(chat) && /^rgb\(/.test(getComputedStyle(chat).backgroundColor) && spots.every((x) => spots.every((y) => chat.contains(document.elementFromPoint(at.x + at.width * x, at.y + at.height * y))));
   leaves.forEach((a, i) => leaves.slice(i + 1).forEach((b) => {
     if (a.node === b.node || (sheet && chat.contains(a.node) !== chat.contains(b.node))) return;
@@ -316,11 +325,17 @@ async function tidy() {
     title: 'screen=title', home: 'screen=home&code=KIT', 'home error': 'screen=home&error',
     lobby: 'screen=lobby&private&host&hold', 'lobby untimed': 'screen=lobby&private&host&solo&players=2', 'lobby as a guest': 'screen=lobby&private&solo&hold', 'lobby open': 'screen=lobby&hold', 'lobby long names': 'screen=lobby&long&private&hold',
     'lobby chat': 'screen=lobby&private&host&hold&chat=8&talk', load: 'screen=load&hold', 'load chat': 'screen=load&hold&chat=8&talk', won: 'screen=draw&at=2&hold', results: 'screen=results&at=2.4&hold', cup: 'screen=cup&hold', pause: 'screen=pause', watch: 'screen=race&at=30&watch&empty', race: 'screen=race&at=30', 'race chat': 'screen=race&at=30&chat=8&talk',
+    'ranked gate': 'ranked:screen=gate&code=KITE', 'ranked solo': 'ranked:screen=solo', 'ranked solo unplaced': 'ranked:screen=solo&fresh', 'ranked solo held': 'ranked:screen=solo&held&rest&long', 'ranked solo searching': 'ranked:screen=solo&queue=7&hold',
+    'ranked team alone': 'ranked:screen=team&with=0', 'ranked team': 'ranked:screen=team&with=1', 'ranked team searching': 'ranked:screen=team&queue=7&hold&long', 'ranked team guest': 'ranked:screen=team&guest&closed&error',
+    'ranked found solo': 'ranked:screen=found&at=3&hold&long', 'ranked found team': 'ranked:screen=found&mode=team&at=3&hold&long', 'ranked load': 'ranked:screen=load&mode=team&hold', 'ranked race': 'ranked:screen=race&mode=team',
+    'ranked verdict solo': 'ranked:screen=verdict&at=9&hold&long&elo=1205&xp=1100', 'ranked verdict team': 'ranked:screen=verdict&mode=team&at=9&hold&long', 'ranked verdict lost': 'ranked:screen=verdict&mode=team&at=9&hold&lost&held&place=5', 'ranked verdict placing': 'ranked:screen=verdict&at=9&hold&placing=3',
+    'ranked ladder': 'ranked:screen=solo&sheet=ladder&rows=40&mine=12', 'ranked ladder long names': 'ranked:screen=team&sheet=ladder&rows=100&mine=400&elo=2410&long', 'ranked ladder unplaced': 'ranked:screen=solo&sheet=ladder&fresh', 'ranked races': 'ranked:screen=solo&sheet=races&long', 'ranked guide': 'ranked:screen=solo&sheet=guide', 'ranked guide unplaced': 'ranked:screen=team&fresh&sheet=guide',
   };
+  for (const name of Object.keys(looks)) if (process.env.ONLY && !name.includes(process.env.ONLY)) delete looks[name];
   const picked = wants('tidy') ? Object.keys(SIZES) : Object.keys(SIZES).filter((name) => groups.includes(`tidy:${name}`));
   for (const where of picked) for (const [name, query] of Object.entries(looks)) {
     const [size, touch] = SIZES[where], insets = await open(query, size, touch);
-    if (['results', 'cup'].includes(name)) await wait(1500);
+    if (['results', 'cup'].includes(name) || /found|verdict/.test(name)) await wait(1500);
     await settle();
     const bad = await audit(insets, touch);
     check(`${name} is tidy on ${where}`, !bad.length, bad.slice(0, 6));
@@ -340,6 +355,14 @@ async function touch() {
     check(`the item button is there on ${where}`, boxes.names.includes('item'));
     await tap('.touch [data-control="item"]');
     check(`it reports a press on ${where}`, (await reports('press')).includes('item'));
+    await open('screen=race&at=30&bare', size, true);
+    check(`without power-ups there is no item button on ${where}`, !(await seen('.touch [data-control="item"]')) && await seen('.touch [data-control="burst"]'));
+    await open('screen=lobby&private&host&hold', size, true);
+    for (const on of [false, true]) {
+      await tap(where.startsWith('tablet') ? '.rule[data-rule="assist"] [aria-checked="false"]' : '.rule[data-rule="assist"] [aria-checked="true"]');
+      check(`a tap turns aim assist ${on ? 'on' : 'off'} on ${where}`, (await reports('allow')).at(-1)?.on === on && await text('.rule[data-rule="assist"] b') === (on ? 'On' : 'Off') || where.startsWith('tablet') && (await reports('allow')).at(-1)?.on === on, await reports('allow'));
+    }
+    await open('screen=race&at=30', size, true);
     await tap('.touch [data-control="restart"]');
     check(`the emote button opens the tray on ${where}`, await seen('.tray') && !(await reports('press')).includes('restart'));
     const tray = await page.evaluate(() => [...document.querySelectorAll('.tray button')].every((b) => { const r = b.getBoundingClientRect(); return r.width >= 44 && r.height >= 44 && r.left >= 0 && r.right <= innerWidth; }));
@@ -639,8 +662,156 @@ async function hud() {
   await page.emulateMediaFeatures([]);
 }
 
+async function ranked() {
+  const go = () => page.evaluate(() => { const n = document.querySelector('.ranked-go'); return { says: n.lastElementChild.textContent, off: n.getAttribute('aria-disabled') === 'true', under: document.querySelector('.ranked-says').textContent }; });
+  await open('ranked:screen=gate');
+  check('the gate offers to sign in and has the focus there', await seen('.gate .google') && (await focused()).act === 'sign-in' && (await focused()).marked, await focused());
+  check('it hangs up the banner of the guest', /Swift Heron/.test(await text('.gate-flag')) && await seen('.gate-flag .flag-art') && !(await seen('.stand .flag')));
+  await press('Enter');
+  check('Enter signs in for Ranked', (await reports('ranked-sign-in')).length === 1);
+  await page.evaluate(() => preview.send());
+  await wait(100);
+  check('after signing in the lobby takes its place, with the focus on Find match', !(await seen('.gate')) && await seen('.stand .flag') && (await focused()).act === 'ranked-go' && (await focused()).marked, await focused());
+  for (const [as, words] of [['none', /no accounts/], ['google', /did not work/], ['lost', /No connection/], ['asking', /One moment/]]) {
+    await open(`ranked:screen=gate&as=${as}`);
+    check(`the gate has words for ${as}`, words.test(await text('.gate-line')) && await seen('.gate .google') === (as === 'google'), await text('.gate-line'));
+  }
+  await press('Escape');
+  check('Esc goes back to the title', (await reports('close')).length === 1 && await screen() === 'menu');
+
+  await open('ranked:screen=solo');
+  check('a solo pilot hangs alone, with nobody to invite or to talk to', await page.evaluate(() => document.querySelectorAll('.stand .flag').length === 1 && !document.querySelector('.flag-slot')) && !(await seen('.wing-party')) && !(await seen('.chat')));
+  check('the wings say rank, rating and the last races', /Silver II/.test(await text('.wing-me')) && /1168/.test(await text('.wing-me')) && /57 to Silver III/.test(await text('.wing-next')) && (await page.evaluate(() => document.querySelectorAll('.races li').length)) === 5);
+  let walk = await unreached('.ranked');
+  check('arrows reach every button of a solo pilot', walk.count > 6 && !walk.missed.length && !walk.lost.length, walk);
+  await page.evaluate(() => document.querySelector('.ranked-go').focus());
+  await press('KeyR');
+  check('R begins the search', (await reports('ready'))[0]?.on === true && (await go()).says === 'In queue' && await seen('.seek') && /0:0\d/.test(await text('.seek-time')) && /1 of 6 pilots, within 150 points/.test(await text('.seek-more')), await go());
+  await press('Escape');
+  check('Esc calls it off and stays in the lobby', (await reports('ready'))[1]?.on === false && await screen() === 'ranked' && (await go()).says === 'Find match');
+  await wait(600);
+  check('and the clock is gone', !(await seen('.seek')));
+  await press('Escape');
+  check('Esc again goes back to the title at once', (await reports('close')).length === 1 && await screen() === 'menu');
+  await open('ranked:screen=solo&rest');
+  await press('KeyR');
+  check('after leaving a race the search has to wait, and it says for how long', (await reports('ready')).length === 0 && (await go()).off && /search again in 0:4\d/.test((await go()).under), await go());
+  await open('ranked:screen=solo&held');
+  check('a shield says that it holds', /holds until you lose points again/.test(await text('.wing-next')));
+
+  const tab = () => text('.ladder [aria-selected="true"]');
+  await open('ranked:screen=solo&rows=30&mine=12');
+  await press('KeyL');
+  await wait(150);
+  check('L opens the leaderboard of the mode, with the pilot marked', await seen('.sheet.ladder.on') && await tab() === 'Solo' && await text('.ladder-head small') === '30 pilots' && /Swift Heron/.test(await text('.ladder .is-me')) && /1168/.test(await text('.ladder .is-me')), await text('.ladder-head'));
+  await press('ArrowRight');
+  await wait(400);
+  check('an arrow turns to the other mode', await tab() === 'Team 3v3' && await page.evaluate(() => preview.account.calls.filter(([what]) => what === 'ladder').map(([, mode]) => mode).join()) === 'solo,team');
+  await press('ArrowRight');
+  await wait(400);
+  check('and to your own races', await tab() === 'Your races' && await page.evaluate(() => document.querySelectorAll('.flights > li').length) === 8 && /Won|Lost/.test(await text('.flights')));
+  await page.evaluate(() => document.querySelector('.flights .flight').focus());
+  await press('Enter');
+  check('a race opens to show all six, and only as text', await page.evaluate(() => document.querySelectorAll('.field-of li').length) === 6 && /Someone who left Soar/.test(await text('.field-of')));
+  await press('Escape');
+  await wait(300);
+  check('Esc closes the sheet and stays in the lobby, with the focus back where it was', !(await seen('.sheet.ladder.on')) && await screen() === 'ranked' && (await focused()).act === 'ranked-ladder' && (await reports('close')).length === 0, await focused());
+  await page.click('[data-act="ranked-races"]');
+  await wait(200);
+  check('the wing leads straight to your races', await tab() === 'Your races');
+  await press('Escape');
+  await wait(300);
+  await page.click('[data-act="ranked-guide"]');
+  await wait(200);
+  check('how it works shows every tier and where the pilot stands', await page.evaluate(() => document.querySelectorAll('.rung').length) === 9 && /Silver II/.test(await text('.rung.is-me')) && /57 points to Silver III/.test(await text('.rung.is-me')), await text('.rung.is-me'));
+  await press('KeyR');
+  await press('Escape');
+  check('a key in a sheet does nothing in the lobby behind it', (await reports('ready')).length === 0 && !(await seen('.sheet.how.on')));
+
+  await open('ranked:screen=team&with=0&closed');
+  check('a team lobby has two free places beside the leader', await page.evaluate(() => [...document.querySelector('.stand').children].map((n) => n.classList.contains('flag')).join()) === 'false,true,false');
+  await page.click('.flag-slot');
+  await wait(80);
+  check('a plus opens a closed party before it hands out the invite', (await reports('door'))[0]?.on === true && /KITE/.test(await text('.flag-slot')));
+  await page.click('.door-switch');
+  check('the door shuts again', (await reports('door'))[1]?.on === false && /Closed party/.test(await text('.door-switch')));
+  await page.click('[name="party"]');
+  await page.keyboard.type('zzzz');
+  await wait(80);
+  check('four letters join a friend, and a wrong code says so', (await reports('party-join'))[0]?.code === 'ZZZZ' && /ZZZZ/.test((await go()).under), await go());
+  await page.evaluate(() => { const input = document.querySelector('[name="party"]'), data = new DataTransfer(); data.setData('text', 'https://soar.example/?party=KITE'); input.focus(); input.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); });
+  check('a pasted invite link joins its party', (await reports('party-join')).at(-1).code === 'KITE');
+  await page.click('.modes [data-mode="solo"]');
+  check('the mode is a press away', (await reports('mode'))[0]?.mode === 'solo' && !(await seen('.flag-slot')));
+
+  await open('ranked:screen=team');
+  check('the leader hangs in the middle with a crown, the others beside them', await page.evaluate(() => [...document.querySelectorAll('.stand .flag')].map((n) => `${n.querySelector('.flag-name').textContent.trim()}${n.classList.contains('is-lead') ? '*' : ''}`).join()) === 'Mika,Swift Heron*,Juno');
+  check('ready and not ready are words', /Ready/.test(await text('.stand > :nth-child(1) .flag-state')) && /Not ready/.test(await text('.stand > :nth-child(3) .flag-state')));
+  check('it waits for whoever is not ready', (await go()).under === 'Waiting for Juno', await go());
+  check('company has a chat, and solo is out of reach', await seen('.chat') && await page.evaluate(() => document.querySelector('.modes [data-mode="solo"]').disabled));
+  walk = await unreached('.ranked');
+  check('arrows reach every button of a leader', walk.count > 9 && !walk.missed.length && !walk.lost.length, walk);
+  await page.evaluate(() => document.querySelector('.flag-kick[data-id="3"]').click());
+  await wait(80);
+  check('the leader can take somebody out', (await reports('kick'))[0]?.id === 3 && await page.evaluate(() => document.querySelectorAll('.stand .flag').length) === 2 && /Juno left/.test(await text('.chat-log')));
+  await press('Digit2');
+  check('an emote pops up on a banner', (await reports('emote'))[0]?.index === 1 && await page.evaluate(() => document.querySelector('.is-me .flag-emote').textContent.length > 0));
+  await press('KeyT');
+  await page.keyboard.type('r1 go');
+  await press('Enter', 'Escape');
+  check('what is typed in the chat is only text', (await reports('chat'))[0]?.text === 'r1 go' && (await reports('ready')).length === 0 && (await reports('emote')).length === 1);
+  await press('Escape');
+  check('leaving a party asks first', (await reports('close')).length === 0 && /again/.test(await text('.ranked-back')), await text('.ranked-back'));
+  await press('Escape');
+  check('and then leaves', (await reports('close')).length === 1 && await screen() === 'menu');
+  await open('ranked:screen=team&guest');
+  check('a guest cannot change the mode, the door or the crew', await page.evaluate(() => document.querySelector('.door-switch').disabled && !document.querySelector('.flag-kick') && document.querySelector('.modes [data-mode="solo"]').disabled) && (await go()).says === 'Ready up', await go());
+  await page.evaluate(() => { preview.members[0].name = '<img src=x onerror=window.hacked=1>'; preview.send(); });
+  await wait(200);
+  check('a name on a banner is only text', await page.evaluate(() => !window.hacked && !document.querySelector('.stand img') && document.querySelector('.stand').textContent.includes('<img')));
+
+  await open('ranked:screen=found&mode=team&at=2');
+  check('match found shows both sides, the map and which side is mine', await page.evaluate(() => [...document.querySelectorAll('.faceoff-side')].map((n) => n.querySelectorAll('.flag').length).join()) === '3,3' && /Solar.*Your side/s.test(await text('.faceoff-side.is-solar')) && /Neon Meridian/.test(await text('.faceoff-map')));
+  check('AI is marked', (await page.evaluate(() => [...document.querySelectorAll('.faceoff .flag-level b')].filter((n) => n.textContent === 'AI').length)) === 3);
+  await open('ranked:screen=found&at=2');
+  check('alone there is one row of six', await page.evaluate(() => document.querySelectorAll('.faceoff .flag').length === 6 && !document.querySelector('.faceoff-side')));
+
+  await open('ranked:screen=race&mode=team');
+  await wait(100);
+  check('a team race shows both scores beside the clock', (await text('.score .is-solar b')) === '20' && (await text('.score .is-lunar b')) === '11' && await page.evaluate(() => document.querySelector('.score .is-solar').matches('.is-lead.is-mine')), await text('.score'));
+  check('a teammate has the mark of the side on the plate', await page.evaluate(() => [...document.querySelectorAll('.plate')].filter((n) => n.classList.contains('is-mate')).length === 2 && document.querySelectorAll('.plate .team-mark').length === 2));
+  await open('ranked:screen=race');
+  check('alone there is no score', !(await seen('.score')));
+
+  await open('ranked:screen=verdict&elo=1205&delta=24&at=0');
+  await wait(300);
+  check('the verdict begins with the rating from before', await text('.rise-elo b') === '1205' && await text('.rise-rank') === 'Silver II', await text('.rise-elo'));
+  await wait(6200);
+  check('it climbs, crosses the line and says so', await text('.rise-elo b') === '1229' && await text('.rise-rank') === 'Silver III' && await text('.rise-word') === 'Rank up' && /71 to Gold I/.test(await text('.rise-next')), await text('.verdict-rank'));
+  check('with a sound for it', (await reports('cue')).some((c) => c.name === 'up'));
+  await press('KeyR');
+  check('R queues again', (await reports('again')).length === 1);
+  await press('Escape');
+  check('Esc goes back to the lobby', (await reports('leave')).length === 1);
+  await open('ranked:screen=verdict&mode=team&at=9&lost');
+  check('a lost team race says so, and shows the score', await text('.verdict-big') === 'Defeat' && /20.*10/s.test(await text('.verdict-score')) && /\u221218/.test(await text('.rise-elo')), await text('.verdict-score'));
+  await open('ranked:screen=verdict&at=9&placing=1');
+  check('a placement race hides the number and counts down', !(await text('.rise-elo b')) && /2 more races until you have a rank/.test(await text('.rise-next')), await text('.verdict-rank'));
+  await open('ranked:screen=verdict&at=0&placing=3');
+  await wait(6400);
+  check('the third one places you', await text('.rise-word') === 'You are placed' && /Silver I/.test(await text('.rise-rank')), await text('.verdict-rank'));
+  await open('ranked:screen=verdict&at=9&unsaved');
+  check('a rating that could not be saved is said out loud', /could not be saved/.test(await text('.rise-next')));
+
+  await open('ranked:screen=team&with=1', PHONES.portrait, true);
+  await tap('.ranked-go');
+  check('a tap gets ready', (await reports('ready'))[0]?.on === true);
+  await tap('.flag-kick');
+  check('a tap takes somebody out', (await reports('kick'))[0]?.id === 1);
+}
+
 try {
-  for (const group of [keys, chat, tidy, touch, hud]) if (wants(group.name) || (group === tidy && groups.some((name) => name.startsWith('tidy:')))) await group();
-} catch (e) { check('ran to the end', false, e.message); } finally { await browser.close(); }
+  for (const group of [keys, chat, tidy, touch, hud, ranked]) if (wants(group.name) || (group === tidy && groups.some((name) => name.startsWith('tidy:')))) await group();
+} catch (e) { check('ran to the end', false, e.message); } finally { if (borrowed) { await page.close(); await browser.disconnect(); } else await browser.close(); }
 console.log(`${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);

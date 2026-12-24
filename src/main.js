@@ -605,7 +605,7 @@ function react(e) {
       break;
     case 'slingshot': if (live) { audio.slingshot(); chase.kick = 1; chase.shake(0.2 + e.power * 0.3); ui.toast(e.power > 0.8 ? 'Full slingshot' : 'Slingshot', 'near'); } effects.ring(p, WHITE, 9 + e.power * 7, 0.4); break;
     case 'pad': {
-      const { fire, kind } = e.pad, hard = fire ? 0.45 + clamp((e.fall ?? 0) / 70, 0, 1) * 0.55 : 0.35;
+      const { fire, kind } = e.pad, wet = kind === 'pond' || kind === 'sprinkler', hard = fire ? 0.45 + clamp((e.fall ?? 0) / 70, 0, 1) * 0.55 : 0.35;
       if (live) {
         audio.pad(kind, e.pad.note);
         if (kind === 'heart') { audio.thunder(0, 60); audio.launch(); }
@@ -615,7 +615,7 @@ function react(e) {
       }
       state.burst = 1;
       if (kind !== 'veil') effects.ring(p, fire ? EMBER : WHITE, fire ? 24 : 14, 0.5);
-      effects.spray(p, fire ? EMBER : WHITE, { count: fire ? 60 : 36, speed: fire ? 30 : 22, size: fire ? 0.26 : 0.18, life: fire ? 0.9 : 0.6, gravity: fire ? 9 : 0, carry: _v.copy(v).multiplyScalar(0.8) });
+      effects.spray(p, fire ? EMBER : WHITE, { count: fire || wet ? 60 : 36, speed: fire ? 30 : 22, size: fire ? 0.26 : 0.18, life: fire || wet ? 0.9 : 0.6, gravity: fire ? 9 : wet ? 34 : 0, normal: wet ? _up : null, carry: _v.copy(v).multiplyScalar(0.8) });
       break;
     }
     case 'zip': if (live) { audio.zip(e.side); chase.kick = Math.min(1, chase.kick + 0.5); ui.toast('On the string', 'flow'); } break;
@@ -833,7 +833,7 @@ function frame(dt) {
   state.time += dt;
   if (state.mode === 'playing' && ui.input === 'touch' && !state.pilot && state.run.state !== 'dead' && !state.overlay) {
     chaseEye();
-    assist(chase, state.run, input.eye, dt, save.settings.touchAssist, calm);
+    assist(chase, state.run, input.eye, dt, race.assist(save.settings.touchAssist), calm);
   }
   if (state.mode === 'playing' && !state.pilot && !state.overlay) lookAlong(dt);
   const flown = race.before(dt);
@@ -902,11 +902,11 @@ function frame(dt) {
   if (state.mode === 'playing') { hints(); updateHud(dt); }
   audio.update(dt, {
     arenaDistance: live && run.clash ? camera.position.distanceTo(run.clash.center) : Infinity,
-    speed: state.mode === 'menu' ? 12 : speed, flow: run.flow, left: live && flight.hooks.left.active, right: live && flight.hooks.right.active, altitude: drawn.y - SEA_Y,
+    speed: state.mode === 'menu' ? 12 : speed, flow: run.flow, left: live && flight.hooks.left.active, right: live && flight.hooks.right.active, altitude: drawn.y - SEA_Y, outside: state.view?.decor?.outside,
     state: state.mode === 'menu' ? 'menu' : state.mode === 'paused' ? 'paused' : state.mode === 'results' || state.mode === 'finishing' ? 'finished' : run.state === 'dead' ? 'dead' : run.state === 'ready' || run.state === 'grid' ? 'ready' : 'running',
   });
 }
-const _zero = new THREE.Vector3(), _dir = new THREE.Vector3();
+const _zero = new THREE.Vector3(), _dir = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 
 function weather(dt) {
   lightning.update(dt);
@@ -1127,7 +1127,7 @@ function bench(id = 1, from = 200, n = 90) {
 }
 
 const race = new RaceMode({
-  profile, state, ui, audio, chase, effects, avatar, camera, scene, pipeline, drawn, ready, load, stage, takeOver,
+  profile, account, state, ui, audio, chase, effects, avatar, camera, scene, pipeline, drawn, ready, load, stage, takeOver,
   // `?auto=0.8` lets a bot fly the local racer too. The race tests use it.
   run(run) {
     state.run = run;
@@ -1203,9 +1203,10 @@ applySettings();
 if (params.has('course')) await play(startCourse);
 else menu();
 if (params.has('room')) race.enter(params.get('room'));
+if (params.has('party')) race.rank(params.get('party'));
 if (params.has('open')) {
   // Back from Google in this tab. The account has read `signin` by now, so a reload starts clean.
-  ui.visit(params.get('open'));
+  if (params.get('open') === 'ranked') race.rank(); else ui.visit(params.get('open'));
   const url = new URL(location.href);
   for (const key of ['open', 'signin']) url.searchParams.delete(key);
   history.replaceState(null, '', url);

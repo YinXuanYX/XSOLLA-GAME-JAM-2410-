@@ -30,9 +30,10 @@ export function originAllowed(req, origins) {
   } catch { return false; }
 }
 
-// Adds the race server to an http server. `now`, `phases`, `limits` and `levels` are there for tests.
-export function attachRace(httpServer, { path = PATH, log = console.log, origins = process.env.RACE_ORIGINS ?? '', levels = new Levels({ log }), now, phases, limits } = {}) {
-  const hub = new Hub({ levels, log, now, phases, limits });
+// Adds the race server to an http server. `accounts` knows who a signed-in player is and keeps the ratings, and without it
+// there is no Ranked. `now`, `phases`, `limits` and `levels` are there for tests.
+export function attachRace(httpServer, { path = PATH, log = console.log, origins = process.env.RACE_ORIGINS ?? '', accounts = null, levels = new Levels({ log }), now, phases, limits } = {}) {
+  const hub = new Hub({ levels, log, now, phases, limits, store: accounts?.store ?? null });
   const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false, clientTracking: false, maxPayload: MAX_BYTES });
   const beats = new Map();
 
@@ -47,16 +48,16 @@ export function attachRace(httpServer, { path = PATH, log = console.log, origins
     if (!originAllowed(req, origins)) return refuse(socket, '403 Forbidden');
     const address = addressOf(req);
     if (!hub.admits(address)) return refuse(socket, '429 Too Many Requests');
-    wss.handleUpgrade(req, socket, head, (ws) => welcome(ws, address));
+    wss.handleUpgrade(req, socket, head, (ws) => welcome(ws, address, accounts?.caller(req) ?? null));
   }
 
-  function welcome(ws, address) {
+  function welcome(ws, address, account) {
     const client = hub.open({
       get bufferedAmount() { return ws.bufferedAmount; },
       send: (data) => { if (ws.readyState === ws.OPEN) ws.send(data); },
       close: (code) => ws.close(code),
       kill: () => ws.terminate(),
-    }, address);
+    }, address, account);
     const heard = () => beats.set(ws, performance.now());
     heard();
     ws.on('pong', heard);

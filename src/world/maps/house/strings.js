@@ -1,6 +1,7 @@
-import { Vector3 } from 'three';
+import { CatmullRomCurve3, Vector3 } from 'three';
 import { M, TAU, V, pose } from './kit.js';
 import { GROUND, PERCH, STAR, UP } from './plan.js';
+import { track } from './route.js';
 
 // The strings you can ride: tied `from` one end `to` the other, `sag` deep in the middle. A lantern hangs on each, `along`
 // metres from the start on a cord `drop` long.
@@ -10,12 +11,14 @@ export const STRINGS = [
   // Across the kitchen, with the washing on it.
   { from: [-596, 176, -1046], to: [-598, 158, -1452], sag: 12, along: 26, drop: 46, kind: 'towels' },
   // From the lid of the piano out to the roof of the bird table.
-  { from: [-857, 163, -1796], to: [PERCH.x, GROUND + 172, PERCH.z], sag: 8, along: 158, drop: 10, kind: 'lights' },
+  { from: [-857, 163, -1796], to: [PERCH.x - 24, GROUND + 172, PERCH.z], sag: 8, along: 158, drop: 10, kind: 'lights' },
+  // No string at all: a bird carries this lantern, from the tree house out over the trees and down to the pond.
+  { bird: { from: 6420, to: 7440, wide: 74, over: 44 }, along: 24, drop: 9, kind: 'bird' },
 ];
 
-// A string hangs from a to b with some slack. Measured once, then a place on it is a lookup.
-export function hang(a, b, sag, n = 48) {
-  const points = Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return new Vector3(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * sag * t * (1 - t), a[2] + (b[2] - a[2]) * t); }), far = [0];
+// Measured once, then a place on it is a lookup.
+function measured(points) {
+  const n = points.length - 1, far = [0];
   for (let i = 1; i <= n; i++) far.push(far[i - 1] + points[i].distanceTo(points[i - 1]));
   return {
     points, length: far[n],
@@ -23,8 +26,13 @@ export function hang(a, b, sag, n = 48) {
   };
 }
 
+// A string hangs from a to b with some slack.
+const hang = ({ from: a, to: b, sag }, n = 48) => measured(Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return new Vector3(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * sag * t * (1 - t), a[2] + (b[2] - a[2]) * t); }));
+// A bird leaves the way of the course to the right, climbs over what is there and comes back to it at the end.
+const wing = ({ bird: { from, to, wide, over } }) => measured(new CatmullRomCurve3(Array.from({ length: 15 }, (_, i) => { const t = i / 14, w = Math.sin(Math.PI * t); return track.place(from + (to - from) * t, 9 + wide * w ** 1.3, 24 + over * w, new Vector3()).clone(); }), false, 'centripetal').getSpacedPoints(120));
+
 const lines = new WeakMap();
-export const lineOf = (string) => { if (!lines.has(string)) lines.set(string, hang(string.from, string.to, string.sag)); return lines.get(string); };
+export const lineOf = (string) => { if (!lines.has(string)) lines.set(string, string.bird ? wing(string) : hang(string)); return lines.get(string); };
 
 // ---- what they look like ----
 

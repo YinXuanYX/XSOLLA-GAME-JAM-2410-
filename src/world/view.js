@@ -163,6 +163,7 @@ export class LevelView {
     for (const { mesh } of this.falls) if (!q.flat) show(mesh);
     for (const { bulbs, glow } of this.signs.items) { show(bulbs); show(glow); }
     if (this.whale && !q.flat) { show(this.whale.object3D); if (!q.light) show(this.wake); }
+    this.decor?.unveil?.(show);
     for (const ship of this.ships) { show(ship.object3D); if (q.lod < Infinity) show(ship.far); }
     return () => {
       for (const mesh of back) mesh.visible = false;

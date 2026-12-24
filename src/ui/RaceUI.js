@@ -1,18 +1,22 @@
 import './race.css';
 import './lobby.css';
 import './chat.css';
+import './ranked.css';
 import { EMOTES, RANDOM_MAP } from '../net/protocol.js';
 import { Chat } from './race/Chat.js';
+import { Faceoff } from './race/Faceoff.js';
 import { Home } from './race/Home.js';
 import { Lobby } from './race/Lobby.js';
 import { RaceHud } from './race/RaceHud.js';
+import { RankedLobby } from './race/RankedLobby.js';
 import { Stage } from './race/Stage.js';
 import { Table } from './race/Table.js';
+import { Verdict } from './race/Verdict.js';
 import { watchPictures } from './race/art.js';
 import { lobbyNext } from './race/logic.js';
 import { WAYS, neighbour } from './steer.js';
 
-const SCREEN = { lobby: 'lobby', draw: 'stage', load: 'stage', grid: 'game', race: 'game', results: 'table' };
+const SCREEN = { lobby: 'lobby', draw: 'stage', found: 'faceoff', load: 'stage', grid: 'game', race: 'game', results: 'table' };
 const CONFIRM_MS = 3000;
 const NOBODY = { name: 'Someone', color: 7 };
 
@@ -21,6 +25,7 @@ const NOBODY = { name: 'Someone', color: 7 };
 export class RaceUI {
   #host;
   #room = null;
+  #party = null;       // the party in the lobby of Ranked, while no match covers it
   #context = { me: null, now: Date.now, courses: {}, invite: '' };
   #known = new Map();
   #started = null;
@@ -39,6 +44,9 @@ export class RaceUI {
     this.lobby = new Lobby();
     this.stage = new Stage();
     this.table = new Table();
+    this.ranked = new RankedLobby(emit);
+    this.faceoff = new Faceoff();
+    this.verdict = new Verdict({ cue: (name) => emit('cue', { name }) });
     this.hud = new RaceHud();
     this.chat = new Chat({
       send: (text) => emit('chat', { text }),
@@ -55,8 +63,8 @@ export class RaceUI {
   // Places the screens in the page. UI calls it once.
   mount(root) {
     root.querySelector('.menu .logo').before(this.finder.el);
-    root.querySelector('.results').after(this.lobby.el, this.stage.el, this.table.el, this.lost, this.chat.el);
-    this.lobby.set.invite(this.#inviteLabel);
+    root.querySelector('.results').after(this.lobby.el, this.ranked.el, this.faceoff.el, this.stage.el, this.table.el, this.verdict.el, this.lost, this.chat.el);
+    this.#label(this.#inviteLabel);
     watchPictures(root);
   }
 
@@ -68,18 +76,44 @@ export class RaceUI {
     this.#host.menu('race');
   }
 
+  // The gate in front of Ranked, see RankedLobby.gate.
+  gate(state) {
+    this.#drop();
+    this.ranked.gate(state);
+    this.#show('ranked');
+    this.#keepFocus();
+  }
+
+  // The lobby of Ranked. `party` as the server sends it, or null until it has. context: { me, now, who, recent, error, courses, invite, link }.
+  party(party, context = {}) {
+    if (this.#room) this.#drop();
+    const was = this.#party, { root } = this.#host;
+    this.#party = party;
+    Object.assign(this.#context, context);
+    if (was && was.code !== party?.code) this.chat.reset();
+    if (this.#company) root.dataset.room = 'party'; else delete root.dataset.room;
+    if (party) this.#gather(was?.code === party.code ? was : null, party);
+    this.link(context.link ?? 'online');
+    this.ranked.render(party, context);
+    this.#show('ranked');
+    this.#keepFocus();
+    this.#tick();
+  }
+
   room(room, context = {}) {
     const was = this.#room;
     this.#room = room;
+    if (this.#party) { this.#party = null; this.chat.reset(); }
     Object.assign(this.#context, context);
     if (was && was.code !== room.code) this.chat.reset();
-    this.#host.root.dataset.room = room.phase;
+    // Against AI racers alone there is nobody to talk to.
+    if (this.#company) this.#host.root.dataset.room = room.phase; else delete this.#host.root.dataset.room;
     this.#news(was?.code === room.code ? was : null, room);
     for (const p of room.players) this.#known.set(p.id, p);
     this.finder.rest();
     this.link('online');
     // Until `start` is called for this race there is nothing to fly yet, so the title card stays.
-    const screen = SCREEN[room.phase] === 'game' && this.#started !== room.round ? 'stage' : SCREEN[room.phase];
+    const screen = SCREEN[room.phase] === 'game' && this.#started !== room.round ? 'stage' : room.ranked && room.phase === 'results' ? 'verdict' : SCREEN[room.phase];
     switch (screen) {
       case 'lobby':
         if (was?.phase !== 'lobby') this.lobby.enter();
@@ -94,6 +128,11 @@ export class RaceUI {
         this.stage.render(room, this.#context);
         break;
       case 'game': this.#fly(); break;
+      case 'faceoff': case 'verdict':
+        this.#host.biome(this.#course?.biome);
+        this[screen].render(room, this.#context);
+        this.#show(screen);
+        break;
       case 'table':
         this.table.render(room, { ...this.#context, playerOf: (id) => this.#known.get(id) ?? NOBODY });
         this.#show(screen);
@@ -108,7 +147,8 @@ export class RaceUI {
     this.#watch(null);
     this.#jam(false);
     this.#item(null);
-    this.#host.touch.setMode('race');
+    this.#host.root.dataset.items = this.#room?.allows.items === false ? 'off' : 'on';
+    this.#host.touch.setMode(this.#controls);
     this.hud.start({ course, players, me, length });
     if (['grid', 'race'].includes(this.#room?.phase)) this.#fly();
   }
@@ -140,7 +180,7 @@ export class RaceUI {
   hush(text) { this.chat.hush(text); }
 
   emote(id, index) {
-    const at = { lobby: this.lobby, table: this.table }[this.#host.screen] ?? this.hud;
+    const at = { lobby: this.lobby, table: this.table, ranked: this.ranked, verdict: this.verdict }[this.#host.screen] ?? this.hud;
     at.emote(id, index);
   }
 
@@ -150,7 +190,7 @@ export class RaceUI {
   close() {
     const { screen } = this.#host;
     this.#drop();
-    if (['lobby', 'stage', 'table'].includes(screen) || (screen === 'menu' && this.#host.view === 'race')) this.#host.menu('title');
+    if (['lobby', 'stage', 'table', 'ranked', 'faceoff', 'verdict'].includes(screen) || (screen === 'menu' && this.#host.view === 'race')) this.#host.menu('title');
   }
 
   // ---- what UI asks ----
@@ -162,12 +202,12 @@ export class RaceUI {
   // What the arrow keys can reach, or null when the screen is not one of these.
   items(screen, view) {
     if (screen === 'menu') return view === 'race' ? this.finder.items : null;
-    const under = { lobby: this.lobby, stage: this.stage, table: this.table }[screen]?.items;
+    const under = { lobby: this.lobby, stage: this.stage, table: this.table, ranked: this.ranked, faceoff: this.faceoff, verdict: this.verdict }[screen]?.items;
     return under ? (this.chat.covers ? this.chat.items : [...under, ...this.chat.items]) : null;
   }
 
-  act(act, { dataset }) {
-    const room = this.#room, me = room?.players.find((p) => p.id === this.#context.me);
+  act(act, node) {
+    const { dataset } = node, room = this.#room, me = room?.players.find((p) => p.id === this.#context.me);
     const { emit } = this.#host;
     switch (act) {
       case 'race-open': return emit('open');
@@ -177,11 +217,27 @@ export class RaceUI {
       case 'race-vote': { const map = dataset.map === RANDOM_MAP ? RANDOM_MAP : Number(dataset.map); return emit('vote', { map: me?.vote === map ? null : map }); }
       case 'race-ready': return emit('ready', { on: !me?.ready });
       case 'race-go': if (this.lobby.turning) return; return lobbyNext(room, this.#context.me).act === 'start' ? emit('start') : emit('ready', { on: !me?.ready });
-      case 'race-bots': return emit('option', { bots: dataset.bots });
+      case 'race-rule': {
+        const { rule } = dataset, level = this.lobby.level(node);
+        return rule === 'bots' ? emit('option', { bots: level }) : emit('allow', { what: rule, on: level === 'on' });
+      }
       case 'race-invite': return this.#invite();
       case 'race-emote': this.#tray(false); return this.#say(Number(dataset.emote));
       case 'race-watch': return emit('watch', { step: Number(dataset.step) });
       case 'race-leave': return this.#leave();
+      case 'ranked': return emit('ranked');
+      case 'ranked-back': return this.#party?.members.length > 1 ? this.#leave('ranked-back', () => this.#back()) : this.#back();
+      case 'ranked-retry': return emit('ranked-retry');
+      case 'ranked-mode': return emit('mode', { mode: dataset.mode });
+      case 'ranked-door': return emit('door', { on: !this.#party?.open });
+      case 'ranked-kick': return emit('kick', { id: Number(dataset.id) });
+      case 'ranked-leave': return emit('leave');
+      case 'ranked-stop': return emit('ready', { on: false });
+      case 'ranked-go': { const { act: wants } = this.ranked.next ?? {}; return wants && emit('ready', { on: wants === 'ready' }); }
+      // An invite to a closed party would lead to a locked door.
+      case 'ranked-invite': if (this.#party && !this.#party.open && this.#party.leader === this.#context.me) emit('door', { on: true }); return this.#invite();
+      case 'verdict-again': return emit('again');
+      case 'verdict-lobby': return emit('leave');
       case 'chat-open': this.#tray(false); return this.chat.open();
       case 'chat-close': return this.chat.close();
       case 'chat-send': return this.chat.send();
@@ -194,10 +250,12 @@ export class RaceUI {
   key(e, current) {
     const { screen } = this.#host, way = WAYS[e.code], typing = e.target.matches?.('input[type="text"]');
     if (typing) {
-      if (e.code === 'Escape') { e.target.blur(); this.#host.focus(this.finder.first); return true; }
+      const { first } = screen === 'ranked' ? this.ranked : this.finder;
+      if (e.code === 'Escape') { e.target.blur(); this.#host.focus(first); return true; }
       if (e.code === 'Enter' || e.code === 'NumpadEnter') {
-        if (e.target.name === 'code') this.finder.press('join');
-        else { e.target.blur(); this.#host.focus(this.finder.first); }
+        if (e.target.name === 'party') this.ranked.join();
+        else if (e.target.name === 'code') this.finder.press('join');
+        else { e.target.blur(); this.#host.focus(first); }
         return true;
       }
       if (!e.code.startsWith('Arrow') || way === 'left' || way === 'right') return false;
@@ -208,10 +266,11 @@ export class RaceUI {
       return true;
     }
     if (e.repeat) return false;
-    if (e.code === 'Escape') { this.#host.select(); if (screen === 'menu') this.#back(); else if (!this.chat.covers) this.#leave(); else this.chat.close(); return true; }
+    if (e.code === 'Escape') { this.#host.select(); if (screen === 'menu') this.#back(); else if (!this.chat.covers) this.#escape(screen); else this.chat.close(); return true; }
     if (screen === 'menu') return false;
-    const press = { lobby: 'race-go', table: 'race-ready' }[screen];
+    const press = { lobby: 'race-go', table: 'race-ready', ranked: !this.ranked.gated && 'ranked-go', verdict: 'verdict-again' }[screen];
     if (press && e.code === 'KeyR' && !this.chat.covers) { this.#host.select(); this.act(press, this.#host.root); return true; }
+    if (screen === 'ranked' && e.code === 'KeyL' && !this.ranked.gated) { this.ranked.el.querySelector('[data-act="ranked-ladder"]').click(); return true; }
     return this.chatKey(e) || this.#emoteKey(e);
   }
 
@@ -226,7 +285,7 @@ export class RaceUI {
 
   // T opens the chat wherever there is a room.
   chatKey(e) {
-    if (e.code !== 'KeyT' || e.repeat || !this.#room) return false;
+    if (e.code !== 'KeyT' || e.repeat || !this.#company) return false;
     this.chat.open(e.code);
     if (!this.chat.typing) this.chat.$input.focus({ preventScroll: true });
     return true;
@@ -234,18 +293,22 @@ export class RaceUI {
 
   openTray() { this.#tray(!this.hud.top.classList.contains('has-tray')); }
 
-  get first() { return { lobby: this.lobby.card(this.#mine?.vote) ?? this.lobby.first }[this.#host.screen] ?? null; }
+  get first() { return { lobby: this.lobby.card(this.#mine?.vote) ?? this.lobby.first, ranked: this.ranked.first, verdict: this.verdict.first }[this.#host.screen] ?? null; }
   get homeFirst() { return this.finder.first; }
+  // What the sheets of Ranked open with: the mode of the lobby, and my rating in it.
+  get pilot() { const mode = this.#party?.mode ?? 'solo'; return { mode, rating: this.#party?.members.find((m) => m.id === this.#context.me)?.[mode] ?? null }; }
 
   // ---- inside ----
 
+  // Whether there is anybody to talk to. A custom lobby always may have somebody soon.
+  get #company() { return this.#room ? !this.#room.ranked || this.#room.players.filter((p) => !p.bot).length > 1 : this.#party?.members.length > 1; }
   get #mine() { return this.#room?.players.find((p) => p.id === this.#context.me); }
   get #course() { return this.#context.courses[this.#room?.map]; }
   get #inviteLabel() { return navigator.share && matchMedia('(pointer: coarse)').matches ? 'Share link' : 'Copy link'; }
 
   #show(screen) {
     if (this.#host.screen === screen) return;
-    if (screen === 'lobby') this.#host.biome('');
+    if (screen === 'lobby' || screen === 'ranked') this.#host.biome('');
     this.#calmDown();
     this.#host.go(screen);
     // Whoever is in the middle of a line keeps writing it.
@@ -261,12 +324,20 @@ export class RaceUI {
     if (!room.open && was.host !== room.host) this.chat.tell(room.host === this.#context.me ? 'You are the host now' : `${this.#known.get(room.host)?.name ?? 'Someone'} is the host now`, { about: '\nhost' });
   }
 
+  // The same for a party.
+  #gather(was, party) {
+    if (!was) return;
+    for (const m of party.members) if (!was.members.some((o) => o.id === m.id)) this.chat.tell(`${m.name} joined`, { about: m.name });
+    for (const m of was.members) if (!party.members.some((o) => o.id === m.id)) this.chat.tell(`${m.name} left`, { about: m.name });
+    if (was.leader !== party.leader) this.chat.tell(party.leader === this.#context.me ? 'You lead the party now' : `${party.members.find((m) => m.id === party.leader)?.name} leads the party now`, { about: '\nhost' });
+  }
+
   #fly() { if (!['game', 'pause'].includes(this.#host.screen)) this.#host.fly(this.#course); }
 
   // The focused button can vanish under the player, for one when someone else becomes the host.
   #keepFocus() {
     const { current } = this.#host;
-    if (this.#host.screen === 'lobby' && !this.#host.sheet && !this.chat.typing && (!current || !current.checkVisibility())) this.#host.focus(this.first, true);
+    if (['lobby', 'ranked'].includes(this.#host.screen) && !this.#host.sheet && !this.chat.typing && (!current || !current.checkVisibility())) this.#host.focus(this.first, true);
   }
 
   // Clocks, the reel and the results run on their own frames, only while such a screen is up.
@@ -278,6 +349,8 @@ export class RaceUI {
       if (screen === 'lobby') this.lobby.tick(now);
       else if (screen === 'stage') this.stage.tick(now);
       else if (screen === 'table') this.table.tick(now);
+      else if (screen === 'ranked' && this.#party) this.ranked.tick(now);
+      else if (screen === 'faceoff' || screen === 'verdict') this[screen].tick(now);
       else return;
       this.#loop = requestAnimationFrame(run);
     };
@@ -285,7 +358,7 @@ export class RaceUI {
   }
 
   #drop() {
-    this.#room = null;
+    this.#room = this.#party = null;
     this.#started = null;
     this.#watch(null);
     this.#jam(false);
@@ -297,18 +370,31 @@ export class RaceUI {
     this.chat.reset();
     delete this.#host.root.dataset.room;
     delete this.#host.root.dataset.race;
+    delete this.#host.root.dataset.items;
     this.#host.touch.setMode('solo');
   }
 
+  get #controls() { return this.#room?.allows.items === false ? 'bare' : 'race'; }
+
   #back() {
-    this.finder.rest();
+    this.#drop();
     this.#host.menu('title');
     this.#host.emit('close');
   }
 
+  // Esc gives up the smallest thing first: a search, then the place in the lobby. Match found is over in a moment and has no
+  // way to say what leaving would cost, so there it does nothing.
+  #escape(screen) {
+    if (screen === 'faceoff') return;
+    if (screen === 'verdict') return this.act('verdict-lobby', this.#host.root);
+    if (screen !== 'ranked') return this.#leave();
+    if (this.#party?.queue) return this.act('ranked-stop', this.#host.root);
+    this.act('ranked-back', this.#host.root);
+  }
+
   #watch(id) {
     if (id === this.#watched) return;
-    if ((id === null) !== (this.#watched === null)) this.#host.touch.setMode(id === null ? 'race' : 'watch');
+    if ((id === null) !== (this.#watched === null)) this.#host.touch.setMode(id === null ? this.#controls : 'watch');
     this.#watched = id;
     this.#host.root.classList.toggle('is-watching', id !== null);
   }
@@ -340,11 +426,11 @@ export class RaceUI {
     if (on) this.#trayTimer = setTimeout(() => this.#tray(false), 4000);
   }
 
-  // Leaving takes two presses, so a stray Esc costs nobody a race.
-  #leave() {
-    if (this.#sure) { this.#calmDown(); this.#host.emit('leave'); return; }
-    const labels = [...this.#host.root.querySelectorAll('[data-act="race-leave"] span')], was = labels.map((n) => n.textContent);
-    labels.forEach((n) => { n.textContent = 'Press again to leave'; });
+  // Leaving takes two presses, so a stray Esc costs nobody a race, or their party.
+  #leave(act = 'race-leave', go = () => this.#host.emit('leave')) {
+    if (this.#sure) { this.#calmDown(); go(); return; }
+    const labels = [...this.#host.root.querySelectorAll(`[data-act="${act}"] span`)], was = labels.map((n) => n.textContent);
+    labels.forEach((n) => { n.textContent = this.#room?.ranked && this.#room.phase !== 'results' ? 'It counts as last. Press again' : 'Press again to leave'; });
     this.#host.root.classList.add('is-leaving');
     this.#sure = { timer: setTimeout(() => this.#calmDown(), CONFIRM_MS), undo: () => labels.forEach((n, i) => { n.textContent = was[i]; }) };
   }
@@ -357,10 +443,15 @@ export class RaceUI {
     this.#host.root.classList.remove('is-leaving');
   }
 
+  #label(text) {
+    this.lobby.set.invite(text);
+    this.ranked.set.invite(text);
+  }
+
   async #invite() {
-    const url = this.#context.invite, say = (text) => { this.lobby.set.invite(text); setTimeout(() => this.lobby.set.invite(this.#inviteLabel), 2200); };
+    const url = this.#context.invite, say = (text) => { this.#label(text); setTimeout(() => this.#label(this.#inviteLabel), 2200); };
     if (this.#inviteLabel === 'Share link') {
-      try { await navigator.share({ title: 'Soar', text: `Race me. Room ${this.#room?.code}`, url }); } catch { /* the player closed the sheet */ }
+      try { await navigator.share({ title: 'Soar', text: this.#party ? `Fly Ranked with me. Party ${this.#party.code}` : `Race me. Room ${this.#room?.code}`, url }); } catch { /* the player closed the sheet */ }
       return;
     }
     try { await navigator.clipboard.writeText(url); say('Link copied'); } catch { say(copyByHand(url) ? 'Link copied' : url); }

@@ -20,10 +20,12 @@ A bot flies a course behind the menu, and a line names that course. The number k
 | Key | Entry | |
 | --- | --- | --- |
 | 1 | Play | The courses, flown alone |
-| 2 | Ranked | Not built yet |
+| 2 | Ranked | One race for a rank, alone or three against three. It needs an account. See [RANKED.md](RANKED.md) |
 | 3 | Custom lobby | Everything in this document |
 | 4 | Profile | Your look, your best runs and your account. See [ACCOUNTS.md](ACCOUNTS.md#on-the-screen) |
 | 5 | Shop | Not built yet |
+
+Everything below is about custom lobbies. Ranked flies on the same rooms, clock, wire and screens, and [RANKED.md](RANKED.md) says what is different there.
 
 An entry that is not built yet is marked **Soon**. Pressing it stays on the title, and the line under the menu says why.
 
@@ -75,6 +77,7 @@ Flight constants stay frozen. Everything above works through Flow, wind, boosts 
 - Grid: random for the first race, then the points leader starts last. It is drawn when `load` begins, because the game builds the map around its own slot.
 - A cup ends after `CUP_RACES`. Its last results phase has `cup.over: true` and then points and wins go back to zero.
 - A host whose connection dropped is passed over until they are back. `bots` changed during a race counts from the next lobby.
+- The host can switch off power-ups and aim assist for the whole room. Without power-ups there are no relics, for people and bots. With aim assist off the page ignores each player's own setting for touch, which the server cannot check. Both only change in the lobby and stay until the host changes them again.
 - `quick` picks the fullest open room in `lobby` or `results`, or opens one. In an open room it does nothing.
 - A name or colour that cannot be had is not an error. The room shows what you got: no two people share a colour, and an empty name keeps the old one.
 - Someone who does nothing for 15 minutes is taken out with `gone: closed`.
@@ -129,6 +132,7 @@ Flight constants stay frozen. Everything above works through Flow, wind, boosts 
 | `vote` | `map` (a map id or `RANDOM_MAP`) or `null` |
 | `ready` | `on` |
 | `option` | `bots`, one of `BOT_LEVELS`. Host only |
+| `allow` | `what`, one of `ALLOWS` (`items`, `assist`), and `on`. Host only, in the lobby |
 | `start` | Host only, private rooms |
 | `loaded` | `round` |
 | `gate` | `index`, `t` seconds since `startAt` |
@@ -165,6 +169,7 @@ room = {
   type: 'room', code: 'KITE', open: true, host: 2, phase: 'lobby', round: 3, // round goes up when `draw` begins, 0 before the first
   endsAt: 1766400000000 | null,          // server time the phase ends, null when untimed
   cup: { race: 2, of: 4, over: false }, bots: 'mixed',
+  allows: { items: true, assist: true },  // what the host has left on
   maps: [5, 6, 7, 8, 9, 10, 11, 1, 2, 3],              // playable map ids that can be voted for (clients also show RANDOM_MAP)
   players: [{ id, name, color, look, bot, ready, vote, points, wins, online, racing }], // vote: null, a map id, or RANDOM_MAP. racing: has a place in this race, set from `draw` on.
                                          // ready: in `load` it means the map is built. Bots are always ready
@@ -191,7 +196,7 @@ export function attachRace(httpServer, { path = PATH, log } = {})  // -> { hub, 
 
 ### `src/race/Racer.js`
 
-A `Run` for races. `begin()` is the signal, `rivals` is a list its owner keeps up to date, `give(kind)`, `strike(kind, from)`, `input.item`. Extra events: `launch`, `tow`, `slingshot`, `draft`, `relic { index }`, `item { kind }`, `use { kind }`, `struck { kind, from }`, `blocked { kind, from }`, and on a map with a giant `giant`, `windup`, `swing`, `slap`, `dodge`, `braced`.
+A `Run` for races. `begin()` is the signal, `rivals` is a list its owner keeps up to date, `give(kind)`, `strike(kind, from)`, `input.item`. `fair` takes away what helps those behind, `team` makes rivals of the same `team` teammates. Extra events: `launch`, `tow`, `slingshot`, `draft`, `formation`, `relic { index }`, `item { kind }`, `use { kind }`, `struck { kind, from }`, `blocked { kind, from }`, and on a map with a giant `giant`, `windup`, `swing`, `slap`, `dodge`, `braced`.
 
 ### Couriers, `src/actors/`
 
@@ -217,7 +222,7 @@ onRace(action, data)
 // 'open'                the title's Custom lobby was pressed. The game answers with ui.race.home(...)
 // 'close'               back to the title from home
 // 'quick' 'create' 'join' { code }   'leave'
-// 'profile' { name, color }   'vote' { map }   'ready' { on }   'option' { bots }   'start'
+// 'profile' { name, color }   'vote' { map }   'ready' { on }   'option' { bots }   'allow' { what, on }   'start'
 // 'emote' { index }   'watch' { step }   step is -1 or 1, who to follow while watching
 // 'chat' { text }       a cleaned line that is within the limit
 ```
@@ -271,7 +276,7 @@ ui.showPause({ race: true })             // Resume, Settings, Edit controls, Lea
 - `ui.showGame(course)` still shows the normal HUD. The race HUD sits on top of it. `data-race` on `.soar-ui` is set from `start` to `close`.
 - Map pictures are `maps/<id>.webp`, 640 by 360, in `public/maps`. A card without one still looks finished.
 - Touch gets one more control, `item`, shown only in a race. `onPress('item')`. The key is C. Emotes are keys 1 to 6. On touch the Restart button becomes the emote button in a race and opens a tray, which also has the chat, so `onPress('restart')` never fires there. While watching, only Pause and emotes are left.
-- `node dev/race.check.mjs` plays every screen in a browser. Name groups to run only those: `keys`, `chat`, `touch`, `hud`, `tidy`, or one size such as `tidy:portrait`, so that several can run at once. `dev/race.html` shows each screen on its own, with a fake chat: `&chat=0..8` lines, `&talk` to open it.
+- `node dev/race.check.mjs` plays every screen in a browser. Name groups to run only those: `keys`, `chat`, `touch`, `hud`, `ranked`, `tidy`, or one size such as `tidy:portrait`, so that several can run at once. `dev/race.html` shows each screen on its own, with a fake chat: `&chat=0..8` lines, `&talk` to open it.
 
 ### `src/audio/AudioEngine.js` additions
 
@@ -296,7 +301,7 @@ pad(kind, note)  zip(side)  fling(side)   // what threw you, by the `kind` of th
 | Vermilion Rush | `canyon` | 9 | `gorge` | Red mesas, a slot canyon and a dammed gorge in late sun. `docs/VERMILION.md` has the design |
 | Atlantis | `atlantis` | 10 | `tide` | A submerged palace, fighting pits and glowing caves |
 | Frosting Falls | `candy` | 11 | `candy` | Lollipops, a gingerbread village and a cake to climb, then the court of King Crumble and his castle, late morning |
-| Small Wonder | `house` | 13 | `home` | A house at the end of an afternoon, seen from two centimetres up. `docs/SMALL-WONDER.md` has the design |
+| Small Wonder | `house` | 13 | `home` | A house and its garden at the end of an afternoon, seen from two centimetres up. `docs/SMALL-WONDER.md` has the design |
 
 - `course.js` is the default export of a course, the same shape as in `src/world/courses.js`, plus `race: true`, `relics: [s, ...]`, `deathY`, `birds: 0..3`, `whale: false`, `mist: false`. It registers its own prefabs with `registerPrefab`. The server imports it in Node, so no DOM and no WebGL.
 - Prefab extras: `coarse` (metres, builds a simple version for far away), `clearance` (metres the flown line keeps from it), `green`, `lethal`, `hookable`, `light` (one plain mesh, `{ kind, geometry }`, that stands in for all of a prefab's meshes on Low). Prop option `frame: true` centres something you fly through on the flown line.

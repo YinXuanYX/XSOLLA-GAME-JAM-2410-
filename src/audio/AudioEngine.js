@@ -120,7 +120,7 @@ export class AudioEngine {
     this.mixer?.setVolumes(this.volumes);
   }
 
-  update(dt, { speed, flow, left, right, altitude, state, arenaDistance = Infinity } = {}) {
+  update(dt, { speed, flow, left, right, altitude, state, outside, arenaDistance = Infinity } = {}) {
     const before = this.flight.state;
     this.flight = {
       speed: clamp(speed, 0, 200, 0),
@@ -128,6 +128,7 @@ export class AudioEngine {
       left: Boolean(left),
       right: Boolean(right),
       altitude: clamp(altitude, 0, 5000, 100),
+      outside: clamp(outside, 0, 1, 0),
       state: STATES[state] ? state : before,
     };
     if (!this.effects) return;

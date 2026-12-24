@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, damp, smoothstep } from '../core/noise.js';
 import { Link } from '../net/Link.js';
 import { BOLT_REACH, COUNT_FROM, EMOTES, FLAG, LAST_CALL_MS, PHASES, TICK_HZ, cleanCode } from '../net/protocol.js';
+import { teamScore } from '../net/ranked.js';
 import { COURSES } from '../world/courses.js';
 import { ItemFx, Relics, Wakes } from './fx.js';
 import { Podium } from './Podium.js';
@@ -18,9 +19,17 @@ const NEWS_MS = 1600;      // between two messages about who passed whom
 const PLATES = 3;          // name plates at once, the nearest ones
 const RANK_EVERY = 1 / 15; // seconds between two looks at the order of the field, on Low
 const ORDINAL = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
+const GONE = { replaced: 'You joined from another tab.', closed: 'The room closed.', void: 'The map did not load, so nothing was counted.', idle: 'You were away for a while.' };
+const CUES = { up: 'podium', placed: 'podium', level: 'relic', down: 'fall' };  // what the verdict sounds like
 const GOLD = new THREE.Color(0xffc66b), WHITE = new THREE.Color(1, 0.96, 0.88);
 const _v = new THREE.Vector3(), _eye = new THREE.Vector3(), _q = new THREE.Quaternion(), _look = new THREE.Matrix4(), _up = new THREE.Vector3(0, 1, 0);
 const LINGER = 1.4, NONE = new Uint8Array(256), STILL = new THREE.Vector3();
+const ASSIST = 0.5;        // the most aim assist anybody gets in Ranked, which is what everybody starts with
+const INVITE = 'soar.invite';  // a party to join after signing in, which may take us to another page and back
+const invite = {
+  read() { try { return sessionStorage.getItem(INVITE); } catch { return null; } },
+  write(code) { try { code ? sessionStorage.setItem(INVITE, code) : sessionStorage.removeItem(INVITE); } catch { /* private mode: they type it in */ } },
+};
 
 // Everything between the race server and the game. The server's room decides the phase, and each
 // phase says who owns the camera and what the local racer may do. `game` is the small surface
@@ -34,17 +43,24 @@ export class RaceMode {
     this.room = null;
     this.stage = null;     // what the player is doing: null | 'intro' | 'grid' | 'race' | 'watch' | 'podium'
     this.open = false;
+    this.ranked = false;   // whether the open menu is that of Ranked
+    this.party = null;     // the party there, which goes on behind a match
+    this.seated = null;    // the account we are in there with, null in front of the gate
+    this.recent = null;    // our last ranked races, once the server has told
     this.error = null;
+    game.account.listen((what) => { if (what === 'state' && this.ranked) this.#knock(); });
     this.rolls = [];
     this.leaving = false;
     this.live = {
-      place: 1, standings: [], item: null, ward: 0, gale: 0, jam: 0, draft: 0, tags: [], incoming: null, lastCall: null, watching: null, finished: false,
+      place: 1, standings: [], item: null, ward: 0, gale: 0, jam: 0, draft: 0, tags: [], incoming: null, lastCall: null, watching: null, finished: false, score: null,
     };
   }
 
   // The race owns the frame from the moment its map loads until the podium is over.
   get active() { return this.stage !== null; }
   get flying() { return this.stage === 'grid' || this.stage === 'race'; }
+  // How much aim assist we get when the setting asks for `wanted`.
+  assist(wanted) { return !this.active ? wanted : this.room?.allows.assist === false ? 0 : this.room?.ranked ? Math.min(wanted, ASSIST) : wanted; }
 
   // ---- menus ----
 
@@ -57,20 +73,68 @@ export class RaceMode {
     this.#home();
   }
 
-  // The link retries on its own. Only when it gives up does the player lose the room.
-  #linked(state) {
-    if (this.room) this.game.ui.race.link(state);
-    if (this.room && state === 'offline') {
-      this.#out();
-      this.error = 'You lost the connection to the race.';
+  // Into Ranked. `code` is the party of an invite link.
+  rank(code = null) {
+    this.open = this.ranked = true;
+    this.code = cleanCode(code) || cleanCode(invite.read()) || null;
+    this.error = null;
+    this.#knock();
+  }
+
+  // Whoever has an account goes through the gate, and everybody else sees it. Also when that changes while they are here:
+  // the socket says whose it is when it opens, so a new player needs a new one. Nothing changes while the account is only
+  // asking, and a race is flown to its end, whoever signs out meanwhile. Closing the line in one would count as leaving it.
+  #knock() {
+    const { id, state } = this.game.account, who = state === 'asking' ? this.seated : id;
+    if (this.room || who === this.seated) return this.#home();
+    this.link.close();
+    this.party = this.recent = null;
+    this.seated = who;
+    if (who !== null) {
+      this.link.open(this.profile.wire);
+      invite.write(null);
+      this.#look();
     }
     this.#home();
   }
 
+  // Our last races, for the wing of the lobby.
+  async #look() {
+    const said = await this.game.account.ranked();
+    if (!said || !this.ranked) return;
+    this.recent = said.flights.map((f) => ({ ...f, course: COURSES[f.map] }));
+    this.#home();
+  }
+
+  // The link retries on its own. Only when it gives up does the player lose the room.
+  #linked(state) {
+    if (this.room) this.game.ui.race.link(state);
+    if (state === 'offline' && this.room) {
+      this.#out();
+      this.error = 'You lost the connection to the race.';
+    }
+    if (state === 'offline') this.party = null;
+    this.#home();
+  }
+
+  // Where a room lets us go. Somebody may have signed out in another tab during a ranked race.
+  #back() { if (this.ranked) this.#knock(); else this.#home(); }
+
   #home() {
     if (!this.open || this.room) return;
+    if (this.ranked) return this.#lobby();
     const { state } = this.link;
     this.game.ui.race.home({ profile: this.profile.wire, link: state, error: this.error ?? (state === 'offline' ? 'The race server is not answering. Try again in a moment.' : null), code: this.code });
+  }
+
+  // The lobby of Ranked, or its gate.
+  #lobby() {
+    const { ui, account } = this.game, who = this.profile.wire, { link, party, code } = this;
+    const error = this.error ?? (this.seated && link.state === 'offline' ? 'The race server is not answering. Try again in a moment.' : null);
+    if (!this.seated || (error && !party)) return ui.race.gate({ state: account.state, why: account.why, who, code, error: this.seated ? error : null });
+    const url = new URL(location.href);
+    url.search = party ? `?party=${party.code}` : '';
+    ui.race.party(party, { me: this.id, now: () => link.now(), who, recent: this.recent, error, courses: COURSES, invite: url.href, link: party ? link.state : 'online' });
   }
 
   act(action, data = {}) {
@@ -79,17 +143,24 @@ export class RaceMode {
     switch (action) {
       case 'open': return this.enter();
       case 'close': return this.#quit();
-      case 'leave':
+      case 'ranked': return this.rank();
+      case 'ranked-sign-in': invite.write(this.code); return this.game.account.signIn('ranked');
+      case 'ranked-retry': this.seated = undefined; this.game.account.sync(); return this.#knock();
+      case 'party-join': return link.send('ranked', { mode: null, code: data.code });
+      case 'cue': return this.game.audio[CUES[data.name]]?.(1);
+      case 'leave': case 'again':
         this.leaving = Boolean(this.room);   // the room keeps talking until it has heard us
         link.send('leave');
+        if (action === 'again') link.send('ready', { on: true });
         this.#out();
-        return this.#home();
+        return this.#back();
       case 'profile': return this.profile.change({ name: data.name, color: data.color });
       case 'quick': case 'create': case 'join':
         this.#fill();
         link.open(this.profile.wire);
         return link.send(action, data);
-      case 'ready': this.#fill(); return link.send(action, data);
+      // Drawn again, because what the lobby said about the last try is over now.
+      case 'ready': this.#fill(); link.send(action, data); return this.#home();
       case 'watch': return this.#follow(data.step);
       default: return link.send(action, data);
     }
@@ -107,23 +178,27 @@ export class RaceMode {
 
   #quit() {
     this.link.close();
-    this.open = false;
+    this.open = this.ranked = false;
+    this.party = this.recent = this.seated = null;
+    invite.write(null);
     this.#out();
+    this.#address(null);
     this.game.ui.race.close();
     this.game.home();
   }
 
   // Out of the room and off its map, with the race menu still open.
   #out() {
-    this.room = this.code = null;
-    this.#address(null);
+    this.room = null;
+    if (!this.ranked) { this.code = null; this.#address(null); }
     this.#clearTrack();
   }
 
-  // Keeps the room code in the address bar, so a reload or a copied link comes back here.
-  #address(code) {
+  // Keeps the code of a room or a party in the address bar, so a reload or a copied link comes back here.
+  #address(code, name = 'room') {
     const url = new URL(location.href);
-    code ? url.searchParams.set('room', code) : url.searchParams.delete('room');
+    for (const each of ['room', 'party']) url.searchParams.delete(each);
+    if (code) url.searchParams.set(name, code);
     history.replaceState(null, '', url);
   }
 
@@ -139,17 +214,29 @@ export class RaceMode {
           this.#out();
           this.error = 'That room is gone. The connection was lost for too long.';
         }
+        // Into the lobby of Ranked, or back to where we were in it. The server answers with the party.
+        if (this.ranked) this.link.send('ranked', { mode: this.party?.mode ?? null, code: this.code ?? '' });
         return this.#home();
+      case 'party': return this.#gather(m);
       case 'room': return this.#room(m);
       case 'gone':
         this.leaving = false;
         if (!this.open) return;
+        this.error = !this.ranked || m.reason !== 'closed' ? GONE[m.reason] ?? null : this.room ? 'The race broke off, so nothing was counted.' : null;
         this.#out();
-        this.error = m.reason === 'replaced' ? 'You joined from another tab.' : m.reason === 'closed' ? 'The room closed.' : null;
-        return this.#home();
+        // Out of the lobby of Ranked too, until they ask to come back. Another tab has our seat, or we were asleep in it.
+        if (this.ranked && ['replaced', 'idle'].includes(m.reason)) { this.party = null; this.link.close(); }
+        return this.#back();
       case 'error':
         this.error = m.text;
         this.code = null;
+        if (this.ranked) {
+          if (m.code !== 'account-required') return this.#home();
+          // The page thought they were signed in. The account finds out, and the gate opens or shuts by that.
+          this.party = null;
+          this.game.account.sync();
+          return this.#home();
+        }
         this.#address(null);
         return this.#home();
       case 'item': return this.#item(m.kind);
@@ -175,6 +262,18 @@ export class RaceMode {
     }
   }
 
+  // News from the lobby of Ranked. During a match it waits for us there.
+  #gather(party) {
+    if (!this.ranked) return;
+    const was = this.party, mine = party.members.find((m) => m.id === this.id);
+    this.party = party;
+    this.code = null;
+    this.#address(party.code, 'party');
+    if (was && mine && was.members.find((m) => m.id === this.id)?.xp !== mine.xp) this.#look();
+    if (!this.room && was && party.members.length > was.members.length) this.game.audio.relic();
+    this.#home();
+  }
+
   #room(room) {
     if (this.leaving) return;
     const before = this.room;
@@ -183,7 +282,7 @@ export class RaceMode {
     this.me = room.players.find((p) => p.id === this.id) ?? null;
     const invite = new URL(location.href);
     invite.search = `?room=${room.code}`;
-    if (!before) this.#address(room.open ? null : room.code);
+    if (!before && !room.ranked) this.#address(room.open ? null : room.code);
     for (const r of this.rivals?.list ?? []) if (!room.players.some((p) => p.id === r.id)) this.rivals.drop(r.id);
     this.game.ui.race.room(room, { me: this.id, now: () => this.link.now(), courses: COURSES, invite: invite.href });
     if (before?.phase !== room.phase || before.round !== room.round) this.#phase(room, before);
@@ -199,6 +298,11 @@ export class RaceMode {
         if (before && before.phase !== 'lobby') game.audio.setMood('menu');
         return;
       case 'draw': game.ready(room.map); return;
+      case 'found':
+        game.ready(room.map);
+        game.audio.slingshot();
+        game.audio.lastCall();
+        return;
       case 'results':
         if (this.loaded === room.round) this.#podium();
         return;
@@ -221,9 +325,11 @@ export class RaceMode {
     this.#scene();
     this.quality = null;
     this.relics?.dispose();
-    this.relics = new Relics(level);
-    game.scene.add(this.relics.root);
-    game.pipeline.fx.add(this.relics.fx);
+    this.relics = room.allows.items ? new Relics(level) : null;
+    if (this.relics) {
+      game.scene.add(this.relics.root);
+      game.pipeline.fx.add(this.relics.fx);
+    }
     this.podium.place(level);
     this.podium.root.visible = false;
     this.rivals.seat(room.players, this.id);
@@ -244,7 +350,7 @@ export class RaceMode {
     this.waiting = false;
     const slot = room.grid.indexOf(this.id);
     this.racing = slot >= 0 && Boolean(this.me?.racing);
-    this.racer = new Racer(level, { slot: Math.max(0, slot), rivals: this.rivals.list, human: true, shared: true });
+    this.racer = new Racer(level, { slot: Math.max(0, slot), rivals: this.rivals.list, human: true, shared: true, items: room.allows.items, fair: Boolean(room.ranked), team: this.me?.team ?? null });
     this.ghost = new Racer(level);   // stands in for whoever we watch, so the world reacts to them
     const color = colorOf(this.me);
     game.avatar.setTeam(color);
@@ -342,7 +448,7 @@ export class RaceMode {
     }
     if (this.stage === 'race') {
       if (!this.finished) this.racer.time = Math.max(0, now / 1000);
-      this.racer.boon = 1 + CATCH_UP * (this.live.place - 1) / Math.max(1, this.order.length - 1);
+      this.racer.boon = this.room.ranked ? 1 : 1 + CATCH_UP * (this.live.place - 1) / Math.max(1, this.order.length - 1);
       this.racer.place = this.live.place;
       this.racer.behind = this.#behind();
       if (this.hits && performance.now() > this.hits.at) this.#boast();
@@ -388,6 +494,7 @@ export class RaceMode {
         return false;
       }
       case 'draft': ui.toast('Slipstream', 'flow'); return true;
+      case 'formation': ui.toast('In formation', 'flow'); return true;
       case 'tailwind': ui.toast('Tailwind', 'flow'); return true;
       case 'near': return true; // the solo praise for a close call only gets in the way here
       case 'surge': this.surged = true; return true;
@@ -423,7 +530,7 @@ export class RaceMode {
         if (!e.gate.finish) this.link.send('gate', { index: e.index, t: e.time });
         this.#gate({ id: this.id, index: e.index, t: e.time });
         // The surge comes in the same step as the ring, one event later.
-        if (e.index === e.total - 2) setTimeout(() => { if (this.stage === 'race') ui.race.callout({ title: 'Final stretch', line: this.surged ? 'Full Burst. Go for it' : '', tone: 'info' }); this.surged = false; }, 60);
+        if (e.index === e.total - 2) setTimeout(() => { if (this.stage === 'race') ui.race.callout({ title: 'Final stretch', line: this.surged ? 'Full Burst. Go for it' : this.#tally(), tone: 'info' }); this.surged = false; }, 60);
         return false;
       }
       case 'finish': this.#finish(e.time); return true;
@@ -574,6 +681,15 @@ export class RaceMode {
     const place = this.order.indexOf(this.id) + 1;
     if (place && this.stage === 'race' && !this.finished && this.#clock > 2500 && place !== live.place) this.game.audio.place(place < live.place);
     if (place) live.place = place;
+    live.score = this.me?.team == null ? null : teamScore(rows.map((row) => ({ team: this.room.players.find((p) => p.id === row.id)?.team ?? this.rivals.byId.get(row.id)?.team, home: !row.left })));
+  }
+
+  // How a team race stands, in words.
+  #tally() {
+    const { score } = this.live, mine = this.me?.team;
+    if (!score) return '';
+    const ahead = score[mine] - score[1 - mine];
+    return ahead > 0 ? `${ahead} points ahead. Hold it` : ahead < 0 ? `${-ahead} points behind. Pass somebody` : 'Level. Every place counts';
   }
 
   // Seconds behind the leader: the way still to go to where they are, at the speed they have been flying.
@@ -609,6 +725,8 @@ export class RaceMode {
     const seen = this.rivals?.list.filter((r) => r.motion.snaps.length && !(r.flags & FLAG.finished) && !r.left) ?? [];
     if (!seen.length || (this.racing && !this.finished)) return;
     const { game } = this, { state } = game;
+    // Teammates come first, in a race where they matter.
+    if (this.live.watching === null && this.racer?.team != null) seen.sort((a, b) => (b.team === this.racer.team) - (a.team === this.racer.team));
     const at = seen.findIndex((r) => r.id === this.live.watching);
     const next = seen[(Math.max(0, at) + (at < 0 ? 0 : step) + seen.length) % seen.length];
     this.stage = 'watch';
@@ -736,7 +854,7 @@ export class RaceMode {
     this.rivals.draw(dt, camera, state.level.upAt);
     this.wakes.update();
     const s = this.stage === 'watch' ? this.ghost.s : racer.s;
-    this.relics.update(dt, state.time, s, this.stage === 'watch' ? NONE : racer.relics, Boolean(racer.item));
+    this.relics?.update(dt, state.time, s, this.stage === 'watch' ? NONE : racer.relics, Boolean(racer.item));
     this.itemFx.update(dt, camera.position, [
       { slot: 0, position: this.flying ? drawn : null, ward: racer.ward > 0 },
       ...this.rivals.list.map((r) => ({ slot: r.track, position: r.near ? r.position : null, ward: r.flags & FLAG.ward })),

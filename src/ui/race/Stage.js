@@ -1,19 +1,34 @@
 import { ITEMS, PHASES, RANDOM_MAP } from '../../net/protocol.js';
+import { TEAMS } from '../../net/ranked.js';
 import { calm, onChange } from '../Hud.js';
 import { keycap } from '../art.js';
 import { escapeHtml } from '../format.js';
+import { teamMark } from '../ranked-art.js';
 import { chip, mapPicture, tick } from './art.js';
 import { cupTicks } from './Lobby.js';
 import { REEL_CARDS, plural, reelAt, reelStart, tally, voteChoices } from './logic.js';
 
-// One thing to know per race, in the order a new player needs them.
+// One thing to know per race, in the order a new player needs them. Those marked `items` only matter with power-ups on.
 const TIPS = [
   ['Hook a rival', 'Point at a racer ahead and hook them. You reel in and sling past.'],
   ['Perfect start', 'Hook right on GO for a flying start.'],
   ['Slipstream', 'Fly behind someone. Their wake fills your Flow.'],
-  ['Relics', `Fly through one to get an item, then <span data-on="mouse">press ${keycap('C')}</span><span data-on="touch">tap the item button</span> to use it.`],
-  ['Ward', `${ITEMS.ward.line}. Keep one for the last stretch.`],
-  ['Falling behind', 'The further back you are, the better your relics.'],
+  ['Relics', `Fly through one to get an item, then <span data-on="mouse">press ${keycap('C')}</span><span data-on="touch">tap the item button</span> to use it.`, 'items'],
+  ['Ward', `${ITEMS.ward.line}. Keep one for the last stretch.`, 'items'],
+  ['Falling behind', 'The further back you are, the better your relics.', 'items'],
+];
+// The same for Ranked, where some of the above does not hold.
+const RANKED_TIPS = [
+  ['The same relics for all', 'The first relic you take holds what everybody\u2019s first one holds. Luck stays at home.'],
+  ['Nobody waits', 'There is no tailwind and no help for whoever is behind. What you fly is what you get.'],
+  ['Perfect start', 'Hook right on GO for a flying start.'],
+  ['Get home', 'Even last place beats leaving. Leaving costs more and nobody covers for you.'],
+];
+const TEAM_TIPS = [
+  ['Formation', 'Stay within 50 metres of a teammate. You both fill Flow.'],
+  ['No friendly fire', 'Your bolts and pulses pass your own side by.'],
+  ['Every place counts', '10, 8, 6, 4, 2 and 1 point. Passing one racer moves the score by two.'],
+  ['Hook a teammate', 'You sling past, and it costs them nothing.'],
 ];
 const HALF = 2; // cards drawn past each end of the reel, so it never runs dry
 
@@ -61,8 +76,8 @@ export class Stage {
       this.#ready.clear();
       this.$('.loaders').textContent = '';
       this.$('.stage-pic').innerHTML = mapPicture(course);
-      this.$('.cup-ticks').innerHTML = cupTicks(room.cup);
-      const [title, line] = TIPS[(Math.max(1, room.round) - 1) % TIPS.length];
+      this.$('.cup-ticks').innerHTML = room.ranked ? '' : cupTicks(room.cup);
+      const tips = room.ranked ? (room.ranked.mode === 'team' ? TEAM_TIPS : RANKED_TIPS) : TIPS.filter(([, , needs]) => !needs || room.allows[needs]), [title, line] = tips[(Math.max(1, room.round) - 1) % tips.length];
       this.$('.tip b').textContent = title;
       this.$('.tip p').innerHTML = line;
       this.$('.stage-line').textContent = course?.tagline ?? '';
@@ -75,7 +90,9 @@ export class Stage {
       this.set.name(course?.name ?? '');
       if ((settle || (fresh && drawing)) && !calm.matches) this.#unveil(Boolean(settle));
     }
-    this.$('.stage-why').textContent = this.#why(room, courses, tied);
+    const side = room.players.find((p) => p.id === me)?.team ?? null;
+    if (side !== null) this.$('.stage-why').innerHTML = `Ranked, you fly for <b class="stage-side ${side ? 'is-lunar' : 'is-solar'}">${teamMark(side)}${TEAMS[side].name}</b>`;
+    else this.$('.stage-why').textContent = room.ranked ? 'Ranked, everyone for themselves' : this.#why(room, courses, tied);
     this.#paintReady(room, me);
   }
 

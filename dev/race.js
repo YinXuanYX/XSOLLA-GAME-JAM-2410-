@@ -63,7 +63,7 @@ let frozen = null;
 const now = () => frozen ?? 1e9 + real() + offset;
 
 const room = {
-  type: 'room', code: 'KITE', open: !has('private'), host: has('host') || count === 1 ? me : 1, phase: 'lobby', round: 2, endsAt: null, cup: { race: 2, of: 4, over: false }, bots: 'mixed',
+  type: 'room', code: 'KITE', open: !has('private'), host: has('host') || count === 1 ? me : 1, phase: 'lobby', round: 2, endsAt: null, cup: { race: 2, of: 4, over: false }, bots: 'mixed', allows: { items: !has('bare'), assist: !has('bare') },
   maps: RACE_LIST.map((c) => c.id), players: people, map: null, tied: null, startAt: null, grid: null, results: null, awards: [{ id: 4, kind: 'hits' }, { id: 2, kind: 'climb' }, { id: 3, kind: 'photo' }],
 };
 const log = [];
@@ -86,6 +86,7 @@ const REPLY = {
   vote: ({ map }) => { player(me).vote = map; send(); },
   ready: ({ on }) => { player(me).ready = on; send(); },
   option: ({ bots }) => { room.bots = BOT_LEVELS.includes(bots) ? bots : room.bots; send(); },
+  allow: ({ what, on }) => { room.allows = { ...room.allows, [what]: on }; send(); },
   start: () => go('draw'),
   leave: () => { running = false; ui.race.close(); },
   emote: ({ index }) => ui.race.emote(me, index),

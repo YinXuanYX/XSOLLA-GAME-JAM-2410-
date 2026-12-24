@@ -38,12 +38,33 @@ export function castBots(level, count, random) {
   });
 }
 
+// The rating of an AI racer in Ranked, for strengths from 0 to 1 in steps of a tenth. Measured in 121 races by the rules of
+// Ranked on all of its maps, bots against bots, and set so that 1000 flies about as fast as a silver medal asks. On average
+// they get home after 96, 83, 74, 68, 62, 53, 49, 47, 46, 45 and 43 s. A rating is only fair if it says how they fly, so
+// measure again after changing anything about them.
+const MEASURED = [400, 650, 930, 1175, 1400, 1830, 2100, 2290, 2470, 2620, 2860];
+export const RATED = { least: MEASURED[0], most: 2600 };
+export function ratedBot(elo, random) {
+  const i = clamp(MEASURED.findLastIndex((m) => m <= elo), 0, MEASURED.length - 2), [low, high] = MEASURED.slice(i, i + 2);
+  return rankedBot((i + (elo - low) / (high - low)) / (MEASURED.length - 1), random);
+}
+
+// `strength` runs from 0, somebody on their first evening, to 1, as good as a bot gets. Up to the middle they mostly learn to
+// find the next lantern without stopping to look, after that to keep the speed up.
+export function rankedBot(strength, random) {
+  const t = clamp(strength, 0, 1);
+  return {
+    rank: t, effort: t < 0.4 ? lerp(0, 0.2, t / 0.4) : lerp(0.2, 1, (t - 0.4) / 0.6), top: 1, hands: lerp(0, 1, t ** 0.85), reflex: lerp(1.2, 0.07, t) * (0.7 + random() * 0.6),
+    spot: 0, mercy: 5, clumsy: false, dither: Math.max(0, 2.1 * (1 - t / 0.55)),
+  };
+}
+
 // A real Racer flown by a real Pilot. `character` only changes which keys get pressed and when.
 export class Bot {
-  constructor({ level, slot, rivals, character, random }) {
+  constructor({ level, slot, rivals, character, random, items, fair, team }) {
     this.character = character;
     this.random = random;
-    this.racer = new Racer(level, { slot, rivals, shared: true });
+    this.racer = new Racer(level, { slot, rivals, shared: true, items, fair, team });
     this.pilot = new Pilot(this.racer, { skill: character.hands, seed: 1 + Math.floor(random() * 1e9) });
     this.effort = character.effort;
     this.rush = 2.5;
@@ -97,7 +118,9 @@ export class Bot {
     const loose = !racer.inCurrent && under < 6, fast = flight.speed > pace;
     if (early || this.fumbling > 0 || (loose && fast && !(v.y * up < 0 && under > 0) && !pilot.side)) pilot.wait = Math.max(pilot.wait, 0.05);
 
-    const input = pilot.step(dt);
+    const { side } = pilot, input = pilot.step(dt);
+    // `dither`: the seconds somebody takes to find the next lantern, about.
+    if (this.character.dither && side && !pilot.side) pilot.wait += this.character.dither * (0.4 + 1.2 * this.random());
     // Letting go of a swing halfway round would throw it off the course, so it rides those out.
     if (pilot.side && !pilot.goal.swing && (this.fumbling > 0 || (loose && fast && v.y * up > -2 && pilot.held > 0.12))) input[pilot.side] = false;
     if (!racer.inCurrent && Math.hypot(v.x, v.z) > pace && !(under > 6 && v.y * up < 0)) input.moveZ = -1;

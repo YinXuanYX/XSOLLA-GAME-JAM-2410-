@@ -10,8 +10,9 @@ const blank = new THREE.DataTexture(new Uint8Array([90, 84, 78, 0]), 1, 1);
 blank.needsUpdate = true;
 const none = new THREE.DataArrayTexture(new Uint8Array(4 * 16).fill(200), 1, 1, 16);
 none.needsUpdate = true;
-// The stack of materials and the light picture. decor.js fills them in, and every room shares them.
-export const shared = { tStuff: { value: none }, tBaked: { value: blank }, tArt: { value: null } };
+// The stack of materials and the light picture. decor.js fills them in, and every room shares them. `uEye` is how far the
+// eye has opened, for Low, whose picture cannot hold anything brighter than white.
+export const shared = { tStuff: { value: none }, tBaked: { value: blank }, tArt: { value: null }, uEye: { value: 1 } };
 
 // Reads what each face is made of from its corners. \`gBaked\` is how much sun the light picture saw here, \`gStain\` the colour
 // of glass on its way, \`gShut\` how closed in the place is.

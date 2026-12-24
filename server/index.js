@@ -30,7 +30,7 @@ const server = createServer((req, res) => {
   res.writeHead(healthy ? 200 : 404, { 'content-type': 'application/json', 'cache-control': 'no-store' });
   res.end(JSON.stringify(healthy ? { ok: true, ...race.hub.stats } : { ok: false }));
 });
-const race = attachRace(server, { log });
+const race = attachRace(server, { accounts, log });
 
 server.on('error', (error) => { log(`race: ${error.message}`); process.exit(1); });
 server.listen(PORT, HOST, () => {
