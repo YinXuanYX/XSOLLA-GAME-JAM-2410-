@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { Vector3 } from 'three';
 import { COURSES } from '../src/world/courses.js';
 import { Level } from '../src/world/level.js';
-import { SETS, setAt } from '../src/world/waymarks/index.js';
+import { SETS } from '../src/world/waymarks/index.js';
 import { readBakes } from './bakes.mjs';
 
 const FILE = new URL('../src/world/waymarks/spots.js', import.meta.url);
@@ -45,7 +45,7 @@ function survey(id, baked) {
     turns.push({ s, angle: a.angleTo(b) / DEG });
   }
   turns.forEach((t, i) => { const near = turns.slice(Math.max(0, i - 8), i + 9); if (t.angle > (level.endless ? 30 : 19) && t.angle === Math.max(...near.map((n) => n.angle))) wants.push({ s: t.s, weight: t.angle, to: (s) => line(s + 115), kind: 'bend' }); });
-  rings.forEach((g, i) => { if (g.s < 90 || (g.finish && SETS[setAt(level.course, g.s)].finish === false)) return; wants.push({ s: g.s - 25, weight: MISSED[id]?.includes(g.s) ? 200 : g.finish ? 60 : 8, ring: g, to: () => g.position.clone(), kind: 'ring' }); });
+  rings.forEach((g, i) => { if (g.s < 90 || (g.finish && SETS[level.course.biome].finish === false)) return; wants.push({ s: g.s - 25, weight: MISSED[id]?.includes(g.s) ? 200 : g.finish ? 60 : 8, ring: g, to: () => g.position.clone(), kind: 'ring' }); });
   wants.sort((a, b) => b.weight - a.weight);
 
   const spacing = level.endless ? 420 : 185, filler = level.endless ? 900 : 300, done = [];
@@ -69,7 +69,7 @@ function survey(id, baked) {
   function place(want) {
     const eyes = VIEWS.map((v) => ({ v, eye: line(want.s - v).add(new Vector3(0, 1.4, 0)), way: line(want.s - v + 45).sub(line(want.s - v)).normalize() }));
     const face = eyes[2].eye, ahead = line(want.s).sub(line(want.s - 70)).normalize(), flat = ahead.clone().setY(0).normalize(), right = new Vector3().crossVectors(flat, UP).normalize();
-    const base = want.ring ? want.ring.position.clone() : line(want.s), kind = SETS[setAt(level.course, want.s)], set = base.y > (kind.floats ?? Infinity) ? { ...kind, slim: 0, air: 0, ground: null, room: 26 } : kind;
+    const base = want.ring ? want.ring.position.clone() : line(want.s), kind = SETS[level.course.biome], set = base.y > (kind.floats ?? Infinity) ? { ...kind, slim: 0, air: 0, ground: null, room: 26 } : kind;
     let best = null;
     const inLeaves = (spot) => { const at = new Vector3(spot.x, spot.y, spot.z), side = new Vector3(Math.cos(spot.yaw), 0, -Math.sin(spot.yaw)); return eyes.slice(0, 4).filter(({ eye }) => [0, -0.7, 0.7].some((k) => leafy(eye, at.clone().addScaledVector(side, k * HALF * spot.scale).add(new Vector3(0, -5 * spot.scale, 0))))).length; };
     for (const scale of set.scales ?? [2.0, 1.65, 1.3, 1.0]) {
