@@ -236,7 +236,11 @@ export class LevelView {
     }
     this.mist.mesh.geometry.instanceCount = Math.round(90 * q.particles);
     this.mist.mesh.visible = !q.light && this.level.course.mist !== false;
-    if (this.level.endless) this.mist.uniforms.uAmount.value = MISTY.has(this.level.biomeAt(run.s)) ? THREE.MathUtils.clamp((this.level.seamFrom(run.s) - 230) / 150, 0, 1) : 0;
+    if (this.level.endless) {
+      // Its white puffs would be blots on the dark of a squall or of the storm, so there are none on that side.
+      const { level } = this, { clamp } = THREE.MathUtils, ahead = camera.getWorldDirection(_p).dot(level.track.tangent(run.s, _q));
+      this.mist.uniforms.uAmount.value = MISTY.has(level.biomeAt(run.s)) ? clamp((level.seamFrom(run.s) - 230) / 150, 0, 1) * clamp(ahead * 2, 0, 1) * clamp((0.85 - run.threat) * 4, 0, 1) : 0;
+    }
     this.mist.uniforms.tDepth.value = pipeline.linear?.texture;
     this.mist.uniforms.uScreen.value.set(pipeline.w, pipeline.h);
     if (this.level.endless) {
@@ -315,5 +319,5 @@ function rimDistance(geometry, angle) {
   return best;
 }
 
-const _p = new THREE.Vector3();
+const _p = new THREE.Vector3(), _q = new THREE.Vector3();
 const MISTY = new Set(['dawn', 'storm', 'night']);

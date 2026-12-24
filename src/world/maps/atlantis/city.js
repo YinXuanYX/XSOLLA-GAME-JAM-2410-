@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { made } from '../../../core/made.js';
 import { rng } from '../../../core/noise.js';
 import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
 import { detailTexture } from '../../../render/textures.js';
@@ -321,37 +322,37 @@ export class City {
     this.material = new T.ShaderMaterial({
       uniforms: { ...ATMOS, cheer: { value: 0 }, tGrain: { value: detailTexture() } }, vertexShader, fragmentShader, side: T.DoubleSide,
     });
-    const batch = (build, matrices) => {
+    const batch = (name, build, matrices) => {
       if (!matrices.length) return;
-      const mesh = new T.InstancedMesh(sculpt(build), this.material, matrices.length);
+      const mesh = new T.InstancedMesh(made(`city ${name}`, () => sculpt(build)), this.material, matrices.length);
       matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
       this.root.add(mesh);
       return mesh;
     };
     const pieces = (name, filter = () => true) => level.placements
       .filter(p => p.name === name && filter(p)).map(p => p.matrix);
-    batch(add => citadel(add, true), pieces('pearlPalace'));
-    batch(add => citadel(add, false), pieces('outerPalace'));
-    batch(add => wheel(add, false), pieces('tideWheel', p => p.scale === 1));
-    batch(add => wheel(add, true), pieces('tideWheel', p => p.scale > 1));
-    batch(coliseum, pieces('pitTerrace'));
-    batch(dais, pieces('pitFloor'));
-    batch(spear, pieces('pitSpear'));
-    batch(seawall, pieces('seaWall'));
+    batch('palace', add => citadel(add, true), pieces('pearlPalace'));
+    batch('outer palace', add => citadel(add, false), pieces('outerPalace'));
+    batch('wheel', add => wheel(add, false), pieces('tideWheel', p => p.scale === 1));
+    batch('hot wheel', add => wheel(add, true), pieces('tideWheel', p => p.scale > 1));
+    batch('coliseum', coliseum, pieces('pitTerrace'));
+    batch('dais', dais, pieces('pitFloor'));
+    batch('spear', spear, pieces('pitSpear'));
+    batch('sea wall', seawall, pieces('seaWall'));
     const rock = level.placements.find(p => p.name === 'reefMesa')?.prefab.geometry;
-    if (rock) batch(add => reef(add,rock), pieces('reefMesa'));
+    if (rock) batch('reef', add => reef(add,rock), pieces('reefMesa'));
     const ridge = level.placements.find(p => p.name === 'reefRidge');
-    if (ridge) batch(add => add(SAND, ridge.prefab.geometry.clone()), [ridge.matrix]);
+    if (ridge) batch('ridge', add => add(SAND, ridge.prefab.geometry.clone()), [ridge.matrix]);
     this.roads = pieces('tideRoad');
-    batch(viaduct, this.roads);
+    batch('viaduct', viaduct, this.roads);
     this.traffic = [false,true].map(ferry => {
-      const mesh = batch(add => skiff(add,ferry),Array(this.roads.length*9).fill(new T.Matrix4()));
+      const mesh = batch(ferry ? 'ferry' : 'skiff', add => skiff(add,ferry),Array(this.roads.length*9).fill(new T.Matrix4()));
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
       mesh.frustumCulled = false;
       return mesh;
     });
     this.pose = new T.Matrix4();
-    batch(add => add(SAND, new T.PlaneGeometry(2400, 3000).rotateX(-Math.PI / 2)),
+    batch('ground', add => add(SAND, new T.PlaneGeometry(2400, 3000).rotateX(-Math.PI / 2)),
       [new T.Matrix4().makeTranslation(0, -314, -700)]);
   }
 

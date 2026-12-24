@@ -1,5 +1,6 @@
-import { Group, Mesh, PlaneGeometry, Vector3 } from 'three';
+import { Group, Mesh, PlaneGeometry, Vector3, Vector4 } from 'three';
 import { made } from '../../core/made.js';
+import { ATMOS } from '../../render/atmosphere.js';
 import { surface } from '../../render/surfaces.js';
 import { City } from '../maps/atlantis/city.js';
 import { Caves } from '../maps/atlantis/caves.js';
@@ -51,7 +52,7 @@ function pack(list) {
   return { kinds, which: Uint8Array.from(list, ([kind]) => kinds.indexOf(kind)), at };
 }
 // How many strips a sky is painted in for each one it usually takes. Phones get by far the finest.
-const fine = (q) => (q.light ? 32 : 8);
+const fine = (q) => (q.light ? 64 : 8);
 
 // A sky that paints itself once.
 const dome = (place, sky, q) => { sky.setQuality(q); return place.add({ scene: sky.root, paint: (renderer) => sky.strokes(renderer, place.mood, fine(q)), update: ({ eye }) => sky.update(eye), dispose: () => sky.dispose() }); };
@@ -61,14 +62,16 @@ const dome = (place, sky, q) => { sky.setQuality(q); return place.add({ scene: s
 export const BRUSHES = {
   ember: (q) => [...Object.values(brushes(Boolean(q.light))), ...(q.light ? Object.values(new EmberSky(VENT, HOLE).brushes()) : [])].map(({ material }) => material),
   tide: () => CloudDome.brushes(),
-  gorge: () => CloudDome.brushes(SKYLINE),
+  gorge: (q) => [...CloudDome.brushes(SKYLINE), ...(q.light ? [River.brush({ ...ATMOS, uFronts: { value: new Vector4(-1e6, -1e6, -1e6, -1e6) }, uDepth: { value: 0 }, tChart: { value: null } })] : [])],
   cosmos: (q) => { const sky = new Heavens(); sky.setQuality(q); return [sky.brush()]; },
   candy: (q) => { const sky = new CandySky(); sky.setQuality(q); return sky.brushes; },
 };
 
 export const SIGHTS = {
   *ember(place, q) {
-    const { own } = place, falls = pour(own);
+    const { own } = place;
+    yield;
+    const falls = pour(own);
     falls.setQuality(q);
     place.add({ scene: falls.mesh, dispose: () => falls.dispose() });
     yield;
@@ -101,7 +104,9 @@ export const SIGHTS = {
   },
 
   *tide(place, q) {
-    const { own } = place, chart = made('bay chart', () => drawChart(own));
+    const { own } = place;
+    yield;
+    const chart = made('bay chart', () => drawChart(own));
     place.floor = 0;
     yield;
     const lit = made('bay light', () => lightChart(chart, place.mood.sunDir));
@@ -131,6 +136,7 @@ export const SIGHTS = {
 
   *gorge(place, q) {
     const { own } = place;
+    yield;
     lightLand(own.placements);
     yield;
     const sky = new CloudDome(SKYLINE), river = new River(own), wild = own.waves[0]?.from ?? Infinity;
@@ -165,7 +171,9 @@ export const SIGHTS = {
   },
 
   *cosmos(place, q) {
-    const { own } = place, heavens = new Heavens();
+    const { own } = place;
+    yield;
+    const heavens = new Heavens();
     heavens.setQuality(q);
     place.range = q.light ? null : WIDE;
     place.add({ scene: heavens.dome, fx: heavens.stars, paint: (renderer) => heavens.strokes(renderer, fine(q)), update: ({ eye, pipeline }) => heavens.update(eye, pipeline), dispose: () => heavens.dispose() });
@@ -203,7 +211,9 @@ export const SIGHTS = {
   },
 
   *neon(place, q) {
-    const { own } = place, stock = stockOf(own);
+    const { own } = place;
+    yield;
+    const stock = stockOf(own);
     yield;
     const city = q.light ? new PhoneCity(own, stock) : new FullCity(own, stock);
     city.setQuality(q);
@@ -211,7 +221,9 @@ export const SIGHTS = {
   },
 
   *atlantis(place, q) {
-    const { own } = place, city = new City(own);
+    const { own } = place;
+    yield;
+    const city = new City(own);
     yield;
     const caves = new Caves(own);
     yield;

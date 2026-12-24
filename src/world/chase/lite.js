@@ -117,8 +117,8 @@ void main() {
   float lid = smoothstep(33.0, 30.0, vT.z), ahead = uOff * z;
   vec3 dawn = lit * 0.42 + glow * 0.46;
   c = mix(c, mix(mix(vec3(0.075, 0.086, 0.140), lit * 0.10 + glow * 0.34, 0.45), lit * 0.62 + glow * 0.12, uLook.y) * (0.45 + 0.9 * light) + dawn / (1.0 + max(dawn.r, max(dawn.g, dawn.b))) * exp(-vT.z * vT.z / 330.0) * smoothstep(-190.0, -30.0, uOff), smoothstep(34.0, 14.0, vT.z));
-  // The end you come out of tears open.
-  float torn = smoothstep(0.0, 8.0, uOff) * smoothstep(172.0, 118.0, uOff) * step(0.0, z) * smoothstep(0.50, 1.05, (z - 62.0) / 58.0 + (big - 0.5) * 1.5 + (light - 0.45) * 0.9);
+  // The end you come out of tears open ahead of you.
+  float torn = smoothstep(0.0, 8.0, uOff) * step(0.0, z) * smoothstep(-20.0, 8.0, z - uOff) * max(smoothstep(0.50, 1.05, (z - 60.0) / 56.0 + (big - 0.5) * 1.5 + (light - 0.45) * 0.9), smoothstep(90.0, 114.0, z));
   gl_FragColor = vec4(c, (1.0 - smoothstep(0.34, 0.92, rim)) * mix(1.0 - torn, step(ahead, 0.0), lid) * uShow);
 }`;
 
@@ -229,11 +229,13 @@ export class LiteStorm {
 const _c = new THREE.Vector3(), _t = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3();
 
 function tube() {
-  const n = (ROUND + 1) * (RINGS + 1 + 2 * LID.length), index = [], g = new THREE.BufferGeometry(), skin = (first, rings) => { for (let i = first; i < first + rings; i++) for (let j = 0; j < ROUND; j++) { const a = i * (ROUND + 1) + j, b = a + ROUND + 1; index.push(a, b, a + 1, b, b + 1, a + 1); } };
-  // The lids come first, so the walls lie over them.
-  skin(0, LID.length - 1);
-  skin(LID.length, LID.length - 1);
-  skin(2 * LID.length, RINGS);
+  const n = (ROUND + 1) * (RINGS + 1 + 2 * LID.length), index = [], g = new THREE.BufferGeometry(), first = 2 * LID.length, open = Math.round((LID_AT / (SQUALL.half + 86) / 2 + 0.5) * RINGS);
+  const band = (i) => { for (let j = 0; j < ROUND; j++) { const a = i * (ROUND + 1) + j, b = a + ROUND + 1; index.push(a, b, a + 1, b, b + 1, a + 1); } }, lid = (k) => { for (let i = 0; i < LID.length - 1; i++) band(k * LID.length + i); };
+  // It has no depth, so what lies further along comes first and the rest is painted over it.
+  lid(0);
+  for (let i = RINGS - 1; i >= open; i--) band(first + i);
+  lid(1);
+  for (let i = open - 1; i >= 0; i--) band(first + i);
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
   g.setAttribute('aTube', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
   g.setIndex(index);

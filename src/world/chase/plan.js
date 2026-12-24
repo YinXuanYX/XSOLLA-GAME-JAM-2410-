@@ -13,8 +13,9 @@ export const LEGS = 28;
 // Where the first ring of a leg hangs, just out of the squall. A fall brings you back here at the worst.
 export const EYE = SQUALL.half + 14;
 const EVERY = 16, APART = 260;
-// These lie on water, lava or streets at a height of their own.
-const FLOORED = new Set([5, 6, 7, 9, 10]);
+// These lie on water, lava or streets at a height of their own. Atlantis lies so far below all others that it is brought
+// up to wherever you are, and the way there is always a dive.
+const FLOORED = new Set([5, 6, 7, 9, 10]), DEEP = 10;
 
 // What a squall can look like, and how it may lead: `turn` is how far it swings you round and `lift` the hump or dip
 // on its way.
@@ -129,15 +130,17 @@ export function join(legs, bakes) {
     at = s.at + s.b - s.a;
   }
   for (const [i, s] of stretches.entries()) {
-    const own = native(s.map, bakes), { open, shut } = s;
+    const own = native(s.map, bakes), { open, shut } = s, calm = s.b - SQUALL.half, wind = { speed: SQUALL.speed, radius: SQUALL.radius, wild: true, drawn: true, show: 0 };
     s.from = i ? s.at : 0;
     s.to = i < stretches.length - 1 ? stretches[i + 1].at : track.length;
-    for (const l of lit(own)) if (l.s > open + 6 && l.s < shut + 40 && l.s < s.b - 60) lanterns.push({ s: along(s, l.s), side: l.side, sway: l.sway, home: place(s, l.home).toArray() });
+    for (const l of lit(own)) if (l.s > open + 6 && l.s < calm + 40) lanterns.push({ s: along(s, l.s), side: l.side, sway: l.sway, home: place(s, l.home).toArray() });
     if (!s.first) {
       gates.push({ s: s.at + EYE, radius: 20 });
-      currents.push({ from: s.at - SQUALL.half, to: s.at + SQUALL.half, speed: SQUALL.speed, radius: SQUALL.radius, wild: true, drawn: true, show: 0, squall: i });
+      currents.push({ ...wind, from: s.at - SQUALL.half, to: s.at + SQUALL.half, squall: i });
       for (let k = -SQUALL.half + 4; k < SQUALL.half; k += 8) line.push([s.at + k, track.at(s.at + k)]);
     }
+    // Every stretch has been flown up to where its squall takes over. The last one gets a wind there too, into the finish.
+    if (s.last) currents.push({ ...wind, from: s.at + calm - s.a, to: Infinity, squall: i + 1 });
     for (const g of own.gates) if (g.s > open + (s.first ? 0 : 90) && g.s < shut - 30 && !g.finish) gates.push({ s: along(s, g.s), radius: g.radius });
     for (const c of own.currents) if (c.to > open + 40 && c.from < shut - 40) currents.push({ ...c, from: s.at + Math.max(c.from, open) - s.a, to: s.at + Math.min(c.to, shut) - s.a });
     own.line.forEach((p, k) => { const q = own.lineS[k]; if (q > open && q < shut) line.push([s.at + q - s.a, place(s, p)]); });
@@ -168,7 +171,7 @@ export function draw(seed, book, bakes, count = LEGS) {
       const s = lay({ ...leg, way }, end, bakes), spots = walk(s), old = trail.slice(0, -6);
       let near = Infinity;
       for (const p of spots) for (const q of old) near = Math.min(near, (p.x - q.x) ** 2 + (p.z - q.z) ** 2);
-      const cost = Math.max(0, APART - Math.sqrt(near)) + Math.max(0, ROUND - tightest(end.at, s.squall)) * 20 + Math.abs(s.shift[1]) * (FLOORED.has(map) ? 40 : 1);
+      const cost = Math.max(0, APART - Math.sqrt(near)) + Math.max(0, ROUND - tightest(end.at, s.squall)) * 20 + Math.abs(s.shift[1]) * (map === DEEP ? 0 : FLOORED.has(map) ? 40 : 1);
       if (!best || cost < best.cost) best = { cost, s, spots, leg: { ...leg, way } };
       if (cost < 1) break;
     }

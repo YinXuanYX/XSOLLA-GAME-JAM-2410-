@@ -97,7 +97,7 @@ class Dock {
   dab(material) {
     const { renderer, eye } = this, was = renderer.getRenderTarget();
     renderer.setRenderTarget(this.target);
-    renderer.render(new THREE.Mesh(DOT, material), eye);
+    renderer.render(Object.assign(new THREE.Mesh(DOT, material), { frustumCulled: false }), eye);
     renderer.setRenderTarget(was);
   }
 
@@ -113,7 +113,9 @@ class Dock {
 
   dispose() { this.target.dispose(); }
 }
-const DOT = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(9), 3));
+// Nothing at all, with corners packed the way the maps for phones pack theirs: a driver may finish a shader for each way.
+const DOT = new THREE.BufferGeometry();
+for (const [name, array, size] of [['position', new Float32Array(9), 3], ['normal', new Int8Array(12), 4], ['uv', new Float32Array(6), 2], ['color', new Uint8Array(12), 4]]) DOT.setAttribute(name, new THREE.BufferAttribute(array, size, array.BYTES_PER_ELEMENT === 1));
 const FRAME = 'frame';
 const labelOf = (mesh) => `${mesh.material.userData.kind ?? mesh.material.type} ${mesh.geometry.attributes.position?.count ?? 0}`;
 
@@ -266,9 +268,10 @@ export class ChaseScene {
       const next = [leg + 1, leg + 2].find((i) => i < stretches.length && !places.has(i));
       if (next) this.job = this.#build(next);
     }
-    // As much each second at any frame rate, more when time runs short, and nothing in a squall while all is well.
+    // About as much each second at any frame rate, but never so much that one slow frame makes the next one slower still.
+    // More when time runs short, and nothing in a squall while all is well.
     const late = leg + 1 < stretches.length && !places.get(leg + 1)?.ready, rush = this.held ? 12 : late && to - s < 600 ? 3 : 1;
-    if (deep === 0 || late) this.#work(Math.max(3, dt * 180) * rush, Math.max(1, Math.round(dt * 110)) * rush);
+    if (deep === 0 || late) this.#work(clamp(dt * 180, 3, 7) * rush, clamp(Math.round(dt * 90), 1, 3) * rush);
 
     camera.updateMatrixWorld();
     eye.projectionMatrix.copy(camera.projectionMatrix);
