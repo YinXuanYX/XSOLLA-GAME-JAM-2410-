@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import { FLIGHT } from '../src/core/constants.js';
 import { clamp } from '../src/core/noise.js';
 import { BOLT_REACH, FLAG, GRACE_SECONDS, LAST_CALL_MS, POINTS, PULSE_REACH, rollItem } from '../src/net/protocol.js';
+import { relicFor } from '../src/net/ranked.js';
 import { Bot } from './bots.js';
 import { impactTime } from '../src/race/Clash.js';
 
@@ -25,17 +26,18 @@ const RESENT = 5;                // seconds a returning player has to report wha
 // One race from the grid to the last racer home. It knows racers, not rooms or sockets.
 // `emit(message)` goes to everyone, `tell(id, message)` to one person.
 export class Race {
-  // racers: [{ id, slot, character }]. A racer without a character is a person. limit: the longest race in ms.
+  // racers: [{ id, slot, character, team }]. A racer without a character is a person. limit: the longest race in ms.
   // items: whether relics hold anything. Without them nobody can pick one up.
-  constructor({ level, racers, startAt, limit, now, random, emit, tell, items = true }) {
-    Object.assign(this, { level, startAt, limit, random, emit, tell, items });
+  // fair: the rules of Ranked. Nobody gets help for being behind, and bots fly their own race. deck: what each relic holds then.
+  constructor({ level, racers, startAt, limit, now, random, emit, tell, items = true, fair = false, deck = null }) {
+    Object.assign(this, { level, startAt, limit, random, emit, tell, items, fair, deck });
     this.tick = Math.ceil((now - startAt) / 1000 / DT);
     this.length = level.track.length;
     this.least = quickest(level);
-    this.entries = new Map(racers.map(({ id, slot, character }) => [id, {
-      id, here: true, out: false, time: null, gates: 0, gateAt: 0, gap: false, backAt: -Infinity,
+    this.entries = new Map(racers.map(({ id, slot, character, team = null }) => [id, {
+      id, team, here: true, out: false, time: null, gates: 0, gateAt: 0, gap: false, backAt: -Infinity,
       item: null, taken: new Set(), snap: null, trail: [], s: 0, best: 0, movedAt: 0, hitAt: -Infinity, hits: new Set(), landed: 0, halfway: null,
-      body: { id, position: level.gridAt(slot).clone(), velocity: new Vector3(), s: 0, out: !character },
+      body: { id, team, position: level.gridAt(slot).clone(), velocity: new Vector3(), s: 0, out: !character },
       slot, character, bot: null,
     }]));
     this.list = [...this.entries.values()];
@@ -43,7 +45,7 @@ export class Race {
     this.callEnds = Infinity;  // server time of the last call, fixed by the first one home
     this.homeAt = -Infinity;
     for (const e of this.list) {
-      if (e.character) e.bot = new Bot({ level, slot: e.slot, rivals: this.list.filter((o) => o !== e).map((o) => o.body), character: e.character, random, items });
+      if (e.character) e.bot = new Bot({ level, slot: e.slot, rivals: this.list.filter((o) => o !== e).map((o) => o.body), character: e.character, random, items, fair, team: e.team });
     }
   }
 
@@ -157,7 +159,7 @@ export class Race {
     // Wherever we last saw them short of the line, they still had to fly the rest.
     const short = e.trail.findLast((p) => p.s < line - WIDE), soonest = short ? short.t + (line - WIDE - short.s) / TOP_SPEED : 0;
     if (soonest > clock + EARLY) return;
-    this.#home(e, clamp(Math.max(t, soonest), clock - (now - e.backAt < RESENT * 1000 ? AWAY : LATE), clock), now);
+    this.#arrive(e, clamp(Math.max(t, soonest), clock - (now - e.backAt < RESENT * 1000 ? AWAY : LATE), clock), now);
   }
 
   // Nobody passes a gate in the future, faster than a straight line at full speed, or without having flown there.
@@ -196,7 +198,7 @@ export class Race {
     this.emit({ type: 'gate', id: e.id, index, t });
   }
 
-  #home(e, time, now) {
+  #arrive(e, time, now) {
     e.time = Math.round(time * 1000) / 1000;
     e.s = this.length;
     e.body.out = true;
@@ -210,8 +212,8 @@ export class Race {
   #roll(e, index) {
     e.taken.add(index);
     // By the furthest point reached, which nobody can talk down.
-    const racing = this.list.filter((o) => !o.out).sort((a, b) => (b.time !== null) - (a.time !== null) || b.best - a.best);
-    return (e.item = rollItem(racing.indexOf(e), racing.length, this.random(), this.behind(e)));
+    const racing = this.list.filter((o) => !o.out).sort((a, b) => (b.time !== null) - (a.time !== null) || b.best - a.best), rank = racing.indexOf(e);
+    return (e.item = this.deck ? relicFor(this.deck, e.taken.size - 1, rank === 0) : rollItem(rank, racing.length, this.random(), this.behind(e)));
   }
 
   // Metres to the next racer ahead who is still flying, 0 for the first of them.
@@ -232,10 +234,10 @@ export class Race {
     }
   }
 
-  // Who a relic would hit right now. Someone who is down, or whose tab is hidden, is not worth a bolt.
+  // Who a relic would hit right now. Someone who is down, or whose tab is hidden, is not worth a bolt. A teammate is never hit.
   targets(e, kind) {
     const up = (o) => (o.bot ? o.bot.racer.state === 'running' : o.snap && !(o.snap.flags & FLAG.dead) && this.tick * DT - o.snap.t / 1000 <= STALE);
-    const others = this.list.filter((o) => o !== e && !o.out && o.time === null && o.here && up(o) && this.tick * DT - o.hitAt > GRACE_SECONDS);
+    const others = this.list.filter((o) => o !== e && (e.team === null || o.team !== e.team) && !o.out && o.time === null && o.here && up(o) && this.tick * DT - o.hitAt > GRACE_SECONDS);
     if (kind === 'pulse') return others.filter((o) => o.body.position.distanceTo(e.body.position) <= PULSE_REACH);
     if (kind !== 'bolt') return [];
     const ahead = others.filter((o) => o.s > e.s && o.s - e.s <= BOLT_REACH);
@@ -274,7 +276,7 @@ export class Race {
 
   #fly(e) {
     const { bot, body } = e, { racer } = bot;
-    if ((this.tick + e.slot * 4) % THINK_EVERY === 0) bot.think({ people: this.#people(), length: this.length, targets: (kind) => this.targets(e, kind).map((o) => ({ bot: Boolean(o.bot), struck: this.tick * DT - o.hitAt })) });
+    if ((this.tick + e.slot * 4) % THINK_EVERY === 0) bot.think({ people: this.fair ? null : this.#people(), length: this.length, targets: (kind) => this.targets(e, kind).map((o) => ({ bot: Boolean(o.bot), struck: this.tick * DT - o.hitAt })) });
     bot.step(DT);
     if ((this.tick + e.slot) % THINK_EVERY === 0) { racer.behind = this.behind(e); racer.place = 1 + this.list.filter((o) => o.time !== null || o.s > e.s).length; }
     body.position.copy(racer.flight.position);
@@ -294,11 +296,12 @@ export class Race {
   }
 
   static #heard = {
-    relic: (race, e, { index }) => e.bot.racer.give(race.#roll(e, index)),
+    // Two of them can be within reach at once. As with people only the first counts, or the second would skip one of the deck.
+    relic: (race, e, { index }) => { if (!e.item) e.bot.racer.give(race.#roll(e, index)); },
     use: (race, e, { kind }) => race.#fire(e, kind),
     blocked: (race, e, { from, kind }) => race.emit({ type: 'blocked', id: e.id, from, kind }),
     gate: (race, e, { index, time }) => race.#pass(e, index, Math.round(time * 1000) / 1000),
-    finish: (race, e, { time }) => race.#home(e, time, race.now),
+    finish: (race, e, { time }) => race.#arrive(e, time, race.now),
   };
 
   // Everyone's latest motion, for the wire. A person we stopped hearing from is sent as fallen, not left hanging in the sky.

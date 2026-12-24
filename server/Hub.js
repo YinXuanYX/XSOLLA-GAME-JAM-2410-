@@ -4,6 +4,7 @@ import { newCode } from './codes.js';
 import { bucket, take } from './limits.js';
 import { readMessage } from './messages.js';
 import { AWAY } from './Race.js';
+import { Ranked } from './Ranked.js';
 import { Room } from './Room.js';
 
 // Ids travel in one byte. People get 1 to 239 across the whole server, every room numbers its bots from 240.
@@ -24,15 +25,27 @@ const ERRORS = {
   version: 'There is a new version. Reload the page.',
   busy: 'The race server is full. Try again in a minute.',
   often: 'Too many joins in a row. Wait a few seconds.',
+  'account-required': 'Ranked needs an account. Sign in first.',
+  'ranked-off': 'This server has no accounts, so there is no Ranked here.',
+  'no-party': 'No party has that code.',
+  'party-closed': 'That party is closed. Ask them to open it.',
+  'party-full': 'That party is full.',
+  'party-busy': 'Solo is flown alone. Leave your party first.',
+  racing: 'Finish your race first.',
+  kicked: 'You were taken out of the party.',
 };
 const steady = () => Math.round(performance.timeOrigin + performance.now()); // never jumps when the system clock is set
 const JOINABLE = ['lobby', 'results'];
-const SHARING = 180; // seconds: on a phone, sending the invite in another app cuts the line of a private lobby
+const SHARING = 180; // seconds: on a phone, sending the invite in another app cuts the line of a private lobby or a party
+const RETURN = 60;   // seconds to come back to a ranked race
+const CROSSING = 1500; // ms after a match in which a `leave` still is about that match: it was on its way, or somebody pressed twice
 
 // Everyone who is connected, and every room. A `client` is one socket, a `person` is a seat that outlives it.
+// `store` has the accounts, for Ranked, or is null.
 export class Hub {
-  constructor({ levels, now = steady, random = Math.random, log = console.log, phases, limits = {} }) {
+  constructor({ levels, now = steady, random = Math.random, log = console.log, phases, limits = {}, store = null, queue }) {
     Object.assign(this, { levels, now, random, log, phases, limits: { ...LIMITS, ...limits } });
+    this.ranked = new Ranked({ hub: this, store, queue });
     this.clients = new Set();
     this.people = new Map();  // by token
     this.byId = new Map();
@@ -52,9 +65,9 @@ export class Hub {
     return same < this.limits.sockets && this.clients.size < this.limits.people + 20;
   }
 
-  // socket: { send(data), close(code), kill(), bufferedAmount }
-  open(socket, address) {
-    const now = this.now(), client = { socket, address, person: null, since: now, abuse: bucket(this.limits.abuse, now), talk: bucket(this.limits.talk, now), motion: bucket(this.limits.motion, now) };
+  // socket: { send(data), close(code), kill(), bufferedAmount }. account: whose session came with it, { id, still() }, or null.
+  open(socket, address, account = null) {
+    const now = this.now(), client = { socket, address, account, person: null, since: now, abuse: bucket(this.limits.abuse, now), talk: bucket(this.limits.talk, now), motion: bucket(this.limits.motion, now) };
     this.clients.add(client);
     return client;
   }
@@ -71,7 +84,7 @@ export class Hub {
         return;
       }
       if (binary) return person?.room?.motion(person.id, data);
-      if (message.type === 'ping') return this.#tell(client, { type: 'pong', t: message.t, now });
+      if (message.type === 'ping') return this.tell(client, { type: 'pong', t: message.t, now });
       if (message.type === 'hello') return this.#hello(client, message);
       if (!person) return;
       if (message.type !== 'loaded') person.activeAt = now; // the game sends that one by itself
@@ -80,9 +93,11 @@ export class Hub {
       else {
         if (message.type === 'profile') Object.assign(person, { name: message.name || person.name, color: message.color, look: message.look });
         person.room?.message(person.id, message);
+        // The lobby of Ranked goes on behind a match, but what is said in the match stays there.
+        if (!person.room || message.type === 'profile') this.ranked.message(person, message);
       }
     } catch (error) {
-      this.#oops('message', error);
+      this.oops('message', error);
     }
   }
 
@@ -93,35 +108,60 @@ export class Hub {
     if (!person) return;
     person.client = null;
     person.lostAt = this.now();
-    if (person.room && done) this.leave(person);
-    else if (person.room) this.#guard(person.room, () => person.room.drop(person.id));
-    else this.#forget(person);
+    if (done || !(person.room || person.party)) return this.#quit(person);
+    if (person.room) this.#guard(person.room, () => person.room.drop(person.id));
+    this.ranked.drop(person);
+  }
+
+  // Out of everything, and the seat is free.
+  #quit(person) {
+    if (person.room) this.leave(person);
+    this.ranked.quit(person);
+    this.#forget(person);
   }
 
   #hello(client, { v, token, name, color, look }) {
     if (client.person) return;
     if (v !== VERSION) {
-      this.#refuse(client, 'version');
+      this.refuse(client, 'version');
       return this.#hangUp(client, 1000);
     }
-    const kept = this.people.get(token), old = kept?.client;
-    if (!this.#welcome(client, kept ?? this.#newPerson(client.address), { name, color, look })) return;
+    const kept = this.people.get(token);
+    // A seat in Ranked is the account's. Whoever has the browser by now does not get it.
+    const theirs = kept?.account && kept.account.id !== client.account?.id;
+    this.#seat(client, kept && !theirs ? kept : this.#newPerson(client.address), { name, color, look });
+  }
+
+  #seat(client, person, face) {
+    const old = person?.client;
+    if (!this.#welcome(client, person, face)) return;
     // The other tab goes on as somebody new. Hanging up on it would make it call back and take the seat again.
     if (old) {
-      this.#tell(old, { type: 'gone', reason: 'replaced' });
-      this.#welcome(old, this.#newPerson(old.address), kept);
+      this.tell(old, { type: 'gone', reason: 'replaced' });
+      this.#welcome(old, this.#newPerson(old.address), person);
     }
+  }
+
+  // The page of `client` goes on in the seat of `person`, and leaves the one it had.
+  move(client, person) {
+    const was = client.person, { name, color, look } = was;
+    this.leave(was);
+    was.client = null;
+    this.#quit(was);
+    this.#seat(client, person, { name, color, look });
   }
 
   #welcome(client, person, { name, color, look }) {
     client.person = person;
     if (!person) {
-      this.#refuse(client, 'busy');
+      this.refuse(client, 'busy');
       this.#hangUp(client, 1013);
       return false;
     }
     Object.assign(person, { client, name: name || person.name || `Flyer ${person.id}`, color, look, activeAt: this.now() });
-    this.#tell(client, { type: 'welcome', id: person.id, token: person.token, v: VERSION, ...(person.room && { room: person.room.code }) });
+    if (person.account) person.account = client.account;
+    this.tell(client, { type: 'welcome', id: person.id, token: person.token, v: VERSION, ...(person.room && { room: person.room.code }) });
+    this.ranked.back(person);
     person.room?.back(person.id);
     return true;
   }
@@ -132,7 +172,7 @@ export class Hub {
     for (const p of this.people.values()) if (p.address === address) same++;
     const id = same < this.limits.sockets ? this.#newId() : 0;
     if (!id) return null;
-    const person = { id, token: randomBytes(18).toString('base64url'), client: null, room: null, address, chatted: [] };
+    const person = { id, token: randomBytes(18).toString('base64url'), client: null, room: null, party: null, account: null, address, chatted: [], sentHome: -Infinity };
     this.people.set(person.token, person);
     this.byId.set(id, person);
     return person;
@@ -160,14 +200,14 @@ export class Hub {
   // ---- rooms ----
 
   quick(person) {
-    if (person.room?.open || !this.#mayEnter(person)) return;
+    if (person.room?.open || !this.mayEnter(person)) return;
     const open = [...this.rooms.values()].filter((r) => r.open && !r.full && JOINABLE.includes(r.phase));
     const room = open.sort((a, b) => b.people.length - a.people.length)[0] ?? this.#newRoom(person, true);
     if (room) this.#enter(person, room);
   }
 
   create(person) {
-    if (!this.#mayEnter(person)) return;
+    if (!this.mayEnter(person)) return;
     const room = this.#newRoom(person, false);
     if (room) this.#enter(person, room);
   }
@@ -175,22 +215,36 @@ export class Hub {
   join(person, code) {
     const room = this.rooms.get(code);
     if (person.room && person.room === room) return;
-    const { address } = person, guess = this.guesses.get(address) ?? bucket(this.limits.guess, this.now());
-    if (!room || guess.left < 1) {
-      this.guesses.set(address, guess);
-      return this.#refuse(person.client, take(guess, this.now()) ? 'no-room' : 'busy');
-    }
-    if (room.full) return this.#refuse(person.client, 'full');
-    if (!this.#mayEnter(person)) return;
+    if (!this.knows(person, room, 'no-room')) return;
+    if (room.full) return this.refuse(person.client, 'full');
+    if (!this.mayEnter(person)) return;
     this.#enter(person, room);
   }
 
-  #mayEnter({ client, address }) {
+  // Whether the code somebody typed led to a `place`. Wrong ones run out, or a script could try them all.
+  knows({ client, address }, place, no) {
+    const now = this.now(), guess = this.guesses.get(address) ?? bucket(this.limits.guess, now), may = take(guess, now);
+    if (may && place) { guess.left++; return true; }
+    this.guesses.set(address, guess);
+    this.refuse(client, may ? no : 'busy');
+    return false;
+  }
+
+  // One that neither a room nor a party has, so nobody walks into the wrong place.
+  newCode() { return newCode({ has: (code) => this.rooms.has(code) || this.ranked.parties.has(code) }, this.random); }
+
+  mayEnter({ client, address }) {
     const entry = this.entries.get(address) ?? bucket(this.limits.enter, this.now());
     this.entries.set(address, entry);
     if (take(entry, this.now())) return true;
-    this.#refuse(client, 'often');
+    this.refuse(client, 'often');
     return false;
+  }
+
+  // `leave` is about the match somebody is in, and in the lobby of Ranked about their party.
+  depart(person) {
+    if (person.room) this.leave(person);
+    else if (this.now() - person.sentHome > CROSSING) this.ranked.leave(person);
   }
 
   leave(person, reason = 'left') {
@@ -198,19 +252,45 @@ export class Hub {
     if (!room) return;
     person.room = null;
     this.#guard(room, () => room.leave(person.id));
-    if (person.client) this.#tell(person.client, { type: 'gone', reason });
-    else this.#forget(person);
     if (!room.people.length) this.rooms.delete(room.code);
+    if (person.client) this.#home(person, reason);
+  }
+
+  // Out of a room. Behind a match the lobby of Ranked has gone on, so they hear how it stands.
+  #home(person, reason) {
+    person.sentHome = this.now();
+    this.tell(person.client, { type: 'gone', reason });
+    this.ranked.back(person);
+  }
+
+  // What every room needs from here.
+  get kit() { return { levels: this.levels, now: this.now, random: this.random, phases: this.phases, send: (ids, message) => this.send(ids, message) }; }
+
+  // Opens a ranked match for these people. They hear of it at once. However long they waited, nobody of them is asleep.
+  host(match, people) {
+    this.rooms.set(match.code, match);
+    for (const person of people) Object.assign(person, { room: match, activeAt: this.now() });
+    this.#guard(match, () => match.tick());
+  }
+
+  // Puts a match away that has run its course.
+  #close(match) {
+    this.rooms.delete(match.code);
+    for (const person of this.people.values()) {
+      if (person.room !== match) continue;
+      person.room = null;
+      if (person.client) this.#home(person, match.verdict ? 'over' : 'void');
+    }
   }
 
   #newRoom({ client, address }, open) {
     const mine = [...this.rooms.values()].filter((r) => r.owner === address).length;
     if (this.rooms.size >= this.limits.rooms || mine >= this.limits.roomsEach || !this.levels.maps.length) {
-      this.#refuse(client, 'busy');
+      this.refuse(client, 'busy');
       return null;
     }
     this.levels.warm();
-    const room = new Room({ code: newCode(this.rooms, this.random), open, levels: this.levels, now: this.now, random: this.random, phases: this.phases, send: (ids, message) => this.#send(ids, message) });
+    const room = new Room({ ...this.kit, code: this.newCode(), open });
     room.owner = address;
     this.rooms.set(room.code, room);
     return room;
@@ -218,6 +298,7 @@ export class Hub {
 
   #enter(person, room) {
     const old = person.room;
+    this.ranked.quit(person);
     person.room = room;
     if (old) {
       this.#guard(old, () => old.leave(person.id));
@@ -229,18 +310,18 @@ export class Hub {
   // A room that breaks is closed, and the others never notice.
   #guard(room, run) {
     try { run(); } catch (error) {
-      this.#oops(`room ${room.code}`, error);
+      this.oops(`room ${room.code}`, error);
       this.rooms.delete(room.code);
       for (const person of this.people.values()) {
         if (person.room !== room) continue;
         person.room = null;
-        if (person.client) this.#tell(person.client, { type: 'gone', reason: 'closed' });
-        else this.#forget(person);
+        if (person.client) this.#home(person, 'closed');
+        else if (!person.party) this.#forget(person);
       }
     }
   }
 
-  #oops(where, error) {
+  oops(where, error) {
     const at = String(error?.stack ?? '').split('\n')[1]?.trim() ?? '';
     this.log(`race: error in ${where}: ${String(error?.message ?? error).replace(/\s+/g, ' ')} ${at}`);
   }
@@ -249,18 +330,27 @@ export class Hub {
 
   tick() {
     const now = this.now(), { hello, idle } = this.limits;
-    for (const room of [...this.rooms.values()]) this.#guard(room, () => room.tick());
+    for (const room of [...this.rooms.values()]) {
+      this.#guard(room, () => room.tick());
+      if (room.over) this.#close(room);
+    }
+    try { this.ranked.tick(); } catch (error) { this.oops('the queue', error); }
     for (const seen of [this.guesses, this.entries]) for (const [address, { at }] of seen) if (now - at > 120000) seen.delete(address);
     for (const client of [...this.clients]) if (!client.person && now - client.since > hello) this.#hangUp(client, 1008);
     for (const person of [...this.people.values()]) {
-      if (!person.client) { if (now - person.lostAt >= (person.room && !person.room.open && person.room.phase === 'lobby' ? SHARING : AWAY) * 1000) this.leave(person); }
-      else if (person.room && now - person.activeAt > idle) this.leave(person, 'closed');
+      if (!person.client) { if (now - person.lostAt >= this.#patience(person.room) * 1000) this.#quit(person); }
+      else if (now - person.activeAt <= idle) continue;
+      else if (person.room) this.leave(person, 'closed');
+      else if (person.party) { this.ranked.quit(person); this.tell(person.client, { type: 'gone', reason: 'idle' }); }
     }
   }
 
+  // Seconds a seat is kept for somebody whose line is down. Without a room it is a seat in the lobby of Ranked.
+  #patience(room) { return !room || (!room.open && room.phase === 'lobby') ? SHARING : room.ranked ? RETURN : AWAY; }
+
   stop() {
     for (const client of [...this.clients]) {
-      if (client.person?.room) this.#tell(client, { type: 'gone', reason: 'closed' });
+      if (client.person?.room || client.person?.party) this.tell(client, { type: 'gone', reason: 'closed' });
       this.#hangUp(client, 1001);
     }
     this.rooms.clear();
@@ -270,10 +360,10 @@ export class Hub {
 
   // ---- what goes out ----
 
-  #refuse(client, code) { this.#tell(client, { type: 'error', code, text: ERRORS[code] }); }
-  #tell(client, message) { this.#push(client, JSON.stringify(message)); }
+  refuse(client, code, text = ERRORS[code]) { this.tell(client, { type: 'error', code, text }); }
+  tell(client, message) { this.#push(client, JSON.stringify(message)); }
 
-  #send(ids, message) {
+  send(ids, message) {
     const motion = message instanceof ArrayBuffer, data = motion ? message : JSON.stringify(message);
     for (const id of ids) {
       const client = this.byId.get(id)?.client;
@@ -291,5 +381,9 @@ const DOOR = {
   quick: (hub, person) => hub.quick(person),
   create: (hub, person) => hub.create(person),
   join: (hub, person, { code }) => hub.join(person, code),
-  leave: (hub, person) => hub.leave(person),
+  leave: (hub, person) => hub.depart(person),
+  ranked: (hub, person, message) => hub.ranked.enter(person, message),
+  mode: (hub, person, message) => hub.ranked.mode(person, message),
+  door: (hub, person, message) => hub.ranked.door(person, message),
+  kick: (hub, person, message) => hub.ranked.kick(person, message),
 };

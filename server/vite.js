@@ -10,21 +10,20 @@ export default function race({ file = near('../.data/soar.db'), keys = near('goo
   // Vite calls whatever a hook returns, so this returns nothing.
   function listen({ httpServer, middlewares, config }) {
     const log = (line) => config.logger.info(line);
+    // The races and the API share the accounts, so whoever comes first opens them. Null when they cannot be had.
+    let opening = null;
+    const opened = () => opening ??= accounts(log).catch((error) => { log(`api: no accounts, ${error.message}`); return null; });
     httpServer?.once('listening', async () => {
       try {
         const { attachRace } = await load('./attach.js');
-        attachRace(httpServer, { log });
+        attachRace(httpServer, { accounts: await opened(), log });
       } catch (error) {
         log(`race: not running, ${error.message}`);
       }
     });
 
-    let opening = null;
     middlewares.use(async (req, res, next) => {
-      if (!req.url.startsWith('/api/')) return next();
-      try {
-        if (!(await (opening ??= accounts(log)))?.handle(req, res)) next();
-      } catch (error) { next(error); }
+      if (!req.url.startsWith('/api/') || !(await opened())?.handle(req, res)) next();
     });
     httpServer?.once('close', async () => { (await opening)?.close(); });
   }

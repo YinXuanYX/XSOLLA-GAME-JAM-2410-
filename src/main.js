@@ -824,7 +824,7 @@ function frame(dt) {
   state.time += dt;
   if (state.mode === 'playing' && ui.input === 'touch' && !state.pilot && state.run.state !== 'dead' && !state.overlay) {
     chaseEye();
-    assist(chase, state.run, input.eye, dt, race.assisted ? save.settings.touchAssist : 0, calm);
+    assist(chase, state.run, input.eye, dt, race.assist(save.settings.touchAssist), calm);
   }
   if (state.mode === 'playing' && !state.pilot && !state.overlay) lookAlong(dt);
   const flown = race.before(dt);
@@ -1112,7 +1112,7 @@ function bench(id = 1, from = 200, n = 90) {
 }
 
 const race = new RaceMode({
-  profile, state, ui, audio, chase, effects, avatar, camera, scene, pipeline, drawn, ready, load, stage, takeOver,
+  profile, account, state, ui, audio, chase, effects, avatar, camera, scene, pipeline, drawn, ready, load, stage, takeOver,
   // `?auto=0.8` lets a bot fly the local racer too. The race tests use it.
   run(run) {
     state.run = run;
@@ -1188,9 +1188,10 @@ applySettings();
 if (params.has('course')) await play(startCourse);
 else menu();
 if (params.has('room')) race.enter(params.get('room'));
+if (params.has('party')) race.rank(params.get('party'));
 if (params.has('open')) {
   // Back from Google in this tab. The account has read `signin` by now, so a reload starts clean.
-  ui.visit(params.get('open'));
+  if (params.get('open') === 'ranked') race.rank(); else ui.visit(params.get('open'));
   const url = new URL(location.href);
   for (const key of ['open', 'signin']) url.searchParams.delete(key);
   history.replaceState(null, '', url);

@@ -15,7 +15,7 @@ const FIELD = 6, FEWEST_BOTS = 3, FIRST_BOT = 240;
 
 // Every phase: what happens on entering it, when it ends, what comes next. `ends` gives server time or null and is
 // worked out from the state each time, so no timer can go stale. `done` lets a phase end early or hold it.
-const PHASE = {
+export const PHASE = {
   lobby: {
     next: 'draw',
     enter(room) {
@@ -106,7 +106,27 @@ const PHASE = {
 const RACING = ['grid', 'race'];
 
 // In a race everyone wears their colour, so nobody else needs to know about `duo`.
-const worn = (look) => { const { skin, crest, scarf } = cleanLook(look); return { skin, crest, scarf }; };
+export const worn = (look) => { const { skin, crest, scarf } = cleanLook(look); return { skin, crest, scarf }; };
+
+// What people say to each other. `place` is a room, or a party in Ranked.
+export const TALK = {
+  emote: {
+    run(place, p, { index }, now) {
+      if (now - p.emotedAt < EMOTE_MS) return;
+      p.emotedAt = now;
+      place.toAll({ type: 'emote', id: p.id, index });
+    },
+  },
+  // A line carries its writer's name and colour, because they may be gone by the time someone reads it.
+  chat: {
+    run(place, p, { text }, now) {
+      if (!mayChat(p.chatted, now, CHAT_SLACK_MS)) return place.send([p.id], { type: 'hush', text });
+      const line = { n: ++place.lastLine, id: p.id, name: p.name, color: p.color, text };
+      place.lines = [...place.lines, line].slice(-CHAT.keep);
+      place.toAll({ type: 'chat', lines: [line] });
+    },
+  },
+};
 
 // What a player may say, and in which phases it means anything. Everything else is ignored.
 const HEARD = {
@@ -123,22 +143,7 @@ const HEARD = {
   grab: { in: RACING, run: (room, p, m, now) => room.race.grab(p.id, m, now) },
   use: { in: RACING, run: (room, p, m) => room.race.use(p.id, m) },
   blocked: { in: RACING, run: (room, p, m) => room.race.blocked(p.id, m) },
-  emote: {
-    run(room, p, { index }, now) {
-      if (now - p.emotedAt < EMOTE_MS) return;
-      p.emotedAt = now;
-      room.toAll({ type: 'emote', id: p.id, index });
-    },
-  },
-  // A line carries its writer's name and colour, because they may be gone by the time someone reads it.
-  chat: {
-    run(room, p, { text }, now) {
-      if (!mayChat(p.chatted, now, CHAT_SLACK_MS)) return room.send([p.id], { type: 'hush', text });
-      const line = { n: ++room.lastLine, id: p.id, name: p.name, color: p.color, text };
-      room.lines = [...room.lines, line].slice(-CHAT.keep);
-      room.toAll({ type: 'chat', lines: [line] });
-    },
-  },
+  ...TALK,
 };
 
 // One room. `send(ids, message)` delivers an object as JSON, or an ArrayBuffer as motion.
@@ -146,7 +151,8 @@ const HEARD = {
 export class Room {
   #said = '';
 
-  constructor({ code, open, levels, send, now, random = Math.random, phases = PHASES }) {
+  // `first` is the phase it begins with. A match seats its racers before it begins, so it leaves that to itself.
+  constructor({ code, open, levels, send, now, random = Math.random, phases = PHASES, first = 'lobby' }) {
     Object.assign(this, { code, open, levels, send, now, random, phases });
     this.players = new Map();   // people and bots by id, in the order they came
     this.round = 0;
@@ -158,8 +164,11 @@ export class Room {
     this.lastLine = 0;
     this.cup = { race: 0, over: false };
     this.joinedAt = now();
-    this.go('lobby', now());
+    if (first) this.go(first, now());
   }
+
+  // What happens in each phase. A match has a plan of its own.
+  get plan() { return PHASE; }
 
   // ---- who is here ----
 
@@ -169,7 +178,7 @@ export class Room {
   get host() { const { people } = this; return people.find((p) => p.online) ?? people[0]; }
 
   // `chatted` comes with the person, so that leaving and coming back does not start the count again.
-  #add(id, { name, color, look, bot = false, chatted = [] }) {
+  add(id, { name, color, look, bot = false, chatted = [] }) {
     const p = { id, name, color: null, look: worn(look), bot, ready: bot, vote: null, points: 0, wins: 0, online: true, racing: false, loaded: 0, emotedAt: 0, chatted, votesAt: null };
     this.players.set(id, p);
     this.tint(p, color);
@@ -178,7 +187,7 @@ export class Room {
 
   join(id, { name, color, look, chatted }) {
     if (this.players.has(id)) return this.back(id);
-    this.#add(id, { name, color, look, chatted });
+    this.add(id, { name, color, look, chatted });
     this.joinedAt = this.now();
     this.crew();
     this.#sync();
@@ -223,7 +232,7 @@ export class Room {
       const names = new Set([...this.players.values()].map((p) => p.name));
       let id = FIRST_BOT;
       while (this.players.has(id)) id++;
-      this.#add(id, { name: this.pick(BOT_NAMES.filter((name) => !names.has(name))), color: null, look: dressBot((list) => this.pick(list)), bot: true });
+      this.add(id, { name: this.pick(BOT_NAMES.filter((name) => !names.has(name))), color: null, look: dressBot((list) => this.pick(list)), bot: true });
     }
     for (const p of bots) this.tint(p, p.color);
   }
@@ -282,9 +291,9 @@ export class Room {
 
   tick() {
     const now = this.now();
-    PHASE[this.phase].tick?.(this, now);
+    this.plan[this.phase].tick?.(this, now);
     this.#sync(now);
-    const { ends, done, grace = 0, next } = PHASE[this.phase], end = ends(this);
+    const { ends, done, grace = 0, next } = this.plan[this.phase], end = ends(this);
     const late = end !== null && now >= end + grace;
     if (done ? done(this, late) : late) {
       this.go(next, now);
@@ -295,7 +304,7 @@ export class Room {
   go(phase, now) {
     this.phase = phase;
     this.since = now;
-    PHASE[phase].enter(this, now);
+    this.plan[phase].enter(this, now);
   }
 
   fly(now) {
@@ -314,7 +323,7 @@ export class Room {
   state() {
     const { code, open, phase, round, bots, allows, map, tied, startAt, grid, results, awards } = this;
     return {
-      type: 'room', code, open, host: this.host?.id ?? null, phase, round, endsAt: PHASE[phase].ends(this),
+      type: 'room', code, open, host: this.host?.id ?? null, phase, round, endsAt: this.plan[phase].ends(this),
       cup: { race: this.cup.race, of: CUP_RACES, over: this.cup.over }, bots, allows, maps: this.levels.maps,
       players: [...this.players.values()].map(({ id, name, color, look, bot, ready, vote, points, wins, online, racing }) => ({ id, name, color, look, bot, ready, vote, points, wins, online, racing })),
       map, tied, startAt, grid, results, awards,

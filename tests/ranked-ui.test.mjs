@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { BANNERS, DEFAULT_BANNER, RARITIES, bannersOf, cleanBanner, isBanner } from '../src/net/banners.js';
+import { CRESTS, SCARVES, SKINS } from '../src/net/looks.js';
+import { COLORS } from '../src/net/protocol.js';
+import { FIELD, PLACEMENTS, TEAMS, TIERS, TOP, rankName } from '../src/net/ranked.js';
+import { bannerArt } from '../src/ui/banners.js';
+import { crest, rankTone, teamMark } from '../src/ui/ranked-art.js';
+import { gatePitch, searchLine, squadNext, squadOrder, waitedText } from '../src/ui/race/ranked-logic.js';
+
+const ME = 1, NOW = 1e6;
+const member = (id, over = {}) => ({ id, name: ['', 'Ann', 'Ben', 'Cat'][id], ready: false, online: true, racing: false, rest: null, ...over });
+const party = (members, over = {}) => ({ mode: 'team', leader: ME, queue: null, members, ...over });
+const next = (members, over) => { const { act, label, text } = squadNext({ party: party(members, over), me: ME, now: NOW }); return [act, label, text]; };
+
+test('a wait is told in minutes and seconds', () => {
+  assert.deepEqual([-50, 0, 999, 5000, 59999, 60000, 754000].map(waitedText), ['0:00', '0:00', '0:00', '0:05', '0:59', '1:00', '12:34']);
+});
+
+test('the line under the clock says who is there and how far the search reaches', () => {
+  assert.equal(searchLine({ found: 2, reach: 150 }), `2 of ${FIELD} pilots, within 150 points`);
+  assert.equal(searchLine({ found: 5, reach: null }), `5 of ${FIELD} pilots, any rating`);
+});
+
+test('the leader hangs in the middle, whoever came next on the left, and the last one on the right', () => {
+  const [ann, ben, cat] = [1, 2, 3].map((id) => member(id)), order = (list, leader) => squadOrder(list, leader).map((m) => m?.name ?? null);
+  assert.deepEqual(order([ann], 1), [null, 'Ann', null]);
+  assert.deepEqual(order([ann, ben], 1), ['Ben', 'Ann', null]);
+  assert.deepEqual(order([ann, ben, cat], 1), ['Ben', 'Ann', 'Cat']);
+  assert.deepEqual(order([ann, ben, cat], 2), ['Ann', 'Ben', 'Cat'], 'whoever leads');
+});
+
+test('one button takes a pilot from the lobby into the queue and out of it', () => {
+  assert.deepEqual(squadNext({ party: null, me: ME }).act, null, 'nothing happens before the server has answered');
+  assert.deepEqual(next([member(1)], { mode: 'solo' }), ['ready', 'Find match', '']);
+  assert.deepEqual(next([member(1)]), ['ready', 'Find match', 'You can search alone, or bring up to two friends']);
+  assert.deepEqual(next([member(1, { ready: true })], { queue: {} }), ['stop', 'In queue', 'AI racers take the seats that stay free']);
+  assert.deepEqual(next([member(1, { ready: true }), member(2)]), ['stop', 'Ready', 'Waiting for Ben'], 'ready can be taken back');
+});
+
+test('it says who everybody is waiting for', () => {
+  const [, two, three] = [1, 2, 3].map((id) => member(id));
+  assert.deepEqual(next([member(1), two, three]), ['ready', 'Find match', 'Waiting for 2 pilots']);
+  assert.deepEqual(next([member(1), { ...two, ready: true }, { ...three, ready: true }]), ['ready', 'Find match', 'Everybody is waiting for you']);
+  assert.deepEqual(next([member(1), { ...two, ready: true }], { leader: 2 }), ['ready', 'Ready up', 'Everybody is waiting for you'], 'only the leader begins, the others say that they are ready');
+  assert.deepEqual(next([member(1, { ready: true }), { ...two, racing: true }]), ['stop', 'Ready', 'Ben is still racing']);
+  assert.deepEqual(next([member(1), { ...two, racing: true }]), ['ready', 'Find match', 'Ben is still racing'], 'whoever is home first is not the one they wait for');
+  assert.deepEqual(next([member(1, { ready: true }), { ...two, ready: true, online: false }]), ['stop', 'Ready', 'Ben has lost the connection']);
+  assert.deepEqual(next([member(1, { ready: true }), { ...two, ready: true, online: false }], { queue: {} }), ['stop', 'In queue', 'The search waits for Ben to come back']);
+});
+
+test('whoever has left a race sees how long the next search has to wait', () => {
+  assert.deepEqual(next([member(1, { rest: NOW + 41500 })]), [null, 'Find match', 'You left a race. You can search again in 0:42']);
+  assert.equal(next([member(1, { rest: NOW + 1 })])[2], 'You left a race. You can search again in 0:01', 'never 0:00 while it still holds');
+  assert.equal(next([member(1, { rest: NOW })])[0], 'ready');
+});
+
+test('the gate has something to say and to press in every state an account can be in', () => {
+  const at = (state, more = {}) => gatePitch({ state, ...more });
+  assert.deepEqual(['none', 'asking', 'in', 'lost', 'out'].map((state) => at(state).act), [null, null, null, 'retry', 'google']);
+  assert.deepEqual([at('out', { why: 'google' }).act, at('in', { error: 'Away.' }).act, at('in', { error: 'Away.' }).line], ['google', 'retry', 'Away.']);
+  assert.match(at('out', { code: 'KITE' }).line, /invited to party KITE/);
+  for (const { line } of [at('none'), at('asking'), at('lost'), at('out'), at('out', { why: 'google' }), at('out', { code: 'KITE' })]) assert.match(line, /^[A-Z][^!\u2013\u2014]+\.$/, 'whole and plain sentences');
+});
+
+// ---- what is drawn ----
+
+const ranks = Array.from({ length: TOP + 1 }, (_, rank) => rank);
+
+test('every rank has a crest of its own, with its name on it', () => {
+  const all = ranks.map((rank) => crest(rank));
+  assert.equal(new Set(all.map((art) => art.replace(/aria-label="[^"]*"/, ''))).size, all.length, 'no two of them look the same');
+  all.forEach((art, rank) => assert.ok(art.includes(`aria-label="${rankName(rank)}"`)));
+  assert.equal(new Set(ranks.map(rankTone)).size, TIERS.length, 'and every tier a tone');
+});
+
+test('the empty crest counts the placement races', () => {
+  const left = Array.from({ length: PLACEMENTS + 1 }, (_, placed) => (crest(null, { placed }).match(/opacity="\.28"/g) ?? []).length);
+  assert.deepEqual(left, [3, 2, 1, 0]);
+});
+
+test('the sides have marks that do not depend on their colour', () => {
+  assert.notEqual(teamMark(0).replace(TEAMS[0].name, ''), teamMark(1).replace(TEAMS[1].name, ''));
+  assert.ok(TEAMS.every(({ name, color }, team) => teamMark(team).includes(name) && COLORS.some((c) => c.id === color)));
+});
+
+test('every banner has all that a shop needs to know, and the first one belongs to everybody', () => {
+  assert.equal(new Set(BANNERS.map((b) => b.id)).size, BANNERS.length);
+  for (const { id, name, tagline, rarity, shop } of BANNERS) {
+    assert.match(id, /^[a-z0-9-]{3,32}$/);
+    assert.ok(name && tagline && RARITIES.includes(rarity), id);
+    assert.ok(shop.buyable ? shop.price > 0 : shop.price === null, `${id} has a price when it is for sale, and only then`);
+  }
+  assert.deepEqual([bannersOf(), bannersOf(['gone-from-the-list']), cleanBanner('nonsense'), cleanBanner(undefined), isBanner('nonsense')], [[DEFAULT_BANNER], [DEFAULT_BANNER], DEFAULT_BANNER, DEFAULT_BANNER, false]);
+});
+
+test('a banner wears what its pilot wears', () => {
+  const art = (over = {}) => bannerArt(DEFAULT_BANNER, { color: 0, look: { skin: 'courier', crest: 'wings', scarf: 'bands', duo: true, ...over } });
+  for (const [part, list] of [['skin', SKINS], ['crest', CRESTS]]) assert.equal(new Set(list.map(({ id }) => art({ [part]: id }))).size, list.length, part);
+  assert.notEqual(art(), art({ scarf: SCARVES[0].id === 'bands' ? 'plain' : SCARVES[0].id }));
+  const plain = (color) => bannerArt(DEFAULT_BANNER, { color, look: { skin: 'courier', crest: 'wings', scarf: 'bands', duo: false } });
+  assert.equal(new Set(COLORS.map((c) => plain(c.id))).size, COLORS.length, 'and their colour');
+});
+
+test('pictures have no ids, because several of them share a page', () => {
+  for (const art of [...ranks.map((rank) => crest(rank)), crest(null), teamMark(0), teamMark(1), ...BANNERS.map((b) => bannerArt(b.id, { color: 1, look: {} }))]) assert.doesNotMatch(art, /\sid=|url\(#|NaN|undefined/);
+});

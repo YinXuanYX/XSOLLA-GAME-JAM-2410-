@@ -1,0 +1,596 @@
+/* Ranked: banners, the gate and the lobby, match found, the verdict, and the score of a team race. Tokens come from ui.css,
+   chips, slabs and links from race.css, code boxes from lobby.css. */
+
+.soar-ui { --solar: #ffa51f; --lunar: #7fe9ff; }
+.soar-ui .crest { display: block; overflow: visible; }
+.soar-ui .crest-feather, .soar-ui .crest-disc { transform-box: view-box; }
+.soar-ui .crest-feather { transform-origin: 112px 64px; }
+.soar-ui .crest-disc { transform-origin: 100px 64px; }
+.soar-ui .team-mark { display: inline-block; width: 1em; height: 1em; fill: currentColor; vertical-align: -.12em; }
+.soar-ui .is-solar { --side: var(--solar); }
+.soar-ui .is-lunar { --side: var(--lunar); }
+
+/* ---- a banner ---- */
+
+/* 15.5em by 33em. It hangs from two lines that go on where those of the pilot leave the picture. */
+.soar-ui .flag { --tip: 4.4em; --cut: .9em; --shape: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--tip)), 50% 100%, 0 calc(100% - var(--tip)), 0 var(--cut)); position: relative; flex: none; width: 15.5em; height: 33em; font-family: var(--face); line-height: 1; }
+.soar-ui .flag-lines { position: absolute; left: 1em; right: 1em; bottom: calc(100% - .3em); height: 16em; background: linear-gradient(90deg, var(--blue) .2em, transparent 0 calc(100% - .2em), var(--red) 0); opacity: .9; -webkit-mask-image: linear-gradient(transparent, #000 60%); mask-image: linear-gradient(transparent, #000 60%); }
+.soar-ui .flag-halo { position: absolute; inset: -5em -7em; background: radial-gradient(closest-side, rgb(255 198 107 / .42), rgb(255 170 90 / .16) 55%, transparent); opacity: 0; transition: opacity .6s; }
+.soar-ui .flag.is-lead .flag-halo, .soar-ui .flag.is-hero .flag-halo { opacity: 1; }
+.soar-ui .flag-cloth { position: absolute; inset: 0; clip-path: var(--shape); background: linear-gradient(#ffe9b8, #ffc66b 30%, #b8742a 70%, #ffc66b); }
+.soar-ui .flag-in { position: absolute; inset: .17em; clip-path: var(--shape); background: #1d1742; }
+.soar-ui .flag-sky { position: absolute; inset: 0 0 auto; height: 23.4em; overflow: hidden; background: linear-gradient(#221a52, #553476 24%, #bd5a75 46%, #ff9a62 61%, #ffd28a 71%); }
+.soar-ui .flag-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+.soar-ui .flag-low { position: absolute; inset: 19.5em 0 0; padding-top: 4.3em; text-align: center; background: linear-gradient(transparent, #4a2d6e 15%, #2c1f58 48%, #1a1440); text-shadow: none; }
+.soar-ui .flag-low::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 6em; background: radial-gradient(60% 100% at 50% 100%, color-mix(in srgb, var(--tier) 46%, transparent), transparent); }
+.soar-ui .flag-low > * { position: relative; z-index: 1; }
+.soar-ui .flag-rank { font: 600 1.18em/1 var(--face); color: color-mix(in srgb, var(--tier) 60%, #fff); }
+.soar-ui .flag-low .crest { width: 8.8em; margin: .35em auto 0; color: #fff; }
+.soar-ui .flag-elo { margin-top: .22em; font: italic 700 1.75em/1 var(--face); font-variant-numeric: tabular-nums; }
+.soar-ui .flag-shine { position: absolute; inset: 0 -60%; background: linear-gradient(108deg, transparent 44%, rgb(255 246 222 / .3) 50%, transparent 56%); transform: translateX(-70%); animation: flag-shine 8s 1.2s cubic-bezier(.4, 0, .3, 1) infinite; }
+@keyframes flag-shine { 0% { transform: translateX(-70%); } 26%, 100% { transform: translateX(70%); } }
+
+.soar-ui .flag-level { position: absolute; left: 50%; top: -1em; display: grid; place-items: center; min-width: 3em; height: 1.95em; padding: 0 .7em; transform: translateX(-50%); isolation: isolate; text-shadow: none; }
+.soar-ui .flag-level::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #1d1742; box-shadow: inset 0 0 0 .14em var(--gold); transform: skewX(var(--slant)); }
+.soar-ui .flag-level b { font: italic 700 1.32em/1 var(--face); }
+.soar-ui .flag-crown { position: absolute; bottom: calc(100% + .28em); display: none; color: var(--gold); font-size: 1.35em; }
+.soar-ui .is-lead .flag-crown { display: block; }
+
+.soar-ui .flag-name { position: absolute; left: -.7em; right: -.7em; top: 20.4em; height: 2.75em; display: grid; place-items: center; isolation: isolate; color: rgb(var(--night)); text-shadow: none; }
+.soar-ui .flag-name::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #fff; transform: skewX(var(--slant)); box-shadow: 0 .3em 1em rgb(20 12 50 / .3); }
+.soar-ui .flag.is-me .flag-name::before { background: linear-gradient(90deg, #ffc66b, #ffe2a6); }
+.soar-ui .flag-name span { max-width: calc(100% - 1.6rem); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: .1em .12em; font: italic 700 1.72em/1.1 var(--face); }
+.soar-ui .flag-state { position: absolute; left: 50%; top: 15.9em; display: flex; align-items: center; gap: .45em; padding: .34em .9em; transform: translateX(-50%); isolation: isolate; white-space: nowrap; font: 600 1.12em/1 var(--face); text-shadow: none; }
+.soar-ui .flag-state::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgb(29 23 66 / .82); transform: skewX(var(--slant)); transition: background .2s; }
+.soar-ui .flag-state:empty { display: none; }
+.soar-ui .flag-state .mark { width: .85em; height: .85em; }
+.soar-ui .flag[data-state="ready"] .flag-state { color: rgb(var(--night)); }
+.soar-ui .flag[data-state="ready"] .flag-state::before { background: var(--ahead); }
+.soar-ui .flag[data-state="away"] .flag-sky { filter: grayscale(.85) brightness(.7); }
+.soar-ui .flag-emote { position: absolute; left: 0; right: 0; top: 2.2em; text-align: center; font-size: 3.4em; opacity: 0; pointer-events: none; }
+.soar-ui .flag-kick { position: absolute; left: 50%; top: 1.9em; transform: translateX(-50%); isolation: isolate; opacity: 0; }
+.soar-ui .flag-kick span { position: relative; display: block; padding: .5em 1em; font: 600 1.05em/1 var(--face); }
+.soar-ui .flag-kick span::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgb(29 23 66 / .88); transform: skewX(var(--slant)); }
+.soar-ui .flag:hover .flag-kick, .soar-ui .flag-kick.is-focus { opacity: 1; }
+.soar-ui .flag-kick.is-focus { color: var(--behind); }
+
+/* A place nobody has taken: the outline of a banner, and a plus made of the two hook lines. */
+.soar-ui button.flag-slot { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 13.4em; height: 29em; text-align: center; font-family: var(--face); }
+.soar-ui .slot-line { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.soar-ui .slot-line path { fill: rgb(255 255 255 / .09); stroke: rgb(255 255 255 / .5); stroke-width: 1.6; stroke-dasharray: 7 6; transition: fill .2s, stroke .2s; }
+.soar-ui .slot-plus { position: relative; width: 4.4em; height: 4.4em; overflow: visible; transition: transform .35s var(--out); }
+.soar-ui .slot-plus path { fill: none; stroke-width: 5; }
+.soar-ui .plus-red { stroke: var(--red); fill: var(--red); }
+.soar-ui .plus-blue { stroke: var(--blue); fill: var(--blue); }
+.soar-ui .flag-slot b { position: relative; margin-top: 1.1em; font: italic 700 1.7em/1 var(--face); }
+.soar-ui .flag-slot small { position: relative; margin-top: .6em; font: 600 1.15em/1 var(--face); letter-spacing: .06em; opacity: .85; }
+.soar-ui .flag-slot.is-focus .slot-line path { fill: rgb(255 255 255 / .2); stroke: #fff; stroke-dasharray: none; stroke-width: 2.4; }
+.soar-ui .flag-slot.is-focus .slot-plus { transform: scale(1.18) rotate(90deg); }
+
+/* ---- the lobby ---- */
+
+.soar-ui .ranked { --side-w: 13.4rem; --row-2: calc(var(--safe-t) + 7.5rem); --flags-top: calc(var(--safe-t) + 9.4rem); }
+.soar-ui .ranked-scrim { inset: 0; background: linear-gradient(rgb(var(--ink) / .62), rgb(var(--ink) / .3) 26%, rgb(var(--ink) / .24) 62%, rgb(var(--ink) / .66)), linear-gradient(90deg, rgb(var(--ink) / .62), rgb(var(--ink) / .12) 34% 66%, rgb(var(--ink) / .62)); }
+.soar-ui .ranked-top { position: absolute; left: var(--edge-l); right: var(--edge-r); top: calc(var(--safe-t) + 2.1rem); height: 4.2rem; display: flex; align-items: center; gap: 1.5rem; }
+.soar-ui .ranked-top h2 { font: italic 700 3.7rem/.9 var(--face); }
+.soar-ui .ranked-back span { display: none; }
+.soar-ui .ranked-back.is-focus kbd { background: #fff; color: rgb(var(--night)); }
+.soar-ui .modes { position: absolute; left: .4rem; top: calc(var(--row-2) - var(--safe-t) - 2.1rem); display: flex; gap: .3rem; }
+.soar-ui .modes button { position: relative; height: 2.5rem; padding: 0 1.25rem; isolation: isolate; font: italic 700 1.42rem/1 var(--face); white-space: nowrap; }
+.soar-ui .modes button::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgb(var(--ink) / .55); box-shadow: inset 0 -.14rem rgb(255 255 255 / .45); transform: skewX(var(--slant)); transition: background .15s; }
+.soar-ui .modes button[aria-checked="true"] { color: rgb(var(--night)); text-shadow: none; }
+.soar-ui .modes button[aria-checked="true"]::before { background: #fff; box-shadow: none; }
+.soar-ui .modes button.is-focus::before { box-shadow: 0 0 0 .14rem rgb(var(--ink) / .7), 0 0 0 .3rem #fff; }
+.soar-ui .modes button:disabled { opacity: .5; cursor: default; }
+.soar-ui .pilot { display: flex; align-items: center; gap: .8rem; margin-left: auto; }
+.soar-ui .pilot .helm { width: 2.9rem; height: 2.9rem; }
+.soar-ui .pilot b { display: block; font: italic 700 1.45rem/1.1 var(--face); white-space: nowrap; }
+.soar-ui .pilot small { font: 600 1.05rem/1.1 var(--face); opacity: .85; }
+.soar-ui .ranked-settings span { display: none; }
+.soar-ui .ranked-settings { justify-content: flex-end; min-width: 2.6rem; }
+.soar-ui .ranked-settings.is-focus .icon { box-shadow: 0 .3rem #fff; }
+
+/* While it searches a plate hangs from the top, and the two lines reach for it from the sides. */
+.soar-ui .seek { position: absolute; left: 50%; top: 0; z-index: 2; width: 19rem; margin-left: -9.5rem; height: calc(var(--safe-t) + 6.7rem); padding-top: calc(var(--safe-t) + 1rem); text-align: center; visibility: hidden; opacity: 0; transform: translateY(-100%); transition: transform .5s var(--out), opacity .2s, visibility 0s .5s; }
+.soar-ui .is-searching .seek { visibility: visible; opacity: 1; transform: none; transition-delay: 0s; }
+.soar-ui .seek::before { content: ""; position: absolute; inset: 0; background: rgb(var(--ink) / .88); clip-path: polygon(0 0, 100% 0, 90% 100%, 10% 100%); }
+.soar-ui .seek > * { position: relative; }
+.soar-ui .seek-time { display: flex; align-items: baseline; justify-content: center; gap: .7rem; }
+.soar-ui .seek-time b { font: italic 700 3rem/1 var(--face); font-variant-numeric: tabular-nums; }
+.soar-ui .seek-time span { font: italic 600 1.35rem/1 var(--face); }
+.soar-ui .seek-more { margin-top: .25rem; font: 600 1.1rem/1 var(--face); opacity: .9; }
+.soar-ui .seek-bar { position: absolute; left: 11%; right: 11%; bottom: 0; height: .24rem; background: rgb(255 255 255 / .25); }
+.soar-ui .seek-bar i { display: block; height: 100%; background: var(--gold); transform-origin: 50% 50%; }
+.soar-ui .seek .seek-stop { position: absolute; left: 1.7rem; top: calc(var(--safe-t) + 1.25rem); display: grid; place-items: center; width: 2.4rem; height: 2.4rem; }
+.soar-ui .seek-stop .mark { width: 1.25rem; height: 1.25rem; }
+.soar-ui .seek-stop.is-focus { background: rgb(255 255 255 / .24); }
+.soar-ui .seek .seek-line { position: absolute; top: calc(var(--safe-t) + 3.2rem); width: 50vw; height: .22rem; }
+.soar-ui .seek-red { right: calc(100% - 1.1rem); background: linear-gradient(90deg, transparent, var(--red) 70%); transform-origin: 0 50%; }
+.soar-ui .seek-blue { left: calc(100% - 1.1rem); background: linear-gradient(270deg, transparent, var(--blue) 70%); transform-origin: 100% 50%; }
+.soar-ui .is-searching .seek-line { animation: seek-cast 2.4s cubic-bezier(.3, 0, .2, 1) infinite; }
+@keyframes seek-cast { 0% { transform: scaleX(0); opacity: 0; } 30% { transform: none; opacity: .95; } 70% { transform: none; opacity: .95; } 100% { transform: none; opacity: 0; } }
+
+.soar-ui .stand { position: absolute; left: 50%; top: var(--flags-top); display: flex; align-items: flex-start; gap: 2.5rem; font-size: .92rem; transform: translateX(-50%); }
+.soar-ui .stand > :not(.is-center) { font-size: .87em; margin-top: 2.6em; }
+.soar-ui .stand > .flag-slot { font-size: 1em; margin-top: 2.3em; }
+.soar-ui .ranked[data-mode="solo"] .stand .flag-halo { opacity: 1; }
+
+/* The wings: how you stand on the left, your last races or your party on the right. */
+.soar-ui .wing { position: absolute; top: calc(var(--row-2) + 4rem); display: flex; flex-direction: column; }
+.soar-ui .wing h3 { font: italic 700 1.5rem/1 var(--face); }
+.soar-ui [data-mode="solo"] .wing { --lift: 3.4rem; top: calc(var(--flags-top) + 1.6rem); width: 21rem; height: 26.6rem; padding: 1.5rem 1.8rem; }
+.soar-ui [data-mode="solo"] .wing::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(rgb(var(--ink) / .62), rgb(var(--ink) / .5)); }
+.soar-ui [data-mode="solo"] .wing-me { right: calc(50% + 9.1rem); align-items: flex-end; text-align: right; }
+.soar-ui [data-mode="solo"] .wing-me::before { clip-path: polygon(0 var(--lift), 100% 0, 100% 100%, 0 calc(100% - var(--lift))); box-shadow: none; }
+.soar-ui [data-mode="solo"] .wing-races { left: calc(50% + 9.1rem); }
+.soar-ui [data-mode="solo"] .wing-races::before { clip-path: polygon(0 0, 100% var(--lift), 100% calc(100% - var(--lift)), 0 100%); }
+.soar-ui [data-mode="team"] .wing { width: var(--side-w); }
+.soar-ui [data-mode="team"] .wing-me { left: var(--edge-l); }
+.soar-ui [data-mode="team"] .wing-party { right: var(--edge-r); top: var(--row-2); align-items: flex-end; text-align: right; }
+.soar-ui [data-mode="team"] .wing-races, .soar-ui [data-mode="solo"] .wing-party { display: none; }
+.soar-ui .wing-crest { width: 9.4rem; margin-top: .9rem; }
+.soar-ui .wing-rank { margin-top: .5rem; font: italic 700 2.5rem/1 var(--face); white-space: nowrap; }
+.soar-ui .wing-elo { display: flex; align-items: baseline; gap: .8rem; margin-top: .4rem; font: 600 1.15rem/1 var(--face); }
+.soar-ui .wing-elo b { font: italic 700 1.9rem/1 var(--face); font-variant-numeric: tabular-nums; }
+.soar-ui .wing-elo span { opacity: .85; }
+.soar-ui .wing-elo:empty { display: none; }
+.soar-ui .wing-bar { width: 100%; height: .42rem; margin-top: .9rem; background: rgb(255 255 255 / .28); transform: skewX(-24deg); overflow: hidden; }
+.soar-ui .wing-bar i { display: block; height: 100%; background: var(--tier); transform-origin: 0 50%; transition: transform .8s var(--out); }
+.soar-ui .wing-bar.is-held { background: repeating-linear-gradient(90deg, var(--behind) 0 .5rem, transparent .5rem .9rem); }
+.soar-ui .wing-next { margin-top: .6rem; font: 600 1.12rem/1.2 var(--face); }
+.soar-ui .record { display: grid; grid-template-columns: repeat(4, auto); gap: 1.5rem; margin-top: auto; padding-bottom: 2.6rem; }
+.soar-ui .record dt { font: 600 1rem/1 var(--face); opacity: .85; white-space: nowrap; }
+.soar-ui .record dd { margin-top: .3rem; font: italic 700 1.6rem/1 var(--face); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.soar-ui [data-mode="team"] .record { display: none; }
+
+.soar-ui .races { margin-top: .9rem; }
+.soar-ui .races li:not(.races-none, .races-map) { position: relative; display: grid; grid-template-columns: 4.4rem 2.5rem 1fr auto; align-items: center; gap: .9rem; height: 3.1rem; font-variant-numeric: tabular-nums; }
+.soar-ui .races .pic { position: relative; inset: auto; height: 2.5rem; transform: skewX(var(--slant)); }
+.soar-ui .races .pic :is(img, svg) { transform: skewX(12deg) scale(1.24); }
+.soar-ui .races b { font: italic 700 1.7rem/1 var(--face); white-space: nowrap; }
+.soar-ui .races b small { font-size: .6em; vertical-align: .5em; }
+.soar-ui .races span:not(.pic) { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 1.15rem/1.1 var(--face); }
+.soar-ui .races span small { display: block; margin-top: .15rem; font-size: .95rem; opacity: .85; }
+.soar-ui .races i { font: italic 700 1.5rem/1 var(--face); }
+.soar-ui .races:has(.races-none) { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem 1.4rem; }
+.soar-ui .races-none { grid-column: 1 / -1; margin-bottom: .4rem; font-size: 1.08rem; line-height: 1.35; }
+.soar-ui .races-map .pic { display: block; height: 2.4rem; }
+.soar-ui .races-map span:not(.pic) { display: block; margin-top: .2rem; font-size: 1.05rem; }
+.soar-ui .wing-races .link { margin-top: auto; padding-bottom: 1.6rem; font-size: 1.25rem; align-self: flex-start; }
+
+.soar-ui .door-switch { display: grid; grid-template: "name switch" auto "why why" auto / auto auto; align-items: center; justify-content: end; gap: .4rem .9rem; min-height: 2.5rem; text-align: right; }
+.soar-ui .door-switch b { font: italic 700 1.42rem/1 var(--face); white-space: nowrap; }
+.soar-ui .door-switch small { grid-area: why; font-size: .98rem; line-height: 1.25; opacity: .88; text-align: right; }
+.soar-ui .door-switch[aria-checked="true"] .switch i { background: var(--ahead); }
+.soar-ui .door-switch.is-focus .switch { box-shadow: inset 0 0 0 .1rem #fff, 0 0 0 .14rem rgb(var(--ink) / .7), 0 0 0 .3rem #fff; }
+.soar-ui .door-switch:disabled { cursor: default; }
+.soar-ui .party-code { margin-top: 1.7rem; }
+.soar-ui .party-code small { display: block; font: 600 1.08rem/1 var(--face); opacity: .85; }
+.soar-ui .party-code b { display: block; margin-top: .3rem; font: italic 700 3.1rem/1 var(--face); letter-spacing: .08em; margin-right: -.06em; }
+.soar-ui .wing-party > .link { font-size: 1.35rem; }
+/* Alone you can go to a friend, in company you can go away. Both sit under the code of the party. */
+.soar-ui :is(.party-join, .party-leave) { position: absolute; right: var(--edge-r); top: calc(var(--row-2) + 14.6rem); display: none; }
+.soar-ui .ranked[data-view="lobby"][data-mode="team"].is-alone .party-join { display: block; text-align: right; }
+.soar-ui .ranked[data-view="lobby"]:not(.is-alone) .party-leave { display: inline-flex; font-size: 1.25rem; }
+.soar-ui .party-join .code-boxes { justify-content: flex-end; gap: .4rem; }
+.soar-ui .party-join .code-boxes i { width: 2.3rem; height: 2.8rem; font-size: 1.95rem; }
+
+.soar-ui .ranked-foot { position: absolute; left: var(--edge-l); right: var(--edge-r); bottom: calc(var(--safe-b) + 1.6rem); height: 6rem; }
+.soar-ui .ranked-go { position: absolute; left: 50%; bottom: 2.1rem; width: 20rem; height: 4.1rem; margin-left: -10rem; font-size: 2.35rem; }
+.soar-ui .ranked-go::before { background: linear-gradient(90deg, #fff, #fff6e2); box-shadow: 0 0 2.4rem rgb(255 214 140 / .5); }
+.soar-ui .ranked-go.is-on::before { background: var(--gold); box-shadow: 0 0 2.4rem rgb(255 198 107 / .5); }
+.soar-ui .ranked-go[aria-disabled="true"] { opacity: .62; cursor: default; }
+.soar-ui .ranked-says { position: absolute; left: 22%; right: 22%; bottom: 0; text-align: center; font: 600 1.15rem/1.2 var(--face); text-shadow: var(--loose-shadow); }
+.soar-ui .ranked-says.is-error { color: var(--behind); }
+.soar-ui .ranked-more { position: absolute; right: 0; bottom: .2rem; display: flex; gap: 1.9rem; }
+
+/* The chat of a party, small, at the bottom of the left wing. */
+.soar-ui[data-screen="ranked"] .chat { left: var(--edge-l); right: auto; width: 13.4rem; bottom: calc(var(--safe-b) + 1.6rem); height: 14.2rem; }
+.soar-ui[data-screen="ranked"] .chat :is(.emotes, .chat-head, .chat-empty) { display: none; }
+.soar-ui[data-screen="ranked"] .chat-log { font-size: .98rem; padding: .5rem .7rem; }
+.soar-ui[data-screen="ranked"] .chat-say { padding: 0 .7rem; }
+
+/* ---- the gate ---- */
+
+.soar-ui .gate { display: none; }
+.soar-ui .ranked[data-view="gate"] :is(.modes, .pilot, .seek, .stand, .ranked-foot), .soar-ui .ranked[data-view="gate"][data-view] .wing { display: none; }
+.soar-ui [data-view="gate"] .ranked-settings { margin-left: auto; }
+.soar-ui [data-view="gate"] .gate { position: absolute; inset: calc(var(--safe-t) + 7rem) var(--edge-r) calc(var(--safe-b) + 1rem) var(--edge-l); display: flex; flex-direction: row-reverse; align-items: center; justify-content: flex-end; gap: 9rem; }
+.soar-ui [data-view="gate"] .ranked-scrim { background: linear-gradient(90deg, rgb(var(--ink) / .5), rgb(var(--ink) / .72) 50%, rgb(var(--ink) / .6)); }
+.soar-ui .gate-flag { flex: none; font-size: .95rem; }
+.soar-ui .gate-flag .flag-halo { opacity: 1; }
+.soar-ui .gate-in { width: 34rem; }
+.soar-ui .gate h2 { font: italic 700 5.4rem/.9 var(--face); }
+.soar-ui .gate-line { min-height: 4.2em; margin-top: 1.3rem; font-size: 1.28rem; line-height: 1.4; text-wrap: pretty; }
+.soar-ui .gate-list { display: grid; gap: 1rem; margin-top: .6rem; padding: 1.4rem 0; border: 1px solid rgb(255 255 255 / .3); border-width: 1px 0; }
+.soar-ui .gate-list li { display: grid; grid-template-columns: 5.2rem 1fr; align-items: center; gap: 1.2rem; font: 600 1.3rem/1.25 var(--face); }
+.soar-ui .gate-act { min-height: 3.2rem; margin-top: 1.7rem; }
+.soar-ui .gate-note { margin-top: 1rem; font-size: 1.05rem; opacity: .88; }
+
+.soar-ui .ranked.on .flag { animation: flag-drop .75s cubic-bezier(.16, 1.12, .3, 1) both; }
+.soar-ui .ranked.on .stand > :nth-child(1) { animation-delay: .08s; }
+.soar-ui .ranked.on .stand > :nth-child(3) { animation-delay: .14s; }
+.soar-ui .ranked.on .flag-slot { animation: soar-fade .5s .3s both; }
+.soar-ui .ranked.on .wing-me { animation: soar-slide .5s .15s var(--out) both; }
+.soar-ui .ranked.on :is(.wing-races, .wing-party) { animation: race-right .5s .15s var(--out) both; }
+.soar-ui .ranked.on .gate-in { animation: race-right .5s .15s var(--out) both; }
+@keyframes flag-drop { from { transform: translateY(-46rem); } }
+/* ---- match found ---- */
+
+.soar-ui .faceoff { background: rgb(var(--ink)); overflow: hidden; }
+.soar-ui .faceoff-pic { position: absolute; inset: 0; overflow: hidden; }
+.soar-ui .faceoff.on .faceoff-pic .pic { animation: race-pan 12s linear both; }
+.soar-ui .faceoff-shade { position: absolute; inset: 0; background: linear-gradient(rgb(var(--ink) / .84), rgb(var(--ink) / .5) 34%, rgb(var(--ink) / .5) 66%, rgb(var(--ink) / .9)); }
+.soar-ui .faceoff[data-mode="team"] .faceoff-shade { background: linear-gradient(100deg, rgb(255 150 30 / .5), rgb(255 150 30 / .12) 44%, transparent 50%, rgb(80 190 255 / .12) 56%, rgb(80 190 255 / .46)), linear-gradient(rgb(var(--ink) / .84), rgb(var(--ink) / .5) 34%, rgb(var(--ink) / .5) 66%, rgb(var(--ink) / .9)); }
+/* The line between the sides ends before it gets to the titles. */
+.soar-ui .faceoff[data-mode="team"] .faceoff-shade::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 49.9%, rgb(255 255 255 / .8) 50%, rgb(255 255 255 / .8) 50.18%, transparent 50.28%); mask: linear-gradient(transparent 17%, #000 27%, #000 72%, transparent 82%); }
+.soar-ui .faceoff-head { position: absolute; left: 0; right: 0; top: calc(var(--safe-t) + 1.9rem); height: 5.6rem; }
+.soar-ui .faceoff-head h2 { position: absolute; left: 50%; top: 0; transform: translateX(-50%); font: italic 700 5.4rem/1 var(--face); white-space: nowrap; }
+.soar-ui .faceoff-head .hookline { opacity: 1; height: .5rem; }
+.soar-ui .faceoff-head .hookline-red { right: calc(50% + 17rem); }
+.soar-ui .faceoff-head .hookline-blue { left: calc(50% + 17rem); }
+.soar-ui .faceoff-field { position: absolute; left: var(--edge-l); right: var(--edge-r); top: calc(var(--safe-t) + 9.2rem); bottom: calc(var(--safe-b) + 9.6rem); display: flex; align-items: center; justify-content: center; gap: 5rem; }
+.soar-ui .faceoff-row { display: flex; gap: 2.3em; font-size: .65rem; }
+.soar-ui .faceoff[data-mode="solo"] .faceoff-row { gap: 2.1em; font-size: .74rem; }
+.soar-ui .faceoff .flag-lines { height: 9em; opacity: .7; }
+.soar-ui .faceoff-side header { position: relative; z-index: 1; display: flex; align-items: center; gap: .7rem; height: 2.4rem; margin-bottom: 2.2rem; color: var(--side); font: italic 700 2.5rem/1 var(--face); }
+.soar-ui .faceoff-side small { color: #fff; font: 600 1.15rem/1 var(--face); opacity: .9; }
+.soar-ui .faceoff-side.is-lunar header { flex-direction: row-reverse; }
+.soar-ui .faceoff-side .flag-cloth { background: linear-gradient(#fff, var(--side) 34%, color-mix(in srgb, var(--side) 60%, #1d1742) 72%, var(--side)); }
+.soar-ui .faceoff-side .flag-level::before { box-shadow: inset 0 0 0 .14em var(--side); }
+.soar-ui .faceoff-map { position: absolute; left: var(--edge-l); right: var(--edge-r); bottom: calc(var(--safe-b) + 2.2rem); text-align: center; }
+.soar-ui .faceoff-map p { font: italic 600 1.5rem/1 var(--face); }
+.soar-ui .faceoff-map h3 { margin-top: .3rem; font: italic 700 4.6rem/.95 var(--face); }
+.soar-ui .faceoff-bar { position: absolute; left: 0; right: 0; bottom: 0; height: .35rem; background: rgb(255 255 255 / .2); }
+.soar-ui .faceoff-bar i { display: block; height: 100%; background: var(--gold); transform-origin: 50% 50%; }
+
+.soar-ui .faceoff.on h2 { animation: faceoff-slam .55s cubic-bezier(.2, .9, .2, 1) both; }
+.soar-ui .faceoff.on .hookline-red { animation: soar-cast .4s cubic-bezier(.5, 0, .2, 1) both; }
+.soar-ui .faceoff.on .hookline-blue { animation: soar-cast .4s cubic-bezier(.5, 0, .2, 1) both; }
+.soar-ui .faceoff.on .flag { animation: flag-drop .7s calc(.45s + var(--i) * .07s) cubic-bezier(.16, 1.1, .3, 1) both; }
+.soar-ui .faceoff.on .faceoff-side header { animation: soar-fade .4s 1s both; }
+.soar-ui .faceoff.on .faceoff-map { animation: soar-rise .5s 1.15s var(--out) both; }
+@keyframes faceoff-slam { from { opacity: 0; transform: translateX(-50%) scale(1.9); } 45% { opacity: 1; transform: translateX(-50%) scale(.97); } }
+
+/* ---- the verdict: the race on the left, the rating on the right, the podium between them ---- */
+
+.soar-ui .verdict-scrim { inset: 0; background: linear-gradient(90deg, rgb(var(--ink) / .88), rgb(var(--ink) / .8) 24%, rgb(var(--ink) / .62) 34%, transparent 46%, transparent 58%, rgb(var(--ink) / .5) 69%, rgb(var(--ink) / .76) 78%, rgb(var(--ink) / .86)), linear-gradient(to top, rgb(var(--ink) / .5), transparent 22%); }
+.soar-ui .verdict-race { position: absolute; left: var(--edge-l); bottom: calc(var(--safe-b) + 7.4rem); width: 25rem; }
+.soar-ui .verdict-course { font: italic 600 1.8rem/1 var(--face); }
+.soar-ui .verdict-big { margin-top: .7rem; font: italic 700 6.8rem/.86 var(--face); white-space: nowrap; }
+.soar-ui [data-mode="solo"] .verdict-big { font-size: 10rem; line-height: .8; }
+.soar-ui .verdict-big small { margin-left: .06em; font-size: .36em; vertical-align: .95em; }
+.soar-ui .verdict[data-won="true"] .verdict-big { color: var(--gold); }
+.soar-ui .verdict-score { display: flex; align-items: center; gap: 1.2rem; margin-top: 1.2rem; font: italic 700 3.7rem/.9 var(--face); font-variant-numeric: tabular-nums; }
+.soar-ui .verdict-score:empty { display: none; }
+.soar-ui [data-mode="solo"] .verdict-score { display: none; }
+.soar-ui .verdict-score span { display: flex; align-items: center; gap: .35em; color: var(--side); }
+.soar-ui .verdict-score .team-mark { width: .72em; height: .72em; }
+.soar-ui .verdict-score > i { width: 1.4rem; height: .3rem; background: rgb(255 255 255 / .7); transform: skewX(-24deg); }
+.soar-ui .verdict-time { display: flex; align-items: baseline; gap: 1rem; min-height: 1.3em; margin: 1.1rem 0 1.4rem; font: 600 1.25rem/1.2 var(--face); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.soar-ui .verdict-time b { font: italic 700 2.5rem/1 var(--face); }
+.soar-ui .vrs { padding-top: .4rem; border-top: 1px solid rgb(255 255 255 / .45); font: 600 1.38rem/1 var(--face); font-variant-numeric: tabular-nums; }
+.soar-ui .vr { position: relative; display: grid; grid-template-columns: 1.3rem 1.6rem 1fr auto 3rem; align-items: center; gap: .7rem; height: 2.55rem; }
+.soar-ui .vr-place { font: italic 700 1.5rem/1 var(--face); }
+.soar-ui .vr .team-mark { width: 1.35rem; height: 1.35rem; color: var(--side); }
+.soar-ui .vr .chip { font-size: 1.02rem; }
+.soar-ui .vr-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.3; }
+.soar-ui .vr-name small { margin-left: .5em; font: 600 .95rem/1 var(--face); opacity: .8; }
+.soar-ui .vr-time { opacity: .88; }
+.soar-ui .vr-gain { text-align: right; color: var(--gold); font: italic 700 1.5rem/1 var(--face); }
+.soar-ui .vr-gain.behind { color: var(--behind); }
+.soar-ui [data-mode="solo"] .vr-gain:not(.behind) { color: var(--ahead); }
+.soar-ui .vr.is-me { isolation: isolate; font-weight: 700; }
+.soar-ui .vr.is-me::before { content: ""; position: absolute; inset: .12rem -.8rem; z-index: -1; background: linear-gradient(90deg, rgb(255 255 255 / .34), rgb(255 255 255 / .13)); transform: skewX(var(--slant)); }
+.soar-ui .vr .tr-emote { left: calc(100% + 1rem); }
+
+.soar-ui .verdict-rank { position: absolute; right: var(--edge-r); bottom: calc(var(--safe-b) + 7.4rem); width: 19rem; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.soar-ui .verdict-rank h3 { font: italic 600 1.5rem/1 var(--face); }
+.soar-ui .rise { position: relative; width: 17rem; margin-top: 1.8rem; }
+.soar-ui .rise-ring { position: absolute; left: 50%; top: 61%; width: 7rem; height: 7rem; margin: -3.5rem; border: .2rem solid #fff; border-radius: 50%; opacity: 0; }
+.soar-ui .rise-word { position: absolute; left: 0; right: 0; bottom: calc(100% + .8rem); font: italic 700 2.6rem/1 var(--face); color: var(--gold); white-space: nowrap; }
+.soar-ui .verdict-rank:has(.is-up, .rise-word:not(:empty)) h3 { opacity: 0; }
+.soar-ui .rise-rank { margin-top: .9rem; font: italic 700 3.3rem/1 var(--face); white-space: nowrap; }
+.soar-ui .rise-elo { display: flex; align-items: baseline; justify-content: center; gap: .8rem; min-height: 2.6rem; margin-top: .4rem; font-variant-numeric: tabular-nums; }
+.soar-ui .rise-elo b { font: italic 700 2.6rem/1 var(--face); }
+.soar-ui .rise-elo i { font: italic 700 1.8rem/1 var(--face); }
+.soar-ui .verdict-rank .wing-bar { height: .55rem; margin-top: .8rem; }
+.soar-ui .verdict-rank .wing-bar i { transition: none; }
+.soar-ui .rise-next { min-height: 2.5em; margin-top: .7rem; font: 600 1.15rem/1.25 var(--face); text-wrap: balance; }
+.soar-ui .rise-level { display: grid; grid-template: "level gain" auto "bar bar" auto / 1fr auto; align-items: baseline; gap: .5rem; width: 100%; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid rgb(255 255 255 / .35); text-align: left; font: 600 1.2rem/1 var(--face); }
+.soar-ui .rise-level b { font: italic 700 1.5rem/1 var(--face); }
+.soar-ui .rise-level .meter { grid-area: bar; height: .35rem; }
+.soar-ui .verdict:not([data-step="level"]) .rise-level span { opacity: 0; }
+.soar-ui .verdict[data-step="race"] .rise-elo i { opacity: 0; }
+
+.soar-ui .verdict-foot { position: absolute; left: var(--edge-l); right: var(--edge-r); bottom: calc(var(--safe-b) + 1.9rem); display: flex; align-items: center; height: 4.1rem; }
+.soar-ui .verdict-foot .when { align-items: center; margin-left: auto; margin-right: 2.4rem; font-size: 1.2rem; }
+.soar-ui .verdict-foot .when b { font-size: 2.1rem; }
+.soar-ui .verdict-foot .slab { width: 19rem; height: 100%; font-size: 2.2rem; }
+.soar-ui .verdict-foot .slab::before { background: linear-gradient(90deg, #fff, #fff6e2); }
+
+.soar-ui .verdict.on .verdict-course { animation: soar-slide .5s .05s var(--out) both; }
+.soar-ui .verdict.on .verdict-big { animation: race-champ .6s .1s cubic-bezier(.2, .9, .2, 1) both; transform-origin: 0 50%; }
+.soar-ui .verdict.on :is(.verdict-score, .verdict-time) { animation: soar-slide .5s .4s var(--out) both; }
+.soar-ui .verdict.on .vr > * { animation: soar-fade .3s calc(.5s + (6 - var(--at)) * .12s) both; }
+.soar-ui .verdict.on .verdict-rank { animation: race-right .5s .5s var(--out) both; }
+.soar-ui .rise.is-up .rise-ring { animation: soar-ring .8s var(--out) 2; }
+.soar-ui .rise.is-up .crest-feather { animation: soar-wing .6s calc(.05s + var(--i) * .09s) cubic-bezier(.2, 1.3, .4, 1) both; }
+.soar-ui .rise.is-up .crest-disc { animation: soar-disc .36s cubic-bezier(.5, 0, .3, 1) both; }
+.soar-ui .rise.is-up .rise-word { animation: soar-pop .5s .1s var(--out) both; }
+.soar-ui .rise.is-down .crest { animation: rise-sink .5s var(--out) both; }
+@keyframes rise-sink { from { transform: translateY(-1.4rem); opacity: .2; } }
+
+/* The chat stays a line on the verdict, where the rating is what counts. */
+.soar-ui[data-screen="verdict"] .chat { top: calc(var(--safe-t) + 1rem); width: 19rem; height: 7rem; }
+.soar-ui[data-screen="verdict"] .chat-log { font-size: .98rem; padding: .4rem .8rem; }
+.soar-ui[data-screen="verdict"] .chat-say { margin-top: .3rem; }
+.soar-ui[data-screen="verdict"] .chat-say input { height: 2.5rem; }
+.soar-ui[data-screen="verdict"] .chat :is(.emotes, .chat-head, .chat-empty) { display: none; }
+.soar-ui[data-screen="faceoff"] .chat { display: none; }
+
+/* ---- the score of a team race, on both sides of the clock ---- */
+
+.soar-ui .score { position: absolute; left: 50%; top: calc(var(--safe-t) + 2.75rem); width: 30rem; margin-left: -15rem; display: flex; justify-content: space-between; text-shadow: var(--loose-shadow); }
+.soar-ui .score span { display: flex; align-items: center; gap: .55rem; color: var(--side); font: italic 700 1.35rem/1 var(--face); opacity: .82; transition: opacity .25s; }
+.soar-ui .score .is-lunar { flex-direction: row-reverse; }
+.soar-ui .score .is-lead { opacity: 1; }
+.soar-ui .score .team-mark { width: 1.7rem; height: 1.7rem; }
+.soar-ui .score small { font-size: 1em; }
+.soar-ui .score b { min-width: 1.15em; font-size: 3.1rem; line-height: .9; font-weight: 700; text-align: center; }
+.soar-ui .score .is-mine small { box-shadow: 0 .16em var(--side); }
+.soar-ui .plate.is-mate .plate-name::before { background: color-mix(in srgb, var(--c) 78%, rgb(var(--night))); border-left-color: #fff; }
+.soar-ui .plate.is-mate .plate-name { color: rgb(var(--night)); font-weight: 700; }
+.soar-ui .plate .team-mark { margin-right: .3em; }
+.soar-ui .stage-side { display: inline-flex; align-items: center; gap: .35em; margin-left: .15em; color: var(--side); font: italic 700 1.15em/1 var(--face); }
+.soar-ui.is-leaving .ranked-back span { display: inline; color: var(--behind); }
+
+/* ---- wide and low, like an ultrawide screen: the wings have more air ---- */
+
+@media (min-aspect-ratio: 2/1) and (min-height: 501px) {
+  .soar-ui .ranked { --side-w: 17rem; }
+  .soar-ui[data-screen="ranked"] .chat { width: 17rem; }
+  .soar-ui .faceoff-field { gap: 9rem; }
+}
+
+/* ---- upright ---- */
+
+/* From the top: who you are, the mode, the banners, how you stand, the chat, the button. */
+@media (orientation: portrait) {
+  .soar-ui .ranked { --edge: 1.4rem; --row-2: calc(var(--safe-t) + 4.6rem); --flags-top: calc(var(--safe-t) + 9.6rem); }
+  .soar-ui[data-screen="ranked"] .race-lost { top: calc(var(--safe-t) + 7.35rem); padding: .3rem .85rem; font-size: .95rem; white-space: nowrap; z-index: 30; }
+  .soar-ui .ranked-scrim { background: linear-gradient(rgb(var(--ink) / .66), rgb(var(--ink) / .34) 24%, rgb(var(--ink) / .3) 52%, rgb(var(--ink) / .82) 74%); }
+  .soar-ui .ranked-top { top: calc(var(--safe-t) + .6rem); height: 44px; gap: .9rem; }
+  .soar-ui .ranked-top h2 { font-size: 2.5rem; }
+  .soar-ui .modes { left: .3rem; top: calc(var(--row-2) - var(--safe-t) - .6rem); }
+  .soar-ui .modes button { padding: 0 1rem; font-size: 1.3rem; }
+  .soar-ui .pilot b { display: none; }
+  .soar-ui .pilot .helm { width: 2.4rem; height: 2.4rem; }
+  .soar-ui .seek { width: 17.5rem; margin-left: -8.75rem; height: calc(var(--safe-t) + 5.9rem); padding-top: calc(var(--safe-t) + .8rem); }
+  .soar-ui .is-searching .ranked-top > :is(h2, .pilot) { visibility: hidden; }
+  .soar-ui .seek .seek-stop { top: calc(var(--safe-t) + .5rem); left: .9rem; width: 44px; height: 44px; }
+  .soar-ui .stand { font-size: min(.92rem, 1.28dvh); gap: 1.1rem; }
+  .soar-ui [data-mode="team"] .stand { gap: .75em; font-size: min(.62rem, .98dvh); }
+  .soar-ui .ranked .flag-lines { height: 2.6em; }
+
+  .soar-ui .ranked .wing { position: absolute; }
+  .soar-ui .ranked .wing-me { top: auto; left: var(--edge-l); right: var(--edge-r); bottom: calc(var(--safe-b) + 15.2rem); width: auto; height: auto; padding: 0; display: grid; grid-template: "crest rank elo" auto "crest bar bar" auto "crest next next" auto / 6.6rem auto 1fr; align-items: center; gap: .15rem 1rem; text-align: left; }
+  .soar-ui [data-mode="solo"] .wing::before { display: none; }
+  .soar-ui .ranked .wing-me h3 { display: none; }
+  .soar-ui .ranked .wing-crest { grid-area: crest; width: 6.6rem; margin: 0; }
+  .soar-ui .ranked .wing-rank { grid-area: rank; margin: 0; font-size: 2rem; }
+  .soar-ui .ranked .wing-elo { grid-area: elo; justify-content: flex-end; margin: 0; }
+  .soar-ui .ranked .wing-elo span { display: none; }
+  .soar-ui .ranked .wing-bar { grid-area: bar; margin: .3rem 0; }
+  .soar-ui .ranked .wing-next { grid-area: next; margin: 0; }
+  .soar-ui .ranked :is(.record, .wing-races) { display: none; }
+
+  .soar-ui [data-mode="team"] .wing-party { display: grid; grid-template: "door" auto / auto; top: var(--row-2); right: var(--edge-r); width: auto; }
+  .soar-ui .wing-party .door-switch { min-height: 44px; }
+  .soar-ui .wing-party .door-switch small { display: none; }
+  .soar-ui .wing-party > :is(.party-code, .link) { display: none; }
+  .soar-ui .ranked :is(.party-join, .party-leave) { top: auto; bottom: calc(var(--safe-b) + 11.2rem); }
+  .soar-ui .ranked[data-view="lobby"][data-mode="team"].is-alone .party-join { left: var(--edge-l); width: auto; display: grid; grid-template-columns: 1fr auto; align-items: center; text-align: left; }
+  .soar-ui .party-join .field-label { font-size: 1.25rem; }
+  .soar-ui .party-join .code-boxes { margin: 0 .3rem 0 0; }
+  .soar-ui .party-join .code-boxes i { width: 2.5rem; height: 44px; }
+  .soar-ui [data-mode="solo"] .wing-me { bottom: calc(var(--safe-b) + 12.4rem); }
+
+  .soar-ui .ranked-foot { bottom: calc(var(--safe-b) + .8rem); height: 9.4rem; }
+  .soar-ui .ranked-go { left: 0; width: calc(100% - 1rem); margin: 0 .5rem; bottom: 3.9rem; height: 4.2rem; }
+  .soar-ui .ranked-says { left: 0; right: 0; bottom: 8.6rem; }
+  .soar-ui .ranked-more { left: 0; right: 0; bottom: 0; justify-content: space-between; }
+  .soar-ui[data-screen="ranked"] .chat[data-view="feed"] { left: var(--edge-l); right: calc(var(--edge-r) + 8.4rem); width: auto; top: auto; bottom: calc(var(--safe-b) + 11.2rem); height: 44px; }
+
+  .soar-ui [data-view="gate"] .gate { inset: calc(var(--safe-t) + 4.6rem) var(--edge-r) calc(var(--safe-b) + 1rem) var(--edge-l); flex-direction: column; justify-content: space-between; gap: 0; }
+  .soar-ui .gate-flag { font-size: min(.68rem, 1.02dvh); }
+  .soar-ui .gate-in { width: 100%; max-width: 34rem; }
+  .soar-ui .gate h2 { font-size: 3.4rem; }
+  .soar-ui .gate-line { min-height: 0; margin-top: .7rem; font-size: 1.12rem; }
+  .soar-ui .gate-list { gap: .6rem; margin-top: .9rem; padding: .9rem 0; }
+  .soar-ui .gate-list li { grid-template-columns: 4rem 1fr; gap: .9rem; font-size: 1.12rem; }
+  .soar-ui .gate-act { margin-top: 1.1rem; }
+  .soar-ui .gate-note { margin-top: .6rem; }
+
+  .soar-ui .faceoff-head { top: calc(var(--safe-t) + 1.2rem); height: 4rem; }
+  .soar-ui .faceoff-head h2 { font-size: 3.6rem; }
+  .soar-ui .faceoff-head .hookline { display: none; }
+  .soar-ui .faceoff-field { top: calc(var(--safe-t) + 6rem); bottom: calc(var(--safe-b) + 7.6rem); flex-direction: column; justify-content: space-evenly; gap: 0; }
+  .soar-ui .faceoff-row { font-size: min(.53rem, .78dvh); justify-content: center; }
+  .soar-ui .faceoff[data-mode="solo"] .faceoff-row { flex-wrap: wrap; gap: 4.4em 2.3em; width: 54em; font-size: min(.53rem, .86dvh); }
+  .soar-ui .faceoff-side header { height: 2rem; margin-bottom: 1.5rem; font-size: 2rem; }
+  .soar-ui .faceoff .flag-lines { height: 4em; }
+  .soar-ui .faceoff[data-mode="team"] .faceoff-shade { background: linear-gradient(170deg, rgb(255 150 30 / .46), rgb(255 150 30 / .1) 44%, transparent 50%, rgb(80 190 255 / .1) 56%, rgb(80 190 255 / .42)), linear-gradient(rgb(var(--ink) / .8), rgb(var(--ink) / .56) 34%, rgb(var(--ink) / .56) 66%, rgb(var(--ink) / .9)); }
+  .soar-ui .faceoff[data-mode="team"] .faceoff-shade::after { background: linear-gradient(170deg, transparent 49.8%, rgb(255 255 255 / .8) 49.9%, rgb(255 255 255 / .8) 50.1%, transparent 50.2%); mask: none; }
+  .soar-ui .faceoff-map { bottom: calc(var(--safe-b) + 1.6rem); }
+  .soar-ui .faceoff-map h3 { font-size: 3.1rem; }
+
+  /* The podium keeps the middle: the race stands above it, the rating below. */
+  .soar-ui .verdict { --edge: 1.2rem; }
+  .soar-ui .verdict-scrim { background: linear-gradient(to top, rgb(var(--ink) / .94), rgb(var(--ink) / .84) 40%, transparent 54%, transparent 66%, rgb(var(--ink) / .72) 80%); }
+  .soar-ui .verdict-race { display: contents; }
+  .soar-ui .verdict-race > :not(.vrs) { position: absolute; left: var(--edge-l); margin: 0; }
+  .soar-ui .verdict-course { top: calc(var(--safe-t) + 1.1rem); font-size: 1.5rem; }
+  .soar-ui .verdict .verdict-big { top: calc(var(--safe-t) + 3rem); font-size: 4.4rem; line-height: .86; }
+  .soar-ui .verdict[data-mode="solo"] .verdict-big { font-size: 6.4rem; }
+  .soar-ui .verdict-race > .verdict-score { left: auto; right: var(--edge-r); top: calc(var(--safe-t) + 3.5rem); gap: .6rem; font-size: 2.6rem; }
+  .soar-ui .verdict-score > i { width: .9rem; }
+  .soar-ui .verdict-race > .verdict-time { top: calc(var(--safe-t) + 7.8rem); }
+  .soar-ui .verdict[data-mode="solo"] .verdict-race > .verdict-time { top: calc(var(--safe-t) + 9.2rem); }
+  .soar-ui .vrs { position: absolute; left: var(--edge-l); right: var(--edge-r); bottom: calc(var(--safe-b) + 18.2rem); font-size: 1.15rem; }
+  .soar-ui .vr { height: 1.95rem; }
+  .soar-ui .verdict-rank { left: var(--edge-l); right: var(--edge-r); width: auto; bottom: calc(var(--safe-b) + 6rem); display: grid; grid-template: "crest rank elo" auto "crest bar bar" auto "crest next next" auto "level level level" auto / 7.6rem auto 1fr; align-items: center; gap: .1rem 1rem; text-align: left; }
+  .soar-ui .verdict-rank h3 { display: none; }
+  .soar-ui .rise { grid-area: crest; width: 7.6rem; margin: 0; }
+  .soar-ui .rise-ring { width: 4rem; height: 4rem; margin: -2rem; }
+  .soar-ui .rise-word { bottom: calc(100% + .1rem); right: auto; font-size: 1.6rem; }
+  .soar-ui .rise-rank { grid-area: rank; margin: 0; font-size: 2.1rem; }
+  .soar-ui .rise-elo { grid-area: elo; justify-content: flex-end; min-height: 0; margin: 0; }
+  .soar-ui .rise-elo b { font-size: 2rem; }
+  .soar-ui .rise-elo i { font-size: 1.5rem; }
+  .soar-ui .verdict-rank .wing-bar { grid-area: bar; margin: .3rem 0; }
+  .soar-ui .rise-next { grid-area: next; min-height: 1.3em; margin: 0; font-size: 1.05rem; }
+  .soar-ui .rise-level { grid-area: level; margin-top: .6rem; padding-top: .6rem; }
+  .soar-ui .verdict-foot { bottom: calc(var(--safe-b) + 1rem); height: 3.9rem; }
+  .soar-ui .verdict-foot .link span { font-size: 1.2rem; }
+  .soar-ui .verdict-foot .when { display: none; }
+  .soar-ui .verdict-foot .slab { width: 13.5rem; margin-left: auto; margin-right: .5rem; font-size: 1.9rem; }
+  .soar-ui[data-screen="verdict"] .chat[data-view="feed"] { display: none; }
+}
+@media (orientation: portrait) and (min-width: 601px) {
+  .soar-ui .ranked, .soar-ui .verdict { --edge: 3rem; }
+  .soar-ui [data-mode="team"] .stand { font-size: min(.86rem, 1.1dvh); }
+  .soar-ui .faceoff-row { font-size: min(.7rem, .8dvh); }
+}
+
+/* ---- phone on its side ---- */
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .soar-ui .ranked { --side-w: 14.4rem; --row-2: calc(var(--safe-t) + 4.4rem); --flags-top: calc(var(--safe-t) + 4.7rem); }
+  .soar-ui[data-screen="ranked"] .race-lost { top: calc(var(--safe-t) + .22rem); padding: .3rem .8rem; font-size: .92rem; white-space: nowrap; z-index: 30; }
+  .soar-ui .ranked-top { top: calc(var(--safe-t) + .4rem); height: 44px; gap: 1rem; }
+  .soar-ui .ranked-top h2 { font-size: 2.3rem; }
+  .soar-ui .modes { position: static; margin-left: .6rem; }
+  .soar-ui .is-searching .modes { visibility: hidden; }
+  .soar-ui .pilot .helm { width: 2.3rem; height: 2.3rem; }
+  .soar-ui .pilot b { font-size: 1.25rem; }
+  .soar-ui .pilot small { font-size: .95rem; }
+  .soar-ui .seek { width: 16rem; margin-left: -8rem; height: calc(var(--safe-t) + 4.3rem); padding-top: calc(var(--safe-t) + .3rem); }
+  .soar-ui .seek-time b { font-size: 2.2rem; }
+  .soar-ui .seek-time span { font-size: 1.15rem; }
+  .soar-ui .seek-more { margin-top: .1rem; font-size: 1rem; }
+  .soar-ui .seek .seek-stop { left: .9rem; top: 0; width: 44px; height: 44px; }
+  .soar-ui .stand { font-size: min(.6rem, 1.82dvh); gap: 1.7em; }
+  .soar-ui [data-mode="solo"] .wing { --lift: 1.6rem; top: calc(var(--flags-top) + .3rem); width: 17rem; height: 15.4rem; padding: .9rem 1.3rem; }
+  .soar-ui [data-mode="solo"] .wing-me { right: calc(50% + 6.2rem); }
+  .soar-ui [data-mode="solo"] .wing-races { left: calc(50% + 6.2rem); }
+  .soar-ui .wing h3 { font-size: 1.3rem; }
+  .soar-ui .wing-crest { width: 5.4rem; margin-top: .3rem; }
+  .soar-ui .wing-rank { margin-top: .2rem; font-size: 1.8rem; }
+  .soar-ui .wing-elo { margin-top: .1rem; }
+  .soar-ui .wing-elo b { font-size: 1.5rem; }
+  .soar-ui .wing-bar { margin-top: .5rem; }
+  .soar-ui .wing-next { margin-top: .35rem; font-size: 1.05rem; }
+  .soar-ui .record { gap: 1rem; padding-bottom: .9rem; }
+  .soar-ui .record dt { font-size: .92rem; }
+  .soar-ui .record dd { margin-top: .1rem; font-size: 1.25rem; }
+  .soar-ui .races { margin-top: .4rem; }
+  .soar-ui .races li:not(.races-none, .races-map) { grid-template-columns: 2.4rem 1fr auto; height: 2.5rem; }
+  .soar-ui .races li:not(.races-map):nth-child(n + 5), .soar-ui .races .pic { display: none; }
+  .soar-ui .races:has(.races-none) { gap: .2rem 1rem; }
+  .soar-ui .races-none { margin-bottom: .2rem; }
+  .soar-ui .races span small { margin: 0; font-size: .88rem; }
+  .soar-ui .wing-races .link { display: none; }
+  .soar-ui [data-mode="team"] .wing-me { top: calc(var(--row-2) + .6rem); }
+  .soar-ui [data-mode="team"] .wing-me h3 { display: none; }
+  .soar-ui .door-switch { min-height: 44px; }
+  .soar-ui .door-switch small { display: none; }
+  .soar-ui .party-code { display: flex; align-items: baseline; gap: .8rem; margin-top: .2rem; }
+  .soar-ui .party-code b { font-size: 2.1rem; }
+  .soar-ui .wing-party > .link { font-size: 1.25rem; }
+  .soar-ui .ranked :is(.party-join, .party-leave) { top: calc(var(--row-2) + 9.7rem); }
+  .soar-ui .party-join .field-label { font-size: 1rem; }
+  .soar-ui .party-join .code-boxes { margin-top: .2rem; }
+  .soar-ui .party-join .code-boxes i { height: 38px; }
+  .soar-ui .ranked-foot { bottom: calc(var(--safe-b) + .2rem); height: 5.4rem; }
+  .soar-ui .ranked-go { width: 15rem; height: 3.7rem; margin-left: -7.5rem; bottom: 1.5rem; font-size: 1.9rem; }
+  .soar-ui .ranked-says { font-size: 1.02rem; }
+  .soar-ui .ranked-more { bottom: 0; gap: 1.2rem; }
+  .soar-ui .ranked-more .link { font-size: 1.25rem; }
+  .soar-ui[data-screen="ranked"] .chat[data-view="feed"] { left: var(--edge-l); right: auto; width: 14.4rem; top: auto; bottom: calc(var(--safe-b) + .4rem); height: 44px; }
+
+  .soar-ui [data-view="gate"] .gate { inset: calc(var(--safe-t) + 4.2rem) var(--edge-r) calc(var(--safe-b) + .6rem) var(--edge-l); gap: 5rem; }
+  .soar-ui .gate-flag { font-size: min(.76rem, 2.3dvh); }
+  .soar-ui .gate h2 { font-size: 3rem; }
+  .soar-ui .gate-line { min-height: 0; margin-top: .5rem; font-size: 1.08rem; }
+  .soar-ui .gate-list { gap: .3rem; margin-top: .6rem; padding: .5rem 0; }
+  .soar-ui .gate-list li { grid-template-columns: 3.4rem 1fr; gap: .8rem; font-size: 1.1rem; }
+  .soar-ui .gate-act { min-height: 0; margin-top: .7rem; }
+  .soar-ui .gate-note { margin-top: .4rem; font-size: .98rem; }
+
+  .soar-ui .faceoff-head { top: calc(var(--safe-t) + .7rem); height: 3rem; }
+  .soar-ui .faceoff-head h2 { font-size: 3rem; }
+  .soar-ui .faceoff-head .hookline { height: .4rem; }
+  .soar-ui .faceoff-head .hookline-red { right: calc(50% + 10.5rem); }
+  .soar-ui .faceoff-head .hookline-blue { left: calc(50% + 10.5rem); }
+  .soar-ui .faceoff-field { top: calc(var(--safe-t) + 4rem); bottom: calc(var(--safe-b) + 4.4rem); gap: 3rem; }
+  .soar-ui .faceoff-row { font-size: min(.52rem, 1.62dvh); }
+  .soar-ui .faceoff[data-mode="solo"] .faceoff-row { font-size: min(.58rem, 1.8dvh); }
+  .soar-ui .faceoff-side header { height: 1.7rem; margin-bottom: 1.1rem; font-size: 1.7rem; }
+  .soar-ui .faceoff .flag-lines { height: 4em; }
+  .soar-ui .faceoff-map { bottom: calc(var(--safe-b) + .8rem); display: flex; align-items: baseline; justify-content: center; gap: .8rem; }
+  .soar-ui .faceoff-map h3 { margin: 0; font-size: 2.5rem; }
+
+  .soar-ui .verdict { --edge: 1.4rem; }
+  .soar-ui .verdict-race { width: 19.5rem; bottom: calc(var(--safe-b) + 4.5rem); display: grid; grid-template: "big course" auto "big score" auto "time time" auto "rows rows" auto / auto 1fr; column-gap: 1.2rem; align-items: center; }
+  .soar-ui .verdict-course { grid-area: course; align-self: end; font-size: 1.3rem; }
+  .soar-ui .verdict .verdict-big { grid-area: big; margin: 0; font-size: 3.4rem; }
+  .soar-ui .verdict[data-mode="solo"] .verdict-big { font-size: 5rem; }
+  .soar-ui .verdict-score { grid-area: score; gap: .6rem; margin: .3rem 0 0; font-size: 2.1rem; }
+  .soar-ui .verdict-time { grid-area: time; margin: .5rem 0 .4rem; font-size: 1.1rem; }
+  .soar-ui [data-mode="solo"] .verdict-time { grid-area: score; flex-direction: column; gap: .2rem; margin: 0; }
+  .soar-ui .verdict-time b { font-size: 1.8rem; }
+  .soar-ui .vrs { grid-area: rows; font-size: 1.12rem; }
+  .soar-ui .vr { height: 1.78rem; grid-template-columns: 1.1rem 1.3rem 1fr auto 2.4rem; gap: .5rem; }
+  .soar-ui .vr-place, .soar-ui .vr-gain { font-size: 1.2rem; }
+  .soar-ui .vr .team-mark { width: 1.1rem; height: 1.1rem; }
+  .soar-ui .vr .chip { font-size: .82rem; }
+  .soar-ui .verdict-rank { width: 15rem; bottom: calc(var(--safe-b) + 4.7rem); }
+  .soar-ui .verdict-rank h3 { font-size: 1.25rem; }
+  .soar-ui .rise { width: 9.6rem; margin-top: 1rem; }
+  .soar-ui .rise-ring { width: 4.6rem; height: 4.6rem; margin: -2.3rem; }
+  .soar-ui .rise-word { bottom: calc(100% + .2rem); font-size: 1.7rem; }
+  .soar-ui .rise-rank { margin-top: .4rem; font-size: 2.1rem; }
+  .soar-ui .rise-elo { min-height: 1.8rem; margin-top: .1rem; }
+  .soar-ui .rise-elo b { font-size: 1.8rem; }
+  .soar-ui .rise-elo i { font-size: 1.4rem; }
+  .soar-ui .verdict-rank .wing-bar { margin-top: .3rem; }
+  .soar-ui .rise-next { min-height: 1.25em; margin-top: .3rem; font-size: 1.02rem; }
+  .soar-ui .rise-level { margin-top: .5rem; padding-top: .5rem; }
+  .soar-ui .verdict-foot { bottom: calc(var(--safe-b) + .3rem); height: 3.6rem; }
+  .soar-ui .verdict-foot .when { margin-right: 1.6rem; }
+  .soar-ui .verdict-foot .slab { width: 14rem; font-size: 1.8rem; }
+  .soar-ui[data-screen="verdict"] .chat[data-view="feed"] { display: none; }
+}
+
+/* ---- touch ---- */
+
+.soar-ui[data-input="touch"] {
+  & :is(.flag-slot, .ranked-go, .modes button):active { opacity: .75; }
+  & .modes button { min-width: 60px; height: 44px; }
+  & :is(.door-switch, .verdict-foot .slab) { min-height: 44px; }
+  & .seek .seek-stop { width: 44px; height: 44px; }
+  & .ranked-back { min-width: 44px; }
+  & .ranked-back span { display: inline; }
+  & .flag-kick { opacity: 1; min-width: 44px; min-height: 44px; }
+  & .score { top: calc(var(--safe-t) + 27px); width: 270px; margin-left: -135px; }
+  & .score span { gap: 5px; font-size: 14px; }
+  & .score small { display: none; }
+  & .score .team-mark { width: 16px; height: 16px; }
+  & .score b { font-size: 27px; }
+}
+@media (orientation: portrait) {
+  .soar-ui[data-input="touch"] .score { width: 216px; margin-left: -108px; top: calc(var(--safe-t) + 24px); }
+  .soar-ui[data-input="touch"] .score span { gap: 3px; }
+  .soar-ui[data-input="touch"] .score b { font-size: 24px; }
+}

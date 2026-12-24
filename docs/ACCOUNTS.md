@@ -1,8 +1,8 @@
 # Accounts
 
-Goal: sign in once and find your settings, name, look and best runs on every device. Signed-in players share a leaderboard for each map.
+Goal: sign in once and find your settings, name, look and best runs on every device. Signed-in players share a leaderboard for each map and can fly [Ranked](RANKED.md).
 
-Playing never needs an account. A guest keeps everything in the browser, as before.
+Playing never needs an account, only Ranked does, because a rating has to belong to somebody. A guest keeps everything in the browser, as before.
 
 ## Who owns what
 
@@ -13,6 +13,8 @@ Playing never needs an account. A guest keeps everything in the browser, as befo
 | How things stand with the server, and who is still being signed out | `Account`, `src/game/account.js` | `soar.account` |
 
 `Account` copies between those two and the server. Nothing else on the page talks to `/api/`.
+
+Ratings, level and banners are only on the server, because the races change them. The page reads them with `account.ranked()` and `account.ladder(mode)`, and `account.wear(banner)` hangs a banner.
 
 Both keys also say whose they are. `owner` is the player's id, or missing for a guest. `heard` is the server's copy as the page last knew it, and what differs from it is what the server has not heard yet. `away` holds what other players left in this browser. All of it is written in one go, so a page that closes halfway cannot mix two players up. `src/game/owned.js` does this for both.
 
@@ -38,6 +40,8 @@ The game does not hear from the small window itself, because Google's pages cut 
 
 The cookie is `__Host-soar`: `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`. On plain http, which is only the dev server, it is `soar` without `Secure`. A session lasts 180 days from the last visit.
 
+The same cookie comes with a socket to the race server. `accounts.caller(req)` says whose it is, by the rule for every request that changes something: the `Origin` has to be this site, or the socket is a guest's. It does not make the session last longer. A socket can stay open long after somebody has signed out, so `still()` says whether the session counts right now.
+
 ## The API
 
 Everything is JSON with `cache-control: no-store`. An error is a status and `{ "error": "<code>" }`. Anything but a GET needs `content-type: application/json` when it has a body, and an `Origin` header that is this site.
@@ -51,6 +55,9 @@ The page sends `soar-player: <id>` with everything but `GET /api/me`: the player
 | `DELETE /api/me` | | 204. Everything about the player is gone |
 | `POST /api/runs` | `{ course, value, splits, ghost }` | `{ better, best, place, of }` |
 | `GET /api/board/<course>` | | `{ rows, me, of }` |
+| `GET /api/ranked/me` | | `{ xp, banner, banners, solo, team, flights }` |
+| `PUT /api/ranked/me` | `{ banner }` | `{ banner, banners }` |
+| `GET /api/ranked/board/solo`, `/team` | | `{ rows, me, of }` |
 | `POST /api/signout` | | 204 |
 
 - `signIn` is false when the server has no Google keys or does not know its own address. `player` is null for a guest.
@@ -59,10 +66,11 @@ The page sends `soar-player: <id>` with everything but `GET /api/me`: the player
 - `course` is a course id, `value` is seconds, or metres in Endless, and `ghost` is what `Recorder` made. Endless needs its ghost too, or nobody could check it.
 - `better` says whether this run replaced the one on file. `best`, `place` and `of` are about the run on file afterwards.
 - `rows` are the first 100: `{ place, id, name, color, look, value, at }`, `at` in milliseconds. `me` is `{ place, value }` or null. `of` counts everyone on the board.
+- The answers under `/api/ranked/` are described in [RANKED.md](RANKED.md#module-contract). `solo` and `team` are the two ratings, `flights` the last 20 ranked races, `banners` all that the player owns. Only those who have flown their placements are on a ranked leaderboard.
 
 | Status | `error` | When |
 | --- | --- | --- |
-| 400 | `bad` | Not JSON, or a field that is missing or of the wrong kind |
+| 400 | `bad` | Not JSON, a field that is missing or of the wrong kind, or a banner the player does not own |
 | 401 | `guest` | Not signed in. The leaderboard needs it too |
 | 403 | `origin` | The request came from another site |
 | 404, 405 | `nothing` | No such thing here |
@@ -92,6 +100,7 @@ What is on the page meets what is on the server each time the page opens, right 
 - Only signed-in players are on it, and only they can see it.
 - Level times rank by who flew it first.
 - A redrawn route gets a new slot and so starts with an empty board.
+- Ranked has two of its own, one for each mode, by rating.
 
 ## On the screen
 
@@ -128,4 +137,8 @@ This stops typed-in times and edited clocks. Someone who writes a program to dra
 
 ## What is stored
 
-Google's number for the account, the name, colour and look, the settings, and for each map the best run with its gate times and ghost. Sessions are stored as hashes. No email address, no real name, no IP address. **Delete account** in the profile removes all of it at once. The daily copies of the database forget it within a week.
+Google's number for the account, the name, colour and look, the settings, and for each map the best run with its gate times and ghost. Sessions are stored as hashes. No email address, no real name, no IP address.
+
+For Ranked: a rating for each mode, the pilot level, the banners, and the ranked races of the last 180 days with place, time and what they did to the rating. A race holds the names of AI racers and never that of a player. Those are read from the accounts each time, so they follow a rename.
+
+**Delete account** in the profile removes all of it at once. In the history of the others an empty place is left, and a race that nobody else with an account flew is gone too. The daily copies of the database forget it within a week.

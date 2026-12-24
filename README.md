@@ -50,7 +50,7 @@ The eight race maps below can be flown alone too, with medals and a ghost.
 
 ## Race your friends
 
-Press **Custom lobby** on the title screen. **Create** gives you a four-letter code and a link to share, **Join** takes a friend's code, and **Quick join** finds whoever is online. Up to eight people race at once and bots fill the empty seats, so it also works alone. **Ranked** and **Shop** are not built yet.
+Press **Custom lobby** on the title screen. **Create** gives you a four-letter code and a link to share, **Join** takes a friend's code, and **Quick join** finds whoever is online. Up to eight people race at once and bots fill the empty seats, so it also works alone. The **Shop** is not built yet.
 
 Everyone votes for the map and gets ready. The host starts it, or the clock when you came by **Quick join**. Then it is 3, 2, 1, go. Points add up over a cup of four races.
 
@@ -77,11 +77,28 @@ Everyone votes for the map and gets ready. The host starts it, or the clock when
 
 `npm run dev` includes the race server. To host it, see `server/README.md`. `docs/MULTIPLAYER.md` has the design.
 
+## Ranked
+
+Press **Ranked** on the title screen. It is the one thing in Soar that needs an account, because a rating has to belong to somebody. One race is a match: six pilots of about your strength, one of eight maps drawn for you, and the same rules for everybody. Nobody gets better relics or a tailwind for being behind.
+
+| | |
+| --- | --- |
+| **Solo** | Everyone for themselves. You climb by who you beat |
+| **Team 3v3** | Solar against Lunar. Places are worth 10, 8, 6, 4, 2 and 1 point, and the side with more wins. Bring up to two friends with a code or a link, or search alone |
+| Flying as a team | Your bolts and pulses pass your teammates by, and staying close to each other fills Flow for both |
+| Ranks | Iron, Bronze, Silver, Gold, Platinum, Diamond, Stratos, Sovereign. Three races place you |
+| Too few people | AI racers of your rating take the seats that are free after 12 seconds. Up to Platinum they are enough, after that you have to beat people |
+| Leaving | Counts as last and a bit more. If only your line breaks you have a minute to come back |
+
+Your banner hangs in the lobby with your look, your level and your rank. `docs/RANKED.md` has the design, the numbers and the reasons.
+
+To try it on one computer, run `npm run dev` and open `http://ann.localhost:3000/api/auth/google?as=ann&to=ranked`. For a second pilot in the same browser use `http://ben.localhost:3000/api/auth/google?as=ben&to=ranked`, because each of these addresses keeps its own account. `RANKED_FILL=3 npm run dev` brings the AI racers after three seconds.
+
 ## Your profile and the leaderboards
 
 Press **Profile** on the title screen for your name, your look and your best runs. The courier on the start platform wears what you pick. Drag to turn them, or press Q and E.
 
-**Sign in with Google** and all of it is there on every device, and your best runs go on the leaderboard of each map. Playing never needs an account. L opens the leaderboard from the course select and from the results, and so does a row of **Best runs**. `docs/ACCOUNTS.md` has the design.
+**Sign in with Google** and all of it is there on every device, and your best runs go on the leaderboard of each map. Apart from Ranked, playing never needs an account. L opens the leaderboard from the course select and from the results, and so does a row of **Best runs**. `docs/ACCOUNTS.md` has the design.
 
 ## How it is built
 

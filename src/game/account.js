@@ -108,14 +108,15 @@ export class Account extends Kept {
     try { return await this.#deliver(this.id, course, run); } catch (error) { return this.#cut(error); }
   }
 
-  // { rows, me, of }, or null when signed out or cut off.
-  async board(course) {
-    if (!(await this.#known())) return null;
-    try {
-      const { status, said } = await this.#call('GET', `/board/${course.id}`, { id: this.id });
-      return status === 200 ? said : null;
-    } catch (error) { return this.#cut(error); }
-  }
+  // { rows, me, of }, or null when signed out or cut off. `ladder` is that of a ranked mode, 'solo' or 'team'.
+  board(course) { return this.#ask('GET', `/board/${course.id}`); }
+  ladder(mode) { return this.#ask('GET', `/ranked/board/${mode}`); }
+
+  // { xp, banner, banners, solo, team, flights } as in docs/RANKED.md, or null.
+  ranked() { return this.#ask('GET', '/ranked/me'); }
+
+  // Hangs a banner. Resolves to whether the server took it.
+  async wear(banner) { return Boolean(await this.#ask('PUT', '/ranked/me', { banner })); }
 
   // ---- keeping in step ----
 
@@ -271,6 +272,15 @@ export class Account extends Kept {
     const { status, said } = await this.#call('GET', '/me');
     if (status !== 200) throw new Cut(status, undefined, true);
     return said;
+  }
+
+  // What the server says to whoever is signed in. Null when nobody is, when it refuses, or when the line is cut.
+  async #ask(method, path, body) {
+    if (!(await this.#known())) return null;
+    try {
+      const { status, said } = await this.#call(method, path, { body, id: this.id });
+      return status === 200 ? said : null;
+    } catch (error) { return this.#cut(error); }
   }
 
   // Throws Cut when the answer says nothing about what was sent. `id` is who the page believes it speaks for: if another tab

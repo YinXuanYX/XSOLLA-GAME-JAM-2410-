@@ -49,7 +49,7 @@ export class Rivals {
     this.clear();
     players.filter((p) => p.id !== me && p.racing).slice(0, SEATS - 1).forEach((player, i) => {
       const body = this.#body(i), color = colorOf(player), now = blankSample();
-      const rival = { id: player.id, player, track: i + 1, body, color, motion: new Motion(), now, position: now.position, velocity: now.velocity, s: 0, out: true, seen: false, gone: 0, flags: 0, skip: 0, spin: false };
+      const rival = { id: player.id, team: player.team ?? null, player, track: i + 1, body, color, motion: new Motion(), now, position: now.position, velocity: now.velocity, s: 0, out: true, seen: false, gone: 0, flags: 0, skip: 0, spin: false };
       body.avatar.wear(cleanLook(player.look), player.color);
       body.avatar.setTeam(color);
       body.avatar.bodyMaterial.userData.uniforms.uAura.value = 1;

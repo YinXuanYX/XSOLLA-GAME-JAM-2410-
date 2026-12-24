@@ -27,26 +27,25 @@ const CREST = {
 };
 
 /**
- * The helmet of a courier from the front, on the racer's colour. `look` may be null or come from a room, which leaves out
- * `duo`: then the accents are the racer's colour too. No ids inside, because many of these share a page.
+ * What a courier's look is painted with when it is drawn flat. `look` may be null or come from a room, which leaves out
+ * `duo`: then the accents are the racer's colour too. `left` and `right` are the courier's own, so left is on the right.
  */
-export function face({ look = null, color = 0 } = {}) {
-  const { skin, crest } = cleanLook(look), dye = swatches(skin), own = COLORS[color]?.hex ?? COLORS[0].hex, duo = !look || look.duo === true;
-  const shell = { light: tone(dye.shell, 0.12), dark: tone(dye.shell, -0.2) }, metal = tone(dye.metal, 0.1), rim = tone(dye.metal, -0.28), glass = lit(dye.visor), line = tone(dye.suit, -0.55);
+export function dyes({ look = null, color = 0 } = {}, over = 0) {
+  const { skin, crest, scarf } = cleanLook(look), dye = swatches(skin), own = COLORS[color]?.hex ?? COLORS[0].hex, duo = !look || look.duo === true;
+  const shell = { light: tone(dye.shell, 0.12), dark: tone(dye.shell, -0.2) }, metal = tone(dye.metal, 0.1), line = tone(dye.suit, -0.55);
   // On a ground of their own colour the accents need more light and more shade to stand out.
-  const side = (hex) => ({ ...shell, metal, line, tip: tone(hex, duo ? 0.1 : 0.45), shade: tone(hex, duo ? -0.3 : -0.4) });
-  const left = side(duo ? ACCENT.L : own), right = side(duo ? ACCENT.R : own);
+  const side = (hex) => ({ ...shell, metal, line, tip: tone(hex, duo ? 0.1 : over || 0.45), shade: tone(hex, duo ? -0.3 : -0.4) });
+  return { crest, scarf, dye, own, metal, line, shell, rim: tone(dye.metal, -0.28), glass: lit(dye.visor), left: side(duo ? ACCENT.L : own), right: side(duo ? ACCENT.R : own) };
+}
+
+// The helmet alone, in a box of 64 by 64, with nothing behind it.
+export function helmet({ crest, dye, metal, line, shell, rim, glass, left, right }) {
   const cup = (c) => fill(line, 'M48.5 31H52.5A3 3 0 0 1 55.5 34V41A3 3 0 0 1 52.5 44H48.5z') + fill(metal, 'M49 32.5H51.6A2.4 2.4 0 0 1 54 34.9V40.1A2.4 2.4 0 0 1 51.6 42.5H49z') + fill(c.tip, 'M50.4 35H52.4V40H50.4z');
   const halves = (draw) => draw(left) + mirror(draw(right));
-  return `<svg class="face" viewBox="0 0 64 64" aria-hidden="true">
-    <circle cx="32" cy="32" r="32" fill="${css(own)}"/>
-    ${fill(tone(own, -0.24), 'M54.6 9.4A32 32 0 0 1 9.4 54.6z')}
-    <g stroke="${line}" stroke-width="3" stroke-linejoin="round">${halves(CREST[crest])}</g>
+  return { back: `<g stroke="${line}" stroke-width="3" stroke-linejoin="round">${halves(CREST[crest])}</g>
     ${halves(CREST[crest])}
-    ${fill(line, 'M32 12.5C44 12.5 51 21 51 34 51 44 48 52 42.5 55.5H21.5C16 52 13 44 13 34 13 21 20 12.5 32 12.5z')}
-    ${fill(left.shade, 'M20 53.5H44L49 57.5A32 32 0 0 1 32 64 32 32 0 0 1 15 57.5z')}
-    ${fill(right.tip, 'M20 53.5H36L23 62.7A32 32 0 0 1 15 57.5z')}
-    ${fill(tone(dye.suit, 0.06), 'M15 42H49C48 48 46 52 42 54H22C18 52 16 48 15 42z')}
+    ${fill(line, 'M32 12.5C44 12.5 51 21 51 34 51 44 48 52 42.5 55.5H21.5C16 52 13 44 13 34 13 21 20 12.5 32 12.5z')}`,
+  front: `${fill(tone(dye.suit, 0.06), 'M15 42H49C48 48 46 52 42 54H22C18 52 16 48 15 42z')}
     ${fill(tone(dye.suit, -0.25), 'M32 42H49C48 48 46 52 42 54H32z')}
     ${fill(shell.light, 'M32 14C43 14 49.5 22 49.5 34V44H14.5V34C14.5 22 21 14 32 14z')}
     ${fill(shell.dark, 'M32 14C43 14 49.5 22 49.5 34V44H32z')}
@@ -57,6 +56,18 @@ export function face({ look = null, color = 0 } = {}) {
     ${fill(tone(glass, 0.06), 'M22 27.5H42C45 27.5 46 29.6 46 33 46 39 44 42 39.5 42H24.5C20 42 18 39 18 33 18 29.6 19 27.5 22 27.5z')}
     ${fill(tone(glass, -0.42), 'M22 27.5H42C45 27.5 46 29.6 46 33L18 35.5C17.9 34.7 18 33.9 18 33 18 29.6 19 27.5 22 27.5z')}
     ${fill(tone(glass, 0.62), 'M24 27.5H28.5L23.5 35H19z')}
-    ${fill(tone(dye.boots, -0.2), 'M27 47.5H37V50.5H27z')}
+    ${fill(tone(dye.boots, -0.2), 'M27 47.5H37V50.5H27z')}` };
+}
+
+/** The helmet of a courier from the front, on the racer's colour. No ids inside, because many of these share a page. */
+export function face(who) {
+  const paint = dyes(who), { own, left, right } = paint, { back, front } = helmet(paint);
+  return `<svg class="face" viewBox="0 0 64 64" aria-hidden="true">
+    <circle cx="32" cy="32" r="32" fill="${css(own)}"/>
+    ${fill(tone(own, -0.24), 'M54.6 9.4A32 32 0 0 1 9.4 54.6z')}
+    ${back}
+    ${fill(left.shade, 'M20 53.5H44L49 57.5A32 32 0 0 1 32 64 32 32 0 0 1 15 57.5z')}
+    ${fill(right.tip, 'M20 53.5H36L23 62.7A32 32 0 0 1 15 57.5z')}
+    ${front}
   </svg>`;
 }
