@@ -204,6 +204,15 @@
   .soar-ui .board .sheet-in { height: calc(100dvh - var(--safe-t) - var(--safe-b) - .8rem); }
   .soar-ui .results .res-place { max-width: calc(100vw - var(--edge-l) - var(--edge-r) - 23rem); margin-top: .7rem; font-size: 1.3rem; }
 }
+/* With the bars of Chrome in view a phone on its side is too low for two lines of trails and two of colours. */
+@media (orientation: landscape) and (max-height: 345px) and (min-width: 760px) {
+  .soar-ui .dresser:has([data-tab="trail"]:not([hidden]) > .pick) { grid-template-columns: calc(var(--edge-l) + 5.8rem + 440px) minmax(0, 1fr); }
+  .soar-ui [data-tab="trail"] .pick { flex: 1 0 44px; grid-template-columns: 5.8rem 440px; max-height: 5rem; }
+  .soar-ui [data-tab="trail"] .tiles { grid-template-columns: repeat(10, 44px); }
+  .soar-ui [data-tab="trail"] .tile > span { width: 2.9rem; height: 1.45rem; }
+  .soar-ui [data-tab="trail"] :is([data-part="tint"], [data-part="reach"]) .tile > span { height: 1.3rem; }
+  .soar-ui [data-tab="trail"] .tile::after { width: 2.4rem; margin-left: -1.2rem; }
+}
 /* Three tabs have to end before the settings begin. */
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 640px) {
   .soar-ui .profile header { gap: .9rem; }

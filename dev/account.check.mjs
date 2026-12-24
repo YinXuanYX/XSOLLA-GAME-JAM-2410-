@@ -14,7 +14,7 @@ if (out) mkdirSync(out, { recursive: true });
 
 const SIZES = {
   '720p': [1280, 720], desk: [1600, 900], wide: [2560, 1080],
-  landscape: [844, 390, { left: 47, right: 47, bottom: 21, top: 0 }], short: [667, 320, {}], tiny: [568, 320, {}],
+  landscape: [844, 390, { left: 47, right: 47, bottom: 21, top: 0 }], short: [667, 320, {}], tiny: [568, 320, {}], bars: [806, 271, {}],
   portrait: [390, 844, { left: 0, right: 0, bottom: 34, top: 47 }], small: [360, 616, {}], tabletTall: [820, 1180, {}], tablet: [1180, 820, {}],
 };
 const PHONES = Object.keys(SIZES).filter((name) => SIZES[name][2]);
