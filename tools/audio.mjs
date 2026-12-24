@@ -196,6 +196,7 @@ export const LOOP_START = ${LEAD};
 // Files are audio/sfx/<name>-<take or midi note>.mp3. \`loop\` is the length in seconds of what repeats.
 export const SOUNDS = {
 ${sounds.join('\n')}
+  cityRise: { takes: 1 },
 };
 
 // Files are audio/music/<name>.mp3. \`keys\` is [second, major key as a pitch class] wherever the music changes key.
@@ -217,6 +218,8 @@ All music is by [Scott Buckley](https://www.scottbuckley.com.au), released under
 ${listed('music').map((s) => `- [${s.title}](${s.page})`).join('\n')}
 
 ## Sound effects
+
+The Atlantis city entrance synth was created with OpenAI Sound.
 
 From [Freesound](https://freesound.org) by way of the [FSD50K](https://zenodo.org/records/4060432) collection, released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 

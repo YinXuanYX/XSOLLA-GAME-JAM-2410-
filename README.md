@@ -67,7 +67,7 @@ Everyone votes for the map and gets ready. The host starts it, or the clock when
 | Cinder Maw | A live volcano at dusk | Geysers blow on a beat and throw you onto a faster line |
 | Azure Teeth | Limestone towers in a clear bay | Skim the water for Flow, ride the blowholes |
 | Nebula Reach | An asteroid belt, and the dreadnought in the middle of it | Everything falls slowly. Hook passing ships, fly through her hangar and let the breech fire you out |
-| Atlantis | A submerged palace, fighting pits and glowing caves | The first racer into the pits triggers a trident clash. Hold your hook against the shockwave and aim for the next gate before the sunlight hits. |
+| Atlantis | A submerged city, fighting pits and glowing caves | Hook glowing manta rays for speed. The leader triggers the trident clash. Hook back in after the shockwave. |
 | Vermilion Rush | A red rock canyon in late sun, below an old dam | The dam breaks as you fly past it. Stay low, ride its flood and hook the wreckage on it |
 
 `npm run dev` includes the race server. To host it, see `server/README.md`. `docs/MULTIPLAYER.md` has the design.

@@ -21,6 +21,13 @@ test('motion survives the trip', () => {
   assert.equal(b.t, -900);
 });
 
+test('extreme recoil and normal flight coexist in one motion packet', () => {
+  const fast = snap({ velocity: { x: -365, y: 5.5, z: 520 } });
+  const [a, b] = unpackMotion(packMotion(MOTION.down, [fast, snap()]), MOTION.down);
+  assert.deepEqual(a.velocity, fast.velocity);
+  assert.deepEqual(b.velocity, snap().velocity);
+});
+
 test('bytes that are not motion are refused', () => {
   const good = packMotion(MOTION.up, [snap()]);
   assert.equal(unpackMotion(good, MOTION.down), null);

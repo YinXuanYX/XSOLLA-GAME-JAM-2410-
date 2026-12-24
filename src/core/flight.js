@@ -94,9 +94,14 @@ export class Flight {
     if (speed > cap) v.multiplyScalar(Math.max(cap, speed - 160 * dt) / speed);
     this.overdrive = Math.max(0, this.overdrive - F.OVERDRIVE_DECAY * dt);
 
-    p.addScaledVector(v, dt);
     this.grounded = false;
-    this.solids?.collide(p, F.RADIUS, this.#onContact);
+    // A blast can carry us several metres in one tick. Resolve each short
+    // move on the incoming side of a surface, then use the deflected velocity.
+    const steps = this.solids ? Math.max(1, Math.ceil(speed * dt / F.RADIUS)) : 1;
+    for (let i = 0; i < steps; i++) {
+      p.addScaledVector(v, dt / steps);
+      this.solids?.collide(p, F.RADIUS, this.#onContact, i > 0);
+    }
   }
 
   #onContact = (normal) => {

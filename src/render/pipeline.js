@@ -3,6 +3,7 @@ import { Pass, target } from './pass.js';
 import { createSea } from './light.js';
 import { CloudSea } from './clouds.js';
 import { renderSize, resolveQuality } from './quality.js';
+import { BREACH } from './breach.js';
 
 const LINEAR_DEPTH = /* glsl */ `
 varying vec2 vUv; uniform sampler2D tDepth; uniform mat4 uInvProj;
@@ -132,6 +133,7 @@ varying vec2 vUv;
 uniform sampler2D tMap, tBloom, tShafts;
 uniform vec3 uShadowTint, uLightTint, uTint; uniform vec2 uCenter;
 uniform float uExposure, uSaturation, uContrast, uBloom, uShafts, uRush, uTaps, uTime, uAspect, uVignette, uFade;
+${BREACH}
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec3 curve(vec3 x) {
   const float a = 1.0, m = 0.22, l = 0.40, c = 1.28;
@@ -142,6 +144,8 @@ vec3 curve(vec3 x) {
   return T * w0 + (m + a * (x - m)) * w1 + S * w2;
 }
 void main() {
+  vec4 water = wetLens(vUv);
+  vec2 uv = vUv + water.xy;
   vec2 v = vUv - uCenter;
   float r = length(v * vec2(uAspect, 1.0));
   float pull = uRush * smoothstep(0.30, 1.1, r) * 0.055;
@@ -151,10 +155,10 @@ void main() {
     if (float(i) >= uTaps) break;
     float k = (float(i) + j) / uTaps;
     vec3 w = vec3(1.0 + 0.8 * (1.0 - k), 1.0, 1.0 + 0.8 * k);
-    c += texture2D(tMap, vUv - v * (pull + uRush * 0.003 * r) * k).rgb * w; wsum += w;
+    c += texture2D(tMap, uv - v * (pull + uRush * 0.003 * r) * k).rgb * w; wsum += w;
   }
   c /= wsum;
-  c += texture2D(tBloom, vUv).rgb * uBloom + texture2D(tShafts, vUv).rgb * uShafts;
+  c += texture2D(tBloom, uv).rgb * uBloom + texture2D(tShafts, uv).rgb * uShafts;
   c = c * uExposure + uTint;
   float vig = 1.0 - uVignette * smoothstep(0.35, 1.25, r);
   c *= vig;
@@ -165,7 +169,7 @@ void main() {
   c = clamp(curve(c), 0.0, 1.0);
   c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
   c += (hash(gl_FragCoord.xy + fract(uTime * 7.0) * 113.0) - 0.5) * 0.018;
-  gl_FragColor = vec4(c * uFade, 1.0);
+  gl_FragColor = vec4(sunlight(c, water) * uFade, 1.0);
 }`;
 
 // Edge smoothing on the finished picture. MSAA alone cannot fix rock against an HDR sky,
@@ -211,15 +215,17 @@ void main() {
 const LIGHT_FINISH = /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D tMap;
-uniform float uExposure, uVignette, uSaturation;
+uniform float uExposure, uVignette, uSaturation, uAspect;
 uniform vec3 uShadowTint, uLightTint;
+${BREACH}
 void main() {
-  vec3 c = texture2D(tMap, vUv).rgb * uExposure;
+  vec4 water = wetLens(vUv);
+  vec3 c = texture2D(tMap, vUv + water.xy).rgb * uExposure;
   float lum = dot(c, vec3(0.2126,0.7152,0.0722));
   vec2 v = vUv - 0.5;
   c = max(mix(vec3(lum), c, uSaturation), vec3(0.0)) * (1.0 - uVignette * dot(v,v));
   c *= mix(uShadowTint,uLightTint,smoothstep(0.05,0.75,lum));
-  gl_FragColor = vec4(sqrt(c * (1.24 / (0.95 + 0.32*c))),1.0);
+  gl_FragColor = vec4(sunlight(sqrt(c * (1.24 / (0.95 + 0.32*c))), water),1.0);
 }`;
 
 export class Pipeline {
@@ -237,6 +243,7 @@ export class Pipeline {
     this.quality = resolveQuality({ quality: 'high' });
     this.dynamic = 1;
     this.rush = 0;
+    this.breach = 0;
     this.sunDir = new THREE.Vector3(0, 1, 0);
     this._sun = new THREE.Vector3();
   }
@@ -253,7 +260,7 @@ export class Pipeline {
     this.up = new Pass(UP, { tMap: null, uTexel: new THREE.Vector2(), uGain: 1 }, { blending: THREE.AdditiveBlending, transparent: true });
     this.shafts = new Pass(SHAFTS, { tMap: null, tDepth: null, uSun: new THREE.Vector2(), uAspect: 1, uSamples: 36 });
     this.final = new Pass(FINAL, {
-      tMap: null, tBloom: null, tShafts: null, uCenter: new THREE.Vector2(0.5, 0.5),
+      tMap: null, tBloom: null, tShafts: null, uCenter: new THREE.Vector2(0.5, 0.5), uBreach: 0,
       uShadowTint: new THREE.Vector3(1, 1, 1), uLightTint: new THREE.Vector3(1, 1, 1), uTint: new THREE.Vector3(),
       uExposure: 1, uSaturation: 1, uContrast: 1, uBloom: 0.16, uShafts: 0.5, uRush: 0, uTaps: 9, uTime: 0, uAspect: 1, uVignette: 0.32, uFade: 1,
     });
@@ -280,7 +287,7 @@ export class Pipeline {
       }
       if (!this.sea) this.scene.add(this.sea = createSea(q.flat));
       this.finish ??= new Pass(LIGHT_FINISH, {
-        tMap: null, uExposure: 1, uSaturation: 1, uVignette: 0.3,
+        tMap: null, uExposure: 1, uSaturation: 1, uVignette: 0.3, uAspect: 1, uBreach: 0,
         uShadowTint: new THREE.Vector3(), uLightTint: new THREE.Vector3(),
       });
       this.clouds?.dispose();
@@ -344,6 +351,7 @@ export class Pipeline {
       this.cloudTrack = null;
       this.a = target(w, h, { depthBuffer: true, type: THREE.UnsignedByteType });
       this.finish.uniforms.tMap.value = this.a.texture;
+      this.finish.uniforms.uAspect.value = w / h;
       return;
     }
     this.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
@@ -375,6 +383,7 @@ export class Pipeline {
     renderer.clear();
     renderer.render(scene, camera);
 
+    (this.light ? this.finish : this.final).uniforms.uBreach.value = this.breach;
     if (this.light) {
       this.finish.uniforms.uVignette.value = this.vignette ?? 0.3;
       this.finish.render(renderer, null);

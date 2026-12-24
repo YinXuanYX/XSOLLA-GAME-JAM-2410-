@@ -3,6 +3,7 @@ import { FLIGHT } from '../src/core/constants.js';
 import { clamp } from '../src/core/noise.js';
 import { BOLT_REACH, FLAG, GRACE_SECONDS, LAST_CALL_MS, POINTS, PULSE_REACH, rollItem } from '../src/net/protocol.js';
 import { Bot } from './bots.js';
+import { impactTime } from '../src/race/Clash.js';
 
 const DT = FLIGHT.STEP;
 const MAX_STEPS = 240;           // after a stall the bots catch up over a few ticks
@@ -101,11 +102,13 @@ export class Race {
     if (!e) return;
     e.here = e.gap = true;
     e.backAt = now;
+    if (this.clash) this.tell(id, this.clash);
     if (e.item) this.tell(id, { type: 'item', kind: e.item });
   }
 
   // Their page is new and stands on the grid. This puts them back at their last gate.
   resume(id) {
+    if (this.clash) this.tell(id, this.clash);
     const e = this.#flying(id);
     if (e?.snap) this.tell(id, { type: 'resume', gates: e.gates, item: e.item });
   }
@@ -124,7 +127,20 @@ export class Race {
     snap.flags = e.time === null ? snap.flags & ~FLAG.finished : snap.flags | FLAG.finished;
     e.snap = snap;
     e.s = snap.s;
+    if (e.here && !(snap.flags & FLAG.dead) && late < 500) this.#arm(e, snap.velocity, t);
     if (e.s > e.best + 5) { e.best = e.s; e.movedAt = this.tick * DT; }
+  }
+
+  // One attack per room. Only racers past the entry checkpoint can arm it.
+  #arm(e, velocity, time) {
+    const plan = this.level.course.clash;
+    if (!plan || this.clash || e.s < plan.trigger || e.time !== null || e.out) return;
+    if (this.level.gates[e.gates]?.s < plan.trigger) return;
+    const speed = this.level.track.tangent(e.s, _at).dot(velocity);
+    const at = impactTime(plan, e.s, speed, time);
+    this.clash = { type: 'clashAt', at, startAt: this.startAt };
+    for (const other of this.list) if (other.bot) other.bot.racer.clash.at = at;
+    this.emit(this.clash);
   }
 
   gate(id, { index, t }, now) {
@@ -265,6 +281,7 @@ export class Race {
     body.s = e.s = racer.s;
     e.best = Math.max(e.best, e.s);
     body.out = racer.state !== 'running';
+    if (!body.out) this.#arm(e, body.velocity, racer.time);
     if (!racer.events.length) return;
     for (const event of racer.drain()) Race.#heard[event.type]?.(this, e, event);
   }

@@ -120,7 +120,7 @@ export class AudioEngine {
     this.mixer?.setVolumes(this.volumes);
   }
 
-  update(dt, { speed, flow, left, right, altitude, state } = {}) {
+  update(dt, { speed, flow, left, right, altitude, state, arenaDistance = Infinity } = {}) {
     const before = this.flight.state;
     this.flight = {
       speed: clamp(speed, 0, 200, 0),
@@ -133,6 +133,7 @@ export class AudioEngine {
     if (!this.effects) return;
 
     const now = this.flight.state;
+    this.effects.arenaDistance(arenaDistance);
     if (now !== before) {
       this.enter(now);
       if (now === 'finished' && !this.finale) this.end('menu');
@@ -202,6 +203,22 @@ export class AudioEngine {
 
   thunder(delaySeconds, distance) {
     this.effects?.thunder(delaySeconds, distance);
+  }
+
+  cityRise() {
+    this.effects?.cityRise();
+  }
+
+  clashCharge(duration) {
+    this.effects?.clashCharge(duration);
+  }
+
+  clash(strength) {
+    this.effects?.clash(strength);
+  }
+
+  breach() {
+    this.effects?.breach();
   }
 
   count(n) {

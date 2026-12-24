@@ -95,11 +95,15 @@ export function writeSnapshot(view, at, snap) {
   view.setInt32(at + 2, Math.round(snap.t), true);
   const { position: p, velocity: v } = snap;
   view.setFloat32(at + 6, p.x, true); view.setFloat32(at + 10, p.y, true); view.setFloat32(at + 14, p.z, true);
-  view.setInt16(at + 18, clip16(v.x * 100), true); view.setInt16(at + 20, clip16(v.y * 100), true); view.setInt16(at + 22, clip16(v.z * 100), true);
+  // The gladiators can launch a racer beyond the normal signed 16-bit range.
+  // Use the reserved byte to halve precision only on these fast snapshots.
+  const fast = Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) > 327.67;
+  const scale = fast ? 50 : 100;
+  view.setInt16(at + 18, clip16(v.x * scale), true); view.setInt16(at + 20, clip16(v.y * scale), true); view.setInt16(at + 22, clip16(v.z * scale), true);
   view.setInt16(at + 24, clip16(Math.atan2(Math.sin(snap.yaw), Math.cos(snap.yaw)) * 10000), true);
   view.setFloat32(at + 26, snap.s, true);
   view.setUint8(at + 30, Math.max(0, Math.min(255, Math.round(snap.flow * 255))));
-  view.setUint8(at + 31, 0);
+  view.setUint8(at + 31, fast ? 1 : 0);
   [['left', 32], ['right', 38]].forEach(([side, o]) => {
     const on = snap.flags & FLAG[side], a = snap[side];
     view.setInt16(at + o, on ? clip16((a.x - p.x) * ANCHOR_SCALE) : 0, true);
@@ -109,11 +113,12 @@ export function writeSnapshot(view, at, snap) {
 }
 
 export function readSnapshot(view, at) {
+  const scale = view.getUint8(at + 31) === 1 ? 50 : 100;
   const p = { x: view.getFloat32(at + 6, true), y: view.getFloat32(at + 10, true), z: view.getFloat32(at + 14, true) };
   const anchor = (o) => ({ x: p.x + view.getInt16(at + o, true) / ANCHOR_SCALE, y: p.y + view.getInt16(at + o + 2, true) / ANCHOR_SCALE, z: p.z + view.getInt16(at + o + 4, true) / ANCHOR_SCALE });
   return {
     id: view.getUint8(at), flags: view.getUint8(at + 1), t: view.getInt32(at + 2, true), position: p,
-    velocity: { x: view.getInt16(at + 18, true) / 100, y: view.getInt16(at + 20, true) / 100, z: view.getInt16(at + 22, true) / 100 },
+    velocity: { x: view.getInt16(at + 18, true) / scale, y: view.getInt16(at + 20, true) / scale, z: view.getInt16(at + 22, true) / scale },
     yaw: view.getInt16(at + 24, true) / 10000, s: view.getFloat32(at + 26, true), flow: view.getUint8(at + 30) / 255, left: anchor(32), right: anchor(38),
   };
 }

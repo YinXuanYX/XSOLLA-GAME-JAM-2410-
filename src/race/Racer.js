@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import { BURST, FLIGHT, FLOW } from '../core/constants.js';
 import { SIDES } from '../core/flight.js';
 import { ADRIFT, ITEMS, JAM_SECONDS } from '../net/protocol.js';
+import { Clash } from './Clash.js';
 import { Run } from '../game/run.js';
 import { clamp, lerp, smoothstep } from '../core/noise.js';
 
@@ -38,12 +39,13 @@ const ease = (run) => { const g = gravityOf(run); return g === 1 ? null : run.fi
 export class Racer extends Run {
   // rivals: [{ id, position: Vector3, velocity: Vector3, s, out }], kept up to date by the owner.
   // `solo` flies the map alone: no grid and no signal, the clock starts with the first hook like on any other course.
-  constructor(level, { rivals = [], slot = 0, human = false, solo = false } = {}) {
+  constructor(level, { rivals = [], slot = 0, human = false, solo = false, shared = false } = {}) {
     super(level);
     this.rivals = rivals;
     this.slot = slot;
     this.human = human;
     this.solo = solo;
+    this.shared = shared;
     this.restart();
   }
 
@@ -56,6 +58,9 @@ export class Racer extends Run {
     this.state = this.solo ? 'ready' : 'grid';
     this.pressed = { left: null, right: null };
     this.sinceGo = 0;
+    this.clash = this.level.course.clash ? new Clash(this.level.course.clash) : null;
+    this.breach = 0;
+    this.submerged = false;
     this.boon = 1;       // how much more Flow the field's order earns us
     this.place = 1;
     this.behind = 0;     // metres to the next racer ahead. The owner keeps these three up to date
@@ -128,11 +133,13 @@ export class Racer extends Run {
       const low = tow.rival.plan?.floor !== undefined && this.flight.position.y < tow.rival.plan.floor && this.flight.velocity.y < 0;
       if (!h.active || low || tow.rival.out || h.time > (tow.rival.plan ? tow.rival.plan.seconds ?? RIDE.seconds : TOW_SECONDS) || h.anchor.distanceTo(this.flight.position) < FLIGHT.LANTERN_PASS) this.#letGo(side, h.active);
     }
-    const jammed = this.jam > 0, { chain } = this;
+    const jammed = this.jam > 0, { chain, farthest } = this;
     super.step(dt, jammed ? Object.assign(_jammed, input, { left: false, right: false, burst: false }) : input);
     this.#claim(chain);
     this.#surge();
     if (this.state !== 'running') return;
+    const entry = this.level.course.cityEntry;
+    if (farthest < entry && this.farthest >= entry) this.emit('cityRise');
     this.#blow(dt);
     this.#help(dt);
     this.#draft(dt);
@@ -141,8 +148,22 @@ export class Racer extends Run {
     this.#skimmed(dt);
     this.#surf(dt);
     this.#toss();
+    this.clash?.step(this);
+    if (this.level.course.waterline != null) this.#surface(dt);
     const { turn } = this.level.course;
     if (turn && this.time >= turn.at && this.time - dt < turn.at) this.emit('turn', turn);
+  }
+
+  #surface(dt) {
+    const height = this.flight.position.y - this.level.course.waterline;
+    this.breach = Math.max(0, this.breach - dt);
+    // Require a real dive before another exit. Skimming a ripple can't strobe the screen.
+    if (height < -5) this.submerged = true;
+    if (this.submerged && height >= 0) {
+      this.submerged = false;
+      this.breach = 1;
+      this.emit('breach');
+    }
   }
 
   // On the grid only gravity acts. Presses are remembered so an early one counts from the signal.
@@ -176,6 +197,11 @@ export class Racer extends Run {
       e.seen = true;
       const t = this.targets[e.side];
       if (t.kind === 'rival') {
+        const boost = t.rival.plan?.hookBoost;
+        if (boost && !Object.values(this.tow).some(tow => tow?.rival === t.rival)) {
+          this.flight.boost(_dir.copy(t.rival.velocity).normalize(), boost, RIDE.over);
+          this.emit('rideBoost', { name: t.rival.plan.name });
+        }
         this.tow[e.side] = { rival: t.rival };
         e.rival = t.rival.id;
         this.chain = chain; // hooking a rival keeps the rhythm going
@@ -210,7 +236,7 @@ export class Racer extends Run {
 
   aimAt(eye, aim) {
     super.aimAt(eye, aim);
-    if (this.state !== 'running') return;
+    if (this.state !== 'running' && !(this.state === 'ready' && this.level.course.rides?.some(r => r.hookBoost))) return;
     const p = this.flight.position;
     let best = null, top = 0;
     for (const rival of [...this.rides, ...this.rivals]) {
@@ -395,6 +421,8 @@ export class Racer extends Run {
 
   respawn() {
     super.respawn();
+    this.breach = 0;
+    this.submerged = false;
     if (this.checkpoint < 0) this.flight.reset(this.grid);
   }
 }

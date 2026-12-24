@@ -21,6 +21,8 @@ All music is by [Scott Buckley](https://www.scottbuckley.com.au), released under
 
 ## Sound effects
 
+The Atlantis city entrance synth was created with OpenAI Sound.
+
 From [Freesound](https://freesound.org) by way of the [FSD50K](https://zenodo.org/records/4060432) collection, released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 - [23 FIACCOLA PASS](https://freesound.org/s/124372/) by lollosound

@@ -485,6 +485,11 @@ function react(e) {
       if (live) { audio.burst(); chase.kick = 1; chase.shake(0.45); }
       break;
     case 'tow': if (live) audio.tow(); break;
+    case 'rideBoost':
+      if (live) { audio.burst(); chase.kick = 1; ui.toast(e.name + ' boost', 'flow'); }
+      effects.ring(p, WHITE, 12, 0.45);
+      state.burst = 1;
+      break;
     case 'slingshot': if (live) { audio.slingshot(); chase.kick = 1; chase.shake(0.2 + e.power * 0.3); ui.toast(e.power > 0.8 ? 'Full slingshot' : 'Slingshot', 'near'); } effects.ring(p, WHITE, 9 + e.power * 7, 0.4); break;
     case 'pad':
       if (live) { audio.burst(); chase.kick = 1; chase.shake(0.35); }
@@ -493,6 +498,21 @@ function react(e) {
       effects.spray(p, WHITE, { count: 36, speed: 22, size: 0.18, life: 0.6, gravity: 0, carry: _v.copy(v).multiplyScalar(0.8) });
       break;
     case 'skim': if (live) ui.toast('Skimming', 'flow'); break;
+    case 'cityRise': if (live) audio.cityRise(); break;
+    case 'clashCharge': if (live) audio.clashCharge(e.duration); break;
+    case 'clash':
+      if (live && e.strength > 0) audio.clash(e.strength);
+      effects.spray(e.position, GOLD, { count: 88, speed: 66, size: 0.48, life: 0.9, gravity: 12 });
+      effects.spray(e.position, WHITE, { count: 64, speed: 44, size: 0.34, life: 0.6, gravity: -6 });
+      break;
+    case 'shockwave':
+      if (live) {
+        chase.shake(e.strength);
+        chase.kick = e.strength;
+        effects.spray(p, WHITE, { count: 46, speed: 28, size: 0.23, life: 0.42, gravity: -6 });
+      }
+      break;
+    case 'breach': if (live) audio.breach(); break;
     case 'swell': if (live) { audio.thunder(0, 900); chase.shake(0.45); ui.toast('Here it comes', 'warn'); } break;
     case 'toss': if (live) { audio.crash(); chase.shake(0.5); ui.toast('Thrown back up', 'warn'); } effects.spray(p, WHITE, { count: 50, speed: 20, size: 0.3, life: 0.8, gravity: 14, carry: _v.copy(v).multiplyScalar(0.4) }); break;
     case 'surf': if (live) { ui.toast('On the wave', 'flow'); chase.kick = 1; } break;
@@ -586,7 +606,7 @@ function updateHud(dt) {
     target.side = t.lantern?.side ?? null;
     target.kind = t.kind;
     // Only a race has rivals. A ride, like the train, has no name of its own.
-    target.rival = t.kind === 'rival' ? t.rival.player?.name ?? 'a ride' : null;
+    target.rival = t.kind === 'rival' ? t.rival.player?.name ?? t.rival.plan?.name ?? 'a ride' : null;
     target.colour = t.kind === 'rival' ? `#${(t.rival.color ?? GOLD).getHexString()}` : null;
     target.distance = t.distance;
   }
@@ -658,11 +678,13 @@ function frame(dt) {
   const speed = flight.speed;
   const wake = race.flying ? race.racer.draft * 0.35 : 0;
   pipeline.rush = state.mode === 'playing' ? Math.min(1.25, Math.max(0, (speed - 42) / 46)) * 0.8 + state.burst * 0.5 + wake : 0;
+  pipeline.breach = state.mode === 'playing' && run.state === 'running' ? run.breach ?? 0 : 0;
   pipeline.vignette = 0.30 + (level.endless ? run.threat * 0.5 : 0);
   pipeline.render(state.time);
 
   if (state.mode === 'playing') { hints(); updateHud(dt); }
   audio.update(dt, {
+    arenaDistance: live && run.clash ? camera.position.distanceTo(run.clash.center) : Infinity,
     speed: state.mode === 'menu' ? 12 : speed, flow: run.flow, left: live && flight.hooks.left.active, right: live && flight.hooks.right.active, altitude: drawn.y - SEA_Y,
     state: state.mode === 'menu' ? 'menu' : state.mode === 'paused' ? 'paused' : state.mode === 'results' || state.mode === 'finishing' ? 'finished' : run.state === 'dead' ? 'dead' : run.state === 'ready' || run.state === 'grid' ? 'ready' : 'running',
   });
@@ -831,6 +853,7 @@ function hold(dt) {
 
   if (state.level.endless) drift(state.run.s);
   pipeline.rush = Math.min(1.25, Math.max(0, (state.run.flight.speed - 42) / 46)) * 0.8;
+  pipeline.breach = state.run.breach ?? 0;
   pipeline.render(state.time);
   updateHud(dt);
 }
@@ -856,6 +879,7 @@ function view(id, s, r = 0, u = 6, yaw = 0, pitch = 0, fov = 65) {
 
     if (state.level.endless) drift(s);
     pipeline.rush = 0;
+    pipeline.breach = 0;
     pipeline.render(state.time);
   }
   return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };

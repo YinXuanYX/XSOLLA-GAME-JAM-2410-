@@ -3,11 +3,98 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { rng } from '../../../core/noise.js';
 import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
 import { detailTexture } from '../../../render/textures.js';
-import { palace, stands, lathe, tier, gap } from './architecture.js';
+import { palace, terrace, lathe, tier, gap } from './architecture.js';
 
 const TAU = Math.PI * 2;
 const STONE = 0, PEARL = 1, GOLD = 2, JADE = 3, HONEY = 4, AQUA = 5;
 const WINDOWS = 6, SEATS = 7, PIT = 8, PENNANT = 9, SAND = 10;
+
+// The quay faces a fortified sea gate. Chevron mouldings frame the royal seal.
+function seawall(add) {
+  const box = (kind, x, y, z, w, h, d) => add(kind, new T.BoxGeometry(w,h,d).translate(x,y,z));
+  box(STONE, 0,0,0,620,300,16);
+  for (const y of [-25,10,108,127,145]) {
+    box(JADE, 0,y,-10,620,8,6);
+    box(GOLD, 0,y+3,-13,620,1.4,2);
+    box(AQUA, 0,y-2,-13,620,.55,2);
+  }
+  for (let i = -7; i <= 7; i++) {
+    const x = 40*i;
+    for (const side of i === -7 ? [-1,1] : [1]) {
+      const px = x + side*20;
+      add(PEARL, drum(4,235,10,2,8).translate(px,0,-13));
+      add(GOLD, jewel(4,16).translate(px,128,-13));
+      for (const y of [9,99,110]) add(GOLD, drum(4,3,y,4,8).translate(px,0,-13));
+    }
+    if (!i) continue;
+    for (let j=-1;j<=1;j++) {
+      box(JADE,x+j*7,55,-10,6,75,5);
+      box(AQUA,x+j*7,55,-13,1.1,50-15*Math.abs(j),2);
+    }
+    add(GOLD, new T.TorusGeometry(12,1.1,6,24,Math.PI).translate(x,81,-14));
+    add(HONEY,jewel(3,6).translate(x,82,-14));
+  }
+  for (const r of [27,31,33]) add(r===31?AQUA:GOLD,new T.TorusGeometry(r,1.05,6,64).translate(0,61,-19));
+  for (const x of [-10,0,10]) {
+    box(GOLD,x,x?66:58,-20,2.4,x?13:36,3);
+    add(HONEY,jewel(3,6).translate(x,x?73:79,-20));
+  }
+  box(GOLD,0,59,-20,22,3,3);
+}
+
+function viaduct(add) {
+  const rail = (kind,y,z,h,d) => add(kind,new T.BoxGeometry(540,h,d).translate(0,y,z));
+  rail(STONE,-2,0,4,19);
+  for (const z of [-9,9]) {
+    rail(GOLD,-1,z,1,1.7);
+    rail(AQUA,.2,z,.45,.62);
+    for (let i=-4;i<=4;i++) {
+      const x = i*60;
+      add(JADE,new T.TorusGeometry(30,3.6,6,22,Math.PI).translate(x,-33,z));
+      add(GOLD,new T.TorusGeometry(27,1,4,22,Math.PI).translate(x,-33,z));
+      add(PEARL,drum(5,112,-59,2.7,8).translate(x+30,0,z));
+      add(HONEY,jewel(1,3).translate(x+30,2,z));
+    }
+  }
+}
+
+// Local +X is the bow. Two fin profiles distinguish skiffs from long ferries.
+function skiff(add, ferry) {
+  const length = ferry ? 9 : 5;
+  const hull = (x,y,z) => new T.SphereGeometry(1,12,6).scale(x,y,z);
+  add(ferry ? STONE : PEARL,hull(length,1.45,2.3));
+  add(JADE,hull(length*.71,1.6,1.8).translate(0,.57,0));
+  add(GOLD,hull(length*1.04,.23,2.5));
+  for (const side of [-1,1]) {
+    add(GOLD,new T.OctahedronGeometry(1).scale(3,.38,2.6).rotateY(-side*.72).translate(-length*.56,0,side*2.8));
+    add(AQUA,hull(1.3,.4,.53).translate(-length*.85,0,side*1.18));
+    add(ferry?HONEY:AQUA,new T.ConeGeometry(.32,8,6).rotateZ(Math.PI/2).translate(-length*.85-4,0,side*1.18));
+    for(let j=-2;j<=2;j++) add(AQUA,hull(.42,.26,.3).translate(j*length*.19,1,side*1.46));
+  }
+  add(HONEY,hull(1,.38,.57).translate(length*.91,.32,0));
+}
+
+function reef(add, rock) {
+  add(SAND,rock.clone());
+  const random = rng(271);
+  for (let i=0;i<21;i++) {
+    const a=i*2.4, r=random.range(4,15), x=r*Math.sin(a), z=r*Math.cos(a);
+    const height=random.range(3,13);
+    if (i%3) {
+      for(let j=-2;j<=2;j++) {
+        const h=height*random.range(.66,1.2);
+        const stem = g => g.rotateZ(j*.23).rotateY(a).translate(x,-3,z);
+        add(JADE,stem(drum(.5,h+3,h*.5,.95,6)));
+        add(i%2?AQUA:HONEY,stem(drum(1,.75,h+1.5,1,7)));
+      }
+    } else {
+      // Flat, layered table corals and tall sea fans.
+      for(let j=0;j<4;j++) add(j%2?JADE:PEARL,drum(3.6-j*.5,.65,j*1.5,4-j*.5,9).translate(x,j-2,z));
+      for(let j=-3;j<=3;j++) add(PENNANT,jewel(.94,height*.72).scale(1,1,.19)
+        .translate(0,height*.6,0).rotateZ(j*.29).rotateY(a).translate(x,1,z));
+    }
+  }
+}
 
 // One indexed draw per family, with the finish baked into the vertices.
 function sculpt(build) {
@@ -85,7 +172,7 @@ function spear(add) {
 }
 
 function coliseum(add) {
-  add(STONE, tier(stands, 100));
+  add(STONE, terrace());
   for (const [r, y, width, rise] of [[177,-27,20,29],[203,11,27,32]]) {
     add(SEATS, tier([[r - 0.45,y],[r + width - 0.45,y + rise]], 100));
     for (const f of [0, 0.5, 1]) {
@@ -144,6 +231,7 @@ void main(){
 const fragmentShader = /* glsl */ `
 ${SKY_GLSL}
 uniform sampler2D tGrain;
+uniform float cheer;
 varying vec3 vP, vN, vLocal;
 varying float vKind;
 float hash(vec2 p){
@@ -200,6 +288,7 @@ void main(){
     vec2 f = fract(q) - .5;
     float s = hash(floor(q));
     float wave = sin(t * 3. + q.x * .049 + s * 6.);
+    wave += cheer * (2.5 + 2. * sin(t*8. + q.x*.06 + s));
     glow = mix(hot, blue, step(.77,s)) * (1.-smoothstep(.07,.45,length(f))) * (.6 + .46 * wave);
   } else if(vKind < 8.5) {
     float r = length(vLocal.xz);
@@ -226,50 +315,62 @@ void main(){
   gl_FragColor = vec4(applyAir(col, cameraPosition, vP-cameraPosition), 1.);
 }`;
 
-// Keep the skyline behind the playable boulevard. Two broken rows of shorter
-// towers, and a third row with only a few monumental distant spires.
-function skyline(track) {
-  const random = rng(23170), matrices = [];
-  for (let row = 0; row < 3; row++) for (const side of [-1, 1]) {
-    for (let s = 0; s < 795; s += 55 + row * 23) {
-      const p = track.at(s);
-      p.x += side * (132 + row * 87 + random.range(-23,23));
-      p.z += random.range(-21,21);
-      const k = random.range(.68,1.35) + .12 * row;
-      p.y = Math.min(-61*k, p.y + random.range(-67,87));
-      matrices.push(new T.Matrix4().makeScale(k,k,k).setPosition(p));
-    }
-  }
-  return matrices;
-}
-
 export class City {
   constructor(level) {
     this.root = new T.Group();
     this.material = new T.ShaderMaterial({
-      uniforms: { ...ATMOS, tGrain: { value: detailTexture() } }, vertexShader, fragmentShader, side: T.DoubleSide,
+      uniforms: { ...ATMOS, cheer: { value: 0 }, tGrain: { value: detailTexture() } }, vertexShader, fragmentShader, side: T.DoubleSide,
     });
     const batch = (build, matrices) => {
       if (!matrices.length) return;
       const mesh = new T.InstancedMesh(sculpt(build), this.material, matrices.length);
       matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
       this.root.add(mesh);
+      return mesh;
     };
     const pieces = (name, filter = () => true) => level.placements
       .filter(p => p.name === name && filter(p)).map(p => p.matrix);
     batch(add => citadel(add, true), pieces('pearlPalace'));
-    batch(add => citadel(add, false), skyline(level.track));
+    batch(add => citadel(add, false), pieces('outerPalace'));
     batch(add => wheel(add, false), pieces('tideWheel', p => p.scale === 1));
     batch(add => wheel(add, true), pieces('tideWheel', p => p.scale > 1));
     batch(coliseum, pieces('pitTerrace'));
     batch(dais, pieces('pitFloor'));
     batch(spear, pieces('pitSpear'));
+    batch(seawall, pieces('seaWall'));
+    const rock = level.placements.find(p => p.name === 'reefMesa')?.prefab.geometry;
+    if (rock) batch(add => reef(add,rock), pieces('reefMesa'));
+    const ridge = level.placements.find(p => p.name === 'reefRidge');
+    if (ridge) batch(add => add(SAND, ridge.prefab.geometry.clone()), [ridge.matrix]);
+    this.roads = pieces('tideRoad');
+    batch(viaduct, this.roads);
+    this.traffic = [false,true].map(ferry => {
+      const mesh = batch(add => skiff(add,ferry),Array(this.roads.length*9).fill(new T.Matrix4()));
+      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      mesh.frustumCulled = false;
+      return mesh;
+    });
+    this.pose = new T.Matrix4();
     batch(add => add(SAND, new T.PlaneGeometry(2400, 3000).rotateX(-Math.PI / 2)),
       [new T.Matrix4().makeTranslation(0, -314, -700)]);
   }
 
-  update(eye) {
+  update(eye, time, age) {
     this.root.visible = eye.z > -2200;
+    this.material.uniforms.cheer.value = age > 0 ? Math.min(1,age*5)*Math.max(0,1-age/3) : 0;
+    for (const [lane,mesh] of this.traffic.entries()) {
+      mesh.visible = eye.z > -1060;
+      if (!mesh.visible) continue;
+      const dir = lane ? -1 : 1;
+      for (let i=0;i<mesh.count;i++) {
+        const road = this.roads[Math.floor(i/9)];
+        const x = dir * ((i*60 + 53*Math.floor(i/9) + time*(lane ? 23 : 37))%540-270);
+        const y = i%3 ? 4 : (i<18?65:20);
+        this.pose.makeRotationY(lane*Math.PI).setPosition(x,y+.58*Math.sin(i+time*2),dir*5);
+        mesh.setMatrixAt(i,this.pose.premultiply(road));
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   dispose() {

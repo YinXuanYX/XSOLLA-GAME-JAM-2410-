@@ -39,7 +39,7 @@ export class Bot {
   constructor({ level, slot, rivals, character, random }) {
     this.character = character;
     this.random = random;
-    this.racer = new Racer(level, { slot, rivals });
+    this.racer = new Racer(level, { slot, rivals, shared: true });
     this.pilot = new Pilot(this.racer, { skill: character.hands, seed: 1 + Math.floor(random() * 1e9) });
     this.effort = character.effort;
     this.rush = 2.5;

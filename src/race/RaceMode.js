@@ -159,6 +159,11 @@ export class RaceMode {
         this.#address(null);
         return this.#home();
       case 'item': return this.#item(m.kind);
+      case 'clashAt':
+        if (this.racer?.clash && this.room?.startAt === m.startAt) {
+          this.racer.clash.at = this.ghost.clash.at = m.at;
+        }
+        return;
       case 'resume': return this.#resume(m);
       case 'strike': return this.#struck(m);
       case 'used': return this.#used(m);
@@ -245,7 +250,7 @@ export class RaceMode {
     this.waiting = false;
     const slot = room.grid.indexOf(this.id);
     this.racing = slot >= 0 && Boolean(this.me?.racing);
-    this.racer = new Racer(level, { slot: Math.max(0, slot), rivals: this.rivals.list, human: true });
+    this.racer = new Racer(level, { slot: Math.max(0, slot), rivals: this.rivals.list, human: true, shared: true });
     this.ghost = new Racer(level);   // stands in for whoever we watch, so the world reacts to them
     const color = colorOf(this.me);
     game.avatar.setTeam(color);
@@ -309,6 +314,7 @@ export class RaceMode {
     this.gridAt = performance.now();
     game.run(this.racer);
     game.stage();
+    if (this.racer.clash) this.racer.clash.at = this.ghost.clash.at;
     game.state.mode = 'playing';
     game.audio.setMood(game.state.level.course.biome);
     game.ui.showGame(game.state.level.course);

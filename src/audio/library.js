@@ -38,6 +38,7 @@ export const SOUNDS = {
   placeEmber: { takes: 1, loop: 8 },
   placeTide: { takes: 1, loop: 8 },
   placeCosmos: { takes: 1, loop: 9 },
+  cityRise: { takes: 1 },
 };
 
 // Files are audio/music/<name>.mp3. `keys` is [second, major key as a pitch class] wherever the music changes key.

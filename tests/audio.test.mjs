@@ -13,6 +13,7 @@ const KEYS = Array.from({ length: 12 }, (_, key) => key);
 const inKey = (key, midi) => [0, 2, 4, 7, 9].includes((midi - key + 120) % 12);
 
 const CALLS = [
+  ['cityRise'], ['clashCharge', 2], ['clash', 1], ['breach'],
   ['setMood', 'dawn'], ['setMood', 'nowhere'], ['setVolumes', { master: 0.5, music: 0.2, sfx: 1 }], ['setVolumes', {}], ['setVolumes'], ['setBudget', 1],
   ['update', 1 / 60, { speed: 40, flow: 0.5, left: true, right: false, altitude: 50, state: 'running' }],
   ['update', NaN, { speed: NaN, state: 'nonsense' }], ['update', 0.016],
@@ -24,6 +25,7 @@ const CALLS = [
 
 const ITEMS = ['gale', 'bolt', 'pulse', 'ward'];
 const EFFECTS = [
+  ['cityRise'], ['clashCharge', 2], ['clashCharge', NaN], ['clash', 1], ['clash', NaN], ['breach'],
   ...['left', 'right', undefined].flatMap((side) => [['hookFire', side], ['hookHit', side, true], ['hookHit', side, false], ...[0, 80, NaN].map((speed) => ['hookRelease', side, speed])]),
   ['gate', 0, 12], ['gate', 11, 12], ['gate', NaN, 0], ['mote', 0], ['mote', 1e6], ['burst'], ['nearMiss', 1], ['nearMiss', NaN], ['crash'], ['fall'], ['respawn'],
   ['thunder', 0, 100], ['thunder', 2, 1500], ['thunder', NaN, NaN], ['uiMove'], ['uiSelect'], ['cheer', 0.5],
@@ -88,6 +90,30 @@ test('effects only use sounds that exist, stay in key, and stay finite and few, 
       if (midi !== undefined) assert.ok(inKey(key, midi) && midi >= 48 && midi <= 108, `${call} ${name} ${midi}`);
     }
   }
+});
+
+test('the two arena swings converge in time for contact, including a late warning', () => {
+  for (const duration of [0.2, 0.75, 2.1]) {
+    const [left, right] = heard('clashCharge', duration);
+    assert.ok(left.pan < 0 && right.pan > 0);
+    for (const sound of [left, right]) {
+      assert.equal(sound.at, 10);
+      assert.equal(sound.panTo, 0);
+      assert.equal(sound.length, duration);
+      assert.ok(sound.rate * duration >= 0.44 && sound.rate * duration <= 0.51);
+    }
+  }
+});
+
+test('the clash has a sharp attack and a rolling tail, falling off at distance', () => {
+  const [near, far] = [1, 0.25].map((strength) => heard('clash', strength));
+  assert.equal(heard('clash', 0).length, 0);
+  assert.equal(near[0].name, 'clang');
+  assert.ok(near.some(sound => sound.name === 'crowd' && sound.at > 10));
+  assert.equal(near.at(-1).name, 'thunder');
+  assert.ok(near.at(-1).at > 10 && near.at(-1).release > 1);
+  assert.ok(near.every(({ gain }, i) => gain > far[i].gain));
+  assert.ok(near[0].filter > far[0].filter);
 });
 
 test('gates never step down and end clearly higher', () => {

@@ -47,6 +47,7 @@ function survey(id, baked) {
 
   const spacing = level.endless ? 420 : 185, filler = level.endless ? 900 : 300, done = [];
   for (const want of wants) {
+    if (want.s > (level.course.waymarksUntil ?? Infinity)) continue;
     const gap = Math.min(...done.map((d) => Math.abs(d.s - want.s)), Infinity);
     if (gap < (want.weight < 10 ? filler : spacing) || (level.endless && want.weight < 10)) continue;
     const spot = place(want);

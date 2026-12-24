@@ -160,7 +160,7 @@ export class Mixer {
   // Plays one recording through its own short chain, which is dropped when the sound ends.
   // `source` is a sound's name or an entry from the bank. `filter` is a lowpass cutoff in Hz.
   play(source, {
-    kind = 'world', at = this.context.currentTime, rate = 1, gain = 1, pan = 0, panTo, verb = 0, filter, length, release = 0.05,
+    kind = 'world', at = this.context.currentTime, rate = 1, gain = 1, pan = 0, panTo, verb = 0, filter, length, release = 0.05, priority = false,
   } = {}) {
     const { context } = this;
     const entry = typeof source === 'string' ? this.bank.take(source) : source;
@@ -170,7 +170,12 @@ export class Mixer {
     if (voices.size >= this.limits[kind]) {
       // `ended` events can arrive late, so clear out what has already finished before judging.
       for (const voice of voices) if (voice.end < context.currentTime) voices.delete(voice);
-      if (voices.size >= this.limits[kind]) voices.values().next().value.stop(start);
+      // Let the arena warning and impact ring through a dense trail of motes, even with eight voices.
+      if (voices.size >= this.limits[kind]) {
+        const oldest = voices.values().next().value;
+        const stolen = oldest.priority ? [...voices].find((v) => !v.priority) ?? oldest : oldest;
+        stolen.stop(start);
+      }
     }
     const speed = (entry.rate ?? 1) * rate;
     const node = context.createBufferSource();
@@ -202,8 +207,11 @@ export class Mixer {
 
     const tail = body < natural ? (release / 4) * -Math.log(SILENT) : 0;
     const voice = {
+      priority,
+      setLevel: value => glide(amp.gain, value, 0.065, context.currentTime),
       end: start + body + tail,
       stop: (when) => {
+        voice.end = when;
         voices.delete(voice);
         amp.gain.cancelScheduledValues(when);
         glide(amp.gain, 0, 0.015, when);
@@ -211,6 +219,7 @@ export class Mixer {
       },
     };
     node.onended = () => {
+      voice.end = context.currentTime;
       voices.delete(voice);
       chain.forEach((n) => n.disconnect());
     };
@@ -220,5 +229,6 @@ export class Mixer {
       node.stop(start + body + tail);
     }
     voices.add(voice);
+    return voice;
   }
 }

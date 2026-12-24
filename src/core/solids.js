@@ -72,8 +72,8 @@ export class Solids {
   }
 
   // Pushes the sphere out of every solid it touches and reports each contact normal.
-  collide(position, radius, onContact) {
-    this.touched = null;
+  collide(position, radius, onContact, continuing = false) {
+    if (!continuing) this.touched = null;
     for (let pass = 0; pass < 3; pass++) {
       let any = false;
       for (const item of this.#near(position)) {
@@ -85,7 +85,7 @@ export class Solids {
         if (_hit.distance >= r || _hit.distance < 1e-6) continue;
         _n.subVectors(_local, _hit.point).transformDirection(item.matrix);
         position.addScaledVector(_n, radius - _hit.distance * item.scale);
-        this.touched = item;
+        if (!this.touched?.lethal) this.touched = item;
         onContact(_n, item);
         any = true;
       }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { rng } from '../src/core/noise.js';
+import { FLIGHT } from '../src/core/constants.js';
 import { FLAG } from '../src/net/protocol.js';
 import { RACE_LIST } from '../src/world/courses.js';
 import { Race } from '../server/Race.js';
@@ -20,7 +21,7 @@ export async function fields(ids) {
     if (pace) racers.push({ id: person, slot: count, character: null });
     const race = new Race({ level, racers, startAt: 4200, limit: 240000, now: 0, random, emit: (m) => heard.push({ ...m, at: clock }), tell() {} });
     const moved = {}, was = {};
-    let leap = 0; // the furthest anyone moved in a twentieth of a second, other than back to a gate after a fall
+    let leap = 0; // largest ordinary flight step in 50 ms, excluding respawns and measured recoil
     while (!race.over && clock < 250000 && !(pace && (clock - 4200) / 1000 * pace > level.track.length)) {
       clock += 50;
       const s = Math.max(0, (clock - 4200) / 1000) * (pace ?? 0);
@@ -28,8 +29,18 @@ export async function fields(ids) {
       race.step(clock);
       for (const snap of race.snapshots()) {
         const last = was[snap.id], at = snap.position.clone();
-        if (last && !last.dead) leap = Math.max(leap, at.distanceTo(last.at));
-        was[snap.id] = { at, dead: Boolean(snap.flags & FLAG.dead) };
+        const speed = Math.hypot(snap.velocity.x, snap.velocity.y, snap.velocity.z);
+        if (last && !last.dead) {
+          const travel = at.distanceTo(last.at), clash = race.entries.get(snap.id).bot?.racer.clash;
+          if (clash?.hit && Math.max(speed, last.speed) > 130) {
+            // The pressure wave can briefly exceed the normal flight cap.
+            // The radial impulse adds to the racer's incoming velocity.
+            const bound = Math.min(Math.max(speed, last.speed), clash.plan.recoilSpeed + FLIGHT.HARD_CAP);
+            const elapsed = (snap.t - last.t) / 1000;
+            assert.ok(travel <= bound * elapsed + 1, `recoil moved ${travel} m at ${bound} m/s`);
+          } else leap = Math.max(leap, travel);
+        }
+        was[snap.id] = { at, speed, t: snap.t, dead: Boolean(snap.flags & FLAG.dead) };
         if (snap.id !== person && snap.s > 3) moved[snap.id] ??= clock - 4200;
       }
     }

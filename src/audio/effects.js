@@ -101,6 +101,53 @@ export class Effects {
     this.run('chime', this.tones(76, 3), { delay: 0.55, every: 0.06, gain: 0.32, verb: 0.3 });
   }
 
+  // Two opposing strokes converge at the centre. Stretch the recordings so
+  // the gust and cymbal crescendos peak together just before contact.
+  clashCharge(duration) {
+    const { mixer, now } = this;
+    const length = Math.max(0.15, Math.min(3, Number.isFinite(duration) ? duration : 1));
+    const stroke = { at: now, panTo: 0, length, release: 0.055, priority: true };
+    mixer.play('gust', { ...stroke, rate: 0.45 / length, gain: 0.73, pan: -0.85, verb: 0.25 });
+    mixer.play('swell', { ...stroke, rate: 0.5 / length, gain: 0.68, pan: 0.85, verb: 0.3 });
+  }
+
+  // Steel first, then a pressure front and the low roll reflected by the stands.
+  // Only the impact event fires this, so the wind-up cannot trigger it early.
+  clash(strength) {
+    const { mixer, now } = this;
+    const near = unit(strength, 1);
+    if (!near) return;
+    mixer.play('clang', { gain: 1.55 * near ** 2, rate: 0.78, filter: 1200 + 8500 * near, verb: 0.36 });
+    mixer.play('boom', { at: now + 0.012, gain: 1.85 * near, rate: 0.79, verb: 0.17 });
+    mixer.play('pulse', { at: now + 0.035, gain: 1.15 * near, rate: 0.84, verb: 0.28, priority: true });
+    this.arenaCrowd = mixer.play('crowd', { at: now + 0.22, gain: 1.25 * near, verb: 0.32, priority: true });
+    mixer.play('thunder', { at: now + 0.085, gain: 0.76 * near, rate: 0.81, filter: 420 + 850 * near,
+      length: 0.78, release: 1.1, pan: -0.42, panTo: 0.42, verb: 0.3, priority: true });
+    mixer.duck(0.67 * near, 0.35, 0.58);
+  }
+
+  // Follow the listener throughout the cheer, including a rapid exit on the wave.
+  arenaDistance(distance) {
+    if (!this.arenaCrowd) return;
+    if (this.now >= this.arenaCrowd.end) { this.arenaCrowd = null; return; }
+    const fade = unit((345 - distance) / 180);
+    this.arenaCrowd.setLevel(1.25 * fade * fade * (3 - 2 * fade));
+  }
+
+  cityRise() {
+    if (this.rise?.end > this.now) this.rise.stop(this.now);
+    this.rise = this.mixer.play('cityRise', { gain: 1.15, priority: true });
+    this.mixer.duck(0.42, 3.4, 0.55);
+  }
+
+  breach() {
+    const { mixer } = this;
+    mixer.play('swish', { rate: 0.78, gain: 0.95, pan: -0.45, panTo: 0.45, verb: 0.14 });
+    mixer.play('gust', { rate: 1.25, gain: 1.15, pan: 0.6, panTo: -0.6, verb: 0.18 });
+    mixer.play('swell', { rate: 1.42, gain: 0.48, verb: 0.24 });
+    mixer.duck(0.32, 0.12, 0.35);
+  }
+
   // A close strike cracks. A far one only rolls.
   thunder(delay, distance) {
     const { mixer } = this;

@@ -1,7 +1,10 @@
 import { Color, Group, MathUtils } from 'three';
 import { blendMood } from '../../../render/atmosphere.js';
 import { shoals } from './shoals.js';
+import { mantas } from './mantas.js';
 import { City } from './city.js';
+import { Fighters } from './fighters.js';
+import { Shockwave } from './shockwave.js';
 import { Caves } from './caves.js';
 import { ocean, shafts } from './ocean.js';
 
@@ -32,9 +35,15 @@ class Atlantis {
     this.atmosphere = atmosphere;
     this.waterline = level.course.waterline;
     this.city = new City(level);
+    this.fighters = new Fighters(level.course.clash.center);
+    this.wave = new Shockwave(level.course.clash);
+    this.root.add(this.fighters.root);
+    this.fx.add(this.wave.root);
     this.caves = new Caves(level);
     this.sea = ocean();
     this.fish = shoals(level.track);
+    this.mantas = mantas(level.rides.length);
+    this.root.add(this.mantas);
     this.beams = shafts(level.track);
     this.root.add(this.city.root, this.caves.root, this.sea, this.fish);
     this.fx.add(this.beams);
@@ -44,7 +53,12 @@ class Atlantis {
 
   update(dt, time, run, camera, pipeline) {
     const eye = camera.position;
-    this.city.update(eye, time);
+    const age = run.time - (run.clash?.at ?? Infinity);
+    this.city.update(eye, time, age);
+    this.mantas.updateSchool(run);
+    this.fighters.root.visible = eye.z < -550 && eye.z > -1650;
+    if (this.fighters.root.visible) this.fighters.update(age, time);
+    this.wave.update(age);
     this.caves.update(eye, time);
     this.sea.material.depthWrite = eye.y >= this.waterline;
     this.sea.position.set(eye.x, this.waterline, eye.z);
@@ -65,6 +79,10 @@ class Atlantis {
 
   dispose() {
     this.city.dispose();
+    this.mantas.dispose();
+    this.mantas.geometry.dispose();
+    this.mantas.material.dispose();
+    this.fighters.dispose();
     this.caves.dispose();
     this.fish.geometry.dispose();
     this.fish.material.dispose();

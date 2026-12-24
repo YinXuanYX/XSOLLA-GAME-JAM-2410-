@@ -11,8 +11,10 @@ for (const { id, name } of COURSE_LIST.filter((c) => c.id !== 2)) {
   const level = new Level(COURSES[id], baked[id]), arrows = level.waymarks.filter((w) => w.name.endsWith('_arrow')), long = level.track.length;
   const line = (s) => level.flown(Math.max(0, Math.min(long, s)), new Vector3());
 
-  test(`${name} has a sign often enough that nobody flies long without one`, () => {
-    const stops = [0, ...arrows.map((a) => a.s), long], widest = Math.max(...stops.slice(1).map((s, i) => s - stops[i]));
+  test(`${name} has regular signs within the marked stretch`, () => {
+    const end = level.course.waymarksUntil ?? long;
+    assert.ok(arrows.every(a => a.s <= end));
+    const stops = [0, ...arrows.map((a) => a.s), end], widest = Math.max(...stops.slice(1).map((s, i) => s - stops[i]));
     assert.ok(widest < (level.endless ? 1300 : 640), `${widest.toFixed(0)} m without a sign`);
   });
 
