@@ -102,6 +102,7 @@ vec3 lightAir(vec3 d) {
 }
 `;
 
+const AIR = ['uSunDir', 'uSunCol', 'uZenith', 'uMid', 'uHorizon', 'uAirGlow', 'uFogParams'];
 let installed = false;
 
 // Replaces three's flat fog with height fog that takes its colour from the sky behind it.
@@ -217,13 +218,7 @@ export class Atmosphere {
 
   setMood(mood, { environment = true } = {}) {
     this.mood = mood;
-    ATMOS.uSunDir.value.set(mood.sunDir);
-    ATMOS.uSunCol.value.set(mood.sun.map((c) => c * mood.sunPower));
-    ATMOS.uZenith.value.set(mood.zenith);
-    ATMOS.uMid.value.set(mood.mid);
-    ATMOS.uHorizon.value.set(mood.horizon);
-    ATMOS.uAirGlow.value.set(mood.glow.map((c) => c * mood.glowPower));
-    ATMOS.uFogParams.value.set([mood.fogDensity, mood.fogFalloff, mood.fogBase ?? SEA_Y]);
+    this.#air(mood);
     this.sun.color.setRGB(...mood.sun);
     this.sun.intensity = mood.sunPower;
     this.hemi.color.setRGB(...mood.hemiSky);
@@ -239,11 +234,37 @@ export class Atmosphere {
 
   refreshEnvironment() {
     if (this.light) return;
-    this.pmrem ??= new THREE.PMREMGenerator(this.renderer);
-    const next = this.pmrem.fromScene(this.envScene, 0.02);
+    const next = this.#picture();
     this.scene.environment = next.texture;
     this.env?.dispose();
     this.env = next;
+  }
+
+  #picture() {
+    this.pmrem ??= new THREE.PMREMGenerator(this.renderer);
+    return this.pmrem.fromScene(this.envScene, 0.02);
+  }
+
+  // Does something in the air of another mood and puts things back.
+  under(mood, work) {
+    const held = AIR.map((key) => [ATMOS[key].value, ATMOS[key].value.slice()]);
+    this.#air(mood);
+    const out = work();
+    for (const [value, was] of held) value.set(was);
+    return out;
+  }
+
+  // What polished things mirror under another mood. Whoever asks for it throws it away.
+  environmentOf(mood) { return this.light ? null : this.under(mood, () => this.#picture()); }
+
+  #air(mood) {
+    ATMOS.uSunDir.value.set(mood.sunDir);
+    ATMOS.uSunCol.value.set(mood.sun.map((c) => c * mood.sunPower));
+    ATMOS.uZenith.value.set(mood.zenith);
+    ATMOS.uMid.value.set(mood.mid);
+    ATMOS.uHorizon.value.set(mood.horizon);
+    ATMOS.uAirGlow.value.set(mood.glow.map((c) => c * mood.glowPower));
+    ATMOS.uFogParams.value.set([mood.fogDensity, mood.fogFalloff, mood.fogBase ?? SEA_Y]);
   }
 
   flash(amount, heading = ATMOS.uClock.value[2]) {
@@ -257,13 +278,12 @@ export class Atmosphere {
     this.hemi.intensity = this.mood.hemiPower * (1 + ATMOS.uClock.value[1] * 2.2);
     this.skyUniforms.uInvViewProj.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert();
     this.skyUniforms.uEye.value.setFromMatrixPosition(camera.matrixWorld);
-    this.#aimShadow(focus);
+    this.aimShadow(this.sun, this.mood.sunDir, focus);
   }
 
   // Shadow map follows the player in whole texels, so edges never crawl.
-  #aimShadow(focus) {
-    const { sun, shadowRadius: r } = this;
-    const [sx, sy, sz] = this.mood.sunDir;
+  aimShadow(sun, [sx, sy, sz], focus) {
+    const r = this.shadowRadius;
     if (!sun.shadow.mapSize.x) return;
     const texel = (r * 2) / sun.shadow.mapSize.x;
     const side = _a.set(sz, 0, -sx).normalize();

@@ -3,6 +3,7 @@ import { CAVE, SINK } from './karst.js';
 import { bed } from './bay.js';
 import { locate } from './route.js';
 import { clamp, smooth } from './sdf.js';
+import { made } from '../../../core/made.js';
 
 // The bay seen from above, for the water: how deep, how far from rock, how much sun and how much sky.
 const X0 = -416, Z0 = -3328, WIDE = 832, LONG = 3584, STEP = 3.5;
@@ -94,8 +95,11 @@ export function lightChart({ nx, nz, tall }, sun) {
 
 // R depth / 40, G distance to rock / 32, B sun, A sky.
 export function chartTexture({ nx, nz, shore, depth }, lit) {
-  const data = new Uint8Array(nx * nz * 4);
-  for (let c = 0; c < nx * nz; c++) data.set([clamp(-depth[c] / 40) * 255, clamp(shore[c] / 32) * 255, lit.sun[c] * 255, lit.sky[c] * 255], c * 4);
+  const data = made('bay chart picture', () => {
+    const out = new Uint8Array(nx * nz * 4);
+    for (let c = 0; c < nx * nz; c++) { out[c * 4] = clamp(-depth[c] / 40) * 255; out[c * 4 + 1] = clamp(shore[c] / 32) * 255; out[c * 4 + 2] = lit.sun[c] * 255; out[c * 4 + 3] = lit.sky[c] * 255; }
+    return out;
+  });
   const t = new THREE.DataTexture(data, nx, nz, THREE.RGBAFormat);
   t.minFilter = t.magFilter = THREE.LinearFilter;
   t.needsUpdate = true;

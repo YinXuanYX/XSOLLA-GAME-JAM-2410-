@@ -7,7 +7,7 @@ import { readBakes } from '../tools/bakes.mjs';
 
 const baked = readBakes(), up = new Vector3(0, 1, 0);
 
-for (const { id, name } of COURSE_LIST.filter((c) => c.id !== 2)) {
+for (const { id, name } of COURSE_LIST.filter((c) => c.id !== 2 && !c.endless)) {   // a chase has the signs of the maps it is cut from
   const level = new Level(COURSES[id], baked[id]), arrows = level.waymarks.filter((w) => w.name.endsWith('_arrow')), long = level.track.length;
   const line = (s) => level.flown(Math.max(0, Math.min(long, s)), new Vector3());
 

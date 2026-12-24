@@ -178,15 +178,19 @@ export class Sky {
   #wash() { for (const brush of this.brushes ?? []) brush.dispose(); this.brushes = null; }
 
   // Painting needs a renderer, so it waits for the first frame.
-  paint(renderer) {
+  paint(renderer) { for (const strip of this.strokes(renderer)) void strip; }
+
+  // Paints it one strip at a time. `fine` strips are for whoever plays on meanwhile.
+  *strokes(renderer, fine = 1) {
     if (!this.brushes) return;
     const { size, clouds, light } = this.want, [sky, icing] = this.brushes;
     const cube = (wide, o) => new THREE.WebGLCubeRenderTarget(wide, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
     const raw = cube(clouds), next = cube(size, light ? { type: THREE.UnsignedByteType } : { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-    const scene = new THREE.Scene(), eye = new THREE.Camera(), quad = new THREE.Mesh(triangle()), was = renderer.getRenderTarget();
+    const scene = new THREE.Scene(), eye = new THREE.Camera(), quad = new THREE.Mesh(triangle());
     quad.frustumCulled = false;
     scene.add(quad);
-    const draw = (target, brush, strips) => {
+    yield [sky, icing];
+    const draw = function* (target, brush, strips) {
       const { texture } = target, mips = texture.generateMipmaps;
       quad.material = brush;
       texture.generateMipmaps = false;
@@ -196,17 +200,19 @@ export class Sky {
         brush.uniforms.uFace.value = face;
         target.scissor.set(0, (i * target.width) / strips, target.width, target.width / strips);
         texture.generateMipmaps = mips && face === 5 && i === strips - 1;
+        const was = renderer.getRenderTarget();
         renderer.setRenderTarget(target, face);
         renderer.render(scene, eye);
+        renderer.setRenderTarget(was);
+        yield;
       }
       target.scissorTest = false;
       texture.generateMipmaps = mips;
     };
-    draw(raw, sky, 4);
+    yield* draw(raw, sky, 4 * fine);
     icing.uniforms.tClouds.value = raw.texture;
-    draw(next, icing, 1);
+    yield* draw(next, icing, fine);
     this.#wash();
-    renderer.setRenderTarget(was);
     raw.dispose();
     quad.geometry.dispose();
     this.target?.dispose();

@@ -6,7 +6,7 @@ import baked from './bakes.js';
 const SHARED = ['detail', 'slopes', 'clouds', 'plants'];
 const here = new Set();
 // Low draws other shapes than the rest.
-const keyOf = (id, quality) => `${id} ${quality.light}`;
+const keyOf = (id, quality, chase = false) => `${chase ? 'chase ' : ''}${id} ${quality.light}`;
 let worker = null, job = null;
 
 // Starts the worker. Doing it before a map is picked saves a phone more than a second then. More workers do not help: a
@@ -28,8 +28,9 @@ export const opened = (id, quality) => here.add(keyOf(id, quality));
 
 // Has a worker make map `id`, so opening it is quick and the page never stands still for it. Resolves when the map can be
 // opened, also when the worker fails, because then the game makes the map itself. Asking for another map drops this one.
-export function ahead(id, quality) {
-  const key = keyOf(id, quality);
+// With `chase` it is only what a chase shows of that map.
+export function ahead(id, quality, chase = false) {
+  const key = keyOf(id, quality, chase);
   if (here.has(key)) return Promise.resolve();
   if (job?.key === key) return job.done;
   if (job) { worker.terminate(); worker = null; job.end(); }
@@ -50,7 +51,7 @@ export function ahead(id, quality) {
         try { receive(data); here.add(key); mine.end(); } catch (e) { fallback(e); }
       };
       mine.timer = setTimeout(() => fallback(new Error('map worker timed out')), 30000);
-      worker.postMessage({ id, quality, line: baked[id], have: names() });
+      worker.postMessage({ id, quality, line: baked[id], have: names(), chase });
     } catch (e) { fallback(e); }
   });
   return mine.done;

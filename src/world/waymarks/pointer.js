@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { surface } from '../../render/surfaces.js';
 import { damp } from '../../core/noise.js';
 import { prefab } from '../prefabs.js';
-import { BIOMES, SPAN } from './index.js';
 
 // The arrow of the map, held up over the player's head while the way on is out of sight or they are stuck.
 const REACH = 2.7, HIGH = 0.80, SIZE = 0.0295;   // metres in front of the eye, up from its middle, scale of the sign
@@ -14,7 +13,8 @@ export class Pointer {
     this.root = new THREE.Group();
     this.root.matrixAutoUpdate = false;
     this.root.visible = false;
-    this.sets = (level.endless ? BIOMES : [level.course.biome]).map((biome) => {
+    this.biomes = level.endless ? [...new Set(level.stretches.map((s) => level.biomeAt(s.from + 1)))] : [level.course.biome];
+    this.sets = this.biomes.map((biome) => {
       const { meshes, light } = prefab(`way_${biome}_arrow`), full = new THREE.Group();
       full.add(...meshes.map(({ kind, geometry }) => new THREE.Mesh(geometry, surface(kind, 'held'))));
       const plain = new THREE.Mesh(light.geometry, surface(light.kind, 'held'));
@@ -49,7 +49,7 @@ export class Pointer {
     if (Math.abs(_to.x) > _to.length() * 0.15 || !this.side) this.side = _to.x < 0 ? -1 : 1;
     const want = ahead > 0 ? Math.atan2(_to.y - ahead * tall * HIGH * 0.72, _to.x) : Math.atan2(_to.y, this.side * Math.max(Math.abs(_to.x), -ahead * 0.8));
     this.roll += Math.atan2(Math.sin(want - this.roll), Math.cos(want - this.roll)) * (this.power < 0.1 ? 1 : damp(12, dt));
-    const which = level.endless ? Math.floor(Math.max(0, run.s) / SPAN) % 3 : 0;
+    const which = level.endless ? this.biomes.indexOf(level.biomeAt(run.s)) : 0;
     this.sets.forEach(({ full, plain }, i) => { full.visible = i === which && !quality.light; plain.visible = i === which && quality.light; });
     const k = SIZE * (tall / 0.6745) * Math.min(1, camera.aspect * 0.9) * (0.4 + 0.6 * this.power) * (1 + 0.05 * Math.sin(run.clock * 6));
     // Leans away at the tip when the way is forward and toward you when it is behind.

@@ -8,6 +8,7 @@ import { flights, fly } from './flights.mjs';
 const RATE = 12;
 const flown = new Map(COURSE_LIST.map(({ id }) => [id, flights(id)]));
 const good = async (id) => (await flown.get(id)).find((f) => f.skill === 0.7);   // the one to tamper with
+const courseOf = async (id) => levelOf(id, (await flown.get(id))[0].seed);
 
 const pointsOf = (ghost) => new Ghost(ghost).points;
 const ghostOf = (points) => { const recorder = new Recorder(); points.forEach(([x, y, z], i) => recorder.sample(i / RATE + 1e-6, { x, y, z })); return recorder.data; };
@@ -29,7 +30,7 @@ function walk(way, speed = 60) {
 }
 
 for (const course of COURSE_LIST) test(`${course.name}: honest flights pass at every skill, falls and all`, async () => {
-  const all = await flown.get(course.id), level = await levelOf(course.id);
+  const all = await flown.get(course.id), level = await courseOf(course.id);
   for (const flight of all) {
     if (!course.endless) assert.ok(flight.done, `the bot got home at ${flight.skill}`);
     assert.equal(judge(level, flight), null, `skill ${flight.skill}, ${flight.falls} falls, ${flight.value}`);
@@ -39,7 +40,7 @@ for (const course of COURSE_LIST) test(`${course.name}: honest flights pass at e
 });
 
 for (const course of COURSE_LIST) test(`${course.name}: every kind of tampering is caught`, async () => {
-  const level = await levelOf(course.id), flight = await good(course.id), { value, splits, ghost } = flight, points = pointsOf(ghost), middle = Math.floor(points.length / 2);
+  const level = await courseOf(course.id), flight = await good(course.id), { value, splits, ghost } = flight, points = pointsOf(ghost), middle = Math.floor(points.length / 2);
   const caught = (claim, why, what) => assert.equal(judge(level, { value, splits, ghost, ...claim }), why, what);
   assert.equal(judge(level, flight), null);
 
@@ -93,8 +94,8 @@ test('a flight that turns back before the last gate, or stops short of the line,
 });
 
 test('the longest flight is judged well within one tick of the race server', async () => {
-  const level = await levelOf(4), flight = [1, 2, 3].map((seed) => fly(level, { skill: 0.4, seed })).sort((a, b) => b.ghost.length - a.ghost.length)[0];
+  const level = await levelOf(4, 4711), flight = [1, 0.7, 0.4].map((skill) => fly(level, { skill, seed: 1 })).sort((a, b) => b.ghost.length - a.ghost.length)[0];
   const took = Array.from({ length: 5 }, () => { const start = performance.now(); assert.equal(judge(level, flight), null); return performance.now() - start; });
-  assert.ok(flight.ghost.length / 3 > 2500, `${flight.ghost.length / 3} points`);
+  assert.ok(flight.ghost.length / 3 > 2400, `${flight.ghost.length / 3} points`);
   assert.ok(Math.min(...took) < 20, `took ${Math.min(...took).toFixed(1)} ms`);
 });

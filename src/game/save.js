@@ -47,7 +47,7 @@ function pool(ours = {}, theirs = {}, courses) {
 }
 
 // Settings and best runs. A record is { best, medal, splits, ghost }, with `auto` when the autopilot flew it and
-// `refused` with the time the server's referee turned it down.
+// `refused` with the time the server's referee turned it down. One of a chase also has the `seed` of its course.
 export class Save extends Owned {
   #stored;
   plain = cleanSettings(DEFAULT_SETTINGS);
@@ -96,9 +96,9 @@ export class Save extends Owned {
   }
 
   // Returns the record before this run, whether this run beat it, and the run as Account wants it. `auto` marks a run of
-  // the autopilot, which stays on this device.
-  submit(course, value, splits, ghost, auto = false) {
-    const slot = slotOf(course), medal = medalFor(course, value), run = { best: value, medal, splits, ghost, ...(auto && { auto }) };
+  // the autopilot, which stays on this device. `seed` is what a chase was drawn from, so that others can follow the ghost.
+  submit(course, value, splits, ghost, auto = false, seed = null) {
+    const slot = slotOf(course), medal = medalFor(course, value), run = { best: value, medal, splits, ghost, ...(auto && { auto }), ...(seed !== null && { seed }) };
     const old = this.edit((all) => {
       const records = this.part(all, this.owner).records ??= {}, before = records[slot];
       if (beats(course, run, before)) records[slot] = run;

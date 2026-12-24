@@ -7,13 +7,14 @@ const UP = new Vector3(0, 1, 0);
 export class Track {
   static STEP = 2;
 
-  // A `null` between two points is a leap: the line stops at one place and goes on at another, one step further.
-  constructor(points) {
+  // A `null` between two points is a leap: the line stops at one place and goes on at another, one step further. `fine` is
+  // in how many parts the way between two points is measured.
+  constructor(points, fine = 40) {
     const legs = [[]];
     for (const p of points) p ? legs.at(-1).push(new Vector3(...p)) : legs.push([]);
     const curves = legs.map((leg) => {
       const curve = new CatmullRomCurve3(leg, false, 'centripetal');
-      curve.arcLengthDivisions = leg.length * 40;
+      curve.arcLengthDivisions = leg.length * fine;
       return { curve, long: curve.getLength(), count: Math.ceil(curve.getLength() / Track.STEP) };
     });
     this.points = [];

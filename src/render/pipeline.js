@@ -6,7 +6,7 @@ import { renderSize, resolveQuality } from './quality.js';
 import { BREACH } from './breach.js';
 
 const LINEAR_DEPTH = /* glsl */ `
-varying vec2 vUv; uniform sampler2D tDepth; uniform mat4 uInvProj;
+varying vec2 vUv; uniform highp sampler2D tDepth; uniform mat4 uInvProj;
 void main() {
   float z = texture2D(tDepth, vUv).r;
   vec4 v = uInvProj * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
@@ -379,9 +379,12 @@ export class Pipeline {
     const { renderer, scene, camera } = this;
     renderer.info.reset();
     camera.updateMatrixWorld();
-    renderer.shadowMap.needsUpdate = renderer.shadowMap.enabled && this.tick++ % this.quality.interval === 0;
+    const fresh = renderer.shadowMap.enabled && this.tick++ % this.quality.interval === 0, { elsewhere } = this;
     renderer.setRenderTarget(this.a);
     renderer.clear();
+    // A chase shows a place that lives in a scene of its own. It comes first, because it brings the sky.
+    if (elsewhere) { renderer.shadowMap.needsUpdate = fresh; elsewhere.draw(renderer, this.light ? ['scene', 'under', 'fx'] : ['scene']); }
+    renderer.shadowMap.needsUpdate = fresh;
     renderer.render(scene, camera);
 
     (this.light ? this.finish : this.final).uniforms.uBreach.value = this.breach;
@@ -411,9 +414,16 @@ export class Pipeline {
     m.tDepth.value = depth;
     m.tAo.value = ao;
     this.merge.render(renderer, this.b);
+    renderer.shadowMap.needsUpdate = false;
+    if (elsewhere) {
+      renderer.setRenderTarget(this.b);
+      elsewhere.draw(renderer, ['under']);
+      elsewhere.storm.render(renderer, camera, depth, this.b, this.quality);
+      renderer.setRenderTarget(this.b);
+      elsewhere.draw(renderer, ['fx']);
+    }
 
     this.fx.environment = scene.environment;
-    renderer.shadowMap.needsUpdate = false;
     renderer.setRenderTarget(this.b);
     renderer.render(this.fx, camera);
 

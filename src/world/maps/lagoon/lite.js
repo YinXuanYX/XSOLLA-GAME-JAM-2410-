@@ -198,9 +198,11 @@ export class Lite {
     this.#add(this.fx, sea, this.water, null, -20);
     // Dry sand, straight from the collision mesh, with the shade of the rocks on it.
     SHOALS.forEach(([, z0, , z1], i) => {
-      const g = prefab(`shoal${i}`).geometry.clone(), p = g.attributes.position, uv = new Float32Array(p.count * 2);
-      for (let k = 0; k < p.count; k++) uv[k * 2] = sampleChart(chart, lit.sun, p.getX(k), p.getZ(k));
-      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      const g = made(`bay sand ${i}`, () => {
+        const sand = prefab(`shoal${i}`).geometry.clone(), p = sand.attributes.position, uv = new Float32Array(p.count * 2);
+        for (let k = 0; k < p.count; k++) uv[k * 2] = sampleChart(chart, lit.sun, p.getX(k), p.getZ(k));
+        return sand.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      });
       const from = bandOf(z1), to = bandOf(z0);
       this.#add(this.root, g, surface('seabed'), Array.from({ length: to - from + 1 }, (_, k) => from + k));
     });

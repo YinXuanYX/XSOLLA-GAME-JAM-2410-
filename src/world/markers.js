@@ -129,7 +129,7 @@ export class Gates {
     this.items.forEach((g) => {
       const passed = g.index < run.nextGate, next = g.index === run.nextGate, ahead = g.gate.s - run.s;
       if (sight < Infinity) {
-        g.show += (Number(next || g.gate.finish || (ahead < sight && ahead > -70)) - g.show) * damp(6, dt);
+        g.show += (Number((next || g.gate.finish || (ahead < sight && ahead > -70)) && !this.level.hidden(g.gate.s, run.s)) - g.show) * damp(6, dt);
         if (g.show < 0.02) return;
         g.matrix.copy(g.home).scale(_s.setScalar(g.show));
       }

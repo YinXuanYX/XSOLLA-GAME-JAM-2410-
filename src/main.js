@@ -16,7 +16,10 @@ import { PLAYER_UNIFORM, dress } from './world/foliage.js';
 import { prefab } from './world/prefabs.js';
 import { signShapes } from './world/signs.js';
 import { PALETTES, surface, surfaceUniforms } from './render/surfaces.js';
-import { Lightning, StormWall, waterfall } from './world/scenery.js';
+import { Lightning, waterfall } from './world/scenery.js';
+import { Chase } from './world/chase/Chase.js';
+import book from './world/chase/legs.js';
+import { codeOf, draw, newSeed, seedOf } from './world/chase/plan.js';
 import { createAirship } from './world/setpieces.js';
 import { sideColor } from './world/markers.js';
 import baked from './world/bakes.js';
@@ -38,8 +41,6 @@ import { Racer } from './race/Racer.js';
 
 const params = new URLSearchParams(location.search);
 const GOLD = new THREE.Color(COLORS.GOLD), WHITE = new THREE.Color(1, 0.96, 0.88), EMBER = new THREE.Color(1, 0.38, 0.07), ICING = new THREE.Color(1, 0.42, 0.66);
-const BIOMES = ['dawn', 'storm', 'night'];
-const BIOME_SPAN = 1800;
 const TOUCH_GAIN = 0.0075;
 const BUZZ = { hook: 10, sync: 18, burst: 30, crash: 45, rapid: 20, vault: 30, pad: 35, slap: 90 };
 
@@ -191,9 +192,18 @@ function preload(id, quality) {
   });
 }
 
+// Every chase is another one. It is drawn when somebody first asks for it, so that its first place can be made ahead.
+// `?seed=` brings one back and `?maps=` keeps it to a few maps.
+let nextChase = null;
+function drawChase() {
+  const seed = seedOf(params.get('seed') ?? '') ?? newSeed(), only = params.get('maps')?.split(',').map(Number), here = (id) => !only || only.includes(id), starts = book.starts.filter((l) => here(l.map));
+  return { seed, legs: draw(seed, { ...book, maps: book.maps.filter(here), starts: starts.length ? starts : book.starts }, baked) };
+}
+
 // Resolves once map `id` can be loaded without holding up the page, in the quality it will open with.
 function ready(id) {
   const quality = resolveQuality(save.settings);
+  if (COURSES[id].endless) { nextChase ??= drawChase(); return ahead(nextChase.legs[0].map, quality, true); }
   preload(id, quality);
   return ahead(id, quality);
 }
@@ -206,8 +216,9 @@ function load(id) {
   // A higher preset that is due starts here, before anything of the new map is built.
   state.heldPreset = null;
   if (state.adaptive && state.auto) applySettings();
-  if (!levels.has(id)) levels.set(id, new Level(COURSES[id], baked[id]));
-  const level = levels.get(id);
+  if (!COURSES[id].endless && !levels.has(id)) levels.set(id, new Level(COURSES[id], baked[id]));
+  const { seed, legs } = COURSES[id].endless ? nextChase ?? drawChase() : {}, level = legs ? new Chase(legs, book, baked, { seed }) : levels.get(id);
+  nextChase = null;
   setBiome(level.course.biome);
   const view = new LevelView(level, atmosphere);
   view.setQuality(pipeline.quality);
@@ -298,7 +309,7 @@ async function warmUp() {
   kit.add(ship, shipSilhouette(ship).clone());
   for (const pass of [pipeline.aoPass, pipeline.aoBlur, pipeline.shafts]) kit.add(new THREE.Mesh(dot, pass.material));
   const extras = new THREE.Group();
-  extras.add(new StormWall().mesh, waterfall({}));
+  extras.add(waterfall({}));
   pipeline.fx.add(extras);
   kit.position.y = -400;
   scene.add(kit);
@@ -390,7 +401,7 @@ async function play(id) {
   state.opening = state.veiled;
   state.mode = 'playing';
   state.pilot = params.has('auto') ? new Pilot(state.run, { skill: Number(params.get('auto')) || 1, seed: 5 }) : null;
-  audio.setMood(state.level.course.biome);
+  audio.setMood(state.level.endless ? 'storm' : state.level.course.biome);
   ui.showGame(state.level.course);
   restart();
   if (state.opening) await steady();
@@ -469,7 +480,7 @@ function stage() {
 function restart() {
   const { run, level, view } = state;
   state.mode = 'playing';
-  if (level.endless && state.biome !== 'dawn') { setBiome('dawn'); view.recolour('dawn', 'dawn', 0); }
+  state.driftKey = null;
   stage();
   recorder.clear();
   const record = save.records[slotOf(level.course)];
@@ -707,11 +718,11 @@ function react(e) {
 
 function complete(e) {
   const { run, level } = state, { course } = level;
-  const value = level.endless ? Math.round(e.distance) : run.time;
+  const value = level.endless ? Math.round(e.distance ?? run.farthest) : run.time;
   const before = save.records[slotOf(course)];
   // The autopilot is no player, so its runs stay out of accounts. Our own browser checks need them there.
   const auto = Boolean(state.pilot) && !import.meta.env.DEV;
-  const { better, medal, run: flown } = save.submit(course, value, run.splits.slice(), recorder.data.slice(), auto);
+  const { better, medal, run: flown } = save.submit(course, value, run.splits.slice(), recorder.data.slice(), auto, level.seed ?? null);
   const sent = account.finish(course, flown), placed = auto ? null : sent;
   const shown = level.endless ? medalFor(course, value) : medal;
   state.mode = 'finishing';
@@ -752,18 +763,16 @@ function hints() {
   if (text !== state.hint) ui.hint(state.hint = text);
 }
 
-// The endless course walks through all three places as the storm chases you.
+// The sky of a chase is that of the place you are in, darker the nearer the storm is, and darkest in a squall.
 function drift(s) {
-  const f = Math.max(0, s) / BIOME_SPAN, i = Math.floor(f), t = clamp((f - i - 0.8) / 0.2, 0, 1);
-  const a = BIOMES[i % 3], b = BIOMES[(i + 1) % 3], key = `${i}:${Math.round(t * 60)}`;
-  if (key === state.driftKey) return;
-  state.driftKey = key;
-  const mood = blendMood(MOODS[a], MOODS[b], t);
-  atmosphere.setMood(mood, { environment: Math.round(t * 60) % 10 === 0 });
+  const now = state.view.decor.sky(s, state.run.threat);
+  if (now.key === state.driftKey) return;
+  state.driftKey = now.key;
+  const mood = now.mood();
+  // Every place brings its own picture for polished things to mirror.
+  atmosphere.setMood(mood, { environment: false });
   pipeline.setMood(mood);
-  state.view.recolour(a, b, t);
-  state.biome = t === 0 ? a : `${a}-${b}`;
-  if (t === 0 && state.mode === 'playing' && state.musicBiome !== a) audio.setMood(state.musicBiome = a);
+  state.biome = now.biome;
 }
 
 // A map can run through a day. `hours` lists which sky stands over which distance, and between two they blend.
@@ -830,7 +839,7 @@ function frame(dt) {
   const flown = race.before(dt);
   if (state.mode !== 'paused') {
     if (wardrobe.open) wardrobe.update(dt);
-    else if (flown) simulate(dt);
+    else if (flown && !(state.level.endless && state.mode === 'playing' && state.view.decor.hold(state.run))) simulate(dt);
     for (const e of state.run.drain()) react(e);
   }
   const { level, view } = state, run = wardrobe.run ?? state.run;
@@ -901,7 +910,13 @@ const _zero = new THREE.Vector3(), _dir = new THREE.Vector3(), _up = new THREE.V
 
 function weather(dt) {
   lightning.update(dt);
-  if (!state.biome?.startsWith('storm')) return;
+  const bolt = state.view.decor?.bolt;
+  if (bolt && state.mode === 'playing') {
+    // It flashes inside the cloud. Now and then a bolt comes out of it, and you hear that one.
+    atmosphere.flash(0.10 + 0.35 * state.run.threat);
+    if (Math.random() < 0.3) { state.view.decor.strike(lightning, camera.position); audio.thunder(0.3 + (1 - state.run.threat), 300 + 900 * (1 - state.run.threat)); }
+  }
+  if (state.level.endless || !state.biome?.startsWith('storm')) return;
   if ((state.thunder -= dt) > 0) return;
   state.thunder = 3.5 + Math.random() * 7;
   strike(300 + Math.random() * 1500, (Math.random() - 0.5) * 1.5);
@@ -1131,7 +1146,7 @@ const race = new RaceMode({
   compile: settle,
 });
 
-window.game = { race, bench, wardrobe, strike, lightning, state, play, menu, restart, seek, view, chase, pipeline, atmosphere, renderer, scene, camera, audio, ui, save, profile, account, avatar, THREE };
+window.game = { race, bench, frame, wardrobe, strike, lightning, state, play, menu, restart, seek, view, chase, pipeline, atmosphere, renderer, scene, camera, audio, ui, save, profile, account, avatar, THREE };
 
 function measureBoot() {
   const gl = renderer.getContext(), pixel = new Uint8Array(4), times = [];

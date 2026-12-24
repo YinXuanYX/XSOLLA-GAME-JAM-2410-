@@ -190,21 +190,43 @@ export class Heavens {
     this.half = !light;
   }
 
+  brush() {
+    return new THREE.ShaderMaterial({
+      uniforms: this.uniforms, side: THREE.BackSide, depthTest: false, depthWrite: false,
+      // Eight bits hold the square root. The bigger presets keep the light itself.
+      defines: { OCTAVES: this.octaves, ...(this.half ? { 'ENCODE(c)': '(c)' } : { WHOLE: 1, 'ENCODE(c)': `sqrt(clamp((c) / ${LIMIT.toFixed(2)}, 0.0, 1.0))` }) },
+      vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: NEBULA,
+    });
+  }
+
   // Paints the nebula when the size changes. It needs a renderer, so it waits for the first frame.
-  bake(renderer) {
+  bake(renderer) { for (const face of this.strokes(renderer)) void face; }
+
+  // Paints it one face at a time, or in `fine` strips of a face for whoever plays on meanwhile. Like every painter it first
+  // hands over the shaders it is about to use.
+  *strokes(renderer, fine = 1) {
     const key = `${this.wide}/${this.half}`;
     if (this.baked === key) return;
     this.baked = key;
     this.target?.dispose();
     this.target = new THREE.WebGLCubeRenderTarget(this.wide, { type: this.half ? THREE.HalfFloatType : THREE.UnsignedByteType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-    const scene = new THREE.Scene(), ball = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({
-      uniforms: this.uniforms, side: THREE.BackSide, depthTest: false, depthWrite: false,
-      // Eight bits hold the square root. The bigger presets keep the light itself.
-      defines: { OCTAVES: this.octaves, ...(this.half ? { 'ENCODE(c)': '(c)' } : { WHOLE: 1, 'ENCODE(c)': `sqrt(clamp((c) / ${LIMIT.toFixed(2)}, 0.0, 1.0))` }) },
-      vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: NEBULA,
-    }));
+    const scene = new THREE.Scene(), ball = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), this.brush());
     scene.add(ball);
-    new THREE.CubeCamera(0.1, 50, this.target).update(renderer, scene);
+    yield [ball.material];
+    const eye = new THREE.CubeCamera(0.1, 50, this.target);
+    eye.coordinateSystem = renderer.coordinateSystem;
+    eye.updateCoordinateSystem();
+    eye.updateMatrixWorld();
+    this.target.scissorTest = true;
+    for (const [face, look] of eye.children.entries()) for (let i = 0; i < fine; i++) {
+      const was = renderer.getRenderTarget();
+      this.target.scissor.set(0, (i * this.wide) / fine, this.wide, this.wide / fine);
+      renderer.setRenderTarget(this.target, face);
+      renderer.render(scene, look);
+      renderer.setRenderTarget(was);
+      yield;
+    }
+    this.target.scissorTest = false;
     ball.geometry.dispose();
     ball.material.dispose();
     this.uniforms.tNebula.value = this.target.texture;

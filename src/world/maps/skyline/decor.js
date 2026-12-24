@@ -23,6 +23,18 @@ const vp = new THREE.Matrix4(), frustum = new THREE.Frustum(), _v = new THREE.Ve
 // A lamp on a building that sleeps burns lower: [x, y, z, size, slot, power, blink].
 const dim = (l, inst, k = 1) => (l[6] ? l : [l[0], l[1], l[2], l[3] * k, l[4], l[5] * Math.min(1, inst[1]), 0]);
 
+// One building as the big city draws it, close by or from afar.
+const kitOf = (name, track, near) => made(`city ${name}${near ? '' : ' far'}`, () => { const kit = PIECES[name] ? buildPiece(name, track, true) : buildTower(name, true, near); return { geometry: kit.geometry(), lamps: kit.lamps, nets: kit.nets }; });
+// The same shape for one more stock, which adds a list of its own to it.
+function shell(geometry) {
+  const g = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(geometry.attributes)) if (name !== 'aInst') g.setAttribute(name, attribute);
+  g.setIndex(geometry.index);
+  if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+  g.boundingSphere = geometry.boundingSphere;
+  return g;
+}
+
 // Every copy of one building. Two meshes, close and distant, repacked only when what you see changes.
 class Stock {
   constructor(kits, items, root, shadows) {
@@ -31,7 +43,7 @@ class Stock {
     this.far = new Float32Array(items.length);
     this.order = new Uint16Array(items.length).map((_, i) => i);
     this.meshes = kits.map((kit) => {
-      const geometry = kit.geometry(), mesh = new THREE.InstancedMesh(geometry, cityMaterial(), items.length);
+      const geometry = shell(kit.geometry), mesh = new THREE.InstancedMesh(geometry, cityMaterial(), items.length);
       mesh.inst = new THREE.InstancedBufferAttribute(new Float32Array(items.length * 4), 4).setUsage(THREE.DynamicDrawUsage);
       geometry.setAttribute('aInst', mesh.inst);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -82,19 +94,19 @@ class Stock {
 }
 
 // The city as ultra, high and medium draw it: every building in full, lit in the shader.
-class FullCity {
+export class FullCity {
   constructor(level, stock) {
     this.root = new THREE.Group();
     this.fx = new THREE.Group();
     this.stocks = [];
     const lamps = [], nets = [];
     for (const [name, items] of stock) {
-      const kits = PIECES[name] ? [buildPiece(name, level.track, true)] : [buildTower(name, true, true), buildTower(name, true, false)];
+      const kits = (PIECES[name] ? [true] : [true, false]).map((near) => kitOf(name, level.track, near));
       this.stocks.push(new Stock(kits, items, this.root, /launch|hollow|plaza|crown/.test(name)));
       for (const { matrix, near, inst } of items) for (const l of kits[near ? 0 : 1].lamps) lamps.push([matrix, dim(l, inst), inst[2]]);
       if (kits[0].nets.length) for (const { matrix } of items) nets.push([matrix, kits[0].nets]);
     }
-    const world = worldLamps(lamps), volume = new LightVolume(world, level.track.at(level.track.length / 2)).uniforms();
+    const { world, volume } = made('city light', () => { const world = worldLamps(lamps); return { world, volume: new LightVolume(world, level.track.at(level.track.length / 2)).uniforms() }; });
     setLightVolume(volume);
     this.glows = new Glows(world);
     this.air = new Air(volume);
@@ -150,7 +162,7 @@ function paintCity(level, stock) {
 }
 
 // The same plan painted for phones.
-class PhoneCity {
+export class PhoneCity {
   constructor(level, stock) {
     this.fx = new THREE.Group();
     const { stretches, halos, nets } = made('phone city', () => paintCity(level, stock)), { track } = level;
@@ -196,8 +208,9 @@ function temper(t) {
   return tempers.get(t);
 }
 
-export function createDecor(level) {
-  const root = new THREE.Group(), fx = new THREE.Group(), r = rng(31), stock = new Map(), built = {};
+// Everything that stands in the city, by kind: { matrix, near, s, off, flat, inst }.
+export function stockOf(level) {
+  const r = rng(31), stock = new Map();
   const add = (name, matrix, near, s, off = 0, inst = [r(), 1.1, 0.1, 0]) => {
     if (!stock.has(name)) stock.set(name, []);
     stock.get(name).push({ matrix, near, s, off, flat: new THREE.Vector3().setFromMatrixPosition(matrix).setY(20), inst });
@@ -205,6 +218,11 @@ export function createDecor(level) {
   const own = level.placements.length - CITY.near.length;
   level.placements.forEach((p, i) => { const name = p.name.slice(3), t = CITY.near[i - own]; add(name, p.matrix, true, PIECES[name] ? null : level.course.props[i][1], 0, t ? temper(t) : undefined); });
   for (const t of CITY.far) add(t.name, new THREE.Matrix4().compose(new THREE.Vector3(t.x, t.y, t.z), new THREE.Quaternion().setFromAxisAngle(_y, t.yaw), new THREE.Vector3().setScalar(t.scale)), false, t.s, t.off, temper(t));
+  return stock;
+}
+
+export function createDecor(level) {
+  const root = new THREE.Group(), fx = new THREE.Group(), stock = stockOf(level), built = {};
   const life = new Life(level.track), rides = new Rides(level);
   root.add(...life.solid, ...rides.solid);
   fx.add(...life.clear, ...rides.clear);

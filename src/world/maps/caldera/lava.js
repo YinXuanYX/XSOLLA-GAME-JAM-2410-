@@ -248,21 +248,40 @@ export function brushes(light) {
 // Draws every texture the place needs once, on the graphics card. RG hold the slope, B how proud a spot
 // stands of what is round it, A the second channel of the drawing.
 export function bakeTextures(renderer, light, brush) {
-  const before = renderer.getRenderTarget(), made = [], size = light ? 1024 : 2048;
-  const draw = (pass, size, options) => { const map = target(size, size, options); pass.render(renderer, map); return map; };
-  const plates = draw(brush.plates, size, { ...MIPS, anisotropy: light ? 4 : 12 });
+  const steps = bakeSteps(renderer, light, brush);
+  for (;;) { const { value, done } = steps.next(); if (done) return value; }
+}
+
+// The same, one texture at a time, or in `fine` strips of one. Hands back what throws them all away.
+export function* bakeSteps(renderer, light, brush, fine = 1) {
+  const made = [], size = light ? 1024 : 2048;
+  const draw = function* (pass, size, options) {
+    const map = target(size, size, { ...options, generateMipmaps: false });
+    map.scissorTest = true;
+    for (let i = 0; i < fine; i++) {
+      const before = renderer.getRenderTarget();
+      map.scissor.set(0, (i * size) / fine, size, size / fine);
+      // Smaller copies are made of the whole picture, so with its last strip.
+      map.texture.generateMipmaps = i === fine - 1 && Boolean(options.generateMipmaps);
+      pass.render(renderer, map);
+      renderer.setRenderTarget(before);
+      yield;
+    }
+    map.scissorTest = false;
+    return map;
+  };
+  const plates = yield* draw(brush.plates, size, { ...MIPS, anisotropy: light ? 4 : 12 });
   made.push(plates);
   LAVA.tLava.value = plates.texture;
-  if (light) { const stone = draw(brush.stone, size, { ...MIPS, anisotropy: 4 }); made.push(stone); LAVA.tStone.value = stone.texture; }
+  if (light) { const stone = yield* draw(brush.stone, size, { ...MIPS, anisotropy: 4 }); made.push(stone); LAVA.tStone.value = stone.texture; }
   if (!light) for (const [name, px, deep] of [['tCrust', 1024, 0.055], ['tRock', 2048, 0.060], ['tIron', 1024, 0.030]]) {
-    const height = draw(brush[name], px, TILE), { uniforms: u } = brush.slope;
+    const height = yield* draw(brush[name], px, TILE), { uniforms: u } = brush.slope;
     u.tMap.value = height.texture; u.uTexel.value = 1 / px; u.uDeep.value = deep;
-    const map = draw(brush.slope, px, { ...MIPS, anisotropy: 8 });
+    const map = yield* draw(brush.slope, px, { ...MIPS, anisotropy: 8 });
     height.dispose();
     made.push(map);
     LAVA[name].value = map.texture;
   }
-  renderer.setRenderTarget(before);
   return () => {
     for (const map of made) map.dispose();
     for (const name of ['tLava', 'tCrust', 'tRock', 'tIron', 'tStone']) LAVA[name].value = null;

@@ -28,6 +28,12 @@ const sky = {
   fogDensity: .0008, cirrus: .51, exposure:.92,
 };
 
+// The air `y` metres over the water: clear above it, and darker the deeper you are. `step` counts the shades.
+export function airAt(y) {
+  const step = Math.round(60 * (MathUtils.smoothstep(y, -3, 8) - MathUtils.smoothstep(-y, 115, 230)));
+  return { step, mood: () => blendMood(mood, step < 0 ? deep : sky, Math.abs(step) / 60) };
+}
+
 class Atlantis {
   constructor(level, atmosphere) {
     this.root = new Group();
@@ -66,9 +72,9 @@ class Atlantis {
 
     // Follow the camera even during a replay, a respawn or the podium shot.
     const y = eye.y - this.waterline;
-    const light = Math.round(60 * (MathUtils.smoothstep(y,-3,8) - MathUtils.smoothstep(-y,115,230)));
+    const { step: light, mood: air } = airAt(y);
     if (light !== this.light) {
-      const next = blendMood(mood, light < 0 ? deep : sky, Math.abs(light)/60);
+      const next = air();
       const daylight = y >= 0;
       this.atmosphere?.setMood(next, { environment: this.daylight !== daylight });
       pipeline.setMood(next);

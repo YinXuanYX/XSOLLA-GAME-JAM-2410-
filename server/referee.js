@@ -3,6 +3,7 @@ import { FLIGHT } from '../src/core/constants.js';
 import { reached } from '../src/game/run.js';
 import { Ghost } from '../src/game/save.js';
 import { impactTime } from '../src/race/Clash.js';
+import { chaseOf } from '../src/world/chase/index.js';
 import { COURSES } from '../src/world/courses.js';
 import { Level } from '../src/world/level.js';
 import { readBakes } from './levels.js';
@@ -45,9 +46,11 @@ const swept = (clash, struck, from, i) =>
 // The fastest a racer can still be, one point after `speed`, with nothing but the wave behind them.
 const slowed = (speed, wet) => speed * (1 - (wet ? FLIGHT.WATER_DRAG : FLIGHT.DRAG)) ** (1 / RATE) - BRAKE / RATE;
 
-// The gates and the line of one course, without its scenery. Built when the first flight on it comes in.
-export async function levelOf(id) {
+// The gates and the line of one course, without its scenery. Built when the first flight on it comes in. A chase is built
+// for each flight, from its seed.
+export async function levelOf(id, seed) {
   const lines = await (bakes ??= readBakes());
+  if (COURSES[id].endless) return chaseOf(seed, lines, { props: false });
   if (!built.has(id)) built.set(id, new Level(COURSES[id], lines[id], { props: false }));
   return built.get(id);
 }

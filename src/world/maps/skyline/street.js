@@ -3,15 +3,15 @@ import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
 import { detailTexture } from '../../../render/textures.js';
 import { rng, smoothstep } from '../../../core/noise.js';
 import { TUBES } from './kit.js';
+import { made } from '../../../core/made.js';
 
 // The avenue a hundred metres under the race. It is a ribbon of strips along the course, and each strip shows
 // its own column of one picture. The strips with cars slide along it, so traffic flows for one texture read.
 const LONG = 96, COLUMNS = { roofs: [0, 120], shops: [120, 232], lanes: [232, 392], island: [392, 448], zebra: [448, 512] };
 const SHOPS = [TUBES[3], TUBES[4], [1, 0.80, 0.55], TUBES[2], TUBES[3], TUBES[1], TUBES[4]];
 
-const pictures = new Map();
-function picture(N) {
-  if (pictures.has(N)) return pictures.get(N);
+const picture = (N) => made(`city street ${N}`, () => paint(N));
+function paint(N) {
   const k = N / 512, sum = new Float32Array(N * N * 3), data = new Uint8Array(N * N * 4), grain = detailTexture().image.data, r = rng(1907);
   const noise = (x, y, c = 0) => grain[((y & 511) << 11) + ((x & 511) << 2) + c] / 255;
   // A soft blob of light, wrapped along the street and kept inside its own column. Sizes are for a picture 512 wide.
@@ -54,7 +54,6 @@ function picture(N) {
   const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = true; t.anisotropy = N > 512 ? 8 : 2; t.needsUpdate = true;
-  pictures.set(N, t);
   return t;
 }
 

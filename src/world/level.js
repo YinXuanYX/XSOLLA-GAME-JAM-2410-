@@ -7,7 +7,6 @@ import { rng } from '../core/noise.js';
 import { Track } from './track.js';
 import { prefab, registerPrefab } from './prefabs.js';
 import { rockArch, tunnel } from './shapes.js';
-import { endlessCourse } from './endless.js';
 import { raiseSigns } from './signs.js';
 import { raiseWaymarks } from './waymarks/index.js';
 
@@ -18,15 +17,15 @@ registerPrefab('archStorm', () => {
 
 mergeSetpieces();
 
-const matrixOf = (position, yaw = 0, tilt = 0, scale = 1, pitch = 0) => new Matrix4().compose(
+export const matrixOf = (position, yaw = 0, tilt = 0, scale = 1, pitch = 0) => new Matrix4().compose(
   position, new Quaternion().setFromEuler(new Euler(pitch, yaw, tilt, 'YXZ')), new Vector3(scale, scale, scale));
 
 // Turns course data into solids, lanterns, gates and motes. No rendering in here.
 export class Level {
   constructor(course, baked = null, { props = true, waymarks = props } = {}) {
-    this.course = course.endless ? { ...course, ...endlessCourse() } : course;
+    this.course = course;
     this.endless = course.endless;
-    this.track = new Track(this.course.path);
+    this.track = this.course.track ?? new Track(this.course.path);
     this.solids = new Solids();
     this.placements = [];
     this.spawn = this.track.at(0).clone().setY(this.track.at(0).y - 0.4);
@@ -118,7 +117,7 @@ export class Level {
       // A swing hangs in the middle of the circle it whirls you round, from `s` to `to`. `until` is the last place from
       // which a lantern is still worth going for.
       if (l.swing) return { index, s: l.s, to: l.to, until: l.to - 80, side: 'both', swing: l.swing, home: new Vector3(...l.swing.center), sway: 0, position: new Vector3() };
-      return { index, s: l.s, to: l.s, until: l.s, side: l.side, low: Boolean(l.low), home: this.track.place(l.s, r, (l.u ?? 15) * this.upAt(l.s)).clone(), sway: l.sway ?? 0, position: new Vector3() };
+      return { index, s: l.s, to: l.s, until: l.s, side: l.side, low: Boolean(l.low), home: l.home ? new Vector3(...l.home) : this.track.place(l.s, r, (l.u ?? 15) * this.upAt(l.s)).clone(), sway: l.sway ?? 0, position: new Vector3() };
     });
   }
 
@@ -150,12 +149,7 @@ export class Level {
       if (r === 0 && (o.frame ?? FRAMES.test(name)) && s > 60) position.add(_a.subVectors(this.flown(s), this.track.at(s)));
     }
     if (o.tunnel) {
-      const [from, to] = o.tunnel, points = [];
-      for (let k = from; k <= to + 1; k += 26) points.push(this.flown(k).clone().lerp(this.track.at(k), 0.4).toArray());
-      registerPrefab(name, () => {
-        const geometry = tunnel({ seed: 3, points, radius: 25 });
-        return { meshes: [{ kind: 'cave', geometry }], geometry };
-      });
+      this.dig(name, o.tunnel);
       position = new Vector3();
       yaw = 0;
     }
@@ -169,6 +163,22 @@ export class Level {
     if (this.line && Math.abs(r) > 8 && !o.fixed) this.#clear(name, position, yaw, o, r, s);
     this.place(name, position, yaw, o.tilt ?? 0, o.scale ?? 1, o);
   }
+
+  dig(name, [from, to]) {
+    const points = [];
+    for (let k = from; k <= to + 1; k += 26) points.push(this.flown(k).clone().lerp(this.track.at(k), 0.4).toArray());
+    registerPrefab(name, () => {
+      const geometry = tunnel({ seed: 3, points, radius: 25 });
+      return { meshes: [{ kind: 'cave', geometry }], geometry };
+    });
+  }
+
+  // How things are at distance `s`. The same all the way, except in a chase, which goes through many maps.
+  deathAt() { return this.deathY; }
+  gravityAt() { return this.course.gravity ?? 1; }
+  paceAt() { return 1; }
+  hidden() { return false; }   // whether what hangs at one distance cannot be seen from another
+  enter() {}
 
   // Slides a prop sideways until the flown line has room to breathe past it.
   #clear(name, position, yaw, o, r, s) {

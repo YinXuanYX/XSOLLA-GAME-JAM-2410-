@@ -7,6 +7,7 @@ import { FLIGHT } from '../src/core/constants.js';
 import { Run } from '../src/game/run.js';
 import { Racer } from '../src/race/Racer.js';
 import { Pilot } from '../src/game/pilot.js';
+import { chaseOf } from '../src/world/chase/index.js';
 import { COURSES } from '../src/world/courses.js';
 import { Level } from '../src/world/level.js';
 import { readBakes, writeBake } from './bakes.mjs';
@@ -18,7 +19,7 @@ export function fly(level, options, { limit = level.track.length > 5000 ? 240 : 
   const run = race ? new Racer(level, { slot: options.seed % 8 }) : new Run(level), pilot = new Pilot(run, options);
   const line = [], deaths = [], crashes = [], missed = [];
   let gatesHit = 0, syncs = 0, last = null, burst = 0, near = 0, motes = 0;
-  if (level.endless) limit = 260;
+  if (level.endless) limit = 420;
   if (race) {
     for (let i = 0; i < 120; i++) run.step(FLIGHT.STEP, pilot.step(FLIGHT.STEP));
     run.begin();
@@ -50,17 +51,18 @@ function cleanLine(course, baked, props) {
 }
 
 function work({ id, runs, bake, baked }) {
-  const course = COURSES[id];
-  if (bake) {
+  const course = COURSES[id], bakes = course.endless && readBakes();
+  if (bake && !bakes) {
     baked = cleanLine(course, null, false);
     baked = cleanLine(course, baked, true);
   }
-  const t0 = performance.now(), level = new Level(course, baked);
+  const t0 = performance.now(), level = bakes ? chaseOf(0, bakes) : new Level(course, baked);
   const lines = [`\n${id} ${course.name}: ${level.track.length.toFixed(0)} m, ${level.lanterns.length} lanterns, ${level.gates.length} gates, ${level.motes.length} motes, ${level.placements.length} props, built in ${(performance.now() - t0).toFixed(0)} ms`];
   const summary = {};
   for (const [label, skill] of SKILLS) {
     const n = level.endless ? Math.ceil(runs / 3) : runs;
-    const results = Array.from({ length: n }, (_, i) => fly(level, { skill, seed: i * 97 + 5 }));
+    // Every chase is flown on a course of its own.
+    const results = Array.from({ length: n }, (_, i) => fly(bakes ? chaseOf(i * 7919 + 1, bakes) : level, { skill, seed: i * 97 + 5 }));
     const mean = (f) => results.reduce((s, r) => s + f(r), 0) / n;
     const spots = {};
     for (const e of results.flatMap((r) => [...r.deaths, ...r.crashes, ...r.missed])) {
@@ -80,7 +82,7 @@ export async function flyAll({ ids = Object.keys(COURSES).map(Number), runs = 10
   const results = await Promise.all(ids.map((id) => new Promise((resolve, reject) => {
     new Worker(fileURLToPath(import.meta.url), { workerData: { id, runs, bake, baked: baked[id] ?? null } }).once('message', resolve).once('error', reject);
   })));
-  if (bake) for (const r of results) writeBake(r.id, r.baked);
+  if (bake) for (const r of results) if (!COURSES[r.id].endless) writeBake(r.id, r.baked);
   return results;
 }
 
