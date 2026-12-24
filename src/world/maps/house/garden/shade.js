@@ -4,7 +4,7 @@ import { detailTexture } from '../../../../render/textures.js';
 import { Pass, target } from '../../../../render/pass.js';
 import { SUN_GLSL } from '../daylight.js';
 import { SUN } from '../plan.js';
-import { LAWN, LOG, OAK, WATER, YARD, depthAt, landAt } from './plan.js';
+import { LAWN, LOG, OAK, WATER, YARD, depthAt, landAt, rugFar } from './plan.js';
 import { clearance } from './trees.js';
 
 // The light of the garden. The sun stands still, so its shadows are drawn once for the whole garden when the map opens,
@@ -14,7 +14,7 @@ const [x0, z0] = YARD.min, [x1, z1] = YARD.max, SPAN = { x: x1 - x0, z: z1 - z0 
 export const FLYERS = 4;
 export const yard = {
   tSun: { value: blank([255, 255, 255, 255]) }, uSunMat: { value: new THREE.Matrix4() }, uSoft: { value: 1 / 4096 }, tLand: { value: blank([255, 255, 0, 0]) }, tLie: { value: null },
-  uYard: { value: new THREE.Vector4(x0, z0, 1 / SPAN.x, 1 / SPAN.z) }, tDetail: { value: null }, uTime: { value: 0 }, uEye: { value: 1 },
+  uYard: { value: new THREE.Vector4(x0, z0, 1 / SPAN.x, 1 / SPAN.z) }, tDetail: { value: null }, uTime: { value: 0 }, uEye: { value: 1 }, uGold: { value: 1 },
   uFly: { value: Array.from({ length: FLYERS }, () => new THREE.Vector4(0, 0, 0, 0)) },
 };
 
@@ -22,6 +22,8 @@ export const yard = {
 // tLand is the light on it: how much sun and how much sky gets there.
 // `yardLight(p, n, open)` is all the light on a face, to be multiplied with its colour. `yardSun` is the share of the sun
 // that gets to a place. `through` is for leaves and petals: the sun behind them shines through. `air` comes last.
+// The air between the trees. Where rays.js draws the light in it, `uGold` leaves that part out here.
+export const GLOW_GLSL = 'uniform float uGold; vec3 glowOf(vec3 d) { float mu = max(dot(d, SUN_DIR), 0.0); return vec3(0.52, 0.72, 0.92) + (vec3(1.25, 0.74, 0.30) * mu * mu + vec3(1.9, 1.1, 0.42) * pow(mu, 14.0)) * uGold; }';
 export const YARD_GLSL = /* glsl */ `
 uniform sampler2D tSun, tLand, tLie, tDetail; uniform mat4 uSunMat; uniform vec4 uYard; uniform float uSoft, uTime, uEye; uniform vec4 uFly[${FLYERS}];
 ${SUN_GLSL}
@@ -45,7 +47,7 @@ vec3 skyLight(vec3 n, float open) { float up = n.y * 0.5 + 0.5, to = max(dot(nor
 vec3 yardLight(vec3 p, vec3 n, float open) { return SUN_E * max(dot(n, SUN_DIR), 0.0) * yardSun(p) + skyLight(n, open); }
 vec3 through(vec3 v, vec3 n, float sun) { float mu = max(dot(v, SUN_DIR), 0.0); return SUN_E * sun * (0.16 + 0.34 * mu * mu + 0.55 * pow(mu, 8.0)) * (0.45 + 0.55 * abs(dot(n, SUN_DIR))); }
 // Late light hangs in the air: gold towards the sun and blue away from it. It makes the trees as far away as they look.
-vec3 glowOf(vec3 d) { float mu = max(dot(d, SUN_DIR), 0.0); return vec3(0.52, 0.72, 0.92) + vec3(1.25, 0.74, 0.30) * mu * mu + vec3(1.9, 1.1, 0.42) * pow(mu, 14.0); }
+${GLOW_GLSL}
 vec3 air(vec3 c, vec3 p) {
   vec3 ray = p - cameraPosition; float d = length(ray), low = exp(-max(0.0, 0.5 * (p.y + cameraPosition.y) - ${LAWN.toFixed(1)}) * 0.0022), k = 1.0 - exp(-max(0.0, d - 160.0) * 0.00023 * (0.30 + 0.70 * low));
   return mix(c, glowOf(ray / d), k) * uEye;
@@ -60,8 +62,8 @@ export const lie = () => made('garden lie', () => {
   for (let j = 0; j < LIE; j++) for (let i = 0; i < LIE; i++) {
     const x = x0 + ((i + 0.5) / LIE) * SPAN.x, z = z0 + ((j + 0.5) / LIE) * SPAN.z, k = (j * LIE + i) * 4, y = landAt(x, z), deep = depthAt(x, z);
     p.x = x; p.y = y + 34; p.z = z;
-    const off = clearance(p, 190), log = logFar(x, z);
-    // Wild grass stands away from the trail, the trunks, the log, the water and the terrace.
+    const log = logFar(x, z), rug = rugFar(x, z), off = Math.min(clearance(p, 190), Math.max(0, rug * 1.4 + 3));
+    // Wild grass stands away from the trail, the trunks, the log, the water, the terrace and the blanket.
     const s = (a, b, v) => { const q = Math.min(1, Math.max(0, (v - a) / (b - a))); return q * q * (3 - 2 * q); };
     data[k] = y; data[k + 1] = Math.max(-500, deep); data[k + 2] = off;
     data[k + 3] = s(30, 64, off) * s(LOG.r + 4, LOG.r + 26, log) * s(OAK.girth * 1.4, 280, Math.hypot(x - OAK.x, z - OAK.z)) * s(-4, -30, deep) * s(z1 - 16, z1 - 110, z);

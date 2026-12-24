@@ -13,12 +13,13 @@ export const skins = { tSkin: { value: null }, tLeaves: { value: null } };
 // ---- bark ----
 
 // Skin over every limb of a tree. aBark: round the limb and along it in widths of the picture, which picture, and how
-// mossy it is. Thick wood gets real furrows, thin wood only the picture.
+// mossy it is. Thick wood swells and folds, thin wood only has the picture. Nobody gets close to a tree that is `far`.
 function barkOf(tree, { fine = 1, least = 0 } = {}) {
+  const far = tree.kind === 'far';
   const pos = [], nor = [], own = [], index = [], birch = tree.kind === 'birch', skin = birch ? SKIN.birch : SKIN.oak, q = V(), t = V(), x = V(), y = V(), n = V();
   for (const [k, l] of tree.limbs.entries()) {
     const top = Math.max(...l.radii); if (top < least) continue;
-    const thick = top > 24 && !birch, sides = Math.max(4, Math.round((thick ? 64 : top > 8 ? 18 : top > 3 ? 9 : 5) * fine)), step = thick ? 9 / fine : top > 8 ? 16 : 26, curve = new THREE.CatmullRomCurve3(l.points, false, 'centripetal'); curve.arcLengthDivisions = l.points.length * 12;
+    const thick = top > 24 && !birch && !far, sides = far ? Math.round(5 + top * 0.08) : Math.max(4, Math.round((thick ? Math.min(64, 12 + top * 0.6) : top > 8 ? 18 : top > 3 ? 9 : 5) * fine)), step = far ? 90 : thick ? (top > 60 ? 9 : 13) / fine : top > 8 ? 16 : 26, curve = new THREE.CatmullRomCurve3(l.points, false, 'centripetal'); curve.arcLengthDivisions = l.points.length * 12;
     const long = curve.getLength(), rows = Math.max(2, Math.ceil(long / step)), wide = birch ? 60 : 74, turns = Math.max(1, Math.round((TAU * top * 0.8) / wide)), base = pos.length / 3; let side = null;
     for (let j = 0; j <= rows; j++) {
       const f = j / rows, g = Math.min(l.radii.length - 1.001, curve.getUtoTmapping(f) * (l.radii.length - 1)), i = Math.floor(g), r0 = l.radii[i] + (l.radii[i + 1] - l.radii[i]) * (g - i);
@@ -36,7 +37,7 @@ function barkOf(tree, { fine = 1, least = 0 } = {}) {
     const w = sides + 1; for (let j = 0; j < rows; j++) for (let s = 0; s < sides; s++) { const a = base + j * w + s; index.push(a, a + 1, a + w + 1, a, a + w + 1, a + w); }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aBark', new THREE.Float32BufferAttribute(own, 4)); g.setIndex(pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(index, 1) : new THREE.Uint16BufferAttribute(index, 1));
-  if (tree.kind !== 'far') g.computeVertexNormals();
+  if (!far) g.computeVertexNormals();
   // The seam of each limb has to look the same from both sides, so its normals are shared.
   g.computeBoundingSphere();
   return g;
@@ -113,10 +114,10 @@ const LEAF = {
     }`,
 };
 
-// Strands of the willow. Each is a ribbon that hangs and swings, more at its end than at its start.
+// Strands of the willow. Each is a ribbon that arches over from its twig, hangs and swings, more at its end than at its start.
 function ribbons(strands) {
-  const N = 7, pos = [], index = [], m = strands.length, at = new Float32Array(m * 4), own = new Float32Array(m * 4), g = new THREE.InstancedBufferGeometry(); for (let j = 0; j <= N; j++) for (const x of [-0.5, 0.5]) pos.push(x, j / N, 0); for (let j = 0; j < N; j++) { const a = j * 2; index.push(a, a + 1, a + 3, a, a + 3, a + 2); }
-  strands.forEach((s, i) => { at.set([s.x, s.y, s.z, s.long], i * 4); own.set([s.wide, s.turn, s.tone, s.sway], i * 4); });
+  const N = 9, pos = [], index = [], m = strands.length, at = new Float32Array(m * 4), own = new Float32Array(m * 4), g = new THREE.InstancedBufferGeometry(); for (let j = 0; j <= N; j++) for (const x of [-0.5, 0.5]) pos.push(x, (j / N) ** 1.5, 0); for (let j = 0; j < N; j++) { const a = j * 2; index.push(a, a + 1, a + 3, a, a + 3, a + 2); }
+  strands.forEach((s, i) => { at.set([s.x, s.y, s.z, s.long], i * 4); own.set([s.wide, s.turn, s.tone, s.out], i * 4); });
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(index); g.setAttribute('iAt', new THREE.InstancedBufferAttribute(at, 4)); g.setAttribute('iOwn', new THREE.InstancedBufferAttribute(own, 4)); g.instanceCount = g.userData.all = m;
   const box = new THREE.Box3(), p = V(); for (const s of strands) { box.expandByPoint(p.set(s.x, s.y, s.z)); box.expandByPoint(p.set(s.x, s.y - s.long, s.z)); } g.boundingSphere = box.expandByScalar(30).getBoundingSphere(new THREE.Sphere());
   return g;
@@ -125,11 +126,12 @@ const STRAND = {
   vertex: /* glsl */ `
     attribute vec4 iAt, iOwn; varying vec3 vP, vN; varying vec4 vU; uniform float uTime, uGrow; uniform sampler2D tDetail; uniform vec3 uYou; ${SWAY}
     void main() {
-      float t = position.y, c = cos(iOwn.y), s = sin(iOwn.y), wide = iOwn.x * uGrow * (1.0 - 0.72 * smoothstep(0.82, 1.0, t)) * (0.55 + 0.45 * smoothstep(0.0, 0.12, t)); vec3 across = vec3(c, 0.0, s); vP = iAt.xyz - vec3(0.0, iAt.w * t, 0.0);
-      vP += breeze(iAt.xyz + vec3(iOwn.w * 60.0), 34.0) * t * t + vec3(sin(uTime * 0.9 + iOwn.w * 40.0 - t * 3.0), 0.0, cos(uTime * 0.7 + iOwn.w * 40.0 - t * 2.4)) * 3.4 * t * t;
+      float t = position.y, own = fract(iOwn.z * 17.3), c = cos(iOwn.y), s = sin(iOwn.y), wide = iOwn.x * uGrow * (1.0 - 0.72 * smoothstep(0.82, 1.0, t)) * (0.55 + 0.45 * smoothstep(0.0, 0.12, t)), arch = clamp(t * iAt.w / (iOwn.w * 2.2), 0.0, 1.0); vec3 across = normalize(vec3(-s, 0.0, c) + vec3(c, 0.0, s) * (own - 0.5) * 1.5);
+      vP = iAt.xyz + vec3(c, 0.0, s) * iOwn.w * arch * (2.0 - arch) + vec3(0.0, iOwn.w * 0.95 * arch * (2.0 - arch) - iAt.w * t, 0.0);
+      vP += breeze(iAt.xyz + vec3(own * 60.0), 34.0) * t * t + vec3(sin(uTime * 0.9 + own * 40.0 - t * 3.0), 0.0, cos(uTime * 0.7 + own * 40.0 - t * 2.4)) * 3.4 * t * t;
       // It parts for whoever flies through.
       vec3 off = vP - uYou; off.y *= 0.35; float near = smoothstep(26.0, 3.0, length(off)); vP.xz += normalize(off.xz + 0.001) * near * 15.0;
-      vP += across * position.x * wide; vN = normalize(vec3(-s, 0.25, c)); vU = vec4(position.x + 0.5, t * iAt.w / 92.0, iOwn.z, t); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+      vP += across * position.x * wide; vN = normalize(vec3(c, 0.25 + 1.6 * (1.0 - arch), s)); vU = vec4(position.x + 0.5, t * iAt.w / 92.0, iOwn.z, t); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
     }`,
   fragment: /* glsl */ `
     varying vec3 vP, vN; varying vec4 vU; uniform sampler2D tLeaves;
@@ -181,7 +183,7 @@ export class Flora {
     const grow = () => ({ uGrow: { value: 1 } }), both = { side: THREE.DoubleSide, alphaToCoverage: true };
     this.bark = lit({ ...BARK, uniforms: skins }); this.strand = lit({ ...STRAND, uniforms: { ...skins, ...grow(), uYou: this.you }, ...both }); this.farLeaf = lit({ ...LEAF, uniforms: { ...skins, ...grow() }, ...both });
     const add = (geometry, material) => { const mesh = new THREE.Mesh(geometry, material); mesh.matrixAutoUpdate = false; this.root.add(mesh); return mesh; }, far = part('far');
-    this.wood = part('bark').map((g, i) => Object.assign(add(g, this.bark), { userData: { full: g, plain: part('plain')[i] } })); this.farWood = add(far.bark, this.bark);
+    this.wood = part('plain').map((g) => Object.assign(add(g, this.bark), { userData: { plain: g, full: null } })); this.farWood = add(far.bark, this.bark);
     this.crowns = part('leaves').map((g) => add(g, lit({ ...LEAF, uniforms: { ...skins, ...grow() }, ...both }))); this.curtain = add(part('strands'), this.strand); this.far = add(far.leaves, this.farLeaf);
   }
 
@@ -189,7 +191,7 @@ export class Flora {
 
   setQuality(q) {
     this.share = q.light ? (q.flat ? 0.12 : 0.22) : Math.min(1, 0.35 + 0.65 * q.groves);
-    this.fine = !q.light;
+    this.fine = !q.light; if (this.fine) part('bark').forEach((g, i) => { this.wood[i].userData.full = g; });
     for (const m of this.materials) { const cut = !q.samples; if (Boolean(m.defines.LIGHT) !== Boolean(q.light) || Boolean(m.defines.CUT) !== cut) { for (const [key, on] of [['LIGHT', q.light], ['CUT', cut]]) if (on) m.defines[key] = 1; else delete m.defines[key]; m.needsUpdate = true; } m.alphaToCoverage = !cut && m !== this.bark; }
     this.#thin(this.far, this.share);
   }
@@ -201,10 +203,10 @@ export class Flora {
   update(camera, you, still = false) {
     this.you.value.copy(you);
     // Furrows only show from close by.
-    for (const m of this.wood) { const { center, radius } = m.userData.full.boundingSphere; m.geometry = this.fine && !still && camera.position.distanceTo(center) < radius + 260 ? m.userData.full : m.userData.plain; }
+    for (const m of this.wood) { const { center, radius } = m.userData.plain.boundingSphere; m.geometry = this.fine && !still && camera.position.distanceTo(center) < radius + 260 ? m.userData.full : m.userData.plain; }
     for (const mesh of [...this.crowns, this.curtain]) { const { center, radius } = mesh.geometry.boundingSphere, far = Math.max(0, camera ? camera.position.distanceTo(center) - radius : 0); this.#thin(mesh, still ? Math.min(1, this.share * 1.5) : this.share * THREE.MathUtils.clamp(1.15 - far / 2300, 0.34, 1)); }
   }
 
-  dispose() { for (const m of this.materials) m.dispose(); for (const o of this.root.children) o.geometry.dispose(); for (const m of this.wood) { m.userData.full.dispose(); m.userData.plain.dispose(); } }
+  dispose() { for (const m of this.materials) m.dispose(); for (const o of this.root.children) o.geometry.dispose(); for (const m of this.wood) { m.userData.full?.dispose(); m.userData.plain.dispose(); } }
 }
 export { OAK };

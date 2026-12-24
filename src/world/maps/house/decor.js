@@ -132,10 +132,11 @@ export class Decor {
     if (!this.yard.drawn) this.yard.draw(pipeline.renderer);
     this.beams.update(pipeline);
     this.moving.update(dt, time, run, camera);
-    this.yard.update(dt, time, run, camera);
+    this.yard.update(dt, time, run, camera, pipeline);
     // Coming out into the garden dazzles for a moment, then the eye gets used to it.
     const { position: eye } = camera, here = roomAt(eye), door = Math.min(1, Math.max(0, (PARLOUR.min[2] + 90 - eye.z) / 110)), want = here === 'parlour' ? IRIS.parlour + (IRIS.garden - IRIS.parlour) * door : IRIS[here];
     this.iris += (want - this.iris) * (dt && this.here ? 1 - Math.exp(-dt * (want < this.iris ? 5 : 3)) : 1);
+    this.outside = here === 'garden' ? 1 : here === 'parlour' ? door * 0.6 : 0;
     this.#show(this.here = here, eye.z < PARLOUR.min[2] - 700);
     // On Low the eye works in the shaders: what they write is cut off at white.
     shared.uEye.value = yard.uEye.value = pipeline.light ? this.iris : 1;

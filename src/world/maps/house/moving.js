@@ -203,14 +203,14 @@ export class Moving {
       const near = p.distanceTo(camera.position) < 420, cube = this.cubes?.[roomAt(p)];
       if (cube) { glass.uniforms.tRoom.value = cube; glass.uniforms.uCube.value = 1; }
       const lit = near && !this.level.solids.blocked(p, _b.copy(p).addScaledVector(TO_SUN, 900), RADIUS + 1) ? 1 : 0; m.sunny += (lit - m.sunny) * (dt ? 1 - Math.exp(-dt * 14) : 1); glass.uniforms.uSunny.value = m.sunny;
-      const ground = p.z < PARLOUR.min[2] - 40 ? GROUND : 0, on = near && p.y < ground + RADIUS + 3; spot.visible = on; spot.material.uniforms.uOn.value = on ? 1 - Math.max(0, p.y - ground - RADIUS - 1.2) / 1.8 : 0; spot.position.set(p.x, p.y - RADIUS + 0.25, p.z);
+      const ground = p.z < PARLOUR.min[2] - 40 ? GROUND : 0, on = near && p.z > -2390 && p.y < ground + RADIUS + 3; spot.visible = on; spot.material.uniforms.uOn.value = on ? 1 - Math.max(0, p.y - ground - RADIUS - 1.2) / 1.8 : 0; spot.position.set(p.x, p.y - RADIUS + 0.25, p.z);
     }
 
     for (const { mesh, plan, i } of this.darts) {
       const ride = run.rides?.[i]; mesh.visible = Boolean(ride && !ride.out);
       if (!mesh.visible) continue;
       const { track } = this.level; track.tangent(Math.min(ride.s + 12, plan.to), _a); track.tangent(Math.max(0, ride.s - 12), _b);
-      const bank = THREE.MathUtils.clamp((_a.x * _b.z - _a.z * _b.x) * -2.2, -0.7, 0.7) + 0.10 * Math.sin(now * 2.1 + i), go = _c.copy(ride.velocity).normalize();
+      const bank = THREE.MathUtils.clamp((_a.x * _b.z - _a.z * _b.x) * 2.2, -0.7, 0.7) + 0.10 * Math.sin(now * 2.1 + i), go = _c.copy(ride.velocity).normalize();
       _m.lookAt(V(), go, LIFT); _q.setFromRotationMatrix(_m).multiply(_r.setFromAxisAngle(_b.set(0, 0, 1), bank)).multiply(_r.setFromAxisAngle(_b.set(1, 0, 0), 0.05 * Math.sin(now * 1.7 + i)));
       mesh.matrix.compose(_a.copy(ride.position).setY(ride.position.y + 0.8 * Math.sin(now * 1.3 + i)), _q, _b.set(1, 1, 1)); mesh.matrixWorldNeedsUpdate = true;
     }

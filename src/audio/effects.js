@@ -150,6 +150,11 @@ export class Effects {
       const up = scale(this.music.key, 72, 108);
       this.run('bell', [up[Math.min(i, up.length - 1)] - 12], { gain: 0.62, length: 1.4, release: 1.2, verb: 0.4 });
       this.run('chime', [up[Math.min(i + 2, up.length - 1)]], { delay: 0.05, gain: 0.5, verb: 0.4 });
+    } else if (kind === 'pond') {
+      // A flat stone on still water, a step higher with every skip.
+      const up = scale(this.music.key, 76, 112);
+      mixer.play('swish', { gain: 1.1, rate: 1.15 * this.vary(0.06), pan: -0.3, panTo: 0.3, verb: 0.2 });
+      this.run('glock', [up[Math.min(i * 2, up.length - 1)], up[Math.min(i * 2 + 1, up.length - 1)]], { every: 0.05, gain: 0.46, verb: 0.35 });
     } else if (kind === 'sprinkler') {
       mixer.play('gust', { gain: 1.2, rate: 1.7 * this.vary(0.05), verb: 0.12 });
       this.run('glock', this.tones(88, 5).reverse(), { every: 0.04, gain: 0.34, fade: 0.1, verb: 0.3 });

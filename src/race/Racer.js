@@ -168,7 +168,7 @@ export class Racer extends Run {
       const tow = this.tow[side], h = this.flight.hooks[side];
       if (!tow) continue;
       if (h.active) h.anchor.copy(tow.rival.position);
-      const low = tow.rival.plan?.floor !== undefined && this.flight.position.y < tow.rival.plan.floor && this.flight.velocity.y < 0;
+      const floor = tow.rival.floor ?? tow.rival.plan?.floor, low = floor !== undefined && this.flight.position.y < floor && this.flight.velocity.y < 0;
       if (!h.active || low || tow.rival.out || h.time > (tow.rival.plan ? tow.rival.plan.seconds ?? RIDE.seconds : TOW_SECONDS) || h.anchor.distanceTo(this.flight.position) < FLIGHT.LANTERN_PASS) this.#letGo(side, h.active);
     }
     const jammed = this.jam > 0, { chain, farthest, burstCooldown, s: was } = this;

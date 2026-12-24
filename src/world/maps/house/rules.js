@@ -1,13 +1,25 @@
 import { Vector3 } from 'three';
 import { SIDES } from '../../../core/flight.js';
 import { roll } from './marbles.js';
+import { WATER, depthAt } from './garden/plan.js';
 import { lineOf } from './strings.js';
 
 // What only this house has: strings to ride. A lantern that hangs on a string runs along it as soon as somebody hooks it,
 // faster than anyone can fly, and takes them with it for as long as they hold on. Lanterns are shared by the whole room, so
 // where one is on its string belongs to the racer who holds it.
 const RIDE = { speed: 97, start: 58, gain: 90, over: 22, warm: 1.1, least: 0.9, push: 9, flow: 0.18 };
+// Flat stones skip over a pond, and so does somebody two centimetres tall. Whoever comes down on it at speed is thrown up
+// again and keeps their pace.
+const SKIP = { least: 30, fall: 4, up: 10, keep: 0.40, most: 26, deep: 4, flow: 0.05, again: 2.5 };
 const _a = new Vector3(), _b = new Vector3();
+
+function skip(racer, dt) {
+  const { flight: { position: p, velocity: v } } = racer;
+  if (p.y > WATER + 6 || v.y > -SKIP.fall || p.y + v.y * dt * 2 > WATER + 1.3 || Math.hypot(v.x, v.z) < SKIP.least || depthAt(p.x, p.z) < SKIP.deep) return;
+  const fall = -v.y; v.y = Math.min(SKIP.most, SKIP.up + fall * SKIP.keep);
+  racer.skips = racer.clock - racer.skipped < SKIP.again ? racer.skips + 1 : 0; racer.skipped = racer.clock;
+  racer.gain(SKIP.flow); racer.emit('pad', { index: -1, pad: { kind: 'pond', note: racer.skips }, fall });
+}
 
 const stringOf = (racer, lantern) => racer.level.course.strings.find((s) => Math.abs(s.s - lantern.s) < 1);
 
@@ -15,7 +27,7 @@ const skillOf = (pilot) => 1 - pilot.error / 0.055;
 const luck = (run, lantern) => { const x = Math.sin((Math.round(lantern.s) + 1) * 12.9898 + ((run.slot ?? 0) + 1) * 78.233) * 43758.5453; return x - Math.floor(x); };
 
 export const rules = {
-  restart(racer) { racer.zip = null; },
+  restart(racer) { racer.zip = null; racer.skips = 0; racer.skipped = -9; },
 
   // Bots: the better ones take every string and hold on to its end. The others leave one out now and then, or lose their grip.
   // While the line of the course is being recorded nobody rides, so rings and motes lie on the way everyone knows.
@@ -32,6 +44,7 @@ export const rules = {
 
   step(racer, dt) {
     const { flight } = racer;
+    skip(racer, dt);
     if (!racer.zip) for (const side of SIDES) {
       const h = flight.hooks[side], string = h.active && h.lantern && stringOf(racer, h.lantern);
       if (!string) continue;

@@ -53,13 +53,15 @@ const POND = {
   vertex: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
   fragment: /* glsl */ `
     varying vec3 vP; uniform samplerCube tRound; uniform float uRound; uniform vec4 uWake[8];
-    float swell(vec2 p) { return texture2D(tDetail, p * 0.0060 + uTime * vec2(0.0055, 0.0030)).r * 0.60 + texture2D(tDetail, p * 0.017 - uTime * vec2(0.011, 0.006)).r * 0.28 + texture2D(tDetail, p * 0.047 + uTime * vec2(0.017, -0.021)).r * 0.12; }
+    float swell(vec2 p) { return texture2D(tDetail, p * 0.0042 + uTime * vec2(0.0040, 0.0022)).r * 0.66 + texture2D(tDetail, p * 0.013 - uTime * vec2(0.0085, 0.0046)).r * 0.26 + texture2D(tDetail, p * 0.041 + uTime * vec2(0.014, -0.017)).r * 0.08; }
     void main() {
       vec4 how = texture2D(tLie, yardAt(vP.xz)); float deep = ${WATER.toFixed(1)} - how.r; if (deep < -0.4) discard; vec2 light = texture2D(tLand, yardAt(vP.xz)).rg; vec3 ray = vP - cameraPosition; float dist = length(ray); vec3 v = ray / dist;
-      float e = 1.2 + dist * 0.012, h0 = swell(vP.xz); vec2 g = vec2(swell(vP.xz + vec2(e, 0.0)) - h0, swell(vP.xz + vec2(0.0, e)) - h0) / e * 4.2 / (1.0 + dist * 0.004); float foam = 0.0;
+      float e = 1.2 + dist * 0.012, h0 = swell(vP.xz); vec2 g = vec2(swell(vP.xz + vec2(e, 0.0)) - h0, swell(vP.xz + vec2(0.0, e)) - h0) / e * 4.4 / (1.0 + dist * 0.006); float foam = 0.0;
+      // A breath of wind roughens the pond in patches. Between them it lies as still as glass.
+      g *= mix(0.16, 1.0, smoothstep(0.44, 0.66, texture2D(tDetail, vP.xz * 0.0016 + uTime * vec2(0.0042, 0.0018)).r));
       // Rings run out from where somebody has just skimmed the water.
       for (int i = 0; i < 8; i++) { float age = uTime - uWake[i].z; if (uWake[i].w <= 0.0 || age < 0.0 || age > 2.6) continue; vec2 d = vP.xz - uWake[i].xy; float r = length(d), front = age * 26.0, k = exp(-pow((r - front) * 0.22, 2.0)) * exp(-age * 1.5) * uWake[i].w; g += d / max(r, 0.5) * sin((r - front) * 0.9) * k * 0.55; foam += k * smoothstep(0.6, 0.0, age) * 0.7; }
-      vec3 n = normalize(vec3(-g.x, 1.0, -g.y)); float facing = max(-dot(v, n), 0.0), fresnel = 0.03 + 0.97 * pow(1.0 - facing, 3.6); vec3 r = reflect(v, n); r.y = abs(r.y);
+      vec3 n = normalize(vec3(-g.x, 1.0, -g.y)); float facing = max(-dot(v, n), 0.0), fresnel = 0.035 + 0.965 * pow(1.0 - facing, 3.2); vec3 r = reflect(v, n); r.y = abs(r.y);
       #ifdef LIGHT
         vec3 seen = mix(vec3(0.20, 0.25, 0.10), vec3(0.95, 1.05, 1.15), smoothstep(0.05, 0.55, r.y)) + vec3(1.6, 0.95, 0.40) * pow(max(dot(r, SUN_DIR), 0.0), 6.0);
       #else

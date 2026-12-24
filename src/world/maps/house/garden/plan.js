@@ -25,7 +25,9 @@ export const RING = [[-1085, -2790, 15, 12], [-1096, -2838, 19, 15], [-1078, -29
 // Bellflowers that lean over the way along the border. Each rings a note.
 export const BELLS = [[-618, -4637, -1], [-560, -4615, 1], [-500, -4595, -1], [-438, -4584, 1], [-374, -4578, -1], [-310, -4576, 1]];
 export const SPRINKLER = { x: -770, z: -4706, beat: { every: 5, on: 2.6, phase: 1.2 } };
-export const PICNIC = { x: 20, z: -4610, yaw: 0.16 };
+export const PICNIC = { x: 20, z: -4610, yaw: 0.16, wide: 290, deep: 230 };
+// How far outside of the blanket a place is, below 0 on it.
+export function rugFar(x, z) { const c = Math.cos(PICNIC.yaw), s = Math.sin(PICNIC.yaw), dx = x - PICNIC.x, dz = z - PICNIC.z; return Math.max(Math.abs(dx * c - dz * s) - PICNIC.wide / 2, Math.abs(dx * s + dz * c) - PICNIC.deep / 2); }
 
 // Metres into the pond, below 0 on dry land.
 export function depthAt(x, z) {
@@ -42,6 +44,8 @@ export function landAt(x, z) {
   const out = smoothstep(YARD.max[1] - 20, YARD.max[1] - 320, z);
   let y = LAWN + out * (9 * noise3(x * 0.0043, 0.7, z * 0.0043) + 3.2 * noise3(x * 0.017, 5.1, z * 0.017)) + mound(x, z, OAK, 20, 250) + mound(x, z, WILLOW, 14, 190);
   for (const b of BIRCHES) y += mound(x, z, b, 6, 70);
+  // Somebody looked for a level place to spread the blanket.
+  const rug = rugFar(x, z); if (rug < 60) y += (LAWN + 3 - y) * smoothstep(60, 4, rug);
   const deep = depthAt(x, z);
   // The bank slopes down to the water and on under it.
   y = y + (Math.min(y, WATER - 3) - y) * smoothstep(-46, 4, deep);

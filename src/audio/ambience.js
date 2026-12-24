@@ -5,6 +5,8 @@ const PLACES = { menu: 'placeDawn', dawn: 'placeDawn', storm: 'placeStorm', nigh
 const PLACE_LEVEL = { placeDawn: 0.1, placeStorm: 0.17, placeNight: 0.2, placeNeon: 0.15, placeEmber: 0.2, placeTide: 0.18, placeCosmos: 0.2, placeCandy: 0.18, placeClock: 0.2, placeHome: 0.16 };
 // How much of the wind there is. In open space it is only what your own speed suggests, and there is not much of it indoors.
 const AIR = { cosmos: 0.45, home: 0.75 };
+// A map that goes out through a door has a second place behind it, and there is as much wind there as anywhere.
+const OUTDOORS = { home: { place: 'placeDawn', level: 0.17 } };
 
 // Everything that sounds all the time. The nodes are built once and only their parameters move.
 export class Ambience {
@@ -18,6 +20,8 @@ export class Ambience {
     this.rush = this.loop('rush', { spread: 0.8, hz: 1500 });
     this.places = {};
     this.air = 1;
+    this.outdoors = null;
+    this.outside = 0;
   }
 
   // A mono recording heard twice, at two points far apart, is as wide as the sky it was made under.
@@ -49,13 +53,27 @@ export class Ambience {
   setPlace(mood) {
     this.place = PLACES[mood];
     this.air = AIR[mood] ?? 1;
+    this.outdoors = OUTDOORS[mood] ?? null;
+    this.outside = 0;
     this.places[this.place] ??= this.loop(this.place, { spread: 0.75 });
     const now = this.mixer.context.currentTime;
     for (const [name, { amp }] of Object.entries(this.places)) glide(amp, name === this.place ? PLACE_LEVEL[name] : 0, 0.8, now);
   }
 
-  update(dt, { speed, left, right, altitude, moving }) {
+  // `outside` is how far through the door you are, 0 to 1.
+  #door(outside, now) {
+    if (!this.outdoors || Math.abs(outside - this.outside) < 0.01) return;
+    const { place, level } = this.outdoors, indoors = AIR[Object.keys(PLACES).find((mood) => PLACES[mood] === this.place)] ?? 1;
+    this.outside = outside;
+    this.air = indoors + (1 - indoors) * outside;
+    this.places[place] ??= this.loop(place, { spread: 0.75 });
+    glide(this.places[place].amp, level * outside, 0.5, now);
+    glide(this.places[this.place].amp, PLACE_LEVEL[this.place] * (1 - outside), 0.5, now);
+  }
+
+  update(dt, { speed, left, right, altitude, moving, outside = 0 }) {
     const now = this.mixer.context.currentTime;
+    this.#door(outside, now);
     const s = moving ? Math.min(1.2, speed / 75) : 0;
     const near = Math.exp(-Math.max(0, altitude) / 45);
     glide(this.wind.amp, this.air * (0.03 + 0.5 * s ** 1.6 + 0.08 * near * s), 0.08, now);

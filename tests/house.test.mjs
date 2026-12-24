@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { Vector3 } from 'three';
+import { PerspectiveCamera, Vector3 } from 'three';
 import { FLIGHT } from '../src/core/constants.js';
 import { Pilot } from '../src/game/pilot.js';
 import { Racer, onBeat } from '../src/race/Racer.js';
+import { resolveQuality } from '../src/render/quality.js';
 import { COURSES, COURSE_LIST, RACE_LIST } from '../src/world/courses.js';
 import { Level } from '../src/world/level.js';
+import { OAK, WATER, WILLOW, depthAt, landAt } from '../src/world/maps/house/garden/plan.js';
+import { Wings } from '../src/world/maps/house/garden/wings.js';
 import { house, stampOf } from '../src/world/maps/house/rooms.js';
 import { MARBLES, PACE } from '../src/world/maps/house/marbles.js';
 import { lineOf } from '../src/world/maps/house/strings.js';
@@ -21,7 +24,7 @@ const hung = (l) => course.strings.some((s) => Math.abs(s.s - l.s) < 1);
 test('Small Wonder is open to solo flights, votes, cups and bots', () => {
   assert.deepEqual([course.id, course.name, course.biome, course.race, course.endless], [13, 'Small Wonder', 'home', true, false]);
   assert.ok(COURSE_LIST.includes(course) && RACE_LIST.includes(course));
-  assert.ok(track.length > 3000 && track.length < 3500, `${track.length.toFixed(0)} m`);
+  assert.ok(track.length > 8500 && track.length < 9300, `${track.length.toFixed(0)} m`);
   assert.doesNotThrow(() => structuredClone(course), 'a course is plain data');
 });
 
@@ -29,7 +32,8 @@ test('lanterns take turns, hang in the open and can be seen from the line', () =
   const plain = level.lanterns.filter((l) => !hung(l));
   assert.equal(level.lanterns.length - plain.length, course.strings.length);
   plain.forEach((l, i, all) => { if (i) assert.notEqual(l.side, all[i - 1].side, `two ${l.side} lanterns in a row at ${l.s}`); });
-  for (const l of level.lanterns) {
+  // The one that whirls you round the oak hangs inside of it, for either hand.
+  for (const l of level.lanterns.filter((l) => !l.swing)) {
     assert.ok(solids.nearest(l.home, 4) >= 4, `lantern at ${l.s} is ${solids.nearest(l.home, 4).toFixed(1)} m from something`);
     if (l.s > 60) assert.equal(solids.blocked(level.flown(l.s - 45, new Vector3()), l.home, 4), false, `lantern at ${l.s} is hidden`);
   }
@@ -45,7 +49,7 @@ test('eight racers stand on the lid of the chest with nothing in their way', () 
 });
 
 test('relics keep clear of rings and walls, rings fit in their doors, and the podium has room', () => {
-  assert.equal(course.relics.length, 8);
+  assert.equal(course.relics.length, 17);
   for (const { s, position } of level.relics) {
     for (const g of level.gates) assert.ok(Math.abs(g.s - s) >= 25, `relics at ${s} sit on the ring at ${g.s}`);
     assert.equal(solids.nearest(position, 4), Infinity, `relic at ${s} is in a wall`);
@@ -70,14 +74,14 @@ test('each marble rolls home on the time of its medal, and those are the medals 
   const run = new Racer(level, { solo: true }), end = level.gates.at(-1), home = {};
   for (let time = 0; time < PACE.bronze + 1; time += STEP) {
     run.time = time; run.carry();
-    for (const r of run.rides) if (r.plan.kind === 'marble' && home[r.plan.which] === undefined && r.position.z < end.position.z) home[r.plan.which] = time;
+    for (const r of run.rides) if (r.plan.kind === 'marble' && home[r.plan.which] === undefined && r.s > track.length * 0.9 && r.position.clone().sub(end.position).dot(end.normal) > 0) home[r.plan.which] = time;
   }
   for (const which of MARBLES) assert.ok(Math.abs(home[which] - PACE[which]) < 0.25, `the ${which} marble is home at ${home[which]?.toFixed(2)}, its medal is ${PACE[which]}`);
 });
 
 test('marbles are in the same place for everybody, never jump and never roll through anything', () => {
   const mine = new Racer(level, { slot: 0 }), yours = new Racer(level, { slot: 7 }), last = [];
-  for (let t = 0.02, i = 0; t < 60; t += 0.02, i++) {
+  for (let t = 0.02, i = 0; t < 130; t += 0.02, i++) {
     mine.time = t; mine.carry();
     if (i % 90 === 0) { yours.time = t; yours.carry(); yours.rides.forEach((r, k) => assert.ok(r.position.distanceTo(mine.rides[k].position) < 1e-6)); }
     mine.rides.forEach((r, k) => {
@@ -95,7 +99,7 @@ function ride(string, seconds) {
   const lantern = level.lanterns.find((l) => Math.abs(l.s - string.s) < 1), run = new Racer(level, { solo: true }), input = idle(), way = track.tangent(string.s, new Vector3()), heard = [], pace = [];
   run.state = 'running'; run.time = 10; run.s = lantern.s - 24;
   run.flight.reset(lantern.home.clone().addScaledVector(way, -30).add(new Vector3(0, -10, 0)), way.clone().multiplyScalar(58));
-  for (let i = 0; i < 6 / STEP; i++) {
+  for (let i = 0; i < 16 / STEP; i++) {
     input.eye.copy(run.flight.position); input.aim.copy(lantern.home).sub(input.eye).normalize();
     input[lantern.side] = !heard.some((e) => e.type === 'zip') || (run.zip !== null && run.zip.time < seconds);
     run.step(STEP, input);
@@ -119,9 +123,7 @@ test('a string carries you faster than you can fly, throws you on at its end, an
     const long = ride(string, 99), short = ride(string, 0.3);
     assert.equal(long.of('zip').length, 1, `string ${i} does not take a hook`);
     assert.equal(long.of('crash').length, 0, `string ${i} ends in a wall`);
-    // The last one ends behind the finish line.
-    if (i === course.strings.length - 1) assert.equal(long.run.state, 'finished', 'the last string stops short of the line');
-    else { assert.equal(long.of('fling').length, 1, `string ${i} does not throw you`); assert.equal(long.run.zip, null); }
+    assert.equal(long.of('fling').length, 1, `string ${i} does not throw you`); assert.equal(long.run.zip, null);
     assert.ok(Math.max(...long.pace) > 85, `string ${i} pulls at ${Math.max(...long.pace).toFixed(0)} m/s`);
     assert.equal(short.of('fling').length, 0, 'a short pull is worth as much as a ride');
   }
@@ -132,7 +134,7 @@ test('good bots ride the strings, and a race is over sooner for it', () => {
     const run = new Racer(level, { slot: seed % 8 }), pilot = new Pilot(run, { skill, seed: seed * 97 + 5 }); let rides = 0;
     if (bare) run.rules = { ...run.rules, skips: (l) => hung(l) };
     run.begin();
-    while (run.time < 110 && run.state !== 'finished') { run.step(STEP, pilot.step(STEP)); for (const e of run.drain()) rides += e.type === 'zip' ? 1 : 0; }
+    while (run.time < 200 && run.state !== 'finished') { run.step(STEP, pilot.step(STEP)); for (const e of run.drain()) rides += e.type === 'zip' ? 1 : 0; }
     return { rides, time: run.time };
   };
   const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length, seeds = [0, 1, 2, 3], best = seeds.map((i) => flown(1, i)), without = seeds.map((i) => flown(1, i, true));
@@ -145,7 +147,7 @@ test('everybody gets home, whatever their skill', () => {
   for (const skill of [1, 0.7, 0.4, 0.1]) for (let i = 0; i < 4; i++) {
     const run = new Racer(level, { slot: i }), pilot = new Pilot(run, { skill, seed: i * 31 + 7 });
     run.begin();
-    while (run.time < 110 && run.state !== 'finished') run.step(STEP, pilot.step(STEP));
+    while (run.time < 200 && run.state !== 'finished') run.step(STEP, pilot.step(STEP));
     assert.equal(run.state, 'finished', `skill ${skill}, seed ${i} is stuck at ${run.s.toFixed(0)}`);
     assert.ok(run.time < PACE.bronze, `skill ${skill} takes ${run.time.toFixed(0)} s`);
   }
@@ -153,15 +155,60 @@ test('everybody gets home, whatever their skill', () => {
 
 // ---- things that throw you ----
 
-test('the drum, the toaster and the strings of the piano throw you into open air', () => {
-  assert.deepEqual([...new Set(level.pads.map((p) => p.kind))].sort(), ['drum', 'strings', 'toaster']);
-  for (const pad of level.pads) for (const y of pad.kind === 'toaster' ? [10, 24, 40] : [6, 12]) assert.equal(solids.nearest(pad.position.clone().setY(pad.position.y + y), 4), Infinity, `the ${pad.kind} at ${pad.s.toFixed(0)} is walled in ${y} m up`);
+test('everything that throws you does so into open air', () => {
+  assert.deepEqual([...new Set(level.pads.map((p) => p.kind))].sort(), ['bell', 'bubble', 'drum', 'seed', 'sprinkler', 'stool', 'strings', 'toaster']);
+  for (const pad of level.pads) for (const y of { toaster: [10, 24, 40], sprinkler: [10, 30, 50], bubble: [0], seed: [0], bell: [0, -6] }[pad.kind] ?? [6, 12]) assert.equal(solids.nearest(pad.position.clone().setY(pad.position.y + y), 4), Infinity, `the ${pad.kind} at ${pad.s.toFixed(0)} is walled in ${y} m up`);
   const { beat } = level.pads.find((p) => p.kind === 'toaster');
   let on = 0;
   for (let t = 0; t < 60; t += 0.1) on += onBeat(beat, t);
   assert.ok(on > 120 && on < 420, `the toaster is up ${on / 10} of 60 s`);
   const notes = level.pads.filter((p) => p.kind === 'strings');
   notes.forEach((p, i) => { assert.equal(p.note, i); if (i) assert.ok(p.s > notes[i - 1].s, 'the piano plays backwards'); });
+});
+
+// ---- the garden ----
+
+test('the wind down the stairs and to the pond takes everybody who lets go, whatever their skill', () => {
+  for (const { from, to } of course.currents) for (const skill of [1, 0.4, 0.1]) for (let seed = 0; seed < 3; seed++) {
+    const run = new Racer(level, { slot: seed }), pilot = new Pilot(run, { skill, seed: seed * 53 + 11 }); let hits = 0, inside = 0;
+    run.begin();
+    while (run.time < 200 && run.s < to + 20) { run.step(STEP, pilot.step(STEP)); const on = run.s > from && run.s < to; inside += on ? STEP : 0; for (const e of run.drain()) hits += on && (e.type === 'crash' || e.type === 'die') ? 1 : 0; }
+    assert.equal(hits, 0, `skill ${skill} bumps into something between ${from.toFixed(0)} and ${to.toFixed(0)}`);
+    assert.ok(inside > 3 && inside < 14, `skill ${skill} is ${inside.toFixed(1)} s in the wind from ${from.toFixed(0)}`);
+  }
+});
+
+test('you skip over the pond like a flat stone, lower every time, and never crash on it', () => {
+  const run = new Racer(level, { solo: true }), s = track.project(new Vector3(-1340, WATER, -4552), 7500, 400, 400), heard = [], tops = [];
+  run.state = 'running'; run.time = 90; run.s = s;
+  run.flight.reset(track.at(s).clone().setY(WATER + 14), track.tangent(s, new Vector3()).setY(0).normalize().multiplyScalar(62).setY(-34));
+  let up = false;
+  for (let i = 0; i < 3 / STEP; i++) { run.step(STEP, idle()); heard.push(...run.drain()); const rising = run.flight.velocity.y > 0; if (up && !rising) tops.push(run.flight.position.y - WATER); up = rising; if (depthAt(run.flight.position.x, run.flight.position.z) < 8) break; }
+  const skips = heard.filter((e) => e.type === 'pad' && e.pad.kind === 'pond');
+  assert.ok(skips.length >= 2, `${skips.length} skips`);
+  assert.deepEqual(skips.map((e) => e.pad.note), skips.map((_, i) => i));
+  assert.equal(heard.filter((e) => e.type === 'crash').length, 0, 'the water is as hard as stone');
+  tops.forEach((y, i) => { assert.ok(y > 1.5 && y < 20, `a skip ${y.toFixed(1)} m high`); if (i) assert.ok(y < tops[i - 1] + 0.1, 'the skips get higher'); });
+  // Slow, or straight down beside the water, it is just ground.
+  assert.ok(depthAt(-884, -2430) < 0 && depthAt(-1340, -4552) > 20);
+});
+
+test('birds keep clear of you, of the trunks and of the ground', () => {
+  const wings = new Wings(level), run = new Racer(level, { solo: true }), pilot = new Pilot(run, { skill: 1, seed: 3 }), eye = new PerspectiveCamera(70, 16 / 9, 0.1, 6000), p = new Vector3(), way = new Vector3();
+  wings.setQuality(resolveQuality({ quality: 'high' })); run.begin(); let seen = 0;
+  for (let i = 0; run.time < 200 && run.state !== 'finished'; i++) {
+    run.step(STEP, pilot.step(STEP)); run.drain();
+    if (i % 4 || run.s < 2900) continue;
+    track.tangent(run.s, way); eye.position.copy(run.flight.position).addScaledVector(way, -9); eye.lookAt(run.flight.position); eye.updateMatrixWorld(); wings.update(run.time, STEP * 4, run, eye);
+    for (const { data: [{ array }], geometry } of Object.values(wings.flights)) for (let k = 0; k < geometry.instanceCount * 4; k += 4) {
+      p.fromArray(array, k); seen++;
+      assert.ok(Number.isFinite(p.x + p.y + p.z), 'a bird is nowhere');
+      assert.ok(p.distanceTo(run.flight.position) > 14, `a bird is in your face at ${run.s.toFixed(0)}`);
+      for (const t of [OAK, WILLOW]) assert.ok(Math.hypot(p.x - t.x, p.z - t.z) > t.girth, 'a bird flies through a tree');
+      if (i % 40 === 0) assert.ok(p.y > Math.max(WATER, landAt(p.x, p.z)), `a bird is under the ground at ${p.toArray().map(Math.round)}`);
+    }
+  }
+  assert.ok(seen > 5000, `only ${seen} birds were ever drawn`);
 });
 
 // ---- what it costs ----

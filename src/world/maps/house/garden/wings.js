@@ -53,9 +53,9 @@ function circuit(way) {
 // through that. A swallow glides instead.
 function burst(b, k, hard = 1) {
   if (b.kind === SWALLOW) { const on = smoothstep(0.0, 0.08, k) * smoothstep(0.44, 0.34, k); b.strong = 0.86 * on * hard; b.shut = 0.12 + 0.16 * (1 - on); b.rise = 0.10 + 0.05 * on; b.fan = 0.10; return; }
-  const shut = smoothstep(0.60, 0.68, k) * smoothstep(1.0, 0.94, k); b.strong = 0.98 * (1 - shut) * hard; b.shut = shut; b.rise = 0.12 * (1 - shut); b.fan = 0.12;
+  const shut = smoothstep(0.73, 0.79, k) * smoothstep(1.0, 0.95, k); b.strong = 0.98 * (1 - shut) * hard; b.shut = shut; b.rise = 0.12 * (1 - shut); b.fan = 0.12;
 }
-const heave = (kind, k) => (kind === SWALLOW ? 1.2 * Math.sin(TAU * k) : 3.6 * Math.cos(TAU * (k - 0.62)));
+const heave = (kind, k) => (kind === SWALLOW ? 1.2 * Math.sin(TAU * k) : 3.2 * Math.cos(TAU * (k - 0.72)));
 
 // Turns a bird the way it is going and lets it lean into the bend. `b.place(h, out)` says where it is `h` seconds from now.
 const LOOK = 0.07;

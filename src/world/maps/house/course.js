@@ -44,25 +44,25 @@ export default {
   lanterns: [
     // The last one hangs low and points down the well.
     ...beat(62, S.star - 40, 69.4).map((l, i, all) => (i === all.length - 1 ? { ...l, u: 7 } : l)),
-    ...beat(S.hall + 52, S.turn - 14, (S.turn - S.hall - 74) / 5, { start: 'right', r: 6, u: 13 }),
+    ...beat(S.hall + 52, S.turn - 14, (S.turn - S.hall - 66) / 4, { start: 'right', r: 6, u: 13 }),
     ...beat(S.turn + 46, S.arch + 10, 64, { start: 'left', r: 6, u: 14 }),
     ...beat(S.arch + 70, S.piano - 10, 60, { start: 'right', r: 5, u: 14 }),
     ...beat(S.piano + 50, S.oak - 66, 66, { start: 'left', r: 6, u: 12 }),
     // Round the oak: the first half on one rope, then up into the crown hand over hand.
     { s: S.oak, to: S.half, swing: { center: [OAK.x, 101, OAK.z], turn: 1, radius: OAK.orbit, end: OAK.orbit, speed: 84, fast: 90, body: OAK.girth } },
     ...beat(S.half + 62, S.crown + 10, 62, { start: 'left', inward: true, r: 8, u: 15 }),
-    ...beat(S.crown + 76, S.hut - 40, 64, { start: 'right', r: 6, u: 12 }), { s: S.hut + 52, side: 'right', r: 5, u: 12 }, { s: strings[3].s + 4, side: 'left', r: 7, u: 11 },
+    ...beat(S.crown + 76, S.hut - 40, 64, { start: 'left', r: 6, u: 12 }), { s: S.hut + 52, side: 'left', r: 5, u: 12 }, { s: strings[3].s + 4, side: 'right', r: 7, u: 11 },
     // Low over the pond, so that there is time to skim it.
-    ...beat(S.water + 60, S.bridge - 40, 74, { start: 'right', r: 7, u: 13 }), ...beat(S.bridge + 40, L - 20, 66, { start: 'left', r: 7, u: 13 }),
+    ...beat(S.water + 60, S.bridge - 40, 74, { start: 'left', r: 7, u: 14 }), ...beat(S.bridge + 40, L - 20, 66, { start: 'left', r: 7, u: 13 }),
     ...hung,
   ].sort((a, b) => a.s - b.s),
   strings,
   // Where a string runs beside the line there is a second ring on it.
   gates: [
-    { s: 225 }, { s: 432, r: -8, u: -3, radius: 18 }, { s: S.stairs - 14, u: -5, radius: 20 }, { s: S.star + 34, radius: 21 }, { s: S.hall - 4, radius: 18 }, { s: S.hall + 215 }, { s: S.kitchen + 6, radius: 18 },
+    { s: 225 }, { s: 432, r: -8, u: -3, radius: 18 }, { s: S.stairs - 14, u: -5, radius: 20 }, { s: S.star + 34, u: 15, radius: 21 }, { s: S.hall - 4, radius: 18 }, { s: S.hall + 215 }, { s: S.kitchen + 6, radius: 18 },
     { s: S.kitchen + 210, also: [{ r: -35, u: -2, radius: 14 }] }, { s: S.arch - 4, radius: 18 }, { s: S.arch + 190, r: 8, u: -8, radius: 16 }, { s: S.piano - 40, radius: 16 }, { s: S.tail + 14, r: 3, u: 2, radius: 16 },
-    { s: S.door + 4, radius: 18, also: [{ r: 46, u: 32, radius: 15 }] }, { s: S.grass + 20, radius: 19 }, { s: S.grass + 420, radius: 18 }, { s: S.log - 16, radius: 19 }, { s: S.root + 40, radius: 19 },
-    { s: S.oak - 26, radius: 19 }, { s: S.half + 26, radius: 20 }, { s: S.half + 390, radius: 19 }, { s: S.crown + 20, radius: 19 }, { s: S.hut - 44, radius: 18 }, { s: S.drop + 26, radius: 22, also: [{ r: 36, u: 28, radius: 17 }] }, { s: S.water + 20, radius: 21, also: [{ r: 29, u: 22, radius: 17 }] },
+    { s: S.door + 4, radius: 18, also: [{ r: 35, u: 23, radius: 15 }] }, { s: S.grass + 20, radius: 19 }, { s: S.grass + 420, radius: 18 }, { s: S.log - 16, radius: 19 }, { s: S.root + 40, radius: 19 },
+    { s: S.oak - 26, radius: 19 }, { s: S.half + 26, radius: 20 }, { s: S.half + 390, radius: 19 }, { s: S.crown + 20, radius: 19 }, { s: S.hut - 44, radius: 18 }, { s: S.drop + 26, r: -14, u: -13, radius: 22, also: [{ r: 12, u: 27, radius: 17 }] }, { s: S.water + 20, radius: 21, also: [{ r: 29, u: 22, radius: 17 }] },
     { s: S.water + 270, radius: 17 }, { s: S.bridge - 6, radius: 18 }, { s: S.border - 10, radius: 18 }, { s: S.border + 300, radius: 18 }, { s: -14, finish: true, radius: 21 },
   ],
   currents: [{ from: S.star + 6, to: S.hall + 14, radius: 90, show: 30, faint: 0.22, speed: 88, drawn: true, hold: 2.2, carry: true },

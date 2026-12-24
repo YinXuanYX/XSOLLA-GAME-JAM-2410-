@@ -1,3 +1,4 @@
+import { CatmullRomCurve3 } from 'three';
 import { rng } from '../../../../core/noise.js';
 import { M, TAU, V, pose, rect } from '../kit.js';
 import { cup, plate, teapot } from '../kitchen.js';
@@ -15,15 +16,15 @@ const sag = (a, b, deep, n = 14) => Array.from({ length: n + 1 }, (_, i) => { co
 // ---- the hollow log ----
 
 export function log(k) {
-  const [x0, z0] = LOG.from, [x1, z1] = LOG.to, long = Math.hypot(x1 - x0, z1 - z0), yaw = Math.atan2(-(x1 - x0), -(z1 - z0)), n = 34, S = 14;
+  const [x0, z0] = LOG.from, [x1, z1] = LOG.to, long = Math.hypot(x1 - x0, z1 - z0), yaw = Math.atan2(-(x1 - x0), -(z1 - z0)), n = 72, S = 14;
   // Along -z from its near end. The rim is torn, and the inside is worn smooth in long flutes.
-  const ring = (r, t, end, deep) => Array.from({ length: n }, (_, i) => { const a = (i / n) * TAU, torn = end * (4 * Math.sin(a * 3 + end * 2) + 2.4 * Math.sin(a * 7 + 1)), q = r * (1 + deep * (0.05 * Math.sin(a * 9 + t * 5) + 0.035 * Math.sin(a * 4 - t * 7 + 2)) + 0.05 * Math.sin(t * 6 + a)); return [Math.cos(a) * q, Math.sin(a) * q * 0.96, -t * long + torn]; });
+  const ring = (r, t, end, deep) => Array.from({ length: n }, (_, i) => { const a = (i / n) * TAU, torn = end * (3.4 * Math.sin(a * 3 + end * 2) + 2.2 * Math.sin(a * 7 + 1) + 1.1 * Math.sin(a * 17) + 0.7 * Math.sin(a * 29 + 2)), q = r * (1 + deep * (0.040 * Math.sin(a * 9 + t * 5) + 0.030 * Math.sin(a * 4 - t * 7 + 2) + 0.012 * Math.sin(a * 23 + t * 3)) + 0.04 * Math.sin(t * 6 + a)); return [Math.cos(a) * q, Math.sin(a) * q * 0.96, -t * long + torn]; });
   k.at(x0, LOG.y, z0, yaw, () => {
     const rows = (r, deep) => Array.from({ length: S + 1 }, (_, j) => { const t = j / S; return ring(r, t, j === 0 ? 1 : j === S ? -1 : 0, deep); });
     k.ghost(() => k.skin(rows(LOG.r, 1).map((r) => [...r].reverse()), { crease: 9 }));
     k.firm(() => { k.use(M.WOOD, { tint: [0.40, 0.25, 0.13], gloss: 0.05, density: 4 }); k.skin(rows(LOG.hole, 1), { crease: 9 }); });
     // The broken ends, with the rings of its years.
-    for (const [t, end] of [[0, 1], [1, -1]]) { k.use(M.WOOD, { tint: [0.56, 0.40, 0.23], gloss: 0.05, density: 4 }); const a = ring(LOG.r, t, end, 1), b = ring(LOG.hole, t, end, 1); k.skin(end > 0 ? [b, a] : [a, b], { crease: 9 }); }
+    for (const [t, end] of [[0, 1], [1, -1]]) for (const [r0, r1, tint] of [[LOG.hole, LOG.hole + 3.4, [0.34, 0.22, 0.12]], [LOG.hole + 3.4, LOG.r - 3.6, [0.58, 0.42, 0.25]]]) { k.use(M.WOOD, { tint, gloss: 0.05, density: 4 }); const a = ring(r1, t, end, 1), b = ring(r0, t, end, 1), out = end > 0 ? [b, a] : [a, b]; k.skin(out, { crease: 9, uv: (i, j) => [(j === (end > 0 ? 0 : 1) ? r0 : r1) * 2.4, (i / n) * TAU * 40] }); }
   });
 }
 
@@ -107,19 +108,16 @@ export function stools(k) { [...STOOLS, ...RING].forEach(([x, z, high, r], i) =>
 
 // ---- the border ----
 
-// A tall bellflower that leans over the way with one great bell on it, and smaller ones up its stem.
+// Tall bellflowers that lean over the way. bells.js hangs a great bell from the tip of each and small ones along it.
 // `mouth` is where you pass under it.
 export const mouth = (i) => { const [x, z, side] = BELLS[i]; return [x, landAt(x, z) + 58 + (i % 2) * 3, z, side]; };
 export function bells(k) {
   BELLS.forEach(([x, z, side], i) => {
-    const y = landAt(x, z), top = mouth(i)[1] + 17, foot = side * 44, tint = [[0.26, 0.16, 0.62], [0.50, 0.20, 0.58], [0.20, 0.28, 0.70]][i % 3];
-    const bell = (r, lit) => { k.use(M.PAPER, { tint, gloss: 0.12, density: 3 }); const n = 30, ring = (q, h, wave) => Array.from({ length: n }, (_, j) => { const a = (j / n) * TAU, f = 1 + wave * Math.cos(a * 5); return [Math.cos(a) * q * f, h - wave * r * 0.7 * Math.cos(a * 5), Math.sin(a) * q * f]; }); const rows = [ring(r * 1.34, -r * 0.92, 0.16), ring(r * 1.02, -r * 0.74, 0.08), ring(r * 0.86, -r * 0.40, 0.02), ring(r * 0.80, -r * 0.1, 0), ring(r * 0.78, r * 0.42, 0), ring(r * 0.58, r * 0.82, 0), ring(r * 0.12, r * 1.02, 0)]; k.skin(rows, { crease: 9 }); k.skin(rows.map((q) => q.map((p) => [p[0] * 0.97, p[1], p[2] * 0.97])), { crease: 9, inward: true }); if (lit) { k.use(M.PAPER, { tint: [0.90, 0.78, 0.32], density: 3 }); k.tube([[0, r * 0.6, 0], [0, -r * 0.7, 0]], r * 0.07, 6); k.ball(0, -r * 0.75, 0, r * 0.14, 8); } };
+    const y = landAt(x, z), top = mouth(i)[1] + 17, foot = side * 44;
     k.at(x, 0, z, 0, () => {
       k.use(M.LEAF, { tint: [0.13, 0.27, 0.07], density: 4 });
-      const stem = [[0, y - 3, foot], [0, y + 40, foot * 1.02], [0, y + 78, foot * 0.92], [0, top + 24, foot * 0.6], [0, top + 30, foot * 0.26], [0, top + 18, 0], [0, top + 8, 0]]; k.tube(stem, (t) => 2.1 - 1.2 * t, 8);
-      // Loose, so that you fly through and it rings.
-      k.at(0, top, 0, 0, () => bell(8.5, true));
-      k.trim(() => { for (let j = 0; j < 6; j++) { const t = 0.30 + j * 0.10, a = j * 2.4, py = y + (top + 20 - y) * t; k.within(pose(Math.sin(a) * 6, py, foot * (1.02 - 0.1 * t) + Math.cos(a) * 6, a, 0.5, 0), () => bell(4.6 - j * 0.3, false)); } for (let j = 0; j < 9; j++) { const a = j * 2.4, l = 26 - j * 1.4; k.use(M.LEAF, { tint: [0.14, 0.29, 0.08], density: 4 }); const c = Math.cos(a), s = Math.sin(a), py = y + 2 + j * 6; k.patch(Array.from({ length: 6 }, (_, q) => { const t = q / 5, wd = 5 * Math.sin(Math.PI * Math.min(1, t * 0.92 + 0.08)) ** 0.8; return [-1, 0, 1].map((o) => [c * l * t - s * o * wd, py + 12 * t - 15 * t * t + Math.abs(o) * 0.8, foot + s * l * t + c * o * wd]); }), { twoSided: true }); } });
+      const stem = [[0, y - 3, foot], [0, y + 40, foot * 1.02], [0, y + 78, foot * 0.92], [0, top + 23, foot * 0.62], [0, top + 30, foot * 0.28], [0, top + 23, foot * 0.05], [0, top + 8.4, 0]]; k.tube(new CatmullRomCurve3(stem.map((p) => V(...p)), false, 'centripetal').getPoints(26).map((p) => p.toArray()), (t) => 2.1 - 1.4 * t, 8);
+      k.trim(() => { for (let j = 0; j < 9; j++) { const a = j * 2.4, l = 26 - j * 1.4; k.use(M.LEAF, { tint: [0.14, 0.29, 0.08], density: 4 }); const c = Math.cos(a), s = Math.sin(a), py = y + 2 + j * 6; k.patch(Array.from({ length: 6 }, (_, q) => { const t = q / 5, wd = 5 * Math.sin(Math.PI * Math.min(1, t * 0.92 + 0.08)) ** 0.8; return [-1, 0, 1].map((o) => [c * l * t - s * o * wd, py + 12 * t - 15 * t * t + Math.abs(o) * 0.8, foot + s * l * t + c * o * wd]); }), { twoSided: true }); } });
     });
   });
 }
@@ -137,7 +135,7 @@ export function sprinkler(k) {
 export function picnic(k) {
   const y = landAt(PICNIC.x, PICNIC.z) + 0.6, r = rng(77);
   k.at(PICNIC.x, y, PICNIC.z, PICNIC.yaw, () => {
-    k.firm(() => { k.use(M.CLOTH, { tint: [1, 1, 1], size: 1, density: 6 }); const n = 22; k.patch(Array.from({ length: n + 1 }, (_, j) => Array.from({ length: n + 1 }, (_, i) => { const u = i / n - 0.5, v = 0.5 - j / n, edge = Math.max(Math.abs(u), Math.abs(v)); return [u * 290, 1.2 * Math.sin(u * 13 + v * 5) * Math.sin(v * 11) + (edge > 0.47 ? -1.4 : 0) + 1.4, v * 230]; }))); });
+    k.firm(() => { k.use(M.CLOTH, { tint: [1, 1, 1], size: 1, density: 6 }); const n = 22; k.patch(Array.from({ length: n + 1 }, (_, j) => Array.from({ length: n + 1 }, (_, i) => { const u = i / n - 0.5, v = 0.5 - j / n, edge = Math.max(Math.abs(u), Math.abs(v)); return [u * PICNIC.wide, 1.2 * Math.sin(u * 13 + v * 5) * Math.sin(v * 11) + (edge > 0.47 ? -1.4 : 0) + 1.4, v * PICNIC.deep]; }))); });
     // A hamper with its lid open.
     k.at(92, 2, -62, -0.4, () => k.firm(() => { const w = 74, d = 48, h = 36; for (let j = 0; j < 9; j++) for (const [s, a] of [[1, 0], [-1, 0], [1, 1], [-1, 1]]) { wood(k, [0.54 - 0.08 * (j % 2), 0.36 - 0.06 * (j % 2), 0.18], 0.25, j * 0.1); if (a) k.box((s * w) / 2, j * 4, 0, 2.6 + (j % 2), 3.7, d, { bevel: 0.9 }); else k.box(0, j * 4, (s * d) / 2, w, 3.7, 2.6 + (j % 2), { bevel: 0.9 }); } wood(k, WARM); k.box(0, 0, 0, w, 1.4, d); k.within(pose(0, h + 1, -d / 2, 0, -1.9, 0), () => { wood(k, [0.52, 0.34, 0.17], 0.25); k.box(0, 0, d / 2, w + 3, 3, d + 2, { bevel: 1 }); }); k.use(M.CLOTH, { tint: IVORY }); k.cushion(-8, 14, 2, 56, 24, 36, 0.6); }));
     k.at(-58, 2.4, 30, 0.2, () => plate(k, 19)); k.at(34, 2.4, 62, 0, () => plate(k, 17)); k.at(-24, 2, -40, 0.7, () => k.firm(() => teapot(k, 13, [0.10, 0.30, 0.34]))); k.at(6, 2, -14, 0, () => cup(k, 7, 9)); k.at(-86, 2, -20, 1.9, () => cup(k, 7, 9));

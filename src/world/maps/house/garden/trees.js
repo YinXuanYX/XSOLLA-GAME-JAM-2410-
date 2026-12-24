@@ -98,7 +98,7 @@ function oak() {
     limbs.push({ points, radii, level: 1, root: true });
   }
   // One limb came down long ago. It lies by the way, hollow, with its bark still on.
-  const [ax, az] = LOG.from, [bx, bz] = LOG.to; limbs.push({ points: Array.from({ length: 9 }, (_, i) => { const t = 0.012 + (i / 8) * 0.976; return V(ax + (bx - ax) * t, LOG.y, az + (bz - az) * t); }), radii: [44, 46, 45, 46, 47, 45, 46, 46, 44], level: 1, root: true });
+  const [ax, az] = LOG.from, [bx, bz] = LOG.to; limbs.push({ points: Array.from({ length: 9 }, (_, i) => { const t = -0.014 + (i / 8) * 1.028; return V(ax + (bx - ax) * t, LOG.y, az + (bz - az) * t); }), radii: [44, 46, 45, 46, 47, 45, 46, 46, 44], level: 1, root: true });
   return { kind: 'oak', limbs: [...limbs, ...twigs], leaves };
 }
 
@@ -107,17 +107,20 @@ function willow() {
   const trunk = limb(r, { from: V(x, base, z), dir: V(0.16, 1, 0.10), long: 330, r0: WILLOW.girth * 1.35, r1: WILLOW.girth * 0.72, level: 0, step: 40, stray: 0.10, lift: 0.1 }); trunk.radii[0] *= 1.3;
   limbs.push(trunk);
   const top = trunk.points.at(-1), low = trunk.points.at(-3);
-  for (let i = 0; i < 13; i++) {
-    const deg = i * 137.5 + r.range(-12, 12), high = i % 3 === 0, l = limb(r, { from: (i % 2 ? top : low).clone(), dir: heading(deg, high ? 66 : 44), long: r.range(290, 400), r0: high ? 20 : 25, r1: 2.6, level: 1, step: 32, stray: 0.20, lift: -0.16, keep: 40 });
+  // Low limbs reach far out, high ones stand up in the middle, so that the crown is a dome.
+  for (let i = 0; i < 16; i++) {
+    const deg = i * 137.5 + r.range(-12, 12), high = i % 3 === 0, l = limb(r, { from: (i % 2 ? top : low).clone(), dir: heading(deg, high ? 80 : 44), long: high ? r.range(330, 430) : r.range(280, 380), r0: high ? 21 : 25, r1: 2.6, level: 1, step: 32, stray: 0.20, lift: high ? -0.075 : -0.16, keep: 40 });
     limbs.push(l);
     const kids = sprout(r, l, { count: 7, from: 0.3, share: 0.42, thin: 0.5, level: 2, step: 22, stray: 0.28, lift: -0.16, keep: 26, least: 1.4 }); limbs.push(...kids);
     // Strands hang from everything, to just over the water or the grass. A few hang right in the way: you part them.
     const p = V(0, 0, 0);
-    for (const k of [l, ...kids]) for (let j = 0; j < 9; j++) {
-      along(k, 0.2 + 0.8 * r(), p); const floor = Math.max(WATER, landAt(p.x, p.z)) + r.range(6, 80), long = Math.min(p.y - floor, r.range(150, 430));
+    for (const k of [l, ...kids]) for (let j = 0; j < 17; j++) {
+      // Two in five are long and make the curtain. The others are short and lie over the crown like hair, so that it is closed on top.
+      const short = j % 5 > 1; along(k, short ? 0.04 + 0.96 * r() : 0.2 + 0.8 * r(), p); const floor = Math.max(WATER, landAt(p.x, p.z)) + r.range(6, 80), long = Math.min(p.y - floor, short ? r.range(80, 190) : r.range(170, 430));
       if (long < 60) continue;
-      const mid = V(p.x, Math.max(p.y - long, Math.min(p.y, -10)), p.z); if (clearance(mid, 15) < 13 && r() < 0.8) continue;
-      strands.push({ x: p.x + r.range(-9, 9), y: p.y + 4, z: p.z + r.range(-9, 9), long, wide: r.range(17, 30), turn: r() * TAU, tone: r(), sway: r() });
+      // Each leaves its twig outwards, a little to one side, and only then hangs down.
+      const turn = Math.atan2(p.z - z, p.x - x) + r.range(-0.9, 0.9) * (short ? 1.6 : 1), out_ = r.range(12, 34) * (short ? 1.35 : 1), mid = V(p.x + Math.cos(turn) * out_, Math.max(p.y - long, Math.min(p.y, -10)), p.z + Math.sin(turn) * out_); if (clearance(mid, 17) < 15 && r() < 0.85) continue;
+      strands.push({ x: p.x + r.range(-7, 7), y: p.y + 3, z: p.z + r.range(-7, 7), long, wide: short ? r.range(24, 38) : r.range(17, 30), turn, tone: r(), out: out_ });
     }
   }
   return { kind: 'willow', limbs, leaves, strands };
