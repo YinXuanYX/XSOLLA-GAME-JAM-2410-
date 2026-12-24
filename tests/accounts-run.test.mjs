@@ -82,7 +82,7 @@ test('the stand-in for Google is out of reach of the race server', () => {
     if (seen.has(file)) continue;
     seen.add(file);
     const text = readFileSync(file, 'utf8');
-    for (const [, path] of text.matchAll(/(?:from|import)\s*\(?\s*['"`](\.[^'"`]+)['"`]/g)) if (path.endsWith('.js')) files.push(resolve(file, '..', path));
+    for (const [, path] of text.matchAll(/(?:from|import|new URL)\s*\(?\s*['"`](\.[^'"`]+)['"`]/g)) if (path.endsWith('.js')) files.push(resolve(file, '..', path));
   }
   assert.ok(['accounts.js', 'store.js', 'google.js', 'referee.js'].every((name) => seen.has(resolve(ROOT, 'server', name))), 'the search finds what is in use');
   assert.ok(![...seen].some((file) => /pretend/i.test(file)));

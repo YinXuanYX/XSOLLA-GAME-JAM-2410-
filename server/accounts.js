@@ -6,9 +6,9 @@ import { SEEDS } from '../src/world/chase/plan.js';
 import { MODES } from '../src/net/ranked.js';
 import { COURSE_LIST } from '../src/world/courses.js';
 import { addressOf } from './attach.js';
+import { Checker } from './Checker.js';
 import { Refused } from './google.js';
 import { Rates, SESSION_MS } from './limits.js';
-import { judge, levelOf } from './referee.js';
 
 const API = '/api/';
 const HOUR = 3600000;
@@ -78,12 +78,11 @@ const ROUTES = [
     DELETE: { run: ({ store }, { player }) => { store.erase(player.id); return { status: 204, session: null }; } },
   } },
   { path: /^runs$/, on: {
-    POST: { rate: 'runs', run: async ({ store, log }, { player, body, still }) => {
+    POST: { rate: 'runs', run: async ({ store, checker, log }, { player, body, still }) => {
       const course = isObject(body) && courses.get(body.course), flight = course && flightIn(body, course);
       if (!flight) throw new No('bad');
-      const level = await levelOf(course.id, flight.seed);
+      const why = await checker.check(course.id, flight);
       still();
-      const why = judge(level, flight);
       if (why) log(`api: a flight on ${course.name} was refused, ${why}`);
       const kept = why ? null : store.submit(player.id, course, flight);
       if (!kept) throw new No('flight');
@@ -152,9 +151,9 @@ export class Accounts {
   #tending;
   #grumbled = null;
 
-  constructor({ store, google = null, origin = null, clean = cleanSettings, limits = {}, log = console.log }) {
+  constructor({ store, google = null, origin = null, clean = cleanSettings, limits = {}, log = console.log, checker = new Checker() }) {
     const all = { ...LIMITS, ...limits };
-    Object.assign(this, { store, google, clean, limits: all, log });
+    Object.assign(this, { store, google, clean, limits: all, log, checker });
     this.originOf = typeof origin === 'function' ? origin : () => origin;
     this.#rates = Object.fromEntries(['calls', 'doors', 'player', 'runs'].map((name) => [name, new Rates(all[name])]));
     this.#tend();
@@ -191,7 +190,7 @@ export class Accounts {
       this.#pace('calls', addressOf(req));
       if (!rule) throw new No('nothing', route && { status: 405, headers: { allow: Object.keys(route.on).join(', ') } });
       await this.#guard(req, rule, call);
-      answer = await rule.run({ store: this.store, google: this.google, signIn: Boolean(this.google && origin), clean: this.clean, log: this.log }, call);
+      answer = await rule.run({ store: this.store, checker: this.checker, google: this.google, signIn: Boolean(this.google && origin), clean: this.clean, log: this.log }, call);
     } catch (error) {
       if (req.destroyed && !req.complete) return;   // they hung up
       const no = error instanceof No ? error : new No('oops');
@@ -252,6 +251,7 @@ export class Accounts {
 
   close() {
     clearInterval(this.#tending);
+    this.checker.close();
     this.store.close();
   }
 }

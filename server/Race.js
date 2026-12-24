@@ -10,6 +10,7 @@ const DT = FLIGHT.STEP;
 const MAX_STEPS = 240;           // after a stall the bots catch up over a few ticks
 const THINK_EVERY = 30;          // steps
 const TOP_SPEED = 110, SLOP = 60; // the cap is 98 m/s, a launch can pass it for a moment, a gate can be missed wide
+const BRAKE = 160;               // m/s lost a second above the cap, as in Flight.step
 const EARLY = 0.35, LATE = 2.5;  // seconds a clock may be ahead, a message may be behind
 export const AWAY = 20;          // seconds a dropped player's seat is kept
 const AFK = 10;                  // seconds without progress after which bots stop waiting for a person
@@ -35,7 +36,7 @@ export class Race {
     this.length = level.track.length;
     this.least = quickest(level);
     this.entries = new Map(racers.map(({ id, slot, character, team = null }) => [id, {
-      id, team, here: true, out: false, time: null, gates: 0, gateAt: 0, gap: false, backAt: -Infinity,
+      id, team, here: true, out: false, time: null, gates: 0, gateAt: 0, told: 0, gap: false, home: null, backAt: -Infinity,
       item: null, taken: new Set(), snap: null, trail: [], s: 0, best: 0, movedAt: 0, hitAt: -Infinity, hits: new Set(), landed: 0, halfway: null,
       body: { id, team, position: level.gridAt(slot).clone(), velocity: new Vector3(), s: 0, out: !character },
       slot, character, bot: null,
@@ -146,20 +147,31 @@ export class Race {
     this.emit(this.clash);
   }
 
+  // They are told in order. One that we do not believe is not counted, but the next one still can be.
   gate(id, { index, t }, now) {
     const e = this.#flying(id);
-    if (!e || index < e.gates || index >= this.least.length || (index > e.gates && !e.gap) || !this.#possible(e, index, t, now)) return;
-    this.#pass(e, index, t);
+    if (!e || index < e.gates || index >= this.least.length || (index > e.told && !e.gap)) return;
+    e.told = Math.max(e.told, index + 1);
+    if (this.#possible(e, index, t, now)) this.#pass(e, index, t);
   }
 
   finish(id, { t }, now) {
-    const e = this.#flying(id), last = this.least.length - 1;
-    if (!e || (e.gates < last && !e.gap) || !this.#possible(e, last, t, now)) return;
-    const clock = (now - this.startAt) / 1000, line = this.level.gates[last].s;
-    // Wherever we last saw them short of the line, they still had to fly the rest.
-    const short = e.trail.findLast((p) => p.s < line - WIDE), soonest = short ? short.t + (line - WIDE - short.s) / TOP_SPEED : 0;
-    if (soonest > clock + EARLY) return;
-    this.#arrive(e, clamp(Math.max(t, soonest), clock - (now - e.backAt < RESENT * 1000 ? AWAY : LATE), clock), now);
+    const e = this.#flying(id);
+    if (!e || e.home || (e.told < this.least.length - 1 && !e.gap)) return;
+    e.home = { t, sure: this.#possible(e, this.least.length - 1, t, now) };
+    this.#land(e, now);
+  }
+
+  // Counts a finish as soon as it can be true. For an honest one that is at once, with the time they say. If we were wrong
+  // about their way or their clock they are home by our own clock, but nobody who crossed the line is left hanging behind it.
+  #land(e, now) {
+    const { t, sure } = e.home, last = this.least.length - 1, clock = (now - this.startAt) / 1000, line = this.level.gates[last].s, end = (this.endsAt - this.startAt) / 1000;
+    if (!e.snap || t > end) return;
+    // Wherever we last saw them short of the line, they still had to fly the rest, and the same goes for their last gate.
+    const short = e.trail.findLast((p) => p.s < line - WIDE);
+    const soonest = Math.max(e.gateAt + this.least[last] - (e.gates ? this.least[e.gates - 1] : 0), short ? short.t + (line - WIDE - short.s) / TOP_SPEED : 0);
+    if (soonest > Math.min(clock + EARLY, end)) return;
+    this.#arrive(e, sure ? clamp(Math.max(t, soonest), clock - (now - e.backAt < RESENT * 1000 ? AWAY : LATE), clock) : Math.min(clock, end), now);
   }
 
   // Nobody passes a gate in the future, faster than a straight line at full speed, or without having flown there.
@@ -192,7 +204,7 @@ export class Race {
   // ---- what happens then, the same for people and bots ----
 
   #pass(e, index, t) {
-    e.gates = index + 1;
+    e.gates = e.told = index + 1;
     e.gateAt = t;
     e.gap = false;
     this.emit({ type: 'gate', id: e.id, index, t });
@@ -249,6 +261,7 @@ export class Race {
   // Flies the bots up to `now` in fixed steps. The signal comes at step 0 whatever the caller's rhythm.
   step(now) {
     this.now = now;
+    for (const e of this.list) if (e.home && e.time === null && !e.out) this.#land(e, now);
     for (const e of this.list) if (e.halfway === null && e.s > this.length / 2) e.halfway = 1 + this.list.filter((o) => o !== e && (o.time !== null || o.s > e.s)).length;
     const goal = Math.min(Math.floor((now - this.startAt) / 1000 / DT), this.tick + MAX_STEPS);
     const bots = this.list.filter((e) => e.bot && (e.time === null || this.tick * DT < e.time + GLIDE));
@@ -316,16 +329,25 @@ export class Race {
 
 const _at = new Vector3(), _seen = new Vector3();
 
+// Metres that the wave of a clash can carry somebody further than they could fly in the same time.
+function carried({ recoilSpeed }) {
+  let speed = recoilSpeed + FLIGHT.HARD_CAP, extra = 0;
+  for (; speed > TOP_SPEED; speed -= (BRAKE + speed * FLIGHT.DRAG) * DT) extra += (speed - TOP_SPEED) * DT;
+  return extra;
+}
+
 // The least time in seconds in which each gate can be reached from the grid. A leap in the line takes no time.
 export function quickest(level) {
-  const { track } = level;
-  let from = level.spawn, last = 0, sum = 0;
+  const { track } = level, { clash } = level.course;
+  let from = level.spawn, last = 0, sum = 0, free = clash ? carried(clash) : 0;
   return level.gates.map(({ position, s }) => {
     let way = 0;
     for (const leap of track.leaps) if (leap.s > last && leap.s < s) { way += leap.from.distanceTo(from); from = track.at(leap.s + track.step); }
     way += position.distanceTo(from);
     for (const d of level.dials) if (d.s > last && d.to < s) way = Math.min(way, d.position.distanceTo(from) + position.distanceTo(track.at(d.to)));
-    sum += Math.max(0, way - SLOP) / TOP_SPEED;
+    way = Math.max(0, way - SLOP);
+    if (free && s > clash.trigger) { const gift = Math.min(free, way); free -= gift; way -= gift; }
+    sum += way / TOP_SPEED;
     from = position;
     last = s;
     return sum;

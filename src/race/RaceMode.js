@@ -11,6 +11,7 @@ import { Rivals, colorOf } from './Rivals.js';
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const SEND_MS = 1000 / TICK_HZ;
+const TELL_MS = 2000;       // until we say again that we are home, if the server has not said so by then
 const ROLL_MS = 750;       // how long the item slot spins at least
 const BOLT_MS = 420;       // time a bolt takes to land, enough to raise a ward
 const CATCH_UP = 0.7;      // extra Flow in last place
@@ -208,7 +209,7 @@ export class RaceMode {
       case 'welcome':
         this.id = m.id;
         // A finish sent into a dying socket is lost, so say it again. The server ignores a repeat.
-        if (this.finished && this.stage !== 'podium' && !this.homes.has(this.id)) this.link.send('finish', { t: this.time });
+        if (this.finished && this.stage !== 'podium' && !this.homes.has(this.id)) this.#cross();
         this.leaving = false;
         if (this.room && !m.room) {
           this.#out();
@@ -455,6 +456,7 @@ export class RaceMode {
       while (this.rolls.length && this.rolls[0].at <= performance.now()) this.#land(this.rolls.shift().kind);
       while (this.strikes.length && this.strikes[0].at <= performance.now()) this.#hit(this.strikes.shift());
     }
+    if (this.finished && !this.homes.has(this.id) && this.link.state === 'online' && performance.now() > this.toldAt + TELL_MS) this.#cross();
     if (this.finished && !this.waiting && performance.now() > this.finished + 1900) {
       this.waiting = true;
       state.slow = 1;
@@ -621,7 +623,7 @@ export class RaceMode {
     const { state, audio, effects, chase } = this.game;
     this.finished = performance.now();
     this.time = time;
-    this.link.send('finish', { t: time });
+    this.#cross();
     state.slow = 0.3;
     chase.kick = 1;
     effects.ring(this.racer.flight.position, GOLD, 30, 1);
@@ -629,6 +631,12 @@ export class RaceMode {
     this.live.finished = true;
     this.#rank();
     audio.finish(['author', 'gold', 'silver'][this.live.place - 1] ?? 'bronze');
+  }
+
+  // Tells the server that we crossed the line.
+  #cross() {
+    this.toldAt = performance.now();
+    this.link.send('finish', { t: this.time });
   }
 
   // The server's word on who got home. It also starts the last call.

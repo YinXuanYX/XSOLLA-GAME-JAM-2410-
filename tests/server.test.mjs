@@ -559,17 +559,45 @@ test('nobody can finish too fast, out of order, in the future, or twice', () => 
   t.say(1, 'finish', { t: 2 });
   assert.equal(t.heard(2, 'finish').length, 0, '590 m in two seconds');
   t.pass(8000);
+  const home = (id) => t.heard(1, 'finish').filter((m) => m.id === id);
+  assert.ok(home(1).length === 1 && home(1)[0].t > 3, 'counted once, and only when somebody could have got there');
   t.at(2, 586);
   t.say(2, 'finish', { t: 10 });
   t.say(2, 'gate', { index: 1, t: 10 });
-  assert.equal(t.heard(1, 'finish').length, 0, 'no gate was passed');
+  assert.equal(home(2).length, 0, 'no gate was passed');
   t.say(2, 'gate', { index: 0, t: 3 });
   t.say(2, 'gate', { index: 1, t: 30 });
   assert.equal(t.heard(1, 'gate').filter((m) => m.id === 2).length, 1, 'gate 1 lies in the future');
   t.say(2, 'gate', { index: 1, t: 6 });
   t.say(2, 'finish', { t: 9.5 });
   t.say(2, 'finish', { t: 9 });
-  assert.deepEqual(t.heard(1, 'finish'), [{ type: 'finish', id: 2, t: 9.5, place: 1 }]);
+  assert.deepEqual(home(2), [{ type: 'finish', id: 2, t: 9.5, place: 2 }]);
+});
+
+test('a ring we do not believe does not cost anybody the race', () => {
+  const t = table({ people: [1, 2], bots: 'off' });
+  t.race();
+  t.pass(9000);
+  t.at(1, 200);
+  t.say(1, 'gate', { index: 0, t: 0.4 });           // something threw them there faster than we think anybody can fly
+  assert.equal(t.heard(2, 'gate').length, 0);
+  t.pass(1500);
+  t.at(1, 400);
+  t.pass(1500);
+  t.at(1, 586);
+  t.say(1, 'gate', { index: 1, t: 8 });
+  t.say(1, 'finish', { t: 11.8 });
+  assert.deepEqual([t.heard(2, 'gate').map((m) => m.index), t.heard(2, 'finish').map((m) => [m.id, m.t])], [[1], [[1, 11.8]]]);
+});
+
+test('somebody whose clock is ahead gets home by ours', () => {
+  const t = table({ people: [1, 2], bots: 'off' });
+  t.race();
+  t.pass(12000);
+  t.at(1, 586);
+  for (const [index, at] of [[0, 13], [1, 14]]) t.say(1, 'gate', { index, t: at });
+  t.say(1, 'finish', { t: 14.9 });
+  assert.equal(t.heard(2, 'finish')[0]?.t, 12);
 });
 
 test('a finish claimed long ago is pulled to what the server clock allows', () => {
