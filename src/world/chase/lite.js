@@ -124,6 +124,8 @@ void main() {
   float t = uClock.x, r = length(vQ), a = atan(vQ.y, vQ.x) * 0.15915494, w = texture2D(tDetail, vec2(a * 2.0 + r * 0.2, log(r + 0.05) * 0.35 - t * 0.55)).r, w2 = texture2D(tDetail, vQ * 0.22 + t * vec2(0.05, -0.09)).r;
   float side = smoothstep(-30.0, 30.0, uOff); vec3 lit = mix(uLit[0], uLit[1], side), glow = mix(uGlow[0], uGlow[1], side), dim = mix(vec3(0.075, 0.086, 0.140), lit * 0.10 + glow * 0.34, 0.45);
   vec3 c = mix(dim, lit * 0.62 + glow * 0.12, uLook.y) * (0.55 + 0.45 * w + 0.35 * w2) + glow * uLook.z * 0.4 * w + vec3(0.50, 0.62, 1.25) * uVein.y * 0.22;
+  // The light of the world to come breaks through from ahead.
+  c += (uLit[1] * 0.42 + uGlow[1] * 0.46) * exp(-r * r * 1.6) * smoothstep(-46.0, 6.0, uOff) * (0.55 + 0.6 * w);
   // Ahead of the middle you see it coming, past it you are out at once.
   float k = uOff < 0.0 ? smoothstep(-70.0, -14.0, uOff) : smoothstep(38.0, 6.0, uOff);
   gl_FragColor = vec4(c, clamp(k * (1.15 + 0.5 * (w - 0.5)), 0.0, 0.985) * uShow);

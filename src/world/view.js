@@ -236,7 +236,7 @@ export class LevelView {
     }
     this.mist.mesh.geometry.instanceCount = Math.round(90 * q.particles);
     this.mist.mesh.visible = !q.light && this.level.course.mist !== false;
-    if (this.level.endless) this.mist.uniforms.uAmount.value = MISTY.has(this.level.biomeAt(run.s)) ? Math.max(0, 1 - 4 * Math.abs(this.level.squallAt(run.s))) : 0;
+    if (this.level.endless) this.mist.uniforms.uAmount.value = MISTY.has(this.level.biomeAt(run.s)) ? THREE.MathUtils.clamp((this.level.seamFrom(run.s) - 230) / 150, 0, 1) : 0;
     this.mist.uniforms.tDepth.value = pipeline.linear?.texture;
     this.mist.uniforms.uScreen.value.set(pipeline.w, pipeline.h);
     if (this.level.endless) {

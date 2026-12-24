@@ -303,7 +303,8 @@ export class ChaseScene {
     storm.crackle(dt, s - (storm.seam ?? Infinity));
     storm.uniforms.uFloor.value = here.floor + here.stretch.shift[1];
     this.bolt = storm.update(dt, level.track, run.wall, clamp(run.threat, 0, 1), run.flight.position);
-    this.lite?.update(level.track, s - (storm.seam ?? Infinity), pipeline);
+    this.off = s - (storm.seam ?? Infinity);
+    this.lite?.update(level.track, this.off, pipeline);
     this.camera = camera;
     pipeline.elsewhere = this;
   }
@@ -337,9 +338,11 @@ export class ChaseScene {
 
   // Called by the pipeline for the layers of the place you are in.
   draw(renderer, names) {
-    const { here, eye, lite } = this;
-    if (here) this.#there(() => { for (const name of names) if (here.layers[name].visible) renderer.render(here.layers[name], eye); });
-    if (here && lite && names.includes('fx')) renderer.render(lite.front, this.camera);
+    const { here, eye, lite, camera, storm } = this;
+    // On the way to the middle of a squall there is soon nothing left of the old place, unless you look back.
+    const gone = this.off < 0 && this.off > (lite ? -16 : -100) && camera.getWorldDirection(_d).dot(storm.uniforms.uAlong.value) > 0.3;
+    if (here && !gone) this.#there(() => { for (const name of names) if (here.layers[name].visible) renderer.render(here.layers[name], eye); });
+    if (here && lite && names.includes('fx')) renderer.render(lite.front, camera);
   }
 
   // A bolt out of the front of the storm.

@@ -31,6 +31,9 @@ export class Chase extends Level {
     return into > out ? -Math.max(0, into) : Math.max(0, out);
   }
 
+  // Metres to the middle of the nearest squall.
+  seamFrom(s) { const i = this.legAt(s), { from, to } = this.stretches[i]; return Math.min(i ? s - from : Infinity, i < this.stretches.length - 1 ? to - s : Infinity); }
+
   gravityAt(s) { return this.squallAt(s) ? 1 : COURSES[this.stretches[this.legAt(s)].map].gravity ?? 1; }
 
   // How fast this stretch can be flown, against the usual one. The storm slows down where everybody does.

@@ -121,6 +121,18 @@ float swell(vec3 q, float wide, float rho, out float big, out float mid, out flo
 }
 vec2 middle(float z) { float at = clamp(z / 32.0 + 8.0, 0.0, 15.999); int k = int(at); return mix(uBend[k], uBend[k + 1], fract(at)); }
 float open(float z) { float f = clamp((abs(z) - 108.0) / 128.0, 0.0, 1.0); return 30.0 + 205.0 * f * f; }
+// What stands in the way through belongs to the places outside. In here there is only cloud, and you. At both ends it
+// comes out of the mist bit by bit. Says how much of it is hidden.
+float hides(vec3 p, vec3 you) {
+  if (abs(p.z) > 150.0 || distance(p, you) < 5.0) return 0.0;
+  float ragged = (textureLod(tVolume, p * vec3(0.017, 0.017, 0.012), 0.0).r - 0.5) * 70.0, wide = length(p.xy - middle(p.z)) - open(p.z);
+  return smoothstep(132.0, 98.0, abs(p.z) + ragged) * smoothstep(80.0, 40.0, wide + ragged);
+}
+// The colour of the mist, by the light of either side.
+vec3 mistOf(float side, float wisp, float wisp2) {
+  vec3 lit = mix(uLit[0], uLit[1], side), glow = mix(uGlow[0], uGlow[1], side), dim = mix(vec3(0.075, 0.086, 0.140), lit * 0.10 + glow * 0.34, 0.45);
+  return mix(dim, lit * 0.62 + glow * 0.12, uLook.y) * (0.55 + 0.75 * wisp * wisp2 + 0.25 * wisp) + glow * uLook.z * 0.5 * wisp + vec3(0.50, 0.62, 1.25) * uVein.y * 0.22;
+}
 vec4 squall(vec3 dir, float sceneT, float jitter, out float mean) {
   mean = 1.0e5;
   if (uShow < 0.004) return vec4(0.0);
@@ -131,12 +143,10 @@ vec4 squall(vec3 dir, float sceneT, float jitter, out float mean) {
   vec3 right = normalize(vec3(-uAlong.z, 0.0, uAlong.x)), up = cross(right, uAlong), o = uYou - uSeam;
   mat3 turn = mat3(right, up, uAlong);
   vec3 eye = e * turn, d = dir * turn;
-  // What stands in the way through belongs to the places outside. In here there is only cloud, and you.
-  vec3 hit = eye + d * sceneT;
-  bool ghost = abs(hit.z) < 112.0 && distance(hit, o * turn) > 7.0 && length(hit.xy - middle(hit.z)) < open(hit.z) + 45.0;
-  if (ghost) sceneT = 1.0e5;
+  // The sea is solid too.
   if (uEye.y > uFloor && dir.y < -0.001) sceneT = min(sceneT, (uFloor - uEye.y) / dir.y);
-  float t0 = max(0.0, -b - h), t1 = min(sceneT, -b + h);
+  vec3 hit = eye + d * sceneT;
+  float hide = hides(hit, o * turn), t0 = max(0.0, -b - h), t1 = min(hide > 0.004 ? 1.0e5 : sceneT, -b + h);
   if (t1 <= t0) return vec4(0.0);
   float trans = 1.0, t = t0 + 4.0 * jitter, far = 0.0, weight = 0.0; vec3 sum = vec3(0.0);
   for (int i = 0; i < 80; i++) {
@@ -164,7 +174,7 @@ vec4 squall(vec3 dir, float sceneT, float jitter, out float mean) {
       c += vec3(0.50, 0.62, 1.25) * uVein.y * (0.08 * light + here * (0.55 * light + 1.5 * vein)) * (0.5 + uLook.w);
       // Hoops of lightning that come toward you along the walls.
       if (uLook.w > 0.6) { float z = q.z + (mid - 0.5) * 34.0 + (big - 0.5) * 22.0, hoop = (fract(z / 78.0 + uClock.x * 0.62) - 0.5) * 78.0; c += vec3(0.42, 0.60, 1.40) * (exp(-hoop * hoop / 3.0) * 2.1 + exp(-hoop * hoop / 160.0) * 0.16) * hollow * smoothstep(0.40, 0.62, fine) * (0.55 + 0.45 * sin(uClock.x * 31.0 + floor(z / 78.0 + uClock.x * 0.62) * 9.0)); }
-      float a = 1.0 - exp(-dn * step * 0.20);
+      float a = (1.0 - exp(-dn * step * 0.20)) * (t > sceneT ? hide : 1.0);
       sum += trans * a * c; far += trans * a * t; weight += trans * a;
       trans *= 1.0 - a;
     }
@@ -172,6 +182,7 @@ vec4 squall(vec3 dir, float sceneT, float jitter, out float mean) {
   }
   vec3 col = weight > 0.002 ? sum / weight : vec3(0.0);
   float at = weight > 0.002 ? far / weight : t1, alpha = weight > 0.002 ? 1.0 - trans : 0.0;
+  at = mix(min(at, sceneT), at, hide);
   if (weight > 0.002) col = mix(col, skyBase(normalize(vec3(dir.x, abs(dir.y) * 0.45, dir.z))) * 0.7, airAmount(uEye, dir * at) * 0.6 * smoothstep(120.0, 500.0, at));
   // The mist, summed up along the ray instead of walked through.
   // It keeps clear of you, or it would swallow you too.
@@ -181,14 +192,20 @@ vec4 squall(vec3 dir, float sceneT, float jitter, out float mean) {
     float within = smoothstep(16.0, -6.0, length(cross0.xy - middle(cross0.z)) - 30.0);
     float wisp = textureLod(tVolume, vec3(cross0.xy * 0.016, cross0.z * 0.012 + uClock.x * 0.10), 0.0).r, wisp2 = textureLod(tVolume, vec3(cross0.yx * 0.047, uClock.x * 0.16), 0.0).g;
     float veil = (1.0 - exp(-slab * 0.17 * (0.55 + 0.9 * wisp))) * within;
-    float side = smoothstep(-30.0, 30.0, eye.z);
-    vec3 lit = mix(uLit[0], uLit[1], side), glow = mix(uGlow[0], uGlow[1], side), dim = mix(vec3(0.075, 0.086, 0.140), lit * 0.10 + glow * 0.34, 0.45);
-    vec3 mist = mix(dim, lit * 0.62 + glow * 0.12, uLook.y) * (0.55 + 0.75 * wisp * wisp2 + 0.25 * wisp) + glow * uLook.z * 0.5 * wisp + vec3(0.50, 0.62, 1.25) * uVein.y * 0.22;
+    vec3 mist = mistOf(smoothstep(-30.0, 30.0, eye.z), wisp, wisp2);
+    // The light of the world to come breaks through from ahead.
+    mist += (uLit[1] * 0.42 + uGlow[1] * 0.46) * pow(max(d.z, 0.0), 7.0) * smoothstep(-46.0, 6.0, eye.z) * (0.55 + 0.75 * wisp);
     col = mix(col * alpha, mist, veil); alpha = 1.0 - (1.0 - alpha) * (1.0 - veil); col /= max(alpha, 0.001);
     at = min(at, max(at * (1.0 - veil), 1.0));
   }
-  // Behind what was left out there is nothing to see but bright haze.
-  if (ghost) { vec3 rest = mix(skyBase(normalize(vec3(dir.x, abs(dir.y) * 0.45, dir.z))), mix(uLit[0], uLit[1], step(0.0, hit.z)) * 0.5, 0.35); col = mix(rest, col, alpha); alpha = 1.0; at = min(at, 130.0); }
+  // Where something is hidden there is bright haze above and mist below.
+  if (hide > 0.004) {
+    float side = step(0.0, hit.z), puff = textureLod(tVolume, hit * 0.014, 0.0).r;
+    vec3 rest = mix(mix(skyBase(normalize(vec3(dir.x, abs(dir.y) * 0.45, dir.z))), mix(uLit[0], uLit[1], side) * 0.5, 0.35), mistOf(side, puff, puff), smoothstep(0.02, -0.20, dir.y));
+    float under = hide * (1.0 - alpha);
+    col = (col * alpha + rest * under) / max(alpha + under, 0.001); alpha += under;
+    at = mix(at, min(at, 130.0), hide);
+  }
   if (alpha < 0.002) return vec4(0.0);
   mean = at;
   return vec4(col * alpha, alpha) * uShow;

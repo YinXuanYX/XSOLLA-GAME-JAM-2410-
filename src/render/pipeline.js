@@ -6,7 +6,7 @@ import { renderSize, resolveQuality } from './quality.js';
 import { BREACH } from './breach.js';
 
 const LINEAR_DEPTH = /* glsl */ `
-varying vec2 vUv; uniform sampler2D tDepth; uniform mat4 uInvProj;
+varying vec2 vUv; uniform highp sampler2D tDepth; uniform mat4 uInvProj;
 void main() {
   float z = texture2D(tDepth, vUv).r;
   vec4 v = uInvProj * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
