@@ -210,7 +210,8 @@
   .soar-ui [data-tab="trail"] .pick { flex: 1 0 44px; grid-template-columns: 5.8rem 440px; max-height: 5rem; }
   .soar-ui [data-tab="trail"] .tiles { grid-template-columns: repeat(10, 44px); }
   .soar-ui [data-tab="trail"] .tile > span { width: 2.9rem; height: 1.45rem; }
-  .soar-ui [data-tab="trail"] :is([data-part="tint"], [data-part="reach"]) .tile > span { height: 1.3rem; }
+  .soar-ui [data-tab="trail"] [data-part="tint"] .tile > span { height: 1.3rem; }
+  .soar-ui [data-tab="trail"] [data-part="reach"] .tile > span { height: .8rem; }
   .soar-ui [data-tab="trail"] .tile::after { width: 2.4rem; margin-left: -1.2rem; }
 }
 /* Three tabs have to end before the settings begin. */

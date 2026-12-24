@@ -19,7 +19,7 @@ The ids are in `src/net/looks.js`. They are part of the look, so they are saved,
 - It starts at the boots. A roll winds it up, because its sides turn with the body.
 - It grows with speed. Flow makes it brighter and a Burst makes it flare. Below 9 m/s there is none.
 - The air takes it along for a moment, petals more than light (`SWEPT`). Without that everything small would be past the camera within a tenth of a second.
-- It fades in front of the camera: your own from 4 m, that of a rival from 12 m, so nobody is blinded by flying behind somebody.
+- It fades in front of the camera: your own from 4 m, that of a rival from 7 m, so nobody is blinded by flying behind somebody.
 
 ## In a race
 
