@@ -10,9 +10,10 @@
 
 /* ---- controller button icons ---- */
 
-.soar-ui .pad-key { display: inline-flex; align-items: center; vertical-align: middle; line-height: 0; }
 .soar-ui .p-icon {
-  display: block;
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
   width: 1.55em;
   height: 1.55em;
   overflow: visible;
@@ -32,6 +33,7 @@
 .soar-ui .link .p-icon, .soar-ui .go .p-icon { font-size: .85em; }
 .soar-ui .slab .p-icon { font-size: .56em; }
 .soar-ui .slab .p-body { fill: rgb(var(--night) / .88); stroke: rgb(var(--night)); }
+.soar-ui .slab.is-on .p-icon { display: none; }
 .soar-ui .hint .p-icon { font-size: 1.15em; margin: 0 .12em; }
 .soar-ui .hint .p-body { fill: rgb(var(--ink) / .74); }
 .soar-ui .hint .p-lt .p-body { fill: color-mix(in srgb, var(--red) 80%, rgb(var(--ink))); }

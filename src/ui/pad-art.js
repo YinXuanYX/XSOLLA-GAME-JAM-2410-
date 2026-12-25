@@ -92,10 +92,10 @@ const ARIA = {
   dpad: 'D-pad', 'dpad-left': 'D-pad left', 'dpad-right': 'D-pad right',
 };
 
-export function padIcon(id) {
+export function padIcon(id, attrs = '') {
   const shape = SHAPES[id];
   if (!shape) return '';
-  return `<svg class="p-icon p-${id}${shape.wide ? ' p-wide' : ''}" viewBox="${shape.box}" role="img" aria-label="${ARIA[id] ?? id}">${shape.inner}</svg>`;
+  return `<svg class="p-icon p-${id}${shape.wide ? ' p-wide' : ''}"${attrs} viewBox="${shape.box}" role="img" aria-label="${ARIA[id] ?? id}">${shape.inner}</svg>`;
 }
 
-export const onPad = (id) => (SHAPES[id] ? `<span class="pad-key" data-on="pad">${padIcon(id)}</span>` : '');
+export const onPad = (id) => padIcon(id, ' data-on="pad"');

@@ -334,7 +334,10 @@ export class Pad {
     // Detect mode/screen transitions so a press that closed one screen cannot act on the next.
     const flying = Boolean(mode.flying);
     const screenVersion = mode.screenVersion ?? 0;
-    if (flying !== this.#lastFlying || screenVersion !== this.#lastScreen) {
+    if (this.#lastScreen < 0) {
+      this.#lastFlying = flying;
+      this.#lastScreen = screenVersion;
+    } else if (flying !== this.#lastFlying || screenVersion !== this.#lastScreen) {
       this.#lastFlying = flying;
       this.#lastScreen = screenVersion;
       this.#swallowAll(gp);
