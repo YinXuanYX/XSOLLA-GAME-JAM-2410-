@@ -66,6 +66,8 @@ const COURSES = [
   { id: 3, name: 'Moonwake', tagline: 'Crystal caves, moving lanterns and a whale.', biome: 'night', endless: false, medals: { author: 58, gold: 65, silver: 79, bronze: 100 } },
   { id: 4, name: 'Stormchase', tagline: 'The storm is right behind you. How far can you get?', biome: 'storm', endless: true, medals: { author: 5000, gold: 3000, silver: 1800, bronze: 900 } },
 ];
+const SPLITS = [4.12, 7.9, 11.35, 14.88, 19.02, 23.4, 27.71, 31.05, 34.66, 36.42]
+  .map((time, i) => ({ time, delta: [-0.12, -0.31, 0.08, 0.22, -0.05, -0.4, -0.62, -0.51, -0.77, -0.84][i] }));
 const RECORDS = params.has('fresh') ? {} : {
   1: { best: 36.42, medal: 'gold' },
   2: { best: 63.08, medal: 'silver' },
@@ -73,10 +75,9 @@ const RECORDS = params.has('fresh') ? {} : {
 };
 const every = params.has('all') || ['profile', 'board'].includes(screen), owners = makeOwners(params, COURSE_LIST);
 const LIST = every ? COURSE_LIST : COURSES, records = () => (every ? owners.save.records : RECORDS);
-let settings = { sensitivity: 1, master: 0.8, music: 0.7, sfx: 0.9, fov: 75, invertY: false, shake: 1, quality: 'auto' };
+const RINGS = SPLITS.map(({ time }) => time / SPLITS.at(-1).time);
+let settings = { hudSize: Number(params.get('size')) || 1, crosshair: params.get('cross') ?? 'arcs', speedUnit: params.get('unit') ?? 'ms', sensitivity: 1, master: 0.8, music: 0.7, sfx: 0.9, fov: 75, invertY: false, shake: 1, quality: 'auto' };
 
-const SPLITS = [4.12, 7.9, 11.35, 14.88, 19.02, 23.4, 27.71, 31.05, 34.66, 36.42]
-  .map((time, i) => ({ time, delta: [-0.12, -0.31, 0.08, 0.22, -0.05, -0.4, -0.62, -0.51, -0.77, -0.84][i] }));
 
 const results = (over = {}) => ({
   course: COURSES[0], time: 36.42, best: 37.26, isBest: true, medal: 'gold', nextMedal: { name: 'author', time: 34.2 },
@@ -122,6 +123,8 @@ function mockHud(t) {
     maxCharges: 3,
     gate: Math.min(10, Math.floor(t / 3.6)),
     totalGates: 10,
+    guide: { rings: RINGS, along: Math.min(1, t / 37), ghost: params.has('fresh') ? null : Math.min(1, (t + Math.sin(t / 4)) / 37),
+      gap: params.has('fresh') ? null : -Math.sin(t / 4), medal: params.has('fresh') && t > 2 ? ['silver', 'gold', 'author'][Math.floor(t / 6) % 3] : null },
     distance: t * 58,
     threat: 0.5 + Math.sin(t * 0.5) * 0.5,
     best: 37.26,
@@ -189,7 +192,7 @@ const sent = () => { const said = params.get('said'); return said === null ? {} 
 const open = {
   title: menu,
   courses: () => { menu(); document.querySelector('[data-act="courses"]').click(); },
-  hud: () => (params.has('live') ? play(COURSES[0]) : still({ speed: 68, charges: 2, flow: 0.62, left: true, right: false })),
+  hud: () => (ui.settings.load(settings), params.has('live')) ? play(COURSES[0]) : still({ speed: 68, charges: 2, flow: 0.62, left: true, right: false }),
   endless: () => { course = COURSES[3]; if (params.has('live')) play(course); else still({ speed: 84, charges: 3, flow: 0.9, threat: 0.82, distance: 2384 }); },
   pause: () => { ui.showGame(course); ui.showPause(); },
   results: () => ui.showResults(results(sent())),

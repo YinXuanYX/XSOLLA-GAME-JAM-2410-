@@ -2,6 +2,7 @@ import { normalise } from '../ui/layout.js';
 import { Owned, same } from './owned.js';
 
 export const DEFAULT_SETTINGS = { sensitivity: 1, master: 0.8, music: 0.7, sfx: 0.9, fov: 68, invertY: false, shake: 1, steady: false, quality: 'auto', fps: false, frameLimit: 'off',
+  hudSize: 1, crosshair: 'arcs', speedUnit: 'ms', liveGap: 'best',
   touchSensitivity: 1, touchOpacity: 0.7, touchAssist: 0.5, haptics: true, orientation: 'landscape', touchLayout: null };
 const PARDON = 7 * 86400e3; // a refused run may be offered again after this long, in case the referee was wrong
 
@@ -169,7 +170,7 @@ export function nextMedal(course, value) {
 }
 
 // Ghosts are stored as decimetre deltas so a run fits in a few kilobytes.
-const RATE = 12;
+export const RATE = 12;
 export class Recorder {
   constructor() { this.clear(); }
   clear() { this.data = []; this.next = 0; this.last = [0, 0, 0]; }

@@ -143,15 +143,18 @@ const arc = (side, r) => {
   return `M${x} ${-y}A${r} ${r} 0 0 ${side === 'left' ? 0 : 1} ${x} ${y}`;
 };
 
+// The styles of the crosshair, each with one part for either hook. A dark rim shows on bright skies, a light core on dark ones.
+export const CROSSHAIRS = {
+  arcs: { left: arc('left', 30), right: arc('right', 30) },
+  cross: { left: 'M-36 0H-15', right: 'M36 0H15', still: 'M0-27V-15M0 27V15' },
+  dot: { left: 'M-18-5V5', right: 'M18-5V5' },
+};
+const strokes = (d) => ['rim', 'tone', 'core'].map((part) => `<path class="arc-${part}" d="${d}"/>`).join('');
 export const reticle = () => `
 <svg class="reticle-art" viewBox="-60 -60 120 120" aria-hidden="true">
-  ${['left', 'right'].map((side) => `
-  <g class="arc arc-${side}">
-    <path class="arc-shade" d="${arc(side, 30)}"/>
-    <path class="arc-open" d="${arc(side, 30)}"/>
-    <path class="arc-shut" d="${arc(side, 30)}"/>
-  </g>`).join('')}
-  <circle class="dot-shade" r="4"/><circle class="dot" r="2.4"/>
+  ${Object.entries(CROSSHAIRS).map(([style, { left, right, still }]) => `<g class="style-${style}">
+    ${still ? `<g class="arc-still">${strokes(still)}</g>` : ''}<g class="arc arc-left">${strokes(left)}</g><g class="arc arc-right">${strokes(right)}</g></g>`).join('')}
+  <circle class="dot-shade" r="5.6"/><circle class="dot" r="3.1"/>
 </svg>`;
 
 export const lockMarker = () => `

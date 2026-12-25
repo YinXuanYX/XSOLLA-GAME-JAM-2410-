@@ -272,6 +272,9 @@ html {
 /* ---- HUD ---- */
 
 .soar-ui .hud { font-family: "Barlow Condensed", sans-serif; font-variant-numeric: tabular-nums; }
+/* The size from the settings. The touch readouts have one of their own, in the layout editor. */
+.soar-ui :is(.hud-top, .reticle, .lock > *, .toasts, .hint p, .way, .place, .ranks, .score, .notices, .callout, .count, .states, .held, .plate-in),
+.soar-ui[data-input="mouse"] :is(.flow, .speed) { zoom: var(--hud, 1); }
 .soar-ui .hud :is(.lock, .edge, .cover, .cover > *) { will-change: transform, opacity; }
 
 .soar-ui .edge { position: absolute; inset: 0; opacity: 0; }
@@ -300,29 +303,32 @@ html {
   padding-top: 1.7rem;
   text-align: center;
 }
-.soar-ui .gates { display: flex; justify-content: center; gap: .28rem; width: 21rem; height: .5rem; margin: 0 auto; }
-.soar-ui .gates i {
-  flex: 1;
-  height: .2rem;
-  background: #fff;
-  opacity: .36;
-  transform: skewX(-24deg);
-  transform-origin: 50% 0;
-  transition: transform .25s var(--out), opacity .25s;
-}
-.soar-ui .gates .done { opacity: 1; }
-.soar-ui .gates .next { opacity: 1; transform: skewX(-24deg) scaleY(2.4); }
+/* The course from start to finish: its rings, you, and your best run. A race has its own, with everybody on it (race.css). */
+.soar-ui .along { position: relative; width: 25rem; height: .5rem; margin: 0 auto; }
+.soar-ui .along .way-line { height: .22rem; }
+.soar-ui .along .way-gates i { opacity: .55; transition: transform .25s var(--out), opacity .25s; }
+.soar-ui .along .way-gates .done { opacity: 1; }
+.soar-ui .along .way-gates .next { opacity: 1; transform: skewX(-24deg) scaleY(1.8); }
+.soar-ui .spot { position: absolute; left: 0; right: 0; top: .11rem; height: 0; will-change: transform; }
+.soar-ui .spot b { position: absolute; left: -.5rem; top: -.5rem; width: 1rem; height: 1rem; background: #fff; box-shadow: 0 0 0 .16rem rgb(var(--ink) / .72); transform: rotate(45deg); }
+.soar-ui .spot.is-ghost b { left: -.42rem; top: -.42rem; width: .84rem; height: .84rem; background: rgb(var(--ink) / .7); box-shadow: inset 0 0 0 .17rem #a9dcff, 0 0 0 .1rem rgb(var(--ink) / .6); }
 .soar-ui .clock { margin-top: .35rem; font-style: italic; font-weight: 700; line-height: 1; white-space: nowrap; }
 .soar-ui .clock-main { font-size: 4.2rem; }
 .soar-ui .clock-frac { font-size: 2.6rem; }
 .soar-ui .under { position: relative; height: 1.6rem; font-weight: 600; font-size: 1.25rem; line-height: 1.6rem; }
 .soar-ui .best { transition: opacity .2s; }
 .soar-ui .best.gone { opacity: 0; }
-.soar-ui .delta { position: absolute; left: 0; right: 0; font-style: italic; font-weight: 700; transform-origin: 50% 0; text-shadow: var(--loose-shadow); }
+.soar-ui :is(.delta, .gap) { position: absolute; left: 0; right: 0; font-style: italic; font-weight: 700; transform-origin: 50% 0; text-shadow: var(--loose-shadow); }
+.soar-ui .gap { top: .2rem; font-size: 1.9rem; opacity: 0; transition: opacity .15s; }
+.soar-ui .is-live .gap { opacity: 1; }
+.soar-ui .is-live :is(.best, .delta) { opacity: 0; }
+.soar-ui .tier-bronze { color: #f0b48b; }
+.soar-ui .tier-silver { color: #dde6f1; }
+.soar-ui :is(.tier-gold, .tier-author) { color: var(--gold); }
 
 .soar-ui .threat { display: none; align-items: center; justify-content: center; gap: .8rem; height: .5rem; width: 24rem; margin: 0 auto; }
 .soar-ui .endless .threat { display: flex; }
-.soar-ui .endless .gates { display: none; }
+.soar-ui .endless .along { display: none; }
 .soar-ui .threat-label { font: italic 600 1.05rem/1 "Barlow Condensed", sans-serif; }
 .soar-ui .threat-bar { position: relative; flex: 1; height: .3rem; background: rgb(255 255 255 / .32); transform: skewX(-24deg); }
 .soar-ui .threat b { width: .62rem; height: .62rem; background: #fff; transform: rotate(45deg); }
@@ -332,17 +338,25 @@ html {
 .soar-ui .reticle { position: absolute; left: 50%; top: 50%; width: 5.6rem; height: 5.6rem; margin: -2.8rem 0 0 -2.8rem; }
 .soar-ui .reticle-art { display: block; width: 100%; height: 100%; overflow: visible; }
 .soar-ui .dot { fill: #fff; }
-.soar-ui .dot-shade { fill: rgb(var(--ink) / .6); }
+.soar-ui .dot-shade { fill: rgb(var(--ink) / .72); }
+.soar-ui .reticle-art > g { display: none; }
+.soar-ui .reticle[data-style="arcs"] .style-arcs, .soar-ui .reticle[data-style="cross"] .style-cross, .soar-ui .reticle[data-style="dot"] .style-dot { display: block; }
+.soar-ui .reticle path { fill: none; stroke-linecap: butt; }
 .soar-ui .arc { transition: transform .13s var(--out); }
-.soar-ui .arc path { fill: none; stroke-linecap: butt; }
-.soar-ui .arc-shade { stroke: rgb(var(--ink) / .42); stroke-width: 6; }
-.soar-ui .arc-open { stroke-width: 3; transition: opacity .13s; }
-.soar-ui .arc-shut { stroke-width: 7; opacity: 0; transition: opacity .13s; }
-.soar-ui .arc-left path:not(.arc-shade) { stroke: var(--red); }
-.soar-ui .arc-right path:not(.arc-shade) { stroke: var(--blue); }
-.soar-ui .arc-left.shut { transform: translateX(9px); }
-.soar-ui .arc-right.shut { transform: translateX(-9px); }
-.soar-ui .shut .arc-shut { opacity: 1; }
+.soar-ui .arc-rim { stroke: rgb(var(--ink) / .72); stroke-width: 9; }
+.soar-ui .arc-tone { stroke: #fff; stroke-width: 5; }
+.soar-ui .arc-core { stroke: rgb(255 255 255 / .72); stroke-width: 1.5; }
+.soar-ui .arc-left .arc-tone { stroke: var(--red); }
+.soar-ui .arc-right .arc-tone { stroke: var(--blue); }
+.soar-ui .shut-left .arc-left { transform: translateX(8px); }
+.soar-ui .shut-right .arc-right { transform: translateX(-8px); }
+.soar-ui :is(.shut-left .arc-left, .shut-right .arc-right) .arc-rim { stroke-width: 13; }
+.soar-ui :is(.shut-left .arc-left, .shut-right .arc-right) .arc-tone { stroke-width: 9; }
+.soar-ui :is(.shut-left .arc-left, .shut-right .arc-right) .arc-core { stroke: #fff; stroke-width: 3; }
+.soar-ui .reticle[data-style="dot"] .dot-shade { r: 7px; }
+.soar-ui .reticle[data-style="dot"] .dot { r: 4.4px; }
+.soar-ui .style-dot .arc { transform-origin: 0 0; }
+.soar-ui .shut-left .style-dot .arc-left, .soar-ui .shut-right .style-dot .arc-right { transform: scaleY(2.1); }
 
 .soar-ui .charges { position: absolute; top: 100%; left: 0; right: 0; display: flex; justify-content: center; gap: .32rem; }
 .soar-ui .charges i {
@@ -486,6 +500,13 @@ html {
 .soar-ui .sheet-rows[hidden] { display: none; }
 .soar-ui .sheet-rows .row { height: clamp(1.85rem, 4.4vh, 2.6rem); }
 .soar-ui .sheet h2 { font: italic 700 2.8rem/1 "Barlow Condensed", sans-serif; margin-bottom: .3rem; }
+/* A small screen with the real HUD in it, over a picture of the map you were last on. */
+.soar-ui .hud-demo { position: relative; aspect-ratio: 16 / 7; margin-bottom: .6rem; overflow: hidden; box-shadow: 0 0 0 1px rgb(255 255 255 / .3); text-shadow: var(--type-shadow); }
+.soar-ui .hud-demo > div { position: absolute; left: 0; top: 0; width: 100vw; height: 43.75vw; transform-origin: 0 0; }
+.soar-ui.sheet-open .hud-demo .hud { opacity: 1; visibility: inherit; transition: none; }
+.soar-ui[data-input="mouse"] .hud-demo :is(.flow, .speed) { bottom: 1.6rem; }
+/* The crosshair is as big in there as it will be in flight. */
+.soar-ui .hud-demo .reticle { zoom: calc(var(--hud, 1) / var(--scale, 1)); }
 .soar-ui .sheet-credit { padding: .45rem 0; font-size: .95rem; opacity: .75; }
 .soar-ui .sheet-credit a { color: inherit; pointer-events: auto; }
 .soar-ui .sheet h3 { margin: .7rem 0 .2rem; color: var(--gold); padding-bottom: .35rem; border-bottom: 1px solid rgb(255 255 255 / .22); font: italic 600 1.25rem/1 "Barlow Condensed", sans-serif; }
@@ -890,11 +911,13 @@ html {
   .soar-ui[data-input="touch"] :is(.res-time, .res-compare) { margin-top: 1.6rem; }
 }
 @media (orientation: portrait) {
+  .soar-ui .hud-demo { aspect-ratio: 1; }
+  .soar-ui .hud-demo > div { height: 100vw; }
   .soar-ui[data-input="touch"] {
     & .hud-top { padding-top: .9rem; }
     & .clock-main { font-size: 3.4rem; }
     & .clock-frac { font-size: 2.1rem; }
-    & :is(.gates, .threat) { width: 14rem; }
+    & :is(.along, .threat) { width: 14rem; }
     & .hint { top: calc(var(--safe-t) + 192px); }
     & .toasts { top: calc(50% + 4.2rem); bottom: auto; }
     & .toast { font-size: 1.4rem; }
@@ -912,7 +935,7 @@ html {
     & .hud-top { padding-top: .8rem; }
     & .clock-main { font-size: 3.4rem; }
     & .clock-frac { font-size: 2.1rem; }
-    & :is(.gates, .threat) { width: 17rem; }
+    & :is(.along, .threat) { width: 17rem; }
     & .hint { top: calc(var(--safe-t) + 7.2rem); }
     & .hint p { max-width: calc(100% - 200px); }
     & .toasts { bottom: calc(var(--safe-b) + 8%); }

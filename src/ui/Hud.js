@@ -1,10 +1,11 @@
-import { reticle, lockMarker, speedSweep, flowSweep, keycap } from './art.js';
+import { CROSSHAIRS, reticle, lockMarker, speedSweep, flowSweep, keycap } from './art.js';
 import { CONTROLS } from './layout.js';
-import { timeParts, formatDelta, formatScore } from './format.js';
+import { timeParts, formatDelta, formatGap, formatScore, MEDALS, medalName, speedUnit } from './format.js';
 
 const SOFT_CAP = 75;
 const SPEED_MAX = 95;
 const MAX_TOASTS = 3;
+const POP_MS = 1900;  // how long the time at a ring stands where the live gap does otherwise
 
 export const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -44,10 +45,10 @@ export class Hud {
       <div class="edge edge-threat"></div>
       <div class="edge edge-warm"></div>
       <div class="hud-top">
-        <div class="gates"></div>
+        <div class="along"><div class="way-line"><i class="way-done"></i></div><div class="way-gates"></div><i class="spot is-ghost"><b></b></i><i class="spot is-me"><b></b></i></div>
         <div class="threat"><span class="threat-label">Storm</span><div class="threat-bar"><i></i></div><b></b></div>
         <div class="clock"><span class="clock-main"></span><span class="clock-frac"></span></div>
-        <div class="under"><span class="best"></span><span class="delta"></span></div>
+        <div class="under"><span class="best"></span><span class="delta"></span><span class="gap"></span></div>
       </div>
       <div class="reticle">${reticle()}<div class="charges"></div></div>
       <div class="lock">${lockMarker()}<span class="lock-range"></span></div>
@@ -59,11 +60,11 @@ export class Hud {
         </div>
       </div>
       <div class="speed" ${readout('speed')}>
-        <div class="speed-read"><span class="speed-num"></span><span class="speed-unit">m/s</span></div>
+        <div class="speed-read"><span class="speed-num"></span><span class="speed-unit"></span></div>
         <div class="sweep">
           ${speedSweep('sweep-back')}
           <div class="cover"><div>${speedSweep('sweep-fill')}</div></div>
-          <span class="speed-mark"><i></i>75</span>
+          <span class="speed-mark"><i></i><b></b></span>
         </div>
       </div>
       <div class="toasts"></div>
@@ -72,7 +73,8 @@ export class Hud {
     const $ = (selector) => this.el.querySelector(selector);
     this.$delta = $('.delta');
     this.$best = $('.best');
-    this.$gates = $('.gates');
+    this.$gates = $('.way-gates');
+    this.$gap = $('.gap');
     this.$charges = $('.charges');
     this.$toasts = $('.toasts');
     this.$hint = $('.hint');
@@ -100,14 +102,26 @@ export class Hud {
       threatNear: toggle($('.threat'), 'near'),
       over: toggle($('.speed'), 'overdrive'),
       flowHigh: toggle($('.flow'), 'high'),
-      left: toggle($('.arc-left'), 'shut'),
-      right: toggle($('.arc-right'), 'shut'),
+      left: toggle($('.reticle'), 'shut-left'),
+      right: toggle($('.reticle'), 'shut-right'),
       warm: opacity('.edge-warm'),
       dark: opacity('.edge-threat'),
-      gates: onChange((total) => {
-        this.$gates.innerHTML = '<i></i>'.repeat(total);
+      // The last ring is the finish, which has a flag of its own.
+      rings: onChange((rings) => {
+        this.$gates.innerHTML = (rings ?? []).slice(0, -1).map((at) => `<i style="left:${(at * 100).toFixed(2)}%"></i>`).join('');
         this.set.gate(-1);
       }),
+      along: onChange((permille) => {
+        $('.way-done').style.transform = `scaleX(${permille / 1000})`;
+        $('.spot.is-me').style.transform = `translate3d(${permille / 10}%,0,0)`;
+      }),
+      ghost: onChange((permille) => {
+        $('.spot.is-ghost').hidden = permille === null;
+        if (permille !== null) $('.spot.is-ghost').style.transform = `translate3d(${permille / 10}%,0,0)`;
+      }),
+      live: toggle($('.under'), 'is-live'),
+      gap: onChange((value) => { this.$gap.textContent = value; }),
+      tone: onChange((tone) => this.#tone(tone)),
       gate: onChange((index) => {
         [...this.$gates.children].forEach((tick, i) => {
           tick.className = i < index ? 'done' : i === index ? 'next' : '';
@@ -126,7 +140,17 @@ export class Hud {
       lockColour: onChange((colour) => { lock.style.setProperty('--rival', colour); }),
       lockAt: onChange((transform) => { lock.style.transform = transform; }),
     };
+    this.configure({});
     this.start({ endless: false });
+  }
+
+  // Takes the settings. How big all of it is stands in the stylesheet, as --hud.
+  configure({ crosshair, speedUnit: unit }) {
+    this.unit = speedUnit(unit);
+    this.el.querySelector('.reticle').dataset.style = CROSSHAIRS[crosshair] ? crosshair : 'arcs';
+    this.el.querySelector('.speed-unit').textContent = this.unit.name;
+    this.el.querySelector('.speed-mark b').textContent = this.unit.of(SOFT_CAP);
+    this.speedClock = 1;
   }
 
   get score() {
@@ -145,6 +169,8 @@ export class Hud {
     this.charges = 0;
     this.burst = 0;
     this.speedClock = 1;
+    this.pop = 0;
+    this.set.live(false);
     this.lock = { on: false, side: null, sync: false, x: 0, y: 0, distance: 0, dx: 0, dy: 0, snap: 0 };
     this.$delta.textContent = '';
     this.$delta.className = 'delta';
@@ -165,7 +191,7 @@ export class Hud {
     const beat = this.speedClock > 0.08, clock = beat || !hud.light;
     if (beat) {
       this.speedClock = 0;
-      set.speedText(Math.round(hud.speed));
+      set.speedText(this.unit.of(hud.speed));
     }
 
     if (this.course.endless) {
@@ -181,11 +207,11 @@ export class Hud {
         set.main(main);
         set.frac(frac);
       }
-      set.gates(hud.totalGates || 0);
-      set.gate(hud.gate || 0);
+      if (hud.guide) this.#guide(dt, hud, beat, clock);
       set.dark(0);
     }
-    set.best(hud.best ? `Best ${formatScore(this.course, hud.best)}` : '');
+    const passed = this.course.endless && hud.best && hud.distance > hud.best;
+    set.best(passed ? 'New best' : hud.best ? `Best ${formatScore(this.course, hud.best)}` : '');
 
     set.speed(Math.round(Math.min(1, hud.speed / SPEED_MAX) * 1000));
     set.over(hud.speed > SOFT_CAP);
@@ -203,6 +229,35 @@ export class Hud {
     set.left(isActive(hud.left));
     set.right(isActive(hud.right));
     this.#track(dt, hud.target, clock);
+  }
+
+  // Where you and your best run are on the course, and how you stand against what you fly for.
+  #guide(dt, { guide, gate = 0 }, beat, clock) {
+    const { set } = this;
+    set.rings(guide.rings);
+    set.gate(gate);
+    if (clock) {
+      set.along(Math.round(Math.min(1, guide.along) * 1000));
+      set.ghost(guide.ghost === null ? null : Math.round(Math.min(1, guide.ghost) * 1000));
+    }
+    this.pop = Math.max(0, this.pop - dt * 1000);
+    if (!beat) return;
+    const { gap, medal } = guide, name = medal && medalName(medal);
+    if (gap !== null) {
+      set.gap(name ? `${name} ${formatGap(gap)}` : formatGap(gap));
+      set.tone(Math.abs(gap) < 0.05 ? '' : gap < 0 ? 'ahead' : 'behind');
+    } else if (name) {
+      set.gap(`${name} pace`);
+      set.tone(`tier-${medal}`);
+    }
+    set.live(!this.pop && (gap !== null || Boolean(name)));
+  }
+
+  // A better medal within reach is worth a glance.
+  #tone(tone) {
+    const was = MEDALS.indexOf(this.$gap.className.slice(9)), now = MEDALS.indexOf(tone.slice(5));
+    this.$gap.className = `gap ${tone}`;
+    if (now > was && was >= 0 && !calm.matches) this.$gap.animate([{ transform: 'scale(1.5)' }, { transform: 'scale(.96)', offset: 0.5 }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.1,.8,.2,1)' });
   }
 
   #track(dt, target, clock) {
@@ -254,6 +309,8 @@ export class Hud {
     this.$delta.className = `delta ${compared ? (delta <= 0 ? 'ahead' : 'behind') : ''}`;
     this.$best.classList.add('gone');
     this.$delta.getAnimations().forEach((a) => a.cancel());
+    this.pop = POP_MS;
+    this.set.live(false);
     if (calm.matches) return;
     const big = 'translateY(.2em) scale(1.65)';
     this.$delta.animate([
@@ -261,7 +318,7 @@ export class Hud {
       { transform: big, opacity: 1, offset: 0.1, easing: 'linear' },
       { transform: big, opacity: 1, offset: 0.8, easing: 'cubic-bezier(.4,0,.2,1)' },
       { transform: 'none', opacity: 1 },
-    ], { duration: 1900, easing: 'cubic-bezier(.1,.8,.2,1)' });
+    ], { duration: POP_MS, easing: 'cubic-bezier(.1,.8,.2,1)' });
   }
 
   toast(text, tone = 'info') {

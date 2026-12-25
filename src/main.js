@@ -30,6 +30,7 @@ import { assist } from './game/assist.js';
 import { ChaseCamera, Director, fovFor } from './game/camera.js';
 import { Effects } from './game/effects.js';
 import { Ghost, Recorder, medalFor, nextMedal, slotOf } from './game/save.js';
+import { Guide } from './game/pace.js';
 import { Wardrobe } from './game/wardrobe.js';
 import { Avatar } from './actors/Avatar.js';
 import { Trails, strength } from './actors/Trails.js';
@@ -492,6 +493,7 @@ function restart() {
   if (state.pilot) state.pilot = new Pilot(run, { skill: Number(params.get('auto')) || 1, seed: 5 });
   ghostAvatar.setVisible(Boolean(state.ghost));
   if (state.ghost) ghostAvatar.reset(drawn, level.spawnYaw);
+  state.guide = state.guide?.fits(level, record) ? state.guide.restart() : null;
   ui.showGame(level.course);
   takeOver();
 }
@@ -797,6 +799,13 @@ function daytime(s) {
   pipeline.setMood(mood);
 }
 
+// What the HUD holds a run against when you fly alone.
+function guided(record) {
+  if (race.active || state.level.endless) return null;
+  if (!state.guide?.fits(state.level, record)) state.guide = new Guide(state.level, record, record && state.ghost);
+  return state.guide.read(state.run, save.settings.liveGap);
+}
+
 const hud = { target: { locked: false, x: 0, y: 0, side: null, sync: false, distance: 0, kind: null } };
 function updateHud(dt) {
   const { run, level } = state, h = run.flight.hooks, record = save.records[slotOf(level.course)];
@@ -821,6 +830,7 @@ function updateHud(dt) {
   Object.assign(hud, {
     time: run.time, speed: run.flight.speed, flow: run.flow, charges: run.charges, maxCharges: 3, gate: run.nextGate, totalGates: level.gates.length,
     distance: Math.round(run.farthest), threat: run.threat, best: race.active ? null : record?.best ?? null, left: h.left.active, right: h.right.active, light: pipeline.quality.light,
+    guide: guided(record),
   });
   ui.update(dt, hud);
 }

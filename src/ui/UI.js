@@ -9,6 +9,7 @@ import './touch.css';
 import { Board } from './Board.js';
 import { Guide } from './Guide.js';
 import { Hud } from './Hud.js';
+import { HudDemo } from './HudDemo.js';
 import { Ladder } from './Ladder.js';
 import { Profile } from './Profile.js';
 import { Settings } from './Settings.js';
@@ -87,7 +88,12 @@ export class UI {
       onPress: (action) => (action === 'restart' && this.race.on ? this.race.openTray() : handlers.onPress?.(action)),
     });
     this.settings = new Settings({
-      onApply: (values) => this.touch.setLayout(normalise(values.touchLayout), values.touchOpacity),
+      onApply: (values) => {
+        this.touch.setLayout(normalise(values.touchLayout), values.touchOpacity);
+        this.hud.configure(values);
+        this.root.style.setProperty('--hud', values.hudSize);
+      },
+      demo: new HudDemo(),
       onChange: (values) => handlers.onSettings?.(values),
       focus: (item) => this.#focus(item),
     });
@@ -165,6 +171,7 @@ export class UI {
       if (this.#items().includes(e.target)) this.#focus(e.target);
     });
     window.addEventListener('keydown', (e) => this.#key(e), true);
+    window.addEventListener('resize', () => this.settings.fit());
   }
 
   setInput(mode) {
@@ -454,7 +461,7 @@ export class UI {
       case 'soon': return this.#soon(button);
       case 'profile': return this.#showProfile();
       case 'back': return this.#showTitle();
-      case 'settings': return this.#openSheet(this.settings);
+      case 'settings': this.settings.demo.over(this.#courseId ?? 1); return this.#openSheet(this.settings);
       case 'set-tab': this.settings.turn(button.dataset.tab); return this.#focus(button, true);
       case 'close': return this.#closeSheet();
       case 'board': return this.#openBoard(this.#boardOf(button));

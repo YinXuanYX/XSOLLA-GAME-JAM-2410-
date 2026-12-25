@@ -140,7 +140,7 @@
 
 .soar-ui :is(.race-hud, .race-top) { position: absolute; inset: 0; opacity: 0; visibility: hidden; font-family: var(--face); font-variant-numeric: tabular-nums; }
 .soar-ui[data-race][data-screen="game"] :is(.race-hud, .race-top) { opacity: 1; visibility: visible; transition: opacity .25s; }
-.soar-ui[data-race] .gates { visibility: hidden; }
+.soar-ui[data-race] .along { visibility: hidden; }
 .soar-ui .race-hud :is(.plate, .runner, .way-done, .meter > i) { will-change: transform; }
 .soar-ui .race-shade { position: absolute; inset: 0; background: radial-gradient(26rem 11rem at 50% 100%, rgb(var(--ink) / .46), rgb(var(--ink) / .28) 45%, rgb(var(--ink) / .07) 80%, transparent), radial-gradient(30rem 34rem at 0 0, rgb(var(--ink) / .52), rgb(var(--ink) / .34) 45%, rgb(var(--ink) / .08) 82%, transparent); }
 
@@ -167,7 +167,7 @@
 .soar-ui .way-line { height: .3rem; background: rgb(255 255 255 / .4); transform: skewX(-24deg); overflow: hidden; }
 .soar-ui .way-done { display: block; height: 100%; background: #fff; transform: scaleX(0); transform-origin: 0 50%; }
 .soar-ui .way-gates i { position: absolute; top: -.18rem; width: .18rem; height: .66rem; background: #fff; transform: skewX(-24deg); }
-.soar-ui .way::after { content: ""; position: absolute; right: -.5rem; top: -.55rem; width: .9rem; height: 1.4rem; transform: skewX(-24deg); background: conic-gradient(#fff 25%, rgb(var(--night)) 0 50%, #fff 0 75%, rgb(var(--night)) 0) 0 0 / .45rem .47rem; }
+.soar-ui :is(.way, .along)::after { content: ""; position: absolute; right: -.5rem; top: -.55rem; width: .9rem; height: 1.4rem; transform: skewX(-24deg); background: conic-gradient(#fff 25%, rgb(var(--night)) 0 50%, #fff 0 75%, rgb(var(--night)) 0) 0 0 / .45rem .47rem; }
 .soar-ui .runner { position: absolute; left: 0; right: 0; top: 50%; height: 0; }
 .soar-ui .runner .chip { position: absolute; left: -.5rem; top: -1.05rem; width: .95rem; height: .95rem; font-size: .8rem; box-shadow: 0 0 0 .12rem rgb(var(--night) / .75); }
 .soar-ui .runner.is-me { z-index: 1; }

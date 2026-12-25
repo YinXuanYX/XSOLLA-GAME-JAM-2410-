@@ -13,6 +13,14 @@ const PAGES = [
     { key: 'frameLimit', label: 'Frame limit', choices: ['off', '60', '30'] },
     { key: 'fps', label: 'FPS counter', toggle: true },
   ] },
+  { id: 'hud', name: 'HUD', rows: [
+    { demo: true },
+    { key: 'crosshair', label: 'Crosshair', choices: ['arcs', 'cross', 'dot'] },
+    { key: 'hudSize', label: 'Size', min: 0.75, max: 1.35, step: 0.05, show: percent },
+    { key: 'speedUnit', label: 'Speed', choices: ['ms', 'kmh', 'mph'] },
+    { key: 'liveGap', label: 'Live gap to', choices: ['best', 'medal', 'off'] },
+    { note: 'While you fly it says how far you are ahead or behind. On your first run it names the medal you are on pace for.' },
+  ] },
   { id: 'controls', name: 'Controls', rows: [
     { act: 'layout', label: 'Customize layout', on: 'touch' },
     { key: 'touchSensitivity', label: 'Look sensitivity', min: 0.3, max: 3, step: 0.05, show: (v) => v.toFixed(2), on: 'touch' },
@@ -41,12 +49,15 @@ const LABELS = {
   scale: ['100% · 2×', '100% · 1.5×', '85%', '65%', '480p'],
   shadows: ['Ultra', 'High', 'Medium', 'Simple'],
   blur: ['Ultra', 'Full', 'Reduced', 'Off'],
+  speedUnit: ['m/s', 'km/h', 'mph'],
+  liveGap: ['Best run', 'Next medal', 'Off'],
 };
 
 function rowHtml(row) {
   const on = row.on ? `data-on="${row.on}"` : '';
   if (row.group) return `<h3 ${on}>${row.group}</h3>`;
-  if (row.credit) return `<p class="sheet-credit">${row.credit}</p>`;
+  if (row.credit || row.note) return `<p class="sheet-credit">${row.credit ?? row.note}</p>`;
+  if (row.demo) return '<div class="hud-demo" aria-hidden="true"></div>';
   if (row.act) return `<button class="row row-act" data-act="${row.act}" ${on}><span class="row-label">${row.label}</span><i></i></button>`;
   if (row.toggle) {
     return `<button class="row row-toggle" data-key="${row.key}" ${on} role="switch">
@@ -66,8 +77,9 @@ const shown = (row, active) => (active[row.key] === 'ultraLow' && !row.choices?.
 
 export class Settings {
   // onApply runs whenever the values load or change, onChange only when the player changed them. focus moves the focus.
-  constructor({ onApply, onChange, focus }) {
-    Object.assign(this, { onApply, onChange, focus });
+  // demo is shown on the page about the HUD.
+  constructor({ onApply, onChange, focus, demo }) {
+    Object.assign(this, { onApply, onChange, focus, demo });
     this.values = { ...DEFAULT_SETTINGS };
     this.el = document.createElement('div');
     this.el.className = 'sheet settings';
@@ -78,6 +90,8 @@ export class Settings {
       <div class="tabs" role="tablist">${PAGES.map(({ id, name }) => `<button class="link" role="tab" data-act="set-tab" data-tab="${id}"><span>${name}</span></button>`).join('')}</div>
       ${PAGES.map(({ id, rows }) => `<div class="sheet-rows" role="tabpanel" data-page="${id}">${rows.map(rowHtml).join('')}</div>`).join('')}
       <button class="row row-done" data-act="close"><span class="row-label">Done</span><kbd data-on="mouse">Esc</kbd></button></div>`;
+    this.$demo = this.el.querySelector('.hud-demo');
+    this.$demo.append(demo.el);
     this.tabs = [...this.el.querySelectorAll('[role="tab"]')];
     this.pages = [...this.el.querySelectorAll('.sheet-rows')];
     this.rows = new Map(ROWS.filter((r) => r.key).map((r) => [r.key, r]));
@@ -114,7 +128,11 @@ export class Settings {
     this.page = id;
     for (const tab of this.tabs) { const on = tab.dataset.tab === id; tab.setAttribute('aria-selected', on); tab.classList.toggle('is-on', on); }
     for (const page of this.pages) { page.hidden = page.dataset.page !== id; page.scrollTop = 0; }
+    this.fit();
   }
+
+  // The little screen shows the HUD as it is on the real one.
+  fit() { if (this.page === 'hud') this.demo.show(this.$demo.clientWidth / innerWidth, this.values); }
 
   // Q and E turn the page from anywhere, left and right do so on the tabs. Up and down go through the rows and past them
   // to the tab that is open.
@@ -137,6 +155,7 @@ export class Settings {
     this.values = { ...DEFAULT_SETTINGS, ...values };
     this.#paint();
     this.onApply(this.values);
+    this.fit();
   }
 
   // Left and right on the focused control. Returns false when the control does not use them.

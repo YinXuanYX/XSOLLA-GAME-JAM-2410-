@@ -49,6 +49,11 @@ async function fly(id) {
     assert.ok(seen);
     await wait(9000);
     await shot('flying');
+    // Under the clock: the medal in reach on a first run, the gap to the best one on the next.
+    const under = () => page.evaluate(() => ({ live: document.querySelector('.hud .under').classList.contains('is-live'), text: document.querySelector('.hud .gap').textContent, ghost: !document.querySelector('.hud .is-ghost').hidden, rings: document.querySelectorAll('.hud .way-gates i').length }));
+    const says = async (what) => { await page.waitForFunction(() => document.querySelector('.hud .under').classList.contains('is-live'), { timeout: 8000 }); const now = await under(); assert.match(now.text, what); return now; };
+    const first = await says(/^(Author|Gold|Silver|Bronze) pace$/);
+    assert.ok(!first.ghost && first.rings > 5, JSON.stringify(first));
     await page.waitForFunction(() => game.state.mode === 'results', { timeout: 100000 });
     await wait(1200);
     await shot('results');
@@ -62,6 +67,10 @@ async function fly(id) {
     const again = await now();
     assert.ok(again.ghost, 'no ghost on the second run');
     assert.ok(again.time < 3, 'the clock was not reset');
+    await wait(5000);
+    const second = await says(/^[+\u2212]?\d+\.\d$/);
+    assert.ok(second.ghost, 'the best run is not on the course bar');
+    await shot('again');
     await page.evaluate(() => game.menu());
     await wait(600);
     const back = await now();
@@ -72,7 +81,7 @@ async function fly(id) {
     assert.equal(await page.$eval('.flying b', (n) => n.textContent), await page.evaluate(() => game.state.level.course.name), 'the title should name the course the bot flies');
     await shot('back');
     assert.deepEqual(faults, []);
-    return `course ${id}: ${end.time.toFixed(2)} s, next ${next}, ${JSON.stringify(events)}`;
+    return `course ${id}: ${end.time.toFixed(2)} s, ${first.text}, then ${second.text}, next ${next}, ${JSON.stringify(events)}`;
   } finally { await browser.close(); }
 }
 
