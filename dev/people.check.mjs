@@ -61,6 +61,8 @@ class Person {
     await this.cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: insets ?? {} });
     // A busy computer takes a while to lay the page out anew, and what the game does about it comes a frame later.
     await this.page.waitForFunction((w, h) => innerWidth === w && innerHeight === h, { timeout: this.patience, polling: 30 }, width, height).catch(() => {});
+    // Chrome loads the page again when a mouse becomes a finger.
+    if (this.page.url().startsWith('http')) await this.loaded();
     await this.see(() => new Promise((go) => { requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(go))); }));
     await wait(150);
   }
