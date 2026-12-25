@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, Group, HalfFloatType, Mesh, MeshBasicMaterial, PMREMGenerator, Scene, UnsignedByteType, Vector3, WebGLCubeRenderTarget } from 'three';
+import { BufferAttribute, BufferGeometry, Camera, DoubleSide, Group, HalfFloatType, Mesh, MeshBasicMaterial, PMREMGenerator, Scene, UnsignedByteType, Vector3, WebGLCubeRenderTarget, WebGLRenderTarget } from 'three';
 import { made } from '../../core/made.js';
 import { target } from '../../render/pass.js';
 import * as air from '../maps/house/air.js';
@@ -26,34 +26,38 @@ import { native } from './plan.js';
 
 // ---- what can be seen ----
 
-// The hall, the kitchen, the parlour and the garden lie one behind the other, and these are the holes in the walls between.
-const CHAIN = ['hall', 'kitchen', 'parlour', 'garden'], SPARE = 30;
-const HOLES = [[(HALL.min[2] + KITCHEN.max[2]) / 2, [DOORS.kitchen]], [(KITCHEN.min[2] + PARLOUR.max[2]) / 2, [DOORS.arch]], [PARLOUR.min[2], [DOORS.garden, ...WINDOWS.filter((w) => w.room === 'parlour').map(({ at, w }) => ({ x: at[0], w }))]]];
-// Whether a straight line gets from one of them to another. Whoever looks may be a little off the line, hence `SPARE`.
+// From the stairs on everything lies one behind the other, and these are the holes in the walls between.
+const CHAIN = ['stairs', 'hall', 'kitchen', 'parlour', 'garden'], SPARE = 30;
+const HOLES = [[HALL.max[2], [{ x: -65, w: 330 }]], [(HALL.min[2] + KITCHEN.max[2]) / 2, [DOORS.kitchen]], [(KITCHEN.min[2] + PARLOUR.max[2]) / 2, [DOORS.arch]], [PARLOUR.min[2], [DOORS.garden, ...WINDOWS.filter((w) => w.room === 'parlour').map(({ at, w }) => ({ x: at[0], w }))]]];
+// Where straight lines get out of the last hole on the way from one of them to another: a list of places in it. Whoever looks
+// may be a little off the line, hence `SPARE`.
 function through(eye, from, to) {
-  let ways = [[-Infinity, Infinity]];
-  for (let i = Math.min(from, to); i < Math.max(from, to); i++) {
-    const [z, holes] = HOLES[i], far = z - eye.z || 1e-3;
-    ways = ways.flatMap(([a, b]) => holes.map(({ x, w }) => { const l = (x - w / 2 - SPARE - eye.x) / far, r = (x + w / 2 + SPARE - eye.x) / far; return [Math.max(a, Math.min(l, r)), Math.min(b, Math.max(l, r))]; })).filter(([a, b]) => a < b);
+  let ways = [[-Infinity, Infinity, eye.x]], z = eye.z; const steps = Array.from({ length: Math.abs(to - from) }, (_, i) => (to > from ? from + i : from - 1 - i));
+  for (const i of steps) {
+    const [wall, holes] = HOLES[i], far = wall - eye.z || 1e-3; z = wall;
+    ways = ways.flatMap(([a, b]) => holes.map(({ x, w }) => { const l = (x - w / 2 - SPARE - eye.x) / far, r = (x + w / 2 + SPARE - eye.x) / far; return [Math.max(a, Math.min(l, r)), Math.min(b, Math.max(l, r)), x]; })).filter(([a, b]) => a < b);
   }
-  return ways.length > 0;
+  return ways.map(([a, b]) => ({ x: eye.x + ((a + b) / 2) * (z - eye.z), z }));
 }
+// The squall at the end of a stretch hides what is right behind it.
+const CLOUD = [-100, -50, 0, 50, 100], THICK = 90;
+const hides = (heart, eye, { x, z }) => heart.some((c) => { const dx = x - eye.x, dz = z - eye.z, t = ((c.x - eye.x) * dx + (c.z - eye.z) * dz) / (dx * dx + dz * dz); return t > 0 && t < 1 && Math.hypot(eye.x + t * dx - c.x, eye.z + t * dz - c.z) < THICK; });
 
-// The rooms a stretch shows, and whether it shows the garden. The squalls at both ends hide the first and the last metres.
-export function outlookOf(track, { a, b, first, last }, light) {
-  const rooms = new Set(), p = new Vector3(), end = last ? b : b - 70; let inside = false, garden = false;
-  for (let s = first ? a : a + 30; ; s = Math.min(end, s + 10)) {
-    const here = roomAt(track.at(s, p)), at = CHAIN.indexOf(here);
+// The rooms a stretch shows, and whether it shows the garden.
+export function outlookOf(track, { a, b, first }, light) {
+  const rooms = new Set(), eye = new Vector3(), heart = CLOUD.map((d) => track.at(Math.min(track.length, b + d), new Vector3())); let inside = false, garden = false;
+  // It comes out of one squall and goes into the next, whose mouth is 150 m before the end.
+  for (let s = first ? a : a + 30; s < b - 70; s += 10) {
+    const here = roomAt(track.at(s, eye)), at = CHAIN.indexOf(here), clear = s < b - 140;
     inside ||= here !== 'garden';
     if (here === 'garden') garden = true;
     else for (const name of SEEN[here]) {
-      const to = CHAIN.indexOf(name);
-      if (at >= 0 && to >= 0 && !through(p, at, to)) continue;
+      const to = CHAIN.indexOf(name), ways = at < 0 || to < 0 || to === at ? null : through(eye, at, to);
+      if (ways && (!ways.length || (!clear && Math.abs(to - at) > 1))) continue;
       rooms.add(name);
       // From the kitchen Low only shows the painted garden.
-      if (name === 'garden' && !(light && here === 'kitchen')) garden = true;
+      if (name === 'garden' && clear && !(light && here === 'kitchen') && ways.some((hole) => !hides(heart, eye, hole))) garden = true;
     }
-    if (s >= end) break;
   }
   // Out in the garden the front of the house is enough, with panes where you would look into the parlour.
   if (garden) rooms.add('garden');
@@ -74,7 +78,7 @@ class Things {
     return kept.thing;
   }
   // Paints whatever nobody has painted yet.
-  *paint(renderer) { for (const thing of this.mine.values()) if (thing.paint && !thing.painted) { yield* thing.paint(renderer, this); thing.painted = true; } }
+  *paint(renderer, place) { for (const [name, thing] of this.mine) if (thing.paint && !thing.painted) { place.doing = `paint ${name}`; yield* thing.paint(renderer); thing.painted = true; } }
   back() { for (const [name, thing] of this.mine) { const kept = this.shelf.get(name); if (--kept.uses) continue; this.shelf.delete(name); thing.dispose(); } this.mine.clear(); }
 }
 
@@ -109,7 +113,7 @@ class Art {
   constructor(q) { this.cell = q.light ? 128 : 256; if (typeof document !== 'undefined') this.coming = art.photos().then((list) => { this.list = list; }); }
   *paint(renderer) {
     if (shared.tArt.value) return;
-    const sheet = this.sheet = art.blankSheet(this.cell); yield; for (const step of art.crayons(sheet)) void step; yield; yield* this.photos();
+    const sheet = this.sheet = art.blankSheet(this.cell); yield; yield* art.crayons(sheet); yield* this.photos();
     renderer.initTexture(sheet); shared.tArt.value = sheet;
   }
   *photos() { const { list, sheet } = this; if (!list || !sheet) return; this.list = null; yield* art.paste(sheet, list); sheet.needsUpdate = true; }
@@ -163,6 +167,18 @@ class Room {
   }
 }
 
+// Sends shapes to the graphics card, about a megabyte a step, by drawing nothing of them. Whoever first draws a whole room
+// would else send all of it at once.
+function* sent(renderer, meshes) {
+  const scene = new Scene(), nowhere = new WebGLRenderTarget(1, 1), eye = new Camera(); let corners = 0;
+  for (const { geometry, material } of meshes) {
+    const was = renderer.getRenderTarget(), { count } = geometry.drawRange; scene.children = [Object.assign(new Mesh(geometry, material), { frustumCulled: false })];
+    geometry.drawRange.count = 0; renderer.setRenderTarget(nowhere); renderer.render(scene, eye); renderer.setRenderTarget(was); geometry.drawRange.count = count;
+    if ((corners += geometry.attributes.position.count) > 25000) { corners = 0; yield; }
+  }
+  nowhere.dispose(); yield;
+}
+
 // Draws with the painted trees at their full height, which fade away where the real garden stands.
 const unveiled = ({ fade }, draw) => { const { x, y } = fade; fade.set(0, 0); draw(); fade.set(x, y); };
 
@@ -175,6 +191,7 @@ function* mirrors(renderer, backdrop, rooms, green) {
   scene.add(...copies, new Mesh(garden.mesh.geometry, garden.mesh.material)); scene.traverse((o) => { o.matrixAutoUpdate = false; }); scene.children.at(-1).frustumCulled = false; scene.children.at(-1).renderOrder = 901;
   // Three only makes the brush it softens with when it first needs it, and would hold up the page for its shader then.
   soft._setSize(128); soft._allocateTargets().dispose(); soft.compileCubemapShader(); yield [plain, soft._blurMaterial, soft._cubemapMaterial];
+  yield* sent(renderer, copies.flatMap((copy) => copy.children));
   for (const room of fresh) {
     const seen = SEEN[room.name], out = green && seen.includes('garden') ? green.yard : null; for (const copy of copies) copy.visible = seen.includes(copy.name);
     // The garden only lends itself, it hangs somewhere else.
@@ -202,8 +219,8 @@ class Garden {
     // Low has no beams in the air and draws every flower the lean way.
     if (q.light) { yard.rays.mesh.removeFromParent(); for (const { close } of yard.meadow.beds) close.removeFromParent(); }
     Object.assign(this, { scene: yard.root, under: yard.land.fx, fx: yard.fx });
-    // Bark up close is only put on once you are there, which is too late to send it.
-    this.spare = q.light ? [] : yard.flora.wood.map(({ userData, material }) => new Mesh(userData.full, material));
+    // What nobody would think of sending ahead: the fireflies, and bark for up close, which is only put on once you are there.
+    this.spare = [yard.flies, ...q.light ? [] : yard.flora.wood.map(({ userData, material }) => new Mesh(userData.full, material))];
   }
   *paint(renderer) { yield* this.yard.drawing(renderer, true); }
   // The paint of all that stands still in it.
@@ -263,8 +280,10 @@ export function* home(place, q) {
   if (sheet?.coming) yield sheet.coming;
 
   function* strokes(renderer) {
-    yield* things.paint(renderer);
+    yield* things.paint(renderer, place);
+    place.doing = 'paint mirrors';
     if (!light) yield* mirrors(renderer, backdrop, rooms, yard);
+    place.doing = 'paint pond';
     if (yard && !yard.yard.seen && Array.from({ length: Math.ceil((stretch.b - stretch.a) / 60) + 1 }, (_, i) => track.at(Math.min(stretch.b, stretch.a + i * 60), _p).setY(0).distanceTo(POND)).some((far) => far < NEAR)) yield* yard.mirror(renderer, backdrop);
   }
 
