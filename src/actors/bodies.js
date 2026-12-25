@@ -106,8 +106,8 @@ function rough(copy, whole, cell) {
   return copy;
 }
 
-const nameOf = ({ skin = 'courier', crest: id = 'wings' } = {}) => `body ${outfitOf(skin)} ${id}`;
-export const sewn = (look) => names().includes(nameOf(look));
+export const bodyName = ({ skin = 'courier', crest: id = 'wings' } = {}) => `body ${outfitOf(skin)} ${id}`;
+export const sewn = (look) => names().includes(bodyName(look));
 
 // Lets go of the body that nobody has asked for the longest. Whoever still wears it keeps it.
 function use(name) {
@@ -128,7 +128,7 @@ function use(name) {
  * smaller, in metres. The first time it takes a while, so src/actors/tailor.js has a worker make it ahead.
  */
 export function bodyOf(look = {}, cell = 0) {
-  const { skin = 'courier', crest: id = 'wings' } = look, name = nameOf(look), whole = made(name, () => crown(outfitOf(skin), id));
+  const { skin = 'courier', crest: id = 'wings' } = look, name = bodyName(look), whole = made(name, () => crown(outfitOf(skin), id));
   use(name);
   if (!cell) return whole;
   const copy = rough(simplify(whole, cell), whole, cell);

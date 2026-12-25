@@ -314,6 +314,22 @@ export class AudioEngine {
     this.effects?.cheer({ 1: 0.9, 2: 0.65, 3: 0.5 }[place] ?? 0.3);
   }
 
+  paid(amount) {
+    this.effects?.paid(amount);
+  }
+
+  bought(rank) {
+    this.effects?.bought(rank);
+  }
+
+  invited() {
+    this.effects?.invited();
+  }
+
+  news() {
+    this.effects?.news();
+  }
+
   uiMove() {
     this.effects?.uiMove();
   }

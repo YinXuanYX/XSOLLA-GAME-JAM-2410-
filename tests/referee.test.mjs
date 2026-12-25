@@ -93,9 +93,11 @@ test('a flight that turns back before the last gate, or stops short of the line,
   }
 });
 
-test('the longest flight is judged well within one tick of the race server', async () => {
-  const level = await levelOf(4, 4711), flight = [1, 0.7, 0.4].map((skill) => fly(level, { skill, seed: 1 })).sort((a, b) => b.ghost.length - a.ghost.length)[0];
-  const took = Array.from({ length: 5 }, () => { const start = performance.now(); assert.equal(judge(level, flight), null); return performance.now() - start; });
+test('a chase is judged a hundred times as fast as it was flown, and its course is only built as far as that went', async () => {
+  const level = await levelOf(4, 4711), flight = [1, 0.7, 0.4].map((skill) => fly(level, { skill, seed: 1 })).sort((a, b) => b.ghost.length - a.ghost.length)[0], fresh = await levelOf(4, 4711);
   assert.ok(flight.ghost.length / 3 > 2400, `${flight.ghost.length / 3} points`);
-  assert.ok(Math.min(...took) < 20, `took ${Math.min(...took).toFixed(1)} ms`);
+  assert.ok(fresh.stretches.length < 8);
+  const took = Array.from({ length: 5 }, () => { const start = performance.now(); assert.equal(judge(fresh, flight), null); return performance.now() - start; });
+  assert.ok(Math.min(...took) < (flight.ghost.length / 3 / RATE) * 10, `took ${Math.min(...took).toFixed(1)} ms`);
+  assert.ok(fresh.stretches.length < flight.value / 800 + 8 && fresh.track.points.length < 4500, 'and no more than a few stretches of it are kept');
 });

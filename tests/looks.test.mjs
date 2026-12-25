@@ -10,7 +10,7 @@ import { PART, PARTS } from '../src/actors/paint.js';
 import { LIVERIES, inRace } from '../src/actors/skins.js';
 import { Trails } from '../src/actors/Trails.js';
 import { CRESTS, REACHES, SCARVES, SKINS, TINTS, TRAILS, cleanLook } from '../src/net/looks.js';
-import { COLORS, MOTION, VERSION, packMotion, unpackMotion } from '../src/net/protocol.js';
+import { COLORS, MOTION, SEATS, VERSION, packMotion, unpackMotion } from '../src/net/protocol.js';
 import { Crowd } from '../src/race/Crowd.js';
 import { Rivals } from '../src/race/Rivals.js';
 import { crowdMaterial, setLightMaterial } from '../src/render/light.js';
@@ -117,9 +117,11 @@ test('a courier wears the look, a race paints over it, and the look comes back',
 });
 
 const nothing = { spray() {}, ring() {} };
-const field = CRESTS.map(({ id }, i) => ({ id: i + 1, color: i, racing: true, look: { skin: SKINS[i + 1].id, crest: id, scarf: SCARVES[i % SCARVES.length].id } }));
+const all = CRESTS.map(({ id }, i) => ({ id: i + 1, color: i % COLORS.length, racing: true, look: { skin: SKINS[i + 1].id, crest: id, scarf: SCARVES[i % SCARVES.length].id } }));
+// As many as a race has rivals, so that every crest is in one of the fields.
+const fields = Array.from({ length: Math.ceil(all.length / (SEATS - 1)) }, (_, i) => all.slice(i * (SEATS - 1), (i + 1) * (SEATS - 1)));
 
-test('whatever shape a rival takes in flight was there when the race loaded', () => {
+for (const [n, field] of fields.entries()) test(`whatever shape a rival takes in flight was there when the race loaded, field ${n + 1}`, () => {
   const scene = new THREE.Scene(), rivals = new Rivals({ scene, fx: scene, trails: new Trails(), effects: nothing }), camera = new THREE.PerspectiveCamera();
   rivals.setQuality(resolveQuality({ quality: 'high' }));
   rivals.seat(field, 0);
@@ -137,7 +139,40 @@ test('whatever shape a rival takes in flight was there when the race loaded', ()
   for (const shape of worn) assert.ok(ready.has(shape));
 });
 
-test('rivals on Low share one mesh that has everyone\'s crest and knows whose is whose', () => {
+for (const quality of ['high', 'low']) test(`a rival shows the wrist vapour they wear and no other, on ${quality}`, () => {
+  const fx = new THREE.Group(), rivals = new Rivals({ scene: new THREE.Scene(), fx, trails: new Trails(), effects: nothing }), camera = new THREE.PerspectiveCamera(), rest = fx.children.length;
+  const field = ['neon', undefined, 'stardust'].map((vapour, i) => ({ id: i + 1, color: i, racing: true, look: { ...cleanLook({ vapour }) } })), lines = () => rivals.list.map((r) => r.body.avatar.vapour?.mesh ?? null);
+  rivals.setQuality(resolveQuality({ quality }));
+  rivals.seat(field, 0);
+  assert.deepEqual(lines().map((m) => m?.parent === fx), [true, false, true]);
+  assert.equal(lines()[1], null, 'vapour is only for oneself');
+  // They fly past at 70 m/s, `far` metres away.
+  let clock = 0;
+  const fly = (far, steps = 40) => {
+    for (let n = 0; n < steps; n++) {
+      clock += 25;
+      const at = { x: clock * 0.07, y: 0, z: -far }, eye = camera.position.set(at.x, 0, 0);
+      rivals.push(unpackMotion(packMotion(MOTION.down, field.map(({ id }) => ({ id, t: clock, flags: 0, position: { ...at, z: at.z - id * 2 }, velocity: { x: 70, y: 0, z: 0 }, yaw: 0, s: 0, flow: 0, left: at, right: at }))), MOTION.down), clock);
+      rivals.move(0.025, clock);
+      rivals.draw(0.025, camera);
+      assert.ok(eye);
+    }
+  };
+  fly(20);
+  assert.deepEqual(lines().map((m) => m?.visible ?? null), [true, null, true]);
+  for (const r of [rivals.list[0], rivals.list[2]]) {
+    const { avatar } = r.body, { array } = avatar.vapour.position, head = new THREE.Vector3().fromArray(array);
+    assert.ok(head.distanceTo(avatar.object3D.position) < 1.6, 'it begins at the hand, also on a frame without a new pose');
+    assert.ok(array.every(Number.isFinite) && Math.abs(array[21 * 6] - array[0]) > 8, 'and hangs in the air behind it');
+  }
+  fly(200);
+  assert.deepEqual(lines().map((m) => m?.visible ?? null), [false, null, false], 'far away nobody would see it');
+  // The next race: the bodies are the same, who wears them is not.
+  rivals.seat(field.map((p) => ({ ...p, look: cleanLook() })), 0);
+  assert.deepEqual([lines(), fx.children.length], [[null, null, null], rest]);
+});
+
+for (const [n, field] of fields.entries()) test(`rivals on Low share one mesh that has everyone's crest and knows whose is whose, field ${n + 1}`, () => {
   const avatars = field.map(({ look, color }) => { const a = new Avatar({ rival: true }); a.setQuality(resolveQuality({ quality: 'low' })); a.wear(cleanLook(look), color); a.setTeam(COLORS[color].hex); return a; });
   const crowd = new Crowd(avatars, false);
   avatars.forEach((a, i) => crowd.dress(i, a));

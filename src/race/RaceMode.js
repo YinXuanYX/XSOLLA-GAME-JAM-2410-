@@ -23,16 +23,17 @@ const PLATES = 3;          // name plates at once, the nearest ones
 const RANK_EVERY = 1 / 15; // seconds between two looks at the order of the field, on Low
 const ORDINAL = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 const GONE = { replaced: 'You joined from another tab.', closed: 'The room closed.', void: 'The map did not load, so nothing was counted.', idle: 'You were away for a while.' };
-const CUES = { up: 'podium', placed: 'podium', level: 'relic', down: 'fall' };  // what the verdict sounds like
+const CUES = { up: 'podium', placed: 'podium', level: 'relic', down: 'fall', paid: 'paid' };  // what the results sound like
 const GOLD = new THREE.Color(0xffc66b), WHITE = new THREE.Color(1, 0.96, 0.88);
 const _v = new THREE.Vector3(), _eye = new THREE.Vector3(), _q = new THREE.Quaternion(), _look = new THREE.Matrix4(), _up = new THREE.Vector3(0, 1, 0);
 const LINGER = 1.4, NONE = new Uint8Array(256), STILL = new THREE.Vector3();
 const ASSIST = 0.5;        // the most aim assist anybody gets in Ranked, which is what everybody starts with
-const INVITE = 'soar.invite';  // a party to join after signing in, which may take us to another page and back
-const invite = {
-  read() { try { return sessionStorage.getItem(INVITE); } catch { return null; } },
-  write(code) { try { code ? sessionStorage.setItem(INVITE, code) : sessionStorage.removeItem(INVITE); } catch { /* private mode: they type it in */ } },
-};
+// Codes that wait in this tab while signing in takes it to another page and back.
+const kept = (key) => ({
+  read() { try { return sessionStorage.getItem(key); } catch { return null; } },
+  write(code) { try { code ? sessionStorage.setItem(key, code) : sessionStorage.removeItem(key); } catch { /* private mode: they type it in */ } },
+});
+const invite = kept('soar.invite'), left = kept('soar.lobby');   // a party to join afterwards, and the lobby to be back in
 
 // Everything between the race server and the game. The server's room decides the phase, and each
 // phase says who owns the camera and what the local racer may do. `game` is the small surface
@@ -51,7 +52,8 @@ export class RaceMode {
     this.seated = null;    // the account we are in there with, null in front of the gate
     this.recent = null;    // our last ranked races, once the server has told
     this.error = null;
-    game.account.listen((what) => { if (what === 'state' && this.ranked) this.#knock(); });
+    this.whose = undefined;  // the account that the socket was opened with, once we know
+    game.account.listen((what) => { if (what === 'state') { this.#sign(); if (this.ranked) this.#knock(); } });
     this.rolls = [];
     this.leaving = false;
     this.live = {
@@ -84,6 +86,13 @@ export class RaceMode {
     this.#knock();
   }
 
+  // Back from signing in, to the lobby we did it from. The seat there is still ours for a while.
+  resume() {
+    const code = left.read();
+    left.write(null);
+    if (code) this.enter(code);
+  }
+
   // Whoever has an account goes through the gate, and everybody else sees it. Also when that changes while they are here:
   // the socket says whose it is when it opens, so a new player needs a new one. Nothing changes while the account is only
   // asking, and a race is flown to its end, whoever signs out meanwhile. Closing the line in one would count as leaving it.
@@ -99,6 +108,19 @@ export class RaceMode {
       this.#look();
     }
     this.#home();
+  }
+
+  // Outside of Ranked everybody can play, so somebody may sign in or out in the middle of it. For their friends, and for what
+  // a race pays, the server has to hear of it, which takes a new socket in the same seat. Not while they fly.
+  #sign() {
+    const { id, state } = this.game.account;
+    if (state === 'in' || state === 'out') {
+      this.turned ||= this.whose !== undefined && this.whose !== id && this.open && !this.ranked;
+      this.whose = id;
+    }
+    if (!this.turned || this.active) return;
+    this.turned = false;
+    if (this.open && !this.ranked) this.link.redial();
   }
 
   // Our last races, for the wing of the lobby.
@@ -148,9 +170,11 @@ export class RaceMode {
       case 'close': return this.#quit();
       case 'ranked': return this.rank();
       case 'ranked-sign-in': invite.write(this.code); return this.game.account.signIn('ranked');
+      // From the list of friends, which opens everywhere.
+      case 'crew-sign-in': left.write(this.room?.code ?? null); return this.game.account.signIn(this.room ? 'lobby' : 'friends');
       case 'ranked-retry': this.seated = undefined; this.game.account.sync(); return this.#knock();
       case 'party-join': return link.send('ranked', { mode: null, code: data.code });
-      case 'cue': return this.game.audio[CUES[data.name]]?.(1);
+      case 'cue': return this.game.audio[CUES[data.name]]?.(data.amount ?? 1);
       case 'leave': case 'again':
         this.leaving = Boolean(this.room);   // the room keeps talking until it has heard us
         link.send('leave');
@@ -165,8 +189,52 @@ export class RaceMode {
       // Drawn again, because what the lobby said about the last try is over now.
       case 'ready': this.#fill(); link.send(action, data); return this.#home();
       case 'watch': return this.#follow(data.step);
+      case 'visit': return this.#visit(data);
+      case 'host': return this.#host(data);
       default: return link.send(action, data);
     }
+  }
+
+  // Straight to where a friend is: 'room' or 'party' and its code. Whatever we are in ends by that. Only a ranked race is
+  // flown to its end first.
+  #visit({ kind, code }) {
+    const { link, room } = this, party = kind === 'party';
+    if ((room ?? this.party)?.code === code || (room?.ranked && room.phase !== 'results')) return;
+    this.#menu();
+    if (room) {
+      this.leaving = true;
+      link.send('leave');
+      this.#out();
+    }
+    if (!party) {
+      // Walking into a room, somebody leaves their party by themselves.
+      if (this.ranked) {
+        this.ranked = false;
+        this.party = this.recent = this.seated = null;
+        this.#address(null);
+      }
+      return this.enter(code);
+    }
+    if (this.ranked && this.seated && link.state !== 'offline') {
+      link.send('ranked', { mode: null, code });
+      return this.#home();
+    }
+    this.seated = null;
+    this.rank(code);
+  }
+
+  // A friend is asked from a place where nobody can be brought to, so there will be a lobby for both.
+  #host(data) {
+    this.#menu();
+    this.enter();
+    this.link.send('create');
+    this.link.send('invite', data);
+  }
+
+  // Out of a course that is flown alone, and full screen where that takes a tap.
+  #menu() {
+    this.#fill();
+    if (!this.open && this.game.state.mode !== 'menu') this.game.home();
   }
 
   // Phones only go full screen during a tap, and nobody taps as the race begins.
@@ -259,11 +327,19 @@ export class RaceMode {
       }
       case 'gate': return this.#gate(m);
       case 'finish': return this.#arrived(m);
-      case 'chat': if (this.room && ui.race.say(m.lines)) audio.uiMove(); return;
-      case 'hush': if (this.room) ui.race.hush(m.text); return;
+      case 'earned': this.game.account.wallet.earn(m); ui.race.paid(m); return;
+      case 'chat': if (this.#here(m) && ui.race.say(m.lines, m.old)) audio.uiMove(); return;
+      case 'hush': if (this.#here(m)) ui.race.hush(m.text); return;
+      case 'pilots': if (this.#here(m)) this.game.friends?.hear(m); return;
+      case 'befriended': case 'invite-sent': case 'invite-no': case 'invite-answer':
+        return this.game.friends?.hear(m, (this.room?.players ?? this.party?.members ?? []).find((p) => p.id === m.id)?.name);
       case 'emote': if (EMOTES[m.index]) { ui.race.emote(m.id, m.index); if (m.id !== this.id) audio.uiMove(); } return;
     }
   }
+
+  // Whether something was said where we are: in the room, or without one in the party. The two never share a code, so a line
+  // that was on its way when we went from one to the other is not taken for one from the new place.
+  #here({ code }) { return (this.room ?? this.party)?.code === code; }
 
   // News from the lobby of Ranked. During a match it waits for us there.
   #gather(party) {
@@ -290,6 +366,7 @@ export class RaceMode {
     this.#fit(room);
     this.game.ui.race.room(room, { me: this.id, now: () => this.link.now(), courses: COURSES, invite: invite.href });
     if (before?.phase !== room.phase || before.round !== room.round) this.#phase(room, before);
+    if (this.turned) this.#sign();
   }
 
   // ---- phases ----
@@ -321,7 +398,8 @@ export class RaceMode {
     if (this.building === room.round) return;
     this.building = room.round;
     // Let the title card reach the screen before the map takes the thread.
-    await Promise.all([game.ready(room.map), this.#fit(room), new Promise((r) => setTimeout(r, 120))]);
+    const bodies = Promise.race([this.#fit(room), new Promise((r) => setTimeout(r, FIT_MS))]);
+    await Promise.all([game.ready(room.map), bodies, new Promise((r) => setTimeout(r, 120))]);
     if (this.room?.round !== room.round) return;
     game.audio.unlock();
     game.load(room.map);
@@ -375,7 +453,7 @@ export class RaceMode {
   // Everybody's body is made while they still wait for each other. The game makes what is missing when the race loads.
   #fit(room) {
     const others = room.players.filter((p) => p.id !== this.id).map((p) => this.game.fit(cleanLook(p.look), { rival: true }));
-    return Promise.race([Promise.all(others), new Promise((r) => setTimeout(r, FIT_MS))]);
+    return Promise.all(others);
   }
 
   // Built on the first race. A solo player never pays for it.

@@ -11,6 +11,7 @@ const text = (v) => (typeof v === 'string' ? v : '');
 const name = (v) => cleanName(text(v));
 const color = (v) => whole(0, COLORS.length - 1)(v) ?? 0;
 const kind = oneOf(Object.keys(ITEMS));
+const key = (v) => (typeof v === 'string' && /^[\w-]{12}$/.test(v) ? v : undefined);   // of an account or an invitation
 
 const FIELDS = new Map(Object.entries({
   hello: { v: (v) => v ?? 0, token: (v) => text(v), name, color, look: cleanLook },
@@ -34,6 +35,9 @@ const FIELDS = new Map(Object.entries({
   mode: { mode: oneOf(MODES) },
   door: { on: flag },
   kick: { id: whole(1, 239) },
+  invite: { to: key },
+  befriend: { id: whole(1, 239) },
+  answer: { id: key, join: flag },
 }));
 
 // Returns a message with exactly the fields in the contract, or null when the bytes are anything else.

@@ -1,10 +1,11 @@
 import { DEFAULT_BANNER } from '../src/net/banners.js';
 import { COLORS } from '../src/net/protocol.js';
 import { COOLDOWN, FIELD, MODES, POOL, QUEUE, SQUAD, TEAMS, freshMap, rankAt, reachAt, skillOf, strengthOf } from '../src/net/ranked.js';
+import { rankedPay } from '../src/net/shop.js';
 import { clamp } from '../src/core/noise.js';
 import { BOT_NAMES, RATED, dressBot } from './bots.js';
 import { Match } from './Match.js';
-import { TALK, worn } from './Room.js';
+import { TALK, recall, worn } from './Room.js';
 
 const LOOK_MS = 250;              // between two looks at the queue
 const HOLD_MS = 8000;             // a search waits this long for a line that broke. Most come back within a second
@@ -132,7 +133,8 @@ export class Ranked {
     const { hub } = this, party = this.parties.get(code), no = (reason) => hub.refuse(person.client, reason);
     if (!hub.knows(person, party, 'no-party')) return;
     if (person.room) return no('racing');
-    if (!party.open) return no('party-closed');
+    // The leader of a closed one can still ask friends in.
+    if (!party.open && !hub.social.invited(person.pilot, party.code)) return no('party-closed');
     if (party.members.length >= SQUAD) return no('party-full');
     if (!hub.mayEnter(person)) return;
     const { card } = person.party.of(person);
@@ -177,12 +179,13 @@ export class Ranked {
     this.#show(person);
   }
 
-  // Everything about the party to one person, also when nothing has changed. The game skips the lines it already has.
+  // Everything about the party to one person, also when nothing has changed. What was said in it waits until they are out of
+  // their match, as in `toAll`: this also runs when a line comes back in the middle of a race.
   #show(person) {
     const { party } = person;
     this.#say(party);
     this.hub.send([person.id], this.#state(party));
-    if (party.lines.length) this.hub.send([person.id], { type: 'chat', lines: party.lines });
+    if (!person.room) recall(party, person.id);
   }
 
   // ---- what people say ----
@@ -330,13 +333,17 @@ export class Ranked {
 
   // ---- what a match leaves behind ----
 
-  #file({ mode, map, score }, order) {
-    const { hub, store } = this;
+  #file(match, order) {
+    const { hub, store } = this, { mode, map, score } = match;
     try {
-      const filed = store.settle({ mode, map, score, racers: order.map(({ account, name, team, place, time, elo, delta, won, podium, good, left, earned }) => ({ player: account, name, team, place, time, elo, delta, won, podium, good, left, xp: earned })) });
-      for (const account of filed.keys()) {
+      const filed = store.settle({ mode, map, score, racers: order.map((r) => {
+        const { account, name, team, place, time, elo, delta, won, podium, good, left, earned, home } = r;
+        return { player: account, name, team, place, time, elo, delta, won, podium, good, left, xp: earned, coins: account ? rankedPay({ place, home, won, left }) : 0 };
+      }) });
+      for (const [account, { pay }] of filed) {
         const person = this.seats.get(account), member = person?.party?.of(person);
         if (member) member.card = store.card(account) ?? member.card;
+        if (person) hub.earned(person, match, 'ranked', pay);
       }
       return Object.fromEntries(order.filter((r) => filed.has(r.account)).map(({ id, account, left }) => {
         const { before, after, xp } = filed.get(account);

@@ -4,6 +4,7 @@ import { M } from './kit.js';
 import { RANGE, STAINED_GLSL, SUN_GLSL } from './daylight.js';
 import { registerLight } from '../../../render/light.js';
 import { liteMaterial } from './lite.js';
+import { GROUND, HALL, KITCHEN, LOFT, PARLOUR, UP } from './plan.js';
 import { LAYER as L, MOST } from './stuff.js';
 
 const blank = new THREE.DataTexture(new Uint8Array([90, 84, 78, 0]), 1, 1);
@@ -98,8 +99,14 @@ export const recipe = {
   flat: 0, uniforms: () => shared, pars: PARS, body: BODY, sunlight: 'gStain * sunHere(gBaked)', ambient: 'gShut',
 };
 
+// The box each room's mirrors fold their picture onto, and where that picture is taken from.
+export const BOXES = {
+  loft: { ...LOFT, eye: [30, UP + 84, -300] }, stairs: { min: [-230, 0, LOFT.min[2]], max: [230, LOFT.max[1], -500], eye: [0, 200, -760] }, hall: { ...HALL, eye: [-250, 66, -940] },
+  kitchen: { ...KITCHEN, eye: [-560, 104, -1230] }, parlour: { ...PARLOUR, eye: [-790, 92, -1650] }, garden: { min: [-3000, GROUND, -5400], max: [1500, 1600, -2060], eye: [-880, 90, -2200] },
+};
+
 const made = new Map(), lite = new Map();
-const onLow = (flat) => { if (!lite.has(flat)) lite.set(flat, liteMaterial(flat, shared)); return lite.get(flat); };
+export const onLow = (flat) => { if (!lite.has(flat)) lite.set(flat, liteMaterial(flat, shared)); return lite.get(flat); };
 // One material for each room, because each room mirrors itself. They all share one program.
 export function roomMaterial(name, room) {
   if (made.has(name)) return made.get(name);

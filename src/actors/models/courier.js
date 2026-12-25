@@ -309,6 +309,30 @@ export default {
       shell: [0x1b2027, 0.75, 0.1], suit: [0x0c0f14], trim: [0x12161c, 0.8], boots: [0x080a0d], metal: [0xa9e4ff, 1.2, -0.7, 1, 1.1],
       visor: [0x58c8f0, 1, 0, 2], core: [0xc9f5ff, 1, 0, 1.3], accents: [null, 1, 0, 1.6, 0.3], wash: 0.15,
     },
+    sugar: {
+      shell: [0xfff3f8, 0.62], suit: [0xff9ccb, 0.9], trim: [0x6fdcc4, 0.8], boots: [0x3fae9c, 0.8], metal: [0xfff0c9, 0.6, -0.5],
+      visor: [0x36d6c0, 1, 0, 1.5], core: [0xfff0a8, 1, 0, 1], wash: 0.5, magic: 'sprinkles',
+    },
+    cyberneon: {
+      shell: [0x1a1826, 0.4, 0.35], suit: [0x0d0c16, 0.7], trim: [0xff2fc8, 0.7, -0.1, 1, 0.9], boots: [0x0a0a12, 0.5], metal: [0xd8ff3d, 1, -0.75, 1, 1],
+      visor: [0xff3fd0, 1, 0, 2.6], core: [0xe6ff8a, 1, 0, 1.2], accents: [null, 0.8, 0, 1.6, 0.4], wash: 0.16, magic: 'pulse',
+    },
+    abyssal: {
+      shell: [0x0f4450, 0.55, 0.25], suit: [0x08232f, 0.8], trim: [0x15706a, 0.7, 0.1], boots: [0x04161d, 0.7], metal: [0x5dffd2, 1.1, -0.7, 1, 0.75],
+      visor: [0x22ffc4, 1, 0, 2], core: [0xb6ffe6, 1, 0, 1.2], accents: [null, 1, 0, 1.4, 0.2], wash: 0.2, magic: 'lanterns',
+    },
+    obsidian: {
+      shell: [0x15121b, 0.2, 0.35], suit: [0x1b1118, 0.7], trim: [0x7a1022, 0.6, 0.1], boots: [0x09070b, 0.5], metal: [0xffbf3f, 0.6],
+      visor: [0xff1c36, 1, 0, 2.6], core: [0xff6a52, 1, 0, 1.2], accents: [null, 0.7, 0.1, 1.2, 0.1], wash: 0.12, magic: 'cracks',
+    },
+    solaris: {
+      shell: [0xfff0cf, 0.5, 0.25, 1, 0.12], suit: [0xb23a0c, 0.8], trim: [0xffa21f, 0.5, 0.5, 1, 0.15], boots: [0x5b1c08, 0.7], metal: [0xffd75a, 0.7, -0.2, 1, 0.5],
+      visor: [0xff7a08, 1, 0, 3], core: [0xfff1b8, 1, 0, 1.6], accents: [null, 0.8, 0, 1.3, 0.15], wash: 0.22, magic: 'corona',
+    },
+    prismatic: {
+      shell: [0xe9e2ff, 0.4, 0.45], suit: [0x3a3752, 0.7, 0.15], trim: [0x9fe9e0, 0.5, 0.4], boots: [0x232136, 0.6], metal: [0xffc4ea, 0.6],
+      visor: [0xf2ecff, 1, 0, 1.1], core: [0xffffff, 1, 0, 1.2], accents: [null, 0.8, 0.1, 1.3, 0.1], wash: 0.25, magic: 'film',
+    },
   },
 
   build(b) {

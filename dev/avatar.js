@@ -3,9 +3,9 @@
 //   view=game|back|front|side|left|three|top|face|pack|feet   t=seconds simulated before freezing   fps=60
 //   sheet=pose,pose&views=view,view   contact sheet      mood=day|storm|night   ghost=1   flow=0..1
 //   fov=75  yaw=degrees  dist=metres  bg=sky|cloud|grass  turntable=1
-//   skin=midnight  crest=horns  scarf=dots  color=0..7  own (their colour, not red and blue)  team=0..7 (dressed for a race)
+//   skin=midnight  crest=horns  scarf=dots  vapour=ember  color=0..7  own (their colour, not red and blue)  team=0..7 (dressed for a race)
 //   trail=comet  tint=sunset  reach=long   what they leave behind, best seen in pose=turn from view=wake
-//   over=skin,crest,scarf,team,trail,tint,reach   one tile for each of them   cols=tiles in a row   plain (no names on the tiles)
+//   over=skin,crest,scarf,vapour,team,trail,tint,reach   one tile for each of them   cols=tiles in a row   plain (no names on the tiles)
 //   air=dawn|storm|night|<a map's biome>|room  the game's own light, sky and picture. room is the dressing room   quality=ultra|high|medium|low|ultraLow
 //   settle=frames drawn for each tile, 24 unless given   studio (the lamps of the dressing room)
 //   crowd=metres,metres   seven rivals as a race draws them, that far ahead
@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import { Avatar } from '../src/actors/Avatar.js';
 import { Trails, strength } from '../src/actors/Trails.js';
-import { CRESTS, REACHES, SCARVES, SKINS, TINTS, TRAILS, cleanLook } from '../src/net/looks.js';
+import { CRESTS, REACHES, SCARVES, SKINS, TINTS, TRAILS, VAPOURS, cleanLook } from '../src/net/looks.js';
 import { COLORS, packMotion, unpackMotion } from '../src/net/protocol.js';
 import { Rivals } from '../src/race/Rivals.js';
 import { MOODS as AIRS, Atmosphere } from '../src/render/atmosphere.js';
@@ -106,7 +106,7 @@ scene.add(avatar.object3D, avatar.scarf.mesh);
 (pipeline?.fx ?? scene).add(trails.mesh);
 if (avatar.vapour) (pipeline?.fx ?? scene).add(avatar.vapour.mesh);
 
-const wanted = cleanLook({ ...Object.fromEntries(['skin', 'crest', 'scarf', 'trail', 'tint', 'reach'].map((part) => [part, params.get(part)])), duo: !params.has('own') });
+const wanted = cleanLook({ ...Object.fromEntries(['skin', 'crest', 'scarf', 'vapour', 'trail', 'tint', 'reach'].map((part) => [part, params.get(part)])), duo: !params.has('own') });
 function dress({ team, ...look }) {
   avatar.wear({ ...wanted, ...look }, num('color', 0));
   avatar.setTeam(team === undefined ? null : new THREE.Color(COLORS[team].hex));
@@ -270,7 +270,7 @@ const resize = (w, h) => (pipeline ? pipeline.resize(w, h) : renderer.setSize(w,
 // Every look in every pose from every view, each drawn by itself and then put on one sheet.
 function sheet() {
   const list = (key, d) => (params.get(key) || d).split(','), poses = list('sheet', 'dive'), views = list('views', 'game,back,three,side,front');
-  const over = { skin: SKINS.map(({ id }) => ({ skin: id })), crest: CRESTS.map(({ id }) => ({ crest: id })), scarf: SCARVES.map(({ id }) => ({ scarf: id })), trail: TRAILS.map(({ id }) => ({ trail: id })), tint: TINTS.map(({ id }) => ({ tint: id })), reach: REACHES.map(({ id }) => ({ reach: id })), team: COLORS.map(({ id }) => ({ team: id })) };
+  const over = { skin: SKINS.map(({ id }) => ({ skin: id })), crest: CRESTS.map(({ id }) => ({ crest: id })), scarf: SCARVES.map(({ id }) => ({ scarf: id })), vapour: VAPOURS.map(({ id }) => ({ vapour: id })), trail: TRAILS.map(({ id }) => ({ trail: id })), tint: TINTS.map(({ id }) => ({ tint: id })), reach: REACHES.map(({ id }) => ({ reach: id })), team: COLORS.map(({ id }) => ({ team: id })) };
   const looks = params.has('over') && !far ? list('over').reduce((all, key) => all.flatMap((a) => over[key].map((b) => ({ ...a, ...b }))), [race]) : [race];
   const each = poses.length * views.length, tiles = looks.length * each, cols = num('cols', views.length > 1 ? views.length : Math.min(4, tiles)), rows = Math.ceil(tiles / cols);
   const w = Math.floor(innerWidth / cols), h = Math.floor(innerHeight / rows), page = document.createElement('canvas'), g = page.getContext('2d');

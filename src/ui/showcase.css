@@ -1,0 +1,9 @@
+/* Where the courier stands at the side of Profile and of the shop, and the banner that hangs next to them. See Showcase.js,
+   and ranked.css for the banner itself. */
+
+.soar-ui .showcase { position: relative; min-width: 0; min-height: 0; container-type: size; }
+.soar-ui .showcase-room { position: absolute; inset: 0; transition: left .55s var(--out); }
+.soar-ui .has-flag > .showcase-room { left: 47%; }
+.soar-ui .showcase-flag { position: absolute; left: 24.5%; top: 0; width: 0; display: none; justify-content: center; padding-top: 1.1em; font-size: min(100cqh / 35.5, 45cqw / 17); }
+.soar-ui :is([data-view="profile"] .dresser, [data-view="shop"] .shopper) .has-flag > .showcase-flag { display: flex; animation: showcase-hang .7s cubic-bezier(.16, 1.12, .3, 1); }
+@keyframes showcase-hang { from { opacity: 0; transform: translateY(-9em); } }

@@ -13,9 +13,10 @@ import { send } from './accounts-kit.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)), SECRET = 'not-a-real-secret-1234';
 const dir = mkdtempSync(join(tmpdir(), 'soar-run-')), running = [];
-after(() => {
-  for (const child of running) child.kill();
-  setTimeout(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }), 200);
+// Windows holds on to the files of a server until it is really gone, which takes a busy computer a while.
+after(async () => {
+  await Promise.all(running.map((child) => child.exitCode ?? child.signalCode ?? new Promise((gone) => { child.once('exit', gone); child.kill(); })));
+  rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
 });
 const freePort = () => new Promise((done) => { const server = reserve().listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => done(port)); }); });
 

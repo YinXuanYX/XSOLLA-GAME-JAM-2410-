@@ -12,9 +12,15 @@ export const BOT_NAMES = [
 
 // `pick` takes one of a list. Every outfit is as likely as the next, however many colours it has, and most wear the crest that
 // was made for it. Their trails are in their own colour, all but None, which no rival can have.
-const EVENLY = OUTFITS.flatMap(({ skins }) => Array.from({ length: 24 }, (_, i) => skins[i % skins.length]));
-const MOSTLY = [...Array(CRESTS.length).fill(CRESTS[0]), ...CRESTS];
-export const dressBot = (pick) => ({ skin: pick(EVENLY).id, crest: pick(MOSTLY).id, scarf: pick(SCARVES).id, trail: pick(TRAILS.slice(0, -1)).id, tint: 'own', reach: 'medium' });
+// Only players wear shop items. 24 is a multiple of both eight Courier paints and three per other outfit.
+const free = (list) => list.filter(({ price }) => !price);
+const crests = free(CRESTS), scarves = free(SCARVES);
+const EVENLY = OUTFITS.flatMap(({ skins }) => {
+  const paints = free(skins);
+  return Array.from({ length: 24 }, (_, i) => paints[i % paints.length]);
+});
+const MOSTLY = [...Array(crests.length).fill(crests[0]), ...crests];
+export const dressBot = (pick) => ({ skin: pick(EVENLY).id, crest: pick(MOSTLY).id, scarf: pick(scarves).id, trail: pick(TRAILS.slice(0, -1)).id, tint: 'own', reach: 'medium' });
 
 // Ranges run from the slowest bot in a field to the fastest.
 // effort: how hard it flies when nobody is near, `top`: the most it ever gives. hands: Pilot skill.

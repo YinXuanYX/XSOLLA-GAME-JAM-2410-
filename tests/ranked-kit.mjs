@@ -3,17 +3,19 @@ import { rng } from '../src/core/noise.js';
 import { MOTION, VERSION, packMotion } from '../src/net/protocol.js';
 import { advance, fresh } from '../src/net/ranked.js';
 import { Hub } from '../server/Hub.js';
+import { Store } from '../server/store.js';
 import { level, levels } from './server-kit.mjs';
 
 const STILL = { x: 0, y: 0, z: 0 };
 
-// What server/store.js does for Ranked, without a file. `filed` has every match that was settled.
+// What server/store.js does for Ranked and for pay, without a file. `filed` has every match that was settled. `owned` in
+// `over` is what somebody has bought. Nobody has friends here, see `realStore` for those.
 export function pretendStore() {
-  const all = new Map(), filed = [];
+  const all = new Map(), filed = [], pay = (own, coins, why) => ({ earned: coins, parts: coins ? [{ why, what: null, amount: coins }] : [], coins: (own.coins += coins) });
   return {
     all, filed,
-    add(id, over = {}) { all.set(id, { id, name: id, color: 0, look: null, banner: 'first-flight', xp: 0, solo: fresh(), team: fresh(), flown: [], ...over }); },
-    card(id) { const { flown, ...card } = all.get(id) ?? {}; return card.id ? structuredClone(card) : null; },
+    add(id, over = {}) { all.set(id, { id, name: id, color: 0, look: null, banner: 'first-flight', xp: 0, solo: fresh(), team: fresh(), flown: [], owned: [], coins: 0, ...over }); },
+    card(id) { const { flown, owned, coins, ...card } = all.get(id) ?? {}; return card.id ? structuredClone(card) : null; },
     flown: (id, n = 3) => (all.get(id)?.flown ?? []).slice(0, n),
     settle(match) {
       filed.push(match);
@@ -22,10 +24,22 @@ export function pretendStore() {
         own[match.mode] = advance(before, r);
         own.xp = xp.after;
         own.flown.unshift(match.map);
-        return [r.player, { before, after: own[match.mode], xp }];
+        return [r.player, { before, after: own[match.mode], xp, pay: r.left ? null : pay(own, r.coins, 'ranked') }];
       }));
     },
+    owned: (id) => all.get(id)?.owned ?? [],
+    raced: (id, map, coins) => (all.has(id) ? pay(all.get(id), coins, 'race') : null),
+    circle: () => new Map(), left() {},
   };
+}
+
+// The real one in memory. `add` signs somebody up under a name and returns the id of their account.
+export function realStore(now) {
+  const store = new Store(':memory:', { now });
+  return Object.assign(store, {
+    all: { has: (id) => store.card(id) !== null },
+    add(name, facts) { const { id } = store.session(store.signIn(`google-${name}`)); store.keep(id, { name, color: 0, ...facts }); return id; },
+  });
 }
 
 export function service({ store = pretendStore(), seed = 3, maps = levels, ...rest } = {}) {

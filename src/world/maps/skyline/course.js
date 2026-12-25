@@ -1,3 +1,4 @@
+import { made } from '../../../core/made.js';
 import { registerPrefab } from '../../prefabs.js';
 import { Track } from '../../track.js';
 import { beat } from '../beat.js';
@@ -20,7 +21,9 @@ for (const name of Object.keys(PIECES)) registerPrefab(`sk_${name}`, () => ({ me
 // Open half width beside the line. The square is wide, and the split needs room on its right.
 const air = (s, side) => (s > 1020 && s < 1510 && side > 0 ? 40 : s > 1610 && s < 1815 ? 76 : s > 575 && s < 700 ? (side > 0 ? 58 : 38) : s > 3010 && s < 3150 && side > 0 ? 40 : s > 1960 && s < 2420 ? 34 : 26);
 const needle = track.place(642, 27, 0).toArray();
-export const CITY = layout(track, air, [...rooms(track), [needle[0], needle[2], 0, 26, 26]]);
+// Laying out the city takes long, so it waits until somebody goes there. Every page and every worker loads this file.
+let props = null;
+export const cityPlan = () => made('city plan', () => layout(track, air, [...rooms(track), [needle[0], needle[2], 0, 26, 26]]));
 
 // Rings in the Cut throw along the alley, because the course itself bends away round the block.
 const cut = [ALLEY[1][0] - ALLEY[0][0], ALLEY[1][2] - ALLEY[0][2]], CUT = [cut[0] / Math.hypot(...cut), 0, cut[1] / Math.hypot(...cut)];
@@ -67,10 +70,12 @@ export default {
     { s: 2030, r: 10, u: -13, radius: 7, kick: 10, lift: 32, beat: { every: 2.4, on: 1.5 } }, { s: 2110, r: -10, u: -9, radius: 7, kick: 10, lift: 32, beat: { every: 2.4, on: 1.5, phase: 0.8 } }, { s: 2190, r: 10, u: -9, radius: 7, kick: 10, lift: 32, beat: { every: 2.4, on: 1.5, phase: 1.6 } },
     { s: 2837, r: -29.6, u: -52, radius: 9.5, kick: 22, lift: 13, way: CUT }, { s: 3021, r: -112, u: -19, radius: 9, kick: 22, lift: 15, way: CUT }, { s: 3194, r: -70.8, u: -22, radius: 9.5, kick: 22, lift: 20, way: CUT },
   ],
-  props: [
-    ...Object.keys(PIECES).map((name) => [`sk_${name}`, 0, 0, 0, { world: [0, 0, 0] }]),
-    ['sk_needle', 642, 0, 0, { world: [needle[0], needle[1] - 222, needle[2]] }],
-    ...CITY.near.map((t) => [`sk_${t.name}`, t.s, 0, 0, { world: [t.x, t.y, t.z], yaw: t.yaw, scale: t.scale }]),
-  ],
+  get props() {
+    return props ??= [
+      ...Object.keys(PIECES).map((name) => [`sk_${name}`, 0, 0, 0, { world: [0, 0, 0] }]),
+      ['sk_needle', 642, 0, 0, { world: [needle[0], needle[1] - 222, needle[2]] }],
+      ...cityPlan().near.map((t) => [`sk_${t.name}`, t.s, 0, 0, { world: [t.x, t.y, t.z], yaw: t.yaw, scale: t.scale }]),
+    ];
+  },
   medals: { author: 52, gold: 58, silver: 72, bronze: 100 },
 };

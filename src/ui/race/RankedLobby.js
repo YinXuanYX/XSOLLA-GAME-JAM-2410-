@@ -1,7 +1,8 @@
 import { CODE_LENGTH, EMOTES, cleanCode } from '../../net/protocol.js';
 import { PLACEMENTS, TOP, climb, levelAt, rankName } from '../../net/ranked.js';
 import { calm, onChange } from '../Hud.js';
-import { googleButton, keycap, slidersIcon } from '../art.js';
+import { crewIcon, googleButton, keycap, slidersIcon } from '../art.js';
+import { markBond } from '../bond.js';
 import { face } from '../face.js';
 import { escapeHtml, formatTime } from '../format.js';
 import { crest, rankTone } from '../ranked-art.js';
@@ -14,7 +15,7 @@ const MODES = [['solo', 'Solo'], ['team', 'Team 3v3']];
 const RACES = 5;          // of your own on the right wing
 
 const pin = '<svg class="slot-plus" viewBox="0 0 64 64" aria-hidden="true"><path class="plus-red" d="M8 32H56"/><path class="plus-blue" d="M32 8V56"/><circle class="plus-red" cx="8" cy="32" r="4"/><circle class="plus-red" cx="56" cy="32" r="4"/><circle class="plus-blue" cx="32" cy="8" r="4"/><circle class="plus-blue" cx="32" cy="56" r="4"/></svg>';
-const slotHtml = `<button class="flag-slot" data-act="ranked-invite"><svg class="slot-line" viewBox="0 0 134 290" aria-hidden="true"><path d="M9 1H125L133 9V246L67 289 1 246V9z"/></svg>
+const slotHtml = `<button class="flag-slot" data-act="friends" data-tab="list"><svg class="slot-line" viewBox="0 0 134 290" aria-hidden="true"><path d="M9 1H125L133 9V246L67 289 1 246V9z"/></svg>
   ${pin}<b>Invite</b><small></small></button>`;
 
 // The lobby of Ranked, and the gate in front of it for whoever has no account.
@@ -26,6 +27,7 @@ export class RankedLobby {
   #party = null;
   #me = null;
   #recent = null;
+  #worn = null;            // which crest is on the left wing
 
   constructor(emit) {
     this.#emit = emit;
@@ -40,6 +42,7 @@ export class RankedLobby {
         <h2>Ranked</h2>
         <div class="modes" role="radiogroup" aria-label="Mode">${MODES.map(([mode, name]) => `<button role="radio" data-act="ranked-mode" data-mode="${mode}"><span>${name}</span></button>`).join('')}</div>
         <p class="pilot"><i class="helm"></i><span><b></b><small></small></span></p>
+        <button class="link to-friends" data-act="friends" aria-label="Friends">${crewIcon()}<span>Friends</span><b class="crew-online"></b><i class="badge" hidden></i></button>
         <button class="link ranked-settings" data-act="settings" aria-label="Settings">${slidersIcon()}<span>Settings</span></button>
       </header>
       <div class="seek"><i class="seek-line seek-red"></i><i class="seek-line seek-blue"></i>
@@ -53,7 +56,7 @@ export class RankedLobby {
       <section class="wing wing-races" aria-label="Your last races"><h3>Your last races</h3><ol class="races"></ol><button class="link" data-act="ranked-races"><span>All of them</span></button></section>
       <section class="wing wing-party" aria-label="Your party">
         <button class="door-switch" role="switch" data-act="ranked-door"><b></b><i class="switch"><i></i></i><small></small></button>
-        <p class="party-code"><small>Party code</small><b></b></p><button class="link" data-act="ranked-invite"><span></span></button></section>
+        <p class="party-code"><small>Party code</small><b></b></p><div class="party-ways"><button class="link" data-act="friends" data-tab="list"><span>Invite friends</span></button><button class="link" data-act="ranked-invite"><span></span></button></div></section>
       <label class="field code party-join"><span class="field-label">Join a friend</span>
         <input type="text" name="party" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="Party code of a friend, four letters">
         <span class="code-boxes" aria-hidden="true">${'<i></i>'.repeat(CODE_LENGTH)}</span></label>
@@ -76,8 +79,8 @@ export class RankedLobby {
     this.set = {
       time: text('.seek-time b'), more: text('.seek-more'), says: text('.ranked-says'), go: text('.ranked-go > span'),
       bar: onChange((permille) => { $('.seek-bar i').style.transform = `scaleX(${permille / 1000})`; }),
-      face: html('.pilot .helm'), name: text('.pilot b'), level: text('.pilot small'), crest: html('.wing-crest'), rank: text('.wing-rank'), elo: html('.wing-elo'), next: text('.wing-next'), record: html('.record'),
-      code: text('.party-code b'), invite: onChange((value) => { for (const node of this.el.querySelectorAll('.wing-party [data-act="ranked-invite"] span, .flag-slot b')) node.textContent = value; }),
+      face: html('.pilot .helm'), name: text('.pilot b'), level: text('.pilot small'), rank: text('.wing-rank'), elo: html('.wing-elo'), next: text('.wing-next'), record: html('.record'),
+      code: text('.party-code b'), invite: text('.wing-party [data-act="ranked-invite"] span'),
       races: html('.races'), gateLine: text('.gate-line'), gateAct: html('.gate-act'), gateFlag: html('.gate-flag'),
     };
     this.$code.addEventListener('input', () => { this.#type(this.$code.value); if (this.$code.value.length === CODE_LENGTH) this.join(); });
@@ -93,7 +96,7 @@ export class RankedLobby {
   }
 
   get gated() { return this.el.dataset.view === 'gate'; }
-  get items() { return [...this.el.querySelectorAll(this.gated ? '.ranked-back, .ranked-settings, .gate button' : `.ranked-top button:enabled, ${this.#queue ? '.seek button, ' : ''}.stand button, .wing button:enabled, .party-join input, .party-leave, .ranked-foot button`)]; }
+  get items() { return [...this.el.querySelectorAll(this.gated ? '.ranked-back, .ranked-settings, .gate button' : `.ranked-top button:enabled, ${this.#queue ? '.seek button, ' : ''}.stand button:enabled, .wing button:enabled, .party-join input, .party-leave, .ranked-foot button`)]; }
   get first() { return this.gated ? this.$('.gate button') ?? this.$('.ranked-back') : this.$('.ranked-go'); }
 
   // ---- the gate ----
@@ -113,7 +116,8 @@ export class RankedLobby {
 
   // party: as the server sends it, or null until it has. me: my id. who: { name, color, look }, for as long as there is no party.
   // recent: my last races, or null while nobody knows. error: something that did not work, or null. courses: by id.
-  render(party, { me, who, recent = null, error = null, courses = {} }) {
+  // bond(id): what a member is to us, see ../bond.js.
+  render(party, { me, who, recent = null, error = null, courses = {}, bond }) {
     const members = party?.members ?? [{ id: -1, ...who, banner: null, xp: 0, solo: null, team: null, ready: false, online: true, racing: false, rest: null }];
     const mine = members.find((m) => m.id === me) ?? members[0], mode = party?.mode ?? 'solo', lead = party?.leader ?? mine.id, leads = lead === mine.id;
     this.#party = party;
@@ -133,7 +137,7 @@ export class RankedLobby {
     this.set.face(face(mine));
     this.set.name(mine.name);
     this.set.level(`Level ${levelAt(mine.xp).level}`);
-    this.#stand(members, mode, lead, mine);
+    this.#stand(members, mode, lead, mine, bond);
     this.#standing(mine[mode]);
     this.#door(party, leads);
     this.#races(mode, (party?.maps ?? []).map((id) => courses[id]));
@@ -178,7 +182,7 @@ export class RankedLobby {
   // ---- inside ----
 
   // The leader hangs in the middle and a little higher, whoever came later beside them. What is free can be filled.
-  #stand(members, mode, lead, mine) {
+  #stand(members, mode, lead, mine, bond) {
     const places = mode === 'team' ? squadOrder(members, lead) : [mine], nodes = [], gone = new Set(this.#flags.keys());
     places.forEach((member, i) => {
       if (!member) return nodes.push(this.#slot(i));
@@ -189,6 +193,7 @@ export class RankedLobby {
       flag.show(member, member[mode] ?? { rank: null, placed: 0 }, { state, lead: mode === 'team' && members.length > 1 && member.id === lead, me: member.id === mine.id });
       flag.el.classList.toggle('is-center', places.length === 1 || i === 1);
       this.#kick(flag.el, member, lead === mine.id && member.id !== mine.id && !member.racing);
+      this.#bond(flag.el, member, bond?.(member.id) ?? null);
       nodes.push(flag.el);
     });
     for (const id of gone) this.#flags.delete(id);
@@ -202,8 +207,19 @@ export class RankedLobby {
       holder.innerHTML = slotHtml;
       this.slots[i] = holder.firstElementChild;
     }
-    this.slots[i].lastElementChild.textContent = this.#party?.open ? this.#party.code : 'Opens your party';
+    const { open = true, leader = null } = this.#party ?? {}, may = open || leader === this.#me?.id;
+    this.slots[i].disabled = !may;
+    this.slots[i].querySelector('b').textContent = may ? 'Invite' : 'Closed';
+    this.slots[i].lastElementChild.textContent = may ? 'A friend' : 'Only the leader can invite';
     return this.slots[i];
+  }
+
+  // The banner of somebody who is no friend yet has a button for that.
+  #bond(el, member, bond) {
+    let holder = el.querySelector('.flag-bond');
+    if (!holder && bond === null) return;
+    if (!holder) el.append(holder = Object.assign(document.createElement('span'), { className: 'flag-bond' }));
+    markBond(holder, bond, { ...member, words: true });
   }
 
   #kick(el, { id, name }, may) {
@@ -218,10 +234,18 @@ export class RankedLobby {
     el.append(button);
   }
 
+  // Only when it is another one. The markup of two crests differs even if they look the same.
+  #wear(rank, placed) {
+    const key = `${rank} ${rank === null ? placed : ''}`;
+    if (key === this.#worn) return;
+    this.#worn = key;
+    this.$('.wing-crest').innerHTML = crest(rank, { placed });
+  }
+
   #standing(rating) {
     const { rank = null, elo = 0, placed = 0, held = false, peak = 0, games = 0, wins = 0, podiums = 0, streak = 0 } = rating ?? {}, { share, left } = climb({ elo, rank });
     this.$('.wing-me h3').textContent = 'How you stand';
-    this.set.crest(crest(rank, { placed }));
+    this.#wear(rank, placed);
     this.set.rank(rankName(rank));
     this.set.elo(rank === null ? '' : `<b>${elo}</b><span>Best ${peak}</span>`);
     const bar = this.$('.wing-bar'), left3 = PLACEMENTS - placed;

@@ -50,6 +50,61 @@ export const DRESS_GLSL = /* glsl */ `
     return part == ${PART.shell} ? mix(own, own * uTeam.rgb * 1.3, smoothstep(0.35, 0.55, c.b) * uWash) : own;
   }
 `;
+// What the finest skins do, by `at`, a place on the resting body in metres, so it stays where it is however the body moves.
+// part: how much of the shell, the fittings and the suit is here. Red and blue are left alone, they belong to the hooks.
+const MAGIC = /* glsl */ `
+  uniform int uMagic;
+  varying vec3 vKind;
+  float lot(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+  void enchant(inout vec3 paint, inout vec3 light, vec3 at, vec3 part, float facing) {
+    float rim = pow(1.0 - facing, 3.0);
+    if (uMagic == 1) {
+      // Sprinkles: a little rod in every other cube of air, and the shell cuts through them.
+      vec3 q = at * 19.0, cell = floor(q);
+      float a = lot(cell), b = lot(cell + 7.0), hue = lot(cell + 3.0);
+      vec3 way = normalize(vec3(a - 0.5, b - 0.5, hue - 0.5)), d = fract(q) - 0.5 - 0.10 * way.yzx;
+      d -= way * clamp(dot(d, way), -0.24, 0.24);
+      float size = length(d), w = min(0.05, length(fwidth(q)) * 0.6);
+      vec3 candy = hue < 0.30 ? vec3(1.0, 0.60, 0.03) : hue < 0.58 ? vec3(0.02, 0.62, 0.42) : hue < 0.84 ? vec3(0.93, 0.13, 0.42) : vec3(0.42, 0.20, 0.82);
+      paint = mix(paint, candy, smoothstep(0.17 + w, 0.17 - w, size) * step(0.22, b) * part.x);
+    } else if (uMagic == 2) {
+      // A pulse runs up everything that is lit, and wakes fine lines on the black shell as it passes.
+      float beat = smoothstep(0.55, 1.0, sin(at.y * 5.5 - uTick * 3.4)), line = at.y * 85.0, w = fwidth(line);
+      light *= 1.0 + part.y * (1.7 * beat - 0.35);
+      light += vec3(1.0, 0.10, 0.72) * (0.10 + 1.1 * beat) * smoothstep(0.12 + w, 0.12 - w, abs(fract(line) - 0.5)) * (1.0 - smoothstep(0.25, 0.7, w)) * part.x * 0.75;
+    } else if (uMagic == 3) {
+      // Small lamps in the skin, as fish of the deep have them. Each breathes in its own time.
+      vec3 q = at * 30.0, cell = floor(q);
+      float a = lot(cell), size = length(fract(q) - 0.5 - 0.25 * (vec3(a, lot(cell + 5.0), lot(cell + 9.0)) - 0.5));
+      float lamp = step(0.62, a) * (0.25 + 0.75 * pow(0.5 + 0.5 * sin(uTick * (0.7 + a) + a * 40.0), 2.0));
+      light += vec3(0.10, 1.0, 0.72) * (1.6 * smoothstep(0.20, 0.06, size) + 0.30 * smoothstep(0.42, 0.10, size)) * lamp * (part.x + part.z);
+      light += vec3(0.02, 0.42, 0.36) * rim * (part.x + part.z);
+    } else if (uMagic == 4) {
+      // Glass from a volcano. Something still glows in the cracks.
+      vec3 q = at * vec3(9.0, 7.0, 9.0) + 0.55 * sin(at.yzx * 23.0) + 0.25 * sin(at.zxy * 51.0);
+      float crack = min(abs(sin(q.x + 1.7 * sin(q.y))), abs(sin(q.y * 1.3 + 1.9 * sin(q.z)))), heat = 0.55 + 0.45 * sin(uTick * 1.3 + at.y * 7.0);
+      light += (vec3(1.0, 0.05, 0.07) * smoothstep(0.16, 0.0, crack) * 0.30 + vec3(1.0, 0.24, 0.08) * smoothstep(0.045, 0.0, crack)) * heat * part.x;
+      light += vec3(0.55, 0.03, 0.07) * rim * (part.x + part.z);
+    } else if (uMagic == 5) {
+      // The coat goes from noon at the shoulders to sunset at the hem. The suit under it boils like the face of a star, and
+      // every few seconds the sun comes up once more.
+      float low = smoothstep(1.30, 0.62, at.y) * part.x, dawn = smoothstep(0.16, 0.0, abs(at.y - mix(-0.5, 2.6, fract(uTick * 0.21))));
+      paint = mix(paint, mix(vec3(0.74, 0.15, 0.006), vec3(0.34, 0.010, 0.004), smoothstep(1.00, 0.70, at.y)), low);
+      vec3 q = at * vec3(16.0, 12.0, 16.0) + vec3(0.0, -uTick * 0.35, 0.0);
+      q += 0.9 * sin(q.yzx * 1.3 + uTick * 0.25);
+      vec3 near = abs(sin(q));
+      float seam = min(near.x, min(near.y, near.z));
+      light += (vec3(0.50, 0.07, 0.004) * (0.35 + 0.65 * smoothstep(0.55, 0.0, seam)) + vec3(1.0, 0.50, 0.09) * smoothstep(0.11, 0.0, seam)) * part.z;
+      light += vec3(0.95, 0.20, 0.012) * low * 0.42 + vec3(1.0, 0.34, 0.05) * rim * 0.8 * (part.x + part.y) + vec3(1.0, 0.72, 0.30) * dawn * 0.65 * (part.x + part.y);
+    } else if (uMagic == 6) {
+      // A film as thin as on a soap bubble: which colour comes back depends on where you stand.
+      vec3 film = 0.5 + 0.5 * cos(6.2832 * (facing * 1.1 + at.y * 0.75 + at.x * 0.5 + vec3(0.0, 0.33, 0.67) + 0.04 * sin(uTick * 0.7)));
+      float coat = part.x + part.y;
+      paint = mix(paint, film * 1.05, 0.62 * coat);
+      light += film * (0.06 + 0.55 * rim) * coat;
+    }
+  }
+`;
 // What one courier wears. Rivals on Low share a draw and look theirs up instead.
 export const WORN_GLSL = /* glsl */ `
   uniform vec4 uTeam, uDye[${PARTS.length}];
@@ -78,25 +133,27 @@ export function createBodyMaterial() {
   const { dye, finish, fx } = LIVERIES.courier;
   const uniforms = {
     uGlow: { value: 1 }, uRim: { value: 0.5 }, uDetail: { value: 0 }, uTeam: noTeam(), uAura: { value: 0 }, uWash: { value: 0 }, uDye: { value: dye }, uFinish: { value: finish },
-    uFx: { value: fx }, uTick: { value: 0 }, uStudio: { value: 0 }, tGrain: { value: null },
+    uMagic: { value: 0 }, uFx: { value: fx }, uTick: { value: 0 }, uStudio: { value: 0 }, tGrain: { value: null },
   };
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 });
   material.onBeforeCompile = (shader) => {
     uniforms.tGrain.value ??= detailTexture();
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec4 aSurf, aFab;\nvarying vec4 vSurf, vRest, vFab;\nvarying vec3 vRestN;\nuniform vec3 uFinish[${PARTS.length}];\n${WORN_GLSL + DRESS_GLSL}`)
+      .replace('#include <common>', `#include <common>\nattribute vec4 aSurf, aFab;\nvarying vec4 vSurf, vRest, vFab;\nvarying vec3 vRestN, vKind;\nuniform vec3 uFinish[${PARTS.length}];\n${WORN_GLSL + DRESS_GLSL}`)
       .replace('#include <color_vertex>', `
         vColor = dressed(color);
         // Cloth stays cloth under any finish, so a golden coat keeps its folds.
         vRest = vec4(position, smoothstep(0.45, 0.7, aSurf.x) * (1.0 - aSurf.y));
         vRestN = normal;
         vFab = aFab;
-        vec3 finish = uFinish[int(aPart)];
+        int worn = int(aPart);
+        vKind = vec3(worn == ${PART.shell}, worn == ${PART.metal} || worn == ${PART.trim}, worn == ${PART.suit});
+        vec3 finish = uFinish[worn];
         vSurf = vec4(aSurf.x * finish.x, clamp(aSurf.y + finish.y, 0.0, 1.0), aSurf.z * finish.z + shine, aSurf.w);`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec4 vSurf, vRest;\nuniform vec4 uTeam;\nuniform float uGlow, uRim, uDetail, uAura, uStudio;\n${FABRIC_GLSL}`)
-      .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${AMBIENT}\n${WRINKLES}\n${LAYERS}`)
+      .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${AMBIENT}\n${WRINKLES}\n${LAYERS}\n${MAGIC}`)
       .replace('#include <roughnessmap_fragment>', `
         int kind = int(vFab.z + 0.001);
         float twist = fract(vFab.z + 0.001);
@@ -137,7 +194,8 @@ export function createBodyMaterial() {
         float glass = 1.0 - smoothstep(0.08, 0.13, vSurf.x);
         float brow = smoothstep(1.61, 1.71, vRest.y);
         diffuseColor.rgb *= mix(1.0, mix(1.0, 0.22, brow), glass);
-        totalEmissiveRadiance += diffuseColor.rgb * vSurf.z * mix(uGlow, 1.0, glass) + stuff.glow * (0.45 + 0.75 * uGlow);`)
+        totalEmissiveRadiance += diffuseColor.rgb * vSurf.z * mix(uGlow, 1.0, glass) + stuff.glow * (0.45 + 0.75 * uGlow);
+        if (uMagic > 0) enchant(diffuseColor.rgb, totalEmissiveRadiance, vRest.xyz, vKind, saturate(dot(normal, normalize(vViewPosition))));`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         if (stuff.shift > 0.0) {
           // Thin layers take one colour out of the light after the other as they are seen more from the side.
@@ -216,7 +274,14 @@ export function createBodyMaterial() {
 // e: a pixel, in the same units. Pale thread stays under a third of the cloth, so from far off it is still red, blue or the racer's.
 export const WEAVES = /* glsl */ `
   uniform int uWeave;
+  uniform float uTime;
   float within(float d, float size, float e) { return smoothstep(size + e, size - e, d); }
+  float lot(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  // Where across the cloth a bolt of lightning is, this far from its end. It goes over slowly and comes back at once.
+  float jag(float y) {
+    float row = floor(y / 0.23), at = y / 0.23 - row, from = -0.18 - 0.34 * lot(vec2(row, 1.0)), over = 0.18 + 0.34 * lot(vec2(row, 2.0)), to = -0.18 - 0.34 * lot(vec2(row + 1.0, 1.0));
+    return at < 0.7 ? mix(from, over, at / 0.7) : mix(over, to, (at - 0.7) / 0.3);
+  }
   // x: pale thread, y: the same cloth in a deeper shade
   vec2 weave(vec2 p, vec2 e) {
     float x = abs(p.x);
@@ -235,6 +300,20 @@ export const WEAVES = /* glsl */ `
     }
     // Around the fire a racer's own colour goes deeper.
     if (uWeave == 5) return vec2(0.0, 0.62 * uTeam.a * smoothstep(1.5, 0.4, p.y));
+    // Arrows down to the free end, each on a shadow.
+    if (uWeave == 6) {
+      float row = (p.y - x * 0.07) / 0.13, off = abs(fract(row) - 0.5) * 0.13, w = e.y + e.x * 0.07;
+      return vec2(within(off, 0.018, w), within(off, 0.036, w));
+    }
+    if (uWeave == 7) return vec2(0.0, 0.7 * smoothstep(0.75, 0.15, abs(p.x - jag(p.y))));
+    // The night comes down over the free end. One star in four is a big one with rays, and all of them come and go.
+    if (uWeave == 8) {
+      vec2 q = vec2(p.x * 2.6, p.y / 0.06), cell = floor(q);
+      float a = lot(cell), b = lot(cell + 5.0), big = step(0.75, b), w = max(e.x * 0.12, e.y);
+      vec2 d = (fract(q) - 0.5 - 0.3 * vec2(cos(a * 40.0), sin(a * 40.0)) * (1.0 - big)) * vec2(0.047, 0.06);
+      float star = max(within(length(d), mix(0.0035, 0.0055, big), w), big * within(min(abs(d.x), abs(d.y)) + 0.10 * length(d), 0.0016, w * 0.6) * within(length(d), 0.021, w));
+      return vec2(star * step(0.3, a) * (0.55 + 0.45 * sin(uTime * (0.8 + 2.2 * a) + b * 40.0)), 0.82 * smoothstep(2.1, 0.7, p.y));
+    }
     return vec2(0.0);
   }
   // Five tongues that lick up the cloth from its free end. x: the flame, y: its hot heart
@@ -248,24 +327,35 @@ export const WEAVES = /* glsl */ `
     }
     return fire;
   }
+  // White thread runs down to a prism and leaves it in all its colours. rgb: which, a: how much
+  vec4 parted(vec2 p, vec2 e) {
+    float x = abs(p.x), glass = (0.82 - p.y) / 0.17, fan = clamp((0.65 - p.y) / 0.5, 0.0, 1.0), wide = mix(0.24, 0.84, fan);
+    float beam = within(x, 0.05, e.x) * smoothstep(0.80, 0.82, p.y) * smoothstep(2.7, 1.3, p.y);
+    float edge = glass > 0.0 && glass < 1.0 ? max(within(abs(x - 0.40 * glass), 0.045, e.x + 2.4 * e.y), within(1.0 - glass, 0.09, e.y / 0.17) * step(x, 0.42)) : 0.0;
+    float rays = step(p.y, 0.65) * within(x, wide, e.x), hue = clamp((p.x / wide + 1.0) * 0.5, 0.0, 1.0) * 0.80;
+    vec3 ray = clamp(abs(fract(hue + vec3(0.0, 0.6667, 0.3333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+    return vec4(mix(vec3(0.94, 0.90, 0.82), 0.10 + 0.90 * ray, rays), max(max(beam, edge), rays * 0.94));
+  }
   // Woven bands or another pattern on cloth of this colour, up to the hem. light: what already shines on that colour
   vec3 patterned(vec3 color, vec2 p, vec3 light, out vec2 fire) {
     float rim = abs(p.x), at = p.y - rim * 0.045, px = fwidth(p.y) + 1e-5, inside = 1.0 - smoothstep(0.86, 0.9, rim);
     vec2 e = vec2(fwidth(p.x) + 1e-5, px), woven = weave(p, e);
     fire = uWeave == 5 ? blaze(p, e) : vec2(0.0);
+    if (uWeave == 7) fire = vec2(within(abs(p.x - jag(p.y)), 0.17, e.x + 5.0 * e.y), within(abs(p.x - jag(p.y)), 0.075, e.x + 5.0 * e.y));
     float bands = uWeave > 0 ? woven.x : smoothstep(0.022 + px, 0.022, abs(at - 0.3)) + smoothstep(0.009 + px, 0.009, abs(at - 0.36)) + smoothstep(0.009 + px, 0.009, abs(at - 0.24));
     // Red burns orange, as fire does. A racer's own colour only burns lighter, or copper would pass for amber.
     vec3 deep = color * 0.36, hot = color * 1.15 + mix(vec3(0.12, 0.26, 0.02), vec3(0.05), uTeam.a) * light;
     vec3 heart = color * 0.9 + mix(vec3(0.52, 0.62, 0.26), vec3(0.24), uTeam.a) * light;
     color = mix(color, deep, woven.y * inside);
     color = mix(mix(color, hot, fire.x * inside), heart, fire.y * inside);
+    if (uWeave == 9) { vec4 ray = parted(p, e); color = mix(color, ray.rgb * light, ray.a * inside); }
     return mix(color, vec3(0.86, 0.78, 0.63) * light, min(1.0, bands) * inside);
   }
 `;
 
 /** Scarf cloth. Light passes through it, and it glows from within as flow rises. */
 export function createClothMaterial() {
-  const uniforms = { uGlow: { value: 0 }, uTeam: noTeam(), uWeave: { value: 0 } };
+  const uniforms = { uGlow: { value: 0 }, uTeam: noTeam(), uWeave: { value: 0 }, uTime: { value: 0 } };
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0, side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);

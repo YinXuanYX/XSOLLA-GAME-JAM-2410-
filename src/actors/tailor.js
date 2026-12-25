@@ -1,6 +1,6 @@
 import sewing from 'virtual:body-worker';
 import { receive } from '../core/made.js';
-import { bodyOf, sewn } from './bodies.js';
+import { bodyName, bodyOf, sewn } from './bodies.js';
 
 // Bodies take a tenth of a second on a fast computer and most of one on a phone. So a worker makes them, one after the other.
 const orders = [];   // { look, key, done, finish }, the first one is being made
@@ -27,7 +27,7 @@ function finish() {
 
 /** Resolves when bodyOf(look) has the body at once. `soon` is for somebody who waits for it: it goes before all the others. */
 export function sew({ skin, crest }, soon = false) {
-  const look = { skin, crest }, key = `${skin} ${crest}`;
+  const look = { skin, crest }, key = bodyName(look);
   if (sewn(look)) return Promise.resolve();
   const known = orders.findIndex((o) => o.key === key);
   if (known === 0 || (known > 0 && !soon)) return orders[known].done;

@@ -88,12 +88,15 @@ const MEMBRANE = {
     }`,
 };
 
+// On a course without an end only what is near has a place here: so many rings and motes, and rings from so far behind you
+// to so far ahead, in metres.
+const ROOM = { rings: 32, motes: 256 }, NEAR = [700, 1500];
+
 export class Gates {
   constructor(level, detail) {
     this.level = level;
     this.group = new THREE.Group();
-    const rings = level.gates.flatMap((gate, index) => [gate, ...gate.also].map(({ position, radius }) => ({ gate, index, position, radius })));
-    const n = rings.length + 1;
+    const n = level.endless ? ROOM.rings : level.gates.reduce((sum, gate) => sum + 1 + gate.also.length, 1);
     this.shapes = [false, true].map((simple) => made(`gate ${simple}`, () => ({ frame: gateFrame(simple), rotor: gateRotor(simple) })));
     this.frames = new THREE.InstancedMesh(this.shapes[0].frame, surface('gold', true), n);
     this.rotors = new THREE.InstancedMesh(this.shapes[0].rotor, new THREE.MeshBasicMaterial(), n);
@@ -107,22 +110,40 @@ export class Gates {
     }), n);
     this.group.add(this.frames, this.rotors);
     for (const m of [this.frames, this.rotors, this.membrane]) m.frustumCulled = false;
-    this.items = rings.map(({ gate, index, position, radius }) => {
-      const root = new THREE.Object3D();
-      root.position.copy(position);
-      root.lookAt(_v.copy(position).add(gate.normal));
-      root.scale.setScalar(radius);
-      root.updateMatrix();
-      return { gate, index, home: root.matrix.clone(), matrix: root.matrix, spin: 0, pop: 1, on: 1, next: 0, show: 1 };
-    });
+    this.items = [];
+    this.met = 0;
+    this.#meet(level.endless ? NEAR[1] : Infinity);
+  }
+
+  // Takes in every ring up to distance `to`.
+  #meet(to) {
+    const { gates } = this.level;
+    for (; this.met < gates.length && gates[this.met].s < to; this.met++) {
+      const gate = gates[this.met], index = this.met;
+      for (const { position, radius } of [gate, ...gate.also]) {
+        const root = new THREE.Object3D();
+        root.position.copy(position);
+        root.lookAt(_v.copy(position).add(gate.normal));
+        root.scale.setScalar(radius);
+        root.updateMatrix();
+        this.items.push({ gate, index, home: root.matrix.clone(), matrix: root.matrix, spin: 0, pop: 1, on: 1, next: 0, show: 1 });
+      }
+    }
   }
 
   hit(index) { for (const g of this.items) if (g.index === index) g.pop = 0; }
 
-  reset() { for (const g of this.items) { g.on = 1; g.pop = 1; } }
+  reset() {
+    if (this.level.endless) { this.items = []; this.met = 0; }
+    for (const g of this.items) { g.on = 1; g.pop = 1; }
+  }
 
   update(dt, time, run, camera, quality) {
     let count = 0, discs = 0;
+    if (this.level.endless) {
+      this.#meet(run.s + NEAR[1]);
+      while (this.items.length && this.items[0].gate.s < run.s - NEAR[0]) this.items.shift();
+    }
     const { sight } = this.level, shape = this.shapes[quality.light ? 1 : 0];
     this.frames.geometry = shape.frame;
     this.rotors.geometry = shape.rotor;
@@ -166,32 +187,40 @@ const MOTE = `void main() { float r = length(vQ); if (r > 1.0) discard;
 export class Motes {
   constructor(level) {
     this.level = level;
-    this.group = this.mesh = billboards(Math.max(1, level.motes.length), MOTE);
-    this.fade = new Float32Array(level.motes.length).fill(1);
-    this.shown = new Uint8Array(level.motes.length).fill(1);
+    this.room = level.endless ? ROOM.motes : Math.max(1, level.motes.length);
+    this.group = this.mesh = billboards(this.room, MOTE);
+    this.fade = new Float32Array(this.room).fill(1);
+    this.whose = new Int32Array(this.room).fill(-1);
+    this.from = 0;
+    this.shown = [];
   }
 
   reset() { this.fade.fill(1); }
 
   update(dt, time, run) {
     const { aPos, aTint, aSize } = this.mesh.geometry.attributes, p = run.flight.position, far = Math.min(420, this.level.sight);
-    let any = false;
-    this.level.motes.forEach((m, i) => {
-      const ahead = m.s - run.s;
-      if (ahead < -40 || ahead > far || this.level.hidden(m.s, run.s)) return this.shown[i] && (this.shown[i] = 0, aSize.setXY(i, 0, 0));
-      this.shown[i] = 1;
-      any = true;
-      if (run.taken[i]) this.fade[i] = Math.max(0, this.fade[i] - dt * 5);
-      const f = this.fade[i], pull = run.taken[i] ? 1 - f : 0;
+    const { level: { motes }, room, shown } = this, before = shown.length;
+    for (const k of shown) aSize.setXY(k, 0, 0);
+    shown.length = 0;
+    // They lie in the order they are flown, so what can be seen is one stretch of the list.
+    while (this.from < motes.length && motes[this.from].s < run.s - 40) this.from++;
+    while (this.from > 0 && motes[this.from - 1].s >= run.s - 40) this.from--;
+    for (let i = this.from; i < motes.length && motes[i].s <= run.s + far; i++) {
+      const m = motes[i], ahead = m.s - run.s, k = i % room;
+      if (this.level.hidden(m.s, run.s)) continue;
+      if (this.whose[k] !== i) { this.whose[k] = i; this.fade[k] = 1; }
+      shown.push(k);
+      if (run.taken[i]) this.fade[k] = Math.max(0, this.fade[k] - dt * 5);
+      const f = this.fade[k], pull = run.taken[i] ? 1 - f : 0;
       _v.copy(m.position).lerp(p, pull);
       _v.y += Math.sin(time * 2.4 + i * 0.9) * 0.22;
-      aPos.setXYZ(i, _v.x, _v.y, _v.z);
+      aPos.setXYZ(k, _v.x, _v.y, _v.z);
       const fade = Math.min(1, (far - ahead) / 160);
-      aTint.setXYZW(i, 1.0, 0.70, 0.30, fade * (run.taken[i] ? f * 2 : 0.85 + 0.15 * Math.sin(time * 5 + i)));
-      aSize.setXY(i, run.taken[i] ? 1.6 * f : 0.95, 0.0045);
-    });
-    this.mesh.visible = any;
-    if (any) aPos.needsUpdate = aTint.needsUpdate = aSize.needsUpdate = true;
+      aTint.setXYZW(k, 1.0, 0.70, 0.30, fade * (run.taken[i] ? f * 2 : 0.85 + 0.15 * Math.sin(time * 5 + i)));
+      aSize.setXY(k, run.taken[i] ? 1.6 * f : 0.95, 0.0045);
+    }
+    this.mesh.visible = shown.length > 0;
+    if (shown.length || before) aPos.needsUpdate = aTint.needsUpdate = aSize.needsUpdate = true;
   }
 }
 

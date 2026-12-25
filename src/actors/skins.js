@@ -3,6 +3,9 @@ import { OUTFITS, outfitOf } from '../net/looks.js';
 import { MODELS } from './models/index.js';
 import { PARTS } from './paint.js';
 
+// What the finest skins do besides having colours, numbered as `enchant` in materials.js has them.
+const MAGIC = ['none', 'sprinkles', 'pulse', 'lanterns', 'cracks', 'corona', 'film'];
+
 const luma = ({ r, g, b }) => 0.3 * r + 0.6 * g + 0.1 * b;
 const FX = [0xff9a3c, 0xffd27a], WASH = 0.4;
 const DYED = ['shell', 'suit', 'trim', 'boots', 'metal', 'visor', 'core'];
@@ -14,7 +17,7 @@ export const swatches = (id) => Object.fromEntries(DYED.map((part) => [part, dye
 
 // A skin as the shaders take it. dye: colour for each part, then 0 to keep its paint, 1 to dye it, more to let it shine.
 // finish: roughness times, metal plus, glow times. What the numbers of a skin mean stands in models/index.js.
-export const LIVERIES = Object.fromEntries(Object.entries(dyes).map(([id, { wash = WASH, accents, fx = FX, ...skin }]) => {
+export const LIVERIES = Object.fromEntries(Object.entries(dyes).map(([id, { wash = WASH, accents, magic = 'none', fx = FX, ...skin }]) => {
   const dye = new Float32Array(PARTS.length * 4), finish = new Float32Array(PARTS.length * 3);
   PARTS.forEach((part, i) => {
     const [hex, rough = 1, metal = 0, glow = 1, shine = 0] = (DYED.includes(part) ? skin[part] : accents) ?? [null];
@@ -23,7 +26,7 @@ export const LIVERIES = Object.fromEntries(Object.entries(dyes).map(([id, { wash
     dye[i * 4 + 3] = hex === null && !shine ? 0 : 1 + shine;
     finish.set([rough, metal, glow], i * 3);
   });
-  return [id, { dye, finish, wash, fx: fx.map((hex) => new THREE.Color(hex)), pale: outfitOf(id) === OUTFITS[0].id }];
+  return [id, { dye, finish, wash, magic: MAGIC.indexOf(magic), fx: fx.map((hex) => new THREE.Color(hex)), pale: outfitOf(id) === OUTFITS[0].id }];
 }));
 
 const raced = new Map(), SHELL = PARTS.indexOf('shell') * 4, CORE = PARTS.indexOf('core') * 4;

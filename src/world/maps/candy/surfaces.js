@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { made } from '../../../core/made.js';
 import { rng } from '../../../core/noise.js';
 import { surface } from '../../../render/surfaces.js';
 import { liteMaterial } from './lite.js';
@@ -14,7 +15,6 @@ const vec3 = (v) => `vec3(${v.map((x) => x.toFixed(3)).join(', ')})`;
 export const TILE = { SPONGE: 0, BISCUIT: 1, ROPES: 2, SATIN: 3, GRAINS: 4, STICKS: 5, FACETS: 6 };
 const N = 256, W = N - 1, STEEP = 1.5;
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
-const made = [];
 
 function paint() {
   const r = rng(11), out = new Uint8Array(N * N * 4 * 7), at = (x, y) => ((y & W) * N) + (x & W);
@@ -82,10 +82,11 @@ function paint() {
 }
 
 // Low reads the same picture without the extra taps that keep it sharp at a slant.
+let small = null;
 export function tiles(light = false) {
-  if (!made[0]) { const t = made[0] = new THREE.DataArrayTexture(paint(), N, N, 7); Object.assign(t, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: 6, needsUpdate: true }); }
-  if (light && !made[1]) { made[1] = made[0].clone(); made[1].anisotropy = 1; made[1].needsUpdate = true; }
-  return made[light ? 1 : 0];
+  const full = made('candy tiles', () => Object.assign(new THREE.DataArrayTexture(paint(), N, N, 7), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: 6, needsUpdate: true }));
+  if (light && !small) { small = full.clone(); small.anisotropy = 1; small.needsUpdate = true; }
+  return light ? small : full;
 }
 
 // ---- shared by the full material and the one for Low ----

@@ -188,8 +188,8 @@ export class Lake {
         }`,
       fragmentShader: FRAG,
     });
-    this.full = sheet(150);
-    this.simple = sheet(34);
+    this.full = made('lava lake', () => sheet(150));
+    this.simple = made('lava lake light', () => sheet(34));
     this.rich = material;
     this.plain = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: PLAIN_VERTEX, fragmentShader: PLAIN });
     this.mesh = new THREE.Mesh(this.full, material);

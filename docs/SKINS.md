@@ -8,7 +8,7 @@ An **outfit** is a body of its own: helmet, back piece, materials, moving parts.
 
 | | Outfit | From behind | Moves or glows |
 | --- | --- | --- | --- |
-| <img src="../public/skins/courier.webp" width="72" alt=""> | Courier, in 8 dyes | Coat tails, a cable drum for each hook | The core on the back, with Flow |
+| <img src="../public/skins/courier.webp" width="72" alt=""> | Courier, in 14 dyes (six from the shop) | Coat tails, a cable drum for each hook | The core on the back, with Flow |
 | <img src="../public/skins/shogun.webp" width="72" alt=""> | Shogun | Wide helmet, crescent, two crossed swords, skirt of plates | Eyes of the mask |
 | <img src="../public/skins/orbit.webp" width="72" alt=""> | Orbit | Round helmet, life-support pack | Thrusters, with speed |
 | <img src="../public/skins/vanguard.webp" width="72" alt=""> | Vanguard | Thruster wings, V-fin | Wings open and burn, with speed |
@@ -84,7 +84,7 @@ How somebody stands in the dressing room and on the podium is theirs too: `STANC
 
 ## The dressing room
 
-On the Profile screen the courier stands on a stage above the clouds (`src/game/room.js`), and every skin has a sky of its own in `SKIES` there. `src/game/wardrobe.js` has the camera, which makes room for horns and halos. The cards show pictures from `public/skins`, one for each skin. After a change to an outfit take them again:
+In Profile and Shop the courier stands on a stage above the clouds (`src/game/room.js`), and every skin has a sky of its own in `SKIES` there. `src/game/wardrobe.js` has the camera, which makes room for horns and halos. The cards show pictures from `public/skins`, one for each skin. After a change to an outfit take them again:
 
 ```bash
 node tools/portraits.mjs patches patches-panda   # without names it takes all of them, in half a minute

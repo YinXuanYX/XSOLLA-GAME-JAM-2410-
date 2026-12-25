@@ -232,14 +232,18 @@ class Beams {
   }
 }
 
-// Netting over the building sites, thin enough to see the lamps behind it, torn, and moving in the wind.
-export function netting(list) {
+// Netting over the building sites, thin enough to see the lamps behind it, torn, and moving in the wind. First its shape.
+export function netsOf(list) {
   if (!list.length) return null;
   const at = [], net = [], v = new THREE.Vector3();
   for (const [matrix, nets] of list) for (let i = 0; i < nets.length; i += 7) { at.push(...v.set(nets[i], nets[i + 1], nets[i + 2]).applyMatrix4(matrix).toArray()); net.push(nets[i + 3], nets[i + 4], nets[i + 5], nets[i + 6]); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('aNet', new THREE.Float32BufferAttribute(net, 4));
-  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+  return g;
+}
+export function netting(shape) {
+  if (!shape) return null;
+  const mesh = new THREE.Mesh(shape, new THREE.ShaderMaterial({
     uniforms: { ...ATMOS, tDetail: { value: detailTexture() } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */ `attribute vec4 aNet; uniform vec3 uClock, uFogParams; varying vec4 vNet; varying float vFar, vFold;
       void main() { vec3 p = position; float free = 1.0 - aNet.w * aNet.w, w = sin(uClock.x * 2.1 + aNet.x * 0.7 + aNet.z * 30.0) * sin(uClock.x * 1.3 + aNet.y * 0.4); p += vec3(w, 0.25 * w, -w) * 0.55 * free; vNet = aNet; vFold = 0.5 + 0.5 * sin(aNet.x * 2.3 + aNet.z * 20.0 + w); vFar = exp(-uFogParams.x * distance(p, cameraPosition)); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,

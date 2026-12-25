@@ -17,9 +17,9 @@ import { prefab } from './world/prefabs.js';
 import { signShapes } from './world/signs.js';
 import { PALETTES, surface, surfaceUniforms } from './render/surfaces.js';
 import { Lightning, waterfall } from './world/scenery.js';
-import { Chase } from './world/chase/Chase.js';
-import book from './world/chase/legs.js';
-import { codeOf, draw, newSeed, seedOf } from './world/chase/plan.js';
+import { chaseOf } from './world/chase/index.js';
+import { follow, newSeed, seedOf } from './world/chase/plan.js';
+import { foresee } from './world/chase/Scene.js';
 import { createAirship } from './world/setpieces.js';
 import { sideColor } from './world/markers.js';
 import baked from './world/bakes.js';
@@ -33,6 +33,7 @@ import { moveIn } from './game/moved.js';
 import { Profile } from './game/profile.js';
 import { Account } from './game/account.js';
 import { Room } from './game/room.js';
+import { Friends } from './game/friends.js';
 import { Wardrobe } from './game/wardrobe.js';
 import { Avatar } from './actors/Avatar.js';
 import { NOBODY, bodyOf } from './actors/bodies.js';
@@ -92,6 +93,7 @@ for (const { id } of RACE_LIST) {
 }
 function round(v) { return Math.round(v * 10) / 10; }
 
+let presentation = 0;
 const ui = new UI({
   onStart: (id) => play(id),
   onRestart: () => restart(),
@@ -110,17 +112,23 @@ const ui = new UI({
   onRace: (action, data) => race.act(action, data),
   onProfile: async (action, data) => {
     if (action === 'fit') return fit(data);
-    // A new body comes a moment after it was picked, and the spin comes with it.
-    if (action === 'show') await dressed;
+    // A delayed spin must not turn the camera back after a different choice, drag or exit.
+    const request = ++presentation;
+    if (action === 'show' && dressed) {
+      const pending = dressed;
+      await pending;
+      if (request !== presentation || pending !== dressed) return;
+    }
     wardrobe[action](data);
   },
+  onSound: (name, data) => { audio.unlock(); audio[name](data); },
 });
 ui.setInput(handheld ? 'touch' : 'mouse');
-const account = new Account({ save, profile, courses: COURSE_LIST, mouse: () => ui.input === 'mouse' });
+const account = new Account({ save, profile, courses: COURSE_LIST, mouse: () => ui.input === 'mouse' }), friends = new Friends({ account });
 const stand = new Room();
 scene.add(stand.root);
 const wardrobe = new Wardrobe({
-  state, avatar, trail: trails.own, effects, camera, drawn, atmosphere, pipeline, stage: stand, box: () => ui.profile.box, calm: matchMedia('(prefers-reduced-motion: reduce)'),
+  state, avatar, trail: trails.own, effects, camera, drawn, atmosphere, pipeline, stage: stand, suit: suitUp, box: () => ui.box, calm: matchMedia('(prefers-reduced-motion: reduce)'),
   outside() {
     const { shadow, radius } = pipeline.quality;
     atmosphere.setShadowQuality(shadow, radius);
@@ -128,7 +136,7 @@ const wardrobe = new Wardrobe({
     setBiome(state.biome);
   },
 });
-ui.join({ profile, save, account, courses: COURSE_LIST });
+ui.join({ profile, save, account, friends, courses: COURSE_LIST });
 // Settings and records change here, in another tab or on another device.
 save.listen((what) => {
   if (what === 'settings') applySettings();
@@ -219,14 +227,17 @@ function preload(id, quality) {
 // `?seed=` brings one back and `?maps=` keeps it to a few maps.
 let nextChase = null;
 function drawChase() {
-  const seed = seedOf(params.get('seed') ?? '') ?? newSeed(), only = params.get('maps')?.split(',').map(Number), here = (id) => !only || only.includes(id), starts = book.starts.filter((l) => here(l.map));
-  return { seed, legs: draw(seed, { ...book, maps: book.maps.filter(here), starts: starts.length ? starts : book.starts }, baked) };
+  const only = params.get('maps')?.split(',').map(Number) ?? null;
+  // `?legs=12:1856-3000,1:300-1160` flies exactly those stretches over and over, for whoever works on them.
+  const own = import.meta.env.DEV && params.get('legs')?.split(',').map((text) => { const [map, a, b] = text.split(/[:-]/).map(Number); return { map, a, b, pace: 1, way: { kind: 'whirl', turn: 0.5, lift: 0, spin: 1, seed: 0.5 } }; });
+  return chaseOf(seedOf(params.get('seed') ?? '') ?? newSeed(), baked, { only, source: own ? follow(own, baked) : null });
 }
 
-// Resolves once map `id` can be loaded without holding up the page, in the quality it will open with.
-function ready(id) {
+// Resolves once map `id` can be loaded without holding up the page, in the quality it will open with. `covered` resolves
+// when nobody can see the picture any more.
+function ready(id, covered = null) {
   const quality = resolveQuality(save.settings);
-  if (COURSES[id].endless) { nextChase ??= drawChase(); return ahead(nextChase.legs[0].map, quality, true); }
+  if (COURSES[id].endless) { nextChase ??= drawChase(); return foresee(renderer, quality, nextChase.stretches[0], covered); }
   preload(id, quality);
   return ahead(id, quality);
 }
@@ -240,7 +251,7 @@ function load(id) {
   state.heldPreset = null;
   if (state.adaptive && state.auto) applySettings();
   if (!COURSES[id].endless && !levels.has(id)) levels.set(id, new Level(COURSES[id], baked[id]));
-  const { seed, legs } = COURSES[id].endless ? nextChase ?? drawChase() : {}, level = legs ? new Chase(legs, book, baked, { seed }) : levels.get(id);
+  const level = COURSES[id].endless ? nextChase ?? drawChase() : levels.get(id);
   nextChase = null;
   setBiome(level.course.biome);
   const view = new LevelView(level, atmosphere);
@@ -256,6 +267,18 @@ function load(id) {
   pipeline.tick = 0;
 }
 
+// What compileAsync of Three does, except that a material may be thrown away while this waits. Leaving a match while its map
+// loads does that, and Three then asks for the program the material no longer has, throws, and never comes to an end.
+function built(object, camera, target = null) {
+  let left = [...renderer.compile(object, camera, target)];
+  const ready = (material) => renderer.properties.get(material).currentProgram?.isReady() ?? true;
+  return new Promise((done) => {
+    const look = () => { left = left.filter((material) => !ready(material)); if (left.length) setTimeout(look, 10); else done(); };
+    // Without the extension it cannot be asked, so give the programs a moment.
+    if (renderer.extensions.get('KHR_parallel_shader_compile') === null) setTimeout(look, 10); else look();
+  });
+}
+
 // Programs depend on where they draw, so compile against the game's own target.
 function compile() {
   renderer.setRenderTarget(pipeline.a);
@@ -263,9 +286,9 @@ function compile() {
   // Scenery joins the scene when it comes into view, which is too late to build its shaders.
   const loose = new THREE.Group();
   if (state.view) loose.children.push(...[...state.view.batches.batches.values()].map((b) => b.mesh), ...state.view.batches.grass);
-  return Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(loose, camera, scene), pipeline.fx.parent ? null : renderer.compileAsync(pipeline.fx, camera),
+  return Promise.all([built(scene, camera), built(loose, camera, scene), pipeline.fx.parent ? null : built(pipeline.fx, camera),
     // What a map paints its own textures with, before it can show anything.
-    state.view?.decor?.paint ? renderer.compileAsync(state.view.decor.paint, camera) : null]);
+    state.view?.decor?.paint ? built(state.view.decor.paint, camera) : null]);
 }
 
 // Phones build shaders one after the other and cannot say when one is done, so asking for it stops the page. This waits
@@ -286,14 +309,19 @@ async function fit(look, { soon = false, rival = false } = {}) {
   const { light } = pipeline.quality;
   await Promise.all([sew(look, soon), light && rival && sew({ ...look, crest: 'none' }, soon)]);
   if (light) return;
-  const { kinds } = bodyOf(look).userData, key = kinds.join();
+  // Paints and crests share programs. Hovering again or receiving another lobby update can reuse the same compile.
+  const { kinds } = bodyOf(look).userData, key = [renderer.shadowMap.enabled, !!scene.environment, ...kinds].join();
   if (!trials.has(key)) {
-    trials.set(key, new THREE.SkinnedMesh(NOBODY, createBodyMaterial()));
-    trials.get(key).material.userData.suit(kinds);
+    const mesh = new THREE.SkinnedMesh(NOBODY, createBodyMaterial()), before = renderer.getRenderTarget();
+    mesh.material.userData.suit(kinds);
+    renderer.setRenderTarget(pipeline.a);
+    try {
+      trials.set(key, { mesh, ready: built(mesh, camera, scene).then(caughtUp) });
+    } finally {
+      renderer.setRenderTarget(before);
+    }
   }
-  renderer.setRenderTarget(pipeline.a);
-  await renderer.compileAsync(trials.get(key), camera, scene);
-  await caughtUp();
+  return trials.get(key).ready;
 }
 
 // Readies everything the map will show while it is still covered: first the shaders, with the world standing
@@ -431,7 +459,8 @@ async function play(id) {
   takeOver();
   if (state.level?.course.id !== id) {
     state.veiled = true;
-    await Promise.all([ui.veil(true), ready(id)]);
+    const covered = ui.veil(true);
+    await Promise.all([covered, ready(id, covered)]);
   }
   load(id);
   // The menu's preview flew this map with a plain run.
@@ -494,7 +523,7 @@ function lockPointer() {
 // A look from another device waits for the next start.
 let dressed = null;
 function suitUp() {
-  const { look, color } = profile;
+  const look = wardrobe.trying ?? profile.look, color = profile.color;
   if (avatar.fits(look)) { dressed = null; return wear(look, color); }
   const mine = dressed = fit(look, { soon: true }).then(() => { if (mine === dressed) wear(look, color); });
 }
@@ -598,7 +627,7 @@ function simulate(dt) {
   const alpha = state.clock.advance(dt * state.slow, (step) => {
     const command = state.pilot ? state.pilot.step(step) : input;
     run.step(step, command);
-    if (state.mode === 'playing' && run.state === 'running') recorder.sample(run.time, run.flight.position);
+    if (state.mode === 'playing' && run.state === 'running') { recorder.sample(run.time, run.flight.position); if (!recorder.full) state.shown = run.farthest; }
     input.burst = mouse.burst = input.item = mouse.item = false;
   });
   drawn.lerpVectors(run.flight.previous, run.flight.position, alpha);
@@ -719,6 +748,7 @@ function react(e) {
     }
     case 'turn': if (live) { audio.thunder(0, 200); chase.shake(1); if (!race.active) ui.toast(e.title, 'warn'); } break;
     case 'fling':
+      if (live) state.whirled = true;
       if (e.side != null) {
         effects.ring(p, WHITE, 11, 0.45);
         effects.spray(p, GOLD, { count: 26, speed: 16, size: 0.16, life: 0.6, gravity: 2, carry: _v.copy(v).multiplyScalar(0.8) });
@@ -765,7 +795,8 @@ function react(e) {
 
 function complete(e) {
   const { run, level } = state, { course } = level;
-  const value = level.endless ? Math.round(e.distance ?? run.farthest) : run.time;
+  // Only as far as the ghost shows it, or nobody could check it.
+  const value = level.endless ? Math.round(recorder.full ? state.shown : e.distance ?? run.farthest) : run.time;
   const before = save.records[slotOf(course)];
   // The autopilot is no player, so its runs stay out of accounts. Our own browser checks need them there.
   const auto = Boolean(state.pilot) && !import.meta.env.DEV;
@@ -785,8 +816,10 @@ function complete(e) {
     ready(next);
     ui.showResults({
       course, placed, time: run.time, best: before?.best ?? null, isBest: better, medal: shown, nextMedal: nextMedal(course, value),
-      splits: run.splits.map((time, i) => ({ time, delta: before?.splits?.[i] === undefined ? null : time - before.splits[i] })),
-      topSpeed: run.topSpeed, bestFlow: run.bestFlow, falls: run.falls, motes: run.motes, totalMotes: level.motes.length,
+      // A chase is another course every time, so there are no times to compare. It has places instead.
+      splits: level.endless ? [] : run.splits.map((time, i) => ({ time, delta: before?.splits?.[i] === undefined ? null : time - before.splits[i] })),
+      places: level.endless ? level.legAt(run.farthest) + 1 : 0,
+      topSpeed: run.topSpeed, bestFlow: run.bestFlow, falls: run.falls, motes: run.motes, totalMotes: level.endless ? 0 : level.motes.length,
       distance: Math.round(run.farthest), nextCourseId: next,
     });
   }, level.endless ? 900 : 1500);
@@ -801,6 +834,7 @@ function hints() {
   if (!text && here && !known) {
     for (const h of level.hints) if (run.s >= h.s && run.s < h.s + 190) text = (ui.input === 'touch' && h.touch) || h.text;
   }
+  if (level.endless && run.state === 'running') text = level.tipAt(run.s, state.whirled) ?? text;
   if (level.course.rapids && run.state === 'running' && here) {
     // Short, because there are under two seconds to read them in. It comes once the split ring is the next one.
     const next = level.gates[run.nextGate];
@@ -946,7 +980,7 @@ function frame(dt) {
     effects.spray(_v.copy(drawn).setY(drawn.y - 1), WHITE, { count: Math.ceil(step * 240), speed: 7, size: 0.11, life: 0.28, carry: _dir.copy(flight.velocity).multiplyScalar(0.74) });
   }
   effects.update(step, { muzzle: (side, out) => avatar.getMuzzle(side, out), hooks: flight.hooks, velocity: state.mode === 'menu' ? _zero : flight.velocity });
-  PLAYER_UNIFORM.value.set([drawn.x, drawn.y - 1, drawn.z]);
+  PLAYER_UNIFORM.value.set([drawn.x, drawn.y - 1, drawn.z, 0]);
   atmosphere.update(dt, state.time, camera, _v.copy(camera.position).addScaledVector(camera.getWorldDirection(_dir).setY(0).normalize(), atmosphere.shadowRadius * 0.62).setY(drawn.y - 8));
   view.guiding = state.mode === 'playing' && !state.overlay && (!race.active || race.flying);
   view.update(step, state.time, run, camera, pipeline);
@@ -1164,6 +1198,7 @@ function hold(dt) {
 // Free look from any point beside the course: s along, r right, u up, then yaw and pitch offsets.
 function view(id, s, r = 0, u = 6, yaw = 0, pitch = 0, fov = 65, still = false) {
   load(id);
+  state.level.enter(s);
   state.frozen = true;
   avatar.setVisible(false);
   trails.cut();
@@ -1204,7 +1239,7 @@ function bench(id = 1, from = 200, n = 90) {
 }
 
 const race = new RaceMode({
-  profile, account, state, ui, audio, chase, effects, trails, avatar, camera, scene, pipeline, drawn, ready, fit, load, stage, takeOver,
+  profile, account, friends, state, ui, audio, chase, effects, trails, avatar, camera, scene, pipeline, drawn, ready, fit, load, stage, takeOver,
   // `?auto=0.8` lets a bot fly the local racer too. The race tests use it.
   run(run) {
     state.run = run;
@@ -1223,7 +1258,7 @@ const race = new RaceMode({
   compile: settle,
 });
 
-window.game = { race, bench, frame, wardrobe, strike, lightning, state, play, menu, restart, seek, view, chase, pipeline, atmosphere, renderer, scene, camera, audio, ui, save, profile, account, avatar, trails, THREE };
+window.game = { race, bench, frame, wardrobe, strike, lightning, state, play, menu, restart, seek, view, chase, pipeline, atmosphere, renderer, scene, camera, audio, ui, save, profile, account, friends, avatar, trails, THREE };
 
 function measureBoot() {
   const gl = renderer.getContext(), pixel = new Uint8Array(4), times = [];
@@ -1256,6 +1291,7 @@ const remembered = save.settings.autoGPU === gpu ? save.settings.autoPreset : nu
 save.settings.autoPreset = startingPreset(gpu, 15, remembered, handheld);
 applySettings();
 account.start();
+friends.start();
 const startCourse = COURSES[Number(params.get('course'))]?.id ?? 1;
 preload(startCourse, pipeline.quality);
 // Learn the display rate, but never wait on a tab that is in the background.
@@ -1287,7 +1323,8 @@ if (params.has('room')) race.enter(params.get('room'));
 if (params.has('party')) race.rank(params.get('party'));
 if (params.has('open')) {
   // Back from Google in this tab. The account has read `signin` by now, so a reload starts clean.
-  if (params.get('open') === 'ranked') race.rank(); else ui.visit(params.get('open'));
+  const place = params.get('open');
+  if (place === 'ranked') race.rank(); else if (place === 'lobby') race.resume(); else ui.visit(place);
   const url = new URL(location.href);
   for (const key of ['open', 'signin']) url.searchParams.delete(key);
   history.replaceState(null, '', url);

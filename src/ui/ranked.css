@@ -2,10 +2,15 @@
    chips, slabs and links from race.css, code boxes from lobby.css. */
 
 .soar-ui { --solar: #ffa51f; --lunar: #7fe9ff; }
-.soar-ui .crest { display: block; overflow: visible; }
-.soar-ui .crest-feather, .soar-ui .crest-disc { transform-box: view-box; }
-.soar-ui .crest-feather { transform-origin: 112px 64px; }
-.soar-ui .crest-disc { transform-origin: 100px 64px; }
+.soar-ui .crest { display: block; height: auto; overflow: visible; }
+.soar-ui img.crest-7 { transform: scale(1.18); }
+.soar-ui :is(.crest-feather, .crest-disc, .crest-pip, .crest-rays, .crest-aura) { transform-box: view-box; transform-origin: 50% 50%; }
+/* The light around a crest is for the places where it is what counts. In a list there is only the crest. */
+.soar-ui .crest-aura { display: none; }
+.soar-ui :is(.wing-crest, .rise-crest) .crest-aura { display: inline; animation: crest-glow 5s ease-in-out infinite; }
+.soar-ui :is(.wing-crest, .rise-crest) .crest-rays { animation: crest-turn 90s linear infinite; }
+@keyframes crest-glow { 50% { opacity: .55; } }
+@keyframes crest-turn { to { transform: rotate(1turn); } }
 .soar-ui .team-mark { display: inline-block; width: 1em; height: 1em; fill: currentColor; vertical-align: -.12em; }
 .soar-ui .is-solar { --side: var(--solar); }
 .soar-ui .is-lunar { --side: var(--lunar); }
@@ -18,17 +23,55 @@
 .soar-ui .flag-halo { position: absolute; inset: -5em -7em; background: radial-gradient(closest-side, rgb(255 198 107 / .42), rgb(255 170 90 / .16) 55%, transparent); opacity: 0; transition: opacity .6s; }
 .soar-ui .flag.is-lead .flag-halo, .soar-ui .flag.is-hero .flag-halo { opacity: 1; }
 .soar-ui .flag-cloth { position: absolute; inset: 0; clip-path: var(--shape); background: linear-gradient(#ffe9b8, #ffc66b 30%, #b8742a 70%, #ffc66b); }
+.soar-ui .flag-cloth.is-rare { background: linear-gradient(#e2f4ff, #6cc0ff 30%, #2d6bb8 70%, #6cc0ff); }
+.soar-ui .flag-cloth.is-epic { background: linear-gradient(#f6e6ff, #c98bff 30%, #6d3bb8 70%, #c98bff); }
+.soar-ui .flag-cloth.is-legendary { background: linear-gradient(#fff6d6, #ffc24a 26%, #e0483a 62%, #ffc24a); }
+/* The metalwork on the edge, see FRAMES in Flag.js. */
+.soar-ui .flag-frame { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.soar-ui .is-rare + .flag-frame { color: #8fd0ff; --gem: #eafaff; }
+.soar-ui .is-epic + .flag-frame { color: #c793ff; --gem: #ff8fe6; }
+.soar-ui .is-legendary + .flag-frame { color: #ffc956; --gem: #ff4058; }
+.soar-ui .flag-frame path { fill: currentColor; }
+.soar-ui .flag-frame g:first-child path { fill: color-mix(in srgb, currentColor 66%, #2b1446); }
+.soar-ui .flag-frame g .frame-lit { fill: color-mix(in srgb, currentColor 45%, #fff); }
+.soar-ui .flag-frame g .frame-low { fill: color-mix(in srgb, currentColor 55%, #2b1446); }
+.soar-ui .flag-frame g:first-child .frame-lit { fill: color-mix(in srgb, currentColor 88%, #fff); }
+.soar-ui .flag-frame g:first-child .frame-low { fill: color-mix(in srgb, currentColor 40%, #2b1446); }
+.soar-ui .flag-frame g .frame-gem { fill: var(--gem); }
+.soar-ui .flag-frame g .frame-glint { fill: color-mix(in srgb, var(--gem) 55%, #fff); }
+.soar-ui .flag-frame g:first-child .frame-gem { fill: color-mix(in srgb, var(--gem) 70%, #2b1446); }
+.soar-ui .flag-frame g:first-child .frame-glint { fill: var(--gem); }
 .soar-ui .flag-in { position: absolute; inset: .17em; clip-path: var(--shape); background: #1d1742; }
 .soar-ui .flag-sky { position: absolute; inset: 0 0 auto; height: 23.4em; overflow: hidden; background: linear-gradient(#221a52, #553476 24%, #bd5a75 46%, #ff9a62 61%, #ffd28a 71%); }
 .soar-ui .flag-art { position: absolute; inset: 0; width: 100%; height: 100%; }
-.soar-ui .flag-low { position: absolute; inset: 19.5em 0 0; padding-top: 4.3em; text-align: center; background: linear-gradient(transparent, #4a2d6e 15%, #2c1f58 48%, #1a1440); text-shadow: none; }
+.soar-ui .flag-low { position: absolute; inset: 19.5em 0 0; padding-top: 4.2em; text-align: center; background: linear-gradient(transparent, var(--low, #4a2d6e 15%, #2c1f58 48%, #1a1440)); text-shadow: none; }
 .soar-ui .flag-low::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 6em; background: radial-gradient(60% 100% at 50% 100%, color-mix(in srgb, var(--tier) 46%, transparent), transparent); }
 .soar-ui .flag-low > * { position: relative; z-index: 1; }
-.soar-ui .flag-rank { font: 600 1.18em/1 var(--face); color: color-mix(in srgb, var(--tier) 60%, #fff); }
-.soar-ui .flag-low .crest { width: 8.8em; margin: .35em auto 0; color: #fff; }
-.soar-ui .flag-elo { margin-top: .22em; font: italic 700 1.75em/1 var(--face); font-variant-numeric: tabular-nums; }
+.soar-ui .flag-rank { display: flex; align-items: baseline; justify-content: center; gap: .5em; font: 600 1.22em/1 var(--face); color: color-mix(in srgb, var(--tier) 60%, #fff); }
+.soar-ui .flag-rank b { font: italic 700 1.3em/1 var(--face); font-variant-numeric: tabular-nums; color: #fff; }
+/* The crest ends in a point like the banner, and hangs in its tip. */
+.soar-ui .flag-low .crest { width: 7em; margin: .1em auto 0; color: #fff; }
+.soar-ui .flag-low .crest-7 { width: 6.2em; margin-top: .75em; }
 .soar-ui .flag-shine { position: absolute; inset: 0 -60%; background: linear-gradient(108deg, transparent 44%, rgb(255 246 222 / .3) 50%, transparent 56%); transform: translateX(-70%); animation: flag-shine 8s 1.2s cubic-bezier(.4, 0, .3, 1) infinite; }
 @keyframes flag-shine { 0% { transform: translateX(-70%); } 26%, 100% { transform: translateX(70%); } }
+/* What moves in the pictures from the shop. In steps, because every change paints the whole picture again. */
+.soar-ui .live-twinkle { animation: live-twinkle 3.4s steps(1) infinite; }
+.soar-ui .live-blink { animation: live-blink 2s steps(1) infinite; }
+.soar-ui .live-hum { animation: live-hum 7s steps(1) infinite; }
+.soar-ui .live-hum + .live-hum { animation-delay: -4.2s; }
+.soar-ui .live-flash { animation: live-flash 5.2s steps(1) infinite; }
+.soar-ui .live-flash.late { animation-delay: -2.3s; }
+.soar-ui .live-pulse { animation: live-pulse 3s steps(9) infinite alternate; }
+.soar-ui .live-sway { animation: live-sway 9s steps(27) infinite alternate; }
+/* And where nobody can see it, it stands still: a shop once visited must not cost a frame in flight. */
+.soar-ui :is(.screen:not(.on), .sheet:not(.on), .menu:not([data-view="shop"]) .shopper, .menu:not([data-view="profile"]) .dresser) :is(.live, .flag-shine, .crest-aura, .crest-rays),
+.soar-ui.sheet-open .screen.on :is(.live, .flag-shine, .crest-aura, .crest-rays) { animation-play-state: paused; }
+@keyframes live-twinkle { 0%, 60%, 80% { opacity: 1; } 50%, 72% { opacity: .35; } }
+@keyframes live-blink { 0% { opacity: 1; } 50% { opacity: .15; } }
+@keyframes live-hum { 0%, 63%, 67% { opacity: 1; } 61%, 65% { opacity: .3; } }
+@keyframes live-flash { 0%, 9%, 16% { opacity: 1; } 6%, 12% { opacity: .5; } 20% { opacity: .22; } }
+@keyframes live-pulse { from { opacity: .72; } }
+@keyframes live-sway { from { transform: translate(-3px, 1px); } to { transform: translate(4px, -1px); } }
 
 .soar-ui .flag-level { position: absolute; left: 50%; top: -1em; display: grid; place-items: center; min-width: 3em; height: 1.95em; padding: 0 .7em; transform: translateX(-50%); isolation: isolate; text-shadow: none; }
 .soar-ui .flag-level::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #1d1742; box-shadow: inset 0 0 0 .14em var(--gold); transform: skewX(var(--slant)); }
@@ -53,6 +96,15 @@
 .soar-ui .flag-kick span::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgb(29 23 66 / .88); transform: skewX(var(--slant)); }
 .soar-ui .flag:hover .flag-kick, .soar-ui .flag-kick.is-focus { opacity: 1; }
 .soar-ui .flag-kick.is-focus { color: var(--behind); }
+/* A pilot who is no friend yet has a button for that, above the button of the leader. Friends need no word about it. */
+.soar-ui .flag-bond { position: absolute; left: 50%; top: 1.9em; isolation: isolate; transform: translateX(-50%); }
+.soar-ui .flag-bond .bond { padding: .42em .95em .42em .7em; font-size: 1.05em; opacity: 1; }
+.soar-ui .flag-bond .bond::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgb(29 23 66 / .82); transform: skewX(var(--slant)); transition: background .15s; }
+.soar-ui .flag-bond .bond.is-focus { color: rgb(var(--night)); text-shadow: none; }
+.soar-ui .flag-bond .bond.is-focus::before { background: #fff; }
+.soar-ui .flag-bond .bond .icon { width: 1.3em; height: 1.3em; }
+.soar-ui .flag-bond .is-friend { display: none; }
+.soar-ui .flag:has(.flag-bond .bond:not(.is-friend)) .flag-kick { top: 4.9em; }
 
 /* A place nobody has taken: the outline of a banner, and a plus made of the two hook lines. */
 .soar-ui button.flag-slot { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 13.4em; height: 29em; text-align: center; font-family: var(--face); }
@@ -66,6 +118,8 @@
 .soar-ui .flag-slot small { position: relative; margin-top: .6em; font: 600 1.15em/1 var(--face); letter-spacing: .06em; opacity: .85; }
 .soar-ui .flag-slot.is-focus .slot-line path { fill: rgb(255 255 255 / .2); stroke: #fff; stroke-dasharray: none; stroke-width: 2.4; }
 .soar-ui .flag-slot.is-focus .slot-plus { transform: scale(1.18) rotate(90deg); }
+.soar-ui .flag-slot:disabled { cursor: default; opacity: .7; }
+.soar-ui .flag-slot:disabled .slot-plus { display: none; }
 
 /* ---- the lobby ---- */
 
@@ -110,7 +164,8 @@
 .soar-ui .is-searching .seek-line { animation: seek-cast 2.4s cubic-bezier(.3, 0, .2, 1) infinite; }
 @keyframes seek-cast { 0% { transform: scaleX(0); opacity: 0; } 30% { transform: none; opacity: .95; } 70% { transform: none; opacity: .95; } 100% { transform: none; opacity: 0; } }
 
-.soar-ui .stand { position: absolute; left: 50%; top: var(--flags-top); display: flex; align-items: flex-start; gap: 2.5rem; font-size: .92rem; transform: translateX(-50%); }
+/* The tip with the crest in it stays above the button, on a low window too. */
+.soar-ui .stand { position: absolute; left: 50%; top: var(--flags-top); display: flex; align-items: flex-start; gap: 2.5rem; font-size: min(.92rem, (100dvh - var(--safe-t) - var(--safe-b) - 17.4rem) / 33); transform: translateX(-50%); }
 .soar-ui .stand > :not(.is-center) { font-size: .87em; margin-top: 2.6em; }
 .soar-ui .stand > .flag-slot { font-size: 1em; margin-top: 2.3em; }
 .soar-ui .ranked[data-mode="solo"] .stand .flag-halo { opacity: 1; }
@@ -118,7 +173,7 @@
 /* The wings: how you stand on the left, your last races or your party on the right. */
 .soar-ui .wing { position: absolute; top: calc(var(--row-2) + 4rem); display: flex; flex-direction: column; }
 .soar-ui .wing h3 { font: italic 700 1.5rem/1 var(--face); }
-.soar-ui [data-mode="solo"] .wing { --lift: 3.4rem; top: calc(var(--flags-top) + 1.6rem); width: 21rem; height: 26.6rem; padding: 1.5rem 1.8rem; }
+.soar-ui [data-mode="solo"] .wing { --lift: 3.4rem; top: calc(var(--flags-top) + 1.1rem); width: 21rem; height: 27.8rem; padding: 1.4rem 1.8rem; }
 .soar-ui [data-mode="solo"] .wing::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(rgb(var(--ink) / .62), rgb(var(--ink) / .5)); }
 .soar-ui [data-mode="solo"] .wing-me { right: calc(50% + 9.1rem); align-items: flex-end; text-align: right; }
 .soar-ui [data-mode="solo"] .wing-me::before { clip-path: polygon(0 var(--lift), 100% 0, 100% 100%, 0 calc(100% - var(--lift))); box-shadow: none; }
@@ -128,8 +183,9 @@
 .soar-ui [data-mode="team"] .wing-me { left: var(--edge-l); }
 .soar-ui [data-mode="team"] .wing-party { right: var(--edge-r); top: var(--row-2); align-items: flex-end; text-align: right; }
 .soar-ui [data-mode="team"] .wing-races, .soar-ui [data-mode="solo"] .wing-party { display: none; }
-.soar-ui .wing-crest { width: 9.4rem; margin-top: .9rem; }
-.soar-ui .wing-rank { margin-top: .5rem; font: italic 700 2.5rem/1 var(--face); white-space: nowrap; }
+.soar-ui .wing-crest { width: 7.4rem; margin-top: .5rem; }
+.soar-ui [data-mode="team"] .wing-crest { width: clamp(4.4rem, 100dvh - var(--safe-t) - var(--safe-b) - 40.4rem, 7.4rem); }
+.soar-ui .wing-rank { margin-top: .3rem; font: italic 700 2.5rem/1 var(--face); white-space: nowrap; }
 .soar-ui .wing-elo { display: flex; align-items: baseline; gap: .8rem; margin-top: .4rem; font: 600 1.15rem/1 var(--face); }
 .soar-ui .wing-elo b { font: italic 700 1.9rem/1 var(--face); font-variant-numeric: tabular-nums; }
 .soar-ui .wing-elo span { opacity: .85; }
@@ -167,9 +223,10 @@
 .soar-ui .party-code { margin-top: 1.7rem; }
 .soar-ui .party-code small { display: block; font: 600 1.08rem/1 var(--face); opacity: .85; }
 .soar-ui .party-code b { display: block; margin-top: .3rem; font: italic 700 3.1rem/1 var(--face); letter-spacing: .08em; margin-right: -.06em; }
-.soar-ui .wing-party > .link { font-size: 1.35rem; }
+.soar-ui .party-ways { display: grid; justify-items: end; gap: .1rem; margin-top: .5rem; }
+.soar-ui .party-ways .link { font-size: 1.35rem; }
 /* Alone you can go to a friend, in company you can go away. Both sit under the code of the party. */
-.soar-ui :is(.party-join, .party-leave) { position: absolute; right: var(--edge-r); top: calc(var(--row-2) + 14.6rem); display: none; }
+.soar-ui :is(.party-join, .party-leave) { position: absolute; right: var(--edge-r); top: calc(var(--row-2) + 17rem); display: none; }
 .soar-ui .ranked[data-view="lobby"][data-mode="team"].is-alone .party-join { display: block; text-align: right; }
 .soar-ui .ranked[data-view="lobby"]:not(.is-alone) .party-leave { display: inline-flex; font-size: 1.25rem; }
 .soar-ui .party-join .code-boxes { justify-content: flex-end; gap: .4rem; }
@@ -186,7 +243,8 @@
 
 /* The chat of a party, small, at the bottom of the left wing. */
 .soar-ui[data-screen="ranked"] .chat { left: var(--edge-l); right: auto; width: 13.4rem; bottom: calc(var(--safe-b) + 1.6rem); height: 14.2rem; }
-.soar-ui[data-screen="ranked"] .chat :is(.emotes, .chat-head, .chat-empty) { display: none; }
+.soar-ui[data-screen="ranked"] .chat:not(.is-over) :is(.emotes, .chat-head) { display: none; }
+.soar-ui[data-screen="ranked"] .chat:not(.is-over) .chat-empty { top: .55rem; left: .7rem; right: .7rem; font-size: .98rem; line-height: 1.35; }
 .soar-ui[data-screen="ranked"] .chat-log { font-size: .98rem; padding: .5rem .7rem; }
 .soar-ui[data-screen="ranked"] .chat-say { padding: 0 .7rem; }
 
@@ -194,7 +252,7 @@
 
 .soar-ui .gate { display: none; }
 .soar-ui .ranked[data-view="gate"] :is(.modes, .pilot, .seek, .stand, .ranked-foot), .soar-ui .ranked[data-view="gate"][data-view] .wing { display: none; }
-.soar-ui [data-view="gate"] .ranked-settings { margin-left: auto; }
+.soar-ui [data-view="gate"] .ranked-top .to-friends { margin-left: auto; }
 .soar-ui [data-view="gate"] .gate { position: absolute; inset: calc(var(--safe-t) + 7rem) var(--edge-r) calc(var(--safe-b) + 1rem) var(--edge-l); display: flex; flex-direction: row-reverse; align-items: center; justify-content: flex-end; gap: 9rem; }
 .soar-ui [data-view="gate"] .ranked-scrim { background: linear-gradient(90deg, rgb(var(--ink) / .5), rgb(var(--ink) / .72) 50%, rgb(var(--ink) / .6)); }
 .soar-ui .gate-flag { flex: none; font-size: .95rem; }
@@ -202,8 +260,8 @@
 .soar-ui .gate-in { width: 34rem; }
 .soar-ui .gate h2 { font: italic 700 5.4rem/.9 var(--face); }
 .soar-ui .gate-line { min-height: 4.2em; margin-top: 1.3rem; font-size: 1.28rem; line-height: 1.4; text-wrap: pretty; }
-.soar-ui .gate-list { display: grid; gap: 1rem; margin-top: .6rem; padding: 1.4rem 0; border: 1px solid rgb(255 255 255 / .3); border-width: 1px 0; }
-.soar-ui .gate-list li { display: grid; grid-template-columns: 5.2rem 1fr; align-items: center; gap: 1.2rem; font: 600 1.3rem/1.25 var(--face); }
+.soar-ui .gate-list { display: grid; gap: .9rem; margin-top: .6rem; padding: 1.2rem 0; border: 1px solid rgb(255 255 255 / .3); border-width: 1px 0; }
+.soar-ui .gate-list li { display: grid; grid-template-columns: 4.4rem 1fr; align-items: center; gap: 1.2rem; font: 600 1.3rem/1.25 var(--face); }
 .soar-ui .gate-act { min-height: 3.2rem; margin-top: 1.7rem; }
 .soar-ui .gate-note { margin-top: 1rem; font-size: 1.05rem; opacity: .88; }
 
@@ -274,6 +332,9 @@
 .soar-ui .vr-place { font: italic 700 1.5rem/1 var(--face); }
 .soar-ui .vr .team-mark { width: 1.35rem; height: 1.35rem; color: var(--side); }
 .soar-ui .vr .chip { font-size: 1.02rem; }
+.soar-ui .vr-who { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.soar-ui .vr-bond { flex: none; display: grid; }
+.soar-ui .vr .bond { font-size: .98rem; }
 .soar-ui .vr-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.3; }
 .soar-ui .vr-name small { margin-left: .5em; font: 600 .95rem/1 var(--face); opacity: .8; }
 .soar-ui .vr-time { opacity: .88; }
@@ -286,9 +347,9 @@
 
 .soar-ui .verdict-rank { position: absolute; right: var(--edge-r); bottom: calc(var(--safe-b) + 7.4rem); width: 19rem; display: flex; flex-direction: column; align-items: center; text-align: center; }
 .soar-ui .verdict-rank h3 { font: italic 600 1.5rem/1 var(--face); }
-.soar-ui .rise { position: relative; width: 17rem; margin-top: 1.8rem; }
-.soar-ui .rise-ring { position: absolute; left: 50%; top: 61%; width: 7rem; height: 7rem; margin: -3.5rem; border: .2rem solid #fff; border-radius: 50%; opacity: 0; }
-.soar-ui .rise-word { position: absolute; left: 0; right: 0; bottom: calc(100% + .8rem); font: italic 700 2.6rem/1 var(--face); color: var(--gold); white-space: nowrap; }
+.soar-ui .rise { position: relative; width: clamp(7rem, 100dvh - var(--safe-t) - var(--safe-b) - 36.8rem, 11.4rem); margin-top: 1rem; }
+.soar-ui .rise-ring { position: absolute; left: 50%; top: 50%; width: 7rem; height: 7rem; margin: -3.5rem; border: .2rem solid #fff; border-radius: 50%; opacity: 0; }
+.soar-ui .rise-word { position: absolute; left: -4rem; right: -4rem; bottom: calc(100% + .4rem); font: italic 700 2.6rem/1 var(--face); color: var(--gold); white-space: nowrap; }
 .soar-ui .verdict-rank:has(.is-up, .rise-word:not(:empty)) h3 { opacity: 0; }
 .soar-ui .rise-rank { margin-top: .9rem; font: italic 700 3.3rem/1 var(--face); white-space: nowrap; }
 .soar-ui .rise-elo { display: flex; align-items: baseline; justify-content: center; gap: .8rem; min-height: 2.6rem; margin-top: .4rem; font-variant-numeric: tabular-nums; }
@@ -296,11 +357,14 @@
 .soar-ui .rise-elo i { font: italic 700 1.8rem/1 var(--face); }
 .soar-ui .verdict-rank .wing-bar { height: .55rem; margin-top: .8rem; }
 .soar-ui .verdict-rank .wing-bar i { transition: none; }
-.soar-ui .rise-next { min-height: 2.5em; margin-top: .7rem; font: 600 1.15rem/1.25 var(--face); text-wrap: balance; }
-.soar-ui .rise-level { display: grid; grid-template: "level gain" auto "bar bar" auto / 1fr auto; align-items: baseline; gap: .5rem; width: 100%; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid rgb(255 255 255 / .35); text-align: left; font: 600 1.2rem/1 var(--face); }
+.soar-ui .rise-next { min-height: 1.25em; margin: .7rem -2rem 0; font: 600 1.15rem/1.25 var(--face); text-wrap: balance; }
+.soar-ui .rise-level { display: grid; grid-template: "level gain" auto "bar bar" auto "pay pay" auto / 1fr auto; align-items: baseline; gap: .5rem; width: 100%; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid rgb(255 255 255 / .35); text-align: left; font: 600 1.2rem/1 var(--face); }
 .soar-ui .rise-level b { font: italic 700 1.5rem/1 var(--face); }
 .soar-ui .rise-level .meter { grid-area: bar; height: .35rem; }
-.soar-ui .verdict:not([data-step="level"]) .rise-level span { opacity: 0; }
+.soar-ui .verdict:not([data-step="level"], [data-step="pay"]) .rise-xp { opacity: 0; }
+.soar-ui .rise-pay { grid-area: pay; margin-top: .35rem; }
+.soar-ui .verdict:not([data-step="pay"]) .rise-pay { opacity: 0; }
+.soar-ui .verdict[data-step="pay"] .rise-pay .lumens { animation: pay-in .45s var(--out) both; }
 .soar-ui .verdict[data-step="race"] .rise-elo i { opacity: 0; }
 
 .soar-ui .verdict-foot { position: absolute; left: var(--edge-l); right: var(--edge-r); bottom: calc(var(--safe-b) + 1.9rem); display: flex; align-items: center; height: 4.1rem; }
@@ -317,6 +381,11 @@
 .soar-ui .rise.is-up .rise-ring { animation: soar-ring .8s var(--out) 2; }
 .soar-ui .rise.is-up .crest-feather { animation: soar-wing .6s calc(.05s + var(--i) * .09s) cubic-bezier(.2, 1.3, .4, 1) both; }
 .soar-ui .rise.is-up .crest-disc { animation: soar-disc .36s cubic-bezier(.5, 0, .3, 1) both; }
+.soar-ui .rise.is-up .crest-pip { animation: soar-disc .32s calc(.42s + var(--i) * .13s) cubic-bezier(.5, 0, .3, 1) both; }
+.soar-ui .rise.is-up .crest-rays { animation: crest-burst 1.1s .28s var(--out) both; }
+.soar-ui .rise.is-up .crest-aura { animation: crest-flare 1.6s .1s var(--out) both, crest-glow 5s 1.7s ease-in-out infinite; }
+@keyframes crest-burst { from { opacity: 0; transform: scale(.3) rotate(-40deg); } }
+@keyframes crest-flare { from { opacity: 0; transform: scale(.4); } 30% { opacity: 1; transform: scale(1.5); } }
 .soar-ui .rise.is-up .rise-word { animation: soar-pop .5s .1s var(--out) both; }
 .soar-ui .rise.is-down .crest { animation: rise-sink .5s var(--out) both; }
 @keyframes rise-sink { from { transform: translateY(-1.4rem); opacity: .2; } }
@@ -326,7 +395,8 @@
 .soar-ui[data-screen="verdict"] .chat-log { font-size: .98rem; padding: .4rem .8rem; }
 .soar-ui[data-screen="verdict"] .chat-say { margin-top: .3rem; }
 .soar-ui[data-screen="verdict"] .chat-say input { height: 2.5rem; }
-.soar-ui[data-screen="verdict"] .chat :is(.emotes, .chat-head, .chat-empty) { display: none; }
+.soar-ui[data-screen="verdict"] .chat:not(.is-over) :is(.emotes, .chat-head, .chat-empty) { display: none; }
+.soar-ui[data-screen="verdict"] .chat:not(.is-over) .chat-log:empty { visibility: hidden; }
 .soar-ui[data-screen="faceoff"] .chat { display: none; }
 
 /* ---- the score of a team race, on both sides of the clock ---- */
@@ -366,9 +436,14 @@
   .soar-ui .modes button { padding: 0 1rem; font-size: 1.3rem; }
   .soar-ui .pilot b { display: none; }
   .soar-ui .pilot .helm { width: 2.4rem; height: 2.4rem; }
-  .soar-ui .seek { width: 17.5rem; margin-left: -8.75rem; height: calc(var(--safe-t) + 5.9rem); padding-top: calc(var(--safe-t) + .8rem); }
+  /* The time of a search takes the middle of the top row, and ends above the row of the modes. */
+  .soar-ui .seek { width: 16.4rem; margin-left: -8.2rem; height: calc(var(--safe-t) + 4.5rem); padding-top: calc(var(--safe-t) + .45rem); }
+  .soar-ui .seek-time b { font-size: 2.3rem; }
+  .soar-ui .seek-time span { font-size: 1.2rem; }
+  .soar-ui .seek-more { margin-top: .1rem; font-size: 1rem; }
   .soar-ui .is-searching .ranked-top > :is(h2, .pilot) { visibility: hidden; }
-  .soar-ui .seek .seek-stop { top: calc(var(--safe-t) + .5rem); left: .9rem; width: 44px; height: 44px; }
+  .soar-ui .is-searching .ranked-top .to-friends > span { display: none; }
+  .soar-ui .seek .seek-stop { top: calc(var(--safe-t) + .1rem); left: .9rem; width: 44px; height: 44px; }
   .soar-ui .stand { font-size: min(.92rem, 1.28dvh); gap: 1.1rem; }
   .soar-ui [data-mode="team"] .stand { gap: .75em; font-size: min(.62rem, .98dvh); }
   .soar-ui .ranked .flag-lines { height: 2.6em; }
@@ -388,7 +463,7 @@
   .soar-ui [data-mode="team"] .wing-party { display: grid; grid-template: "door" auto / auto; top: var(--row-2); right: var(--edge-r); width: auto; }
   .soar-ui .wing-party .door-switch { min-height: 44px; }
   .soar-ui .wing-party .door-switch small { display: none; }
-  .soar-ui .wing-party > :is(.party-code, .link) { display: none; }
+  .soar-ui .wing-party > :is(.party-code, .party-ways) { display: none; }
   .soar-ui .ranked :is(.party-join, .party-leave) { top: auto; bottom: calc(var(--safe-b) + 11.2rem); }
   .soar-ui .ranked[data-view="lobby"][data-mode="team"].is-alone .party-join { left: var(--edge-l); width: auto; display: grid; grid-template-columns: 1fr auto; align-items: center; text-align: left; }
   .soar-ui .party-join .field-label { font-size: 1.25rem; }
@@ -408,7 +483,7 @@
   .soar-ui .gate h2 { font-size: 3.4rem; }
   .soar-ui .gate-line { min-height: 0; margin-top: .7rem; font-size: 1.12rem; }
   .soar-ui .gate-list { gap: .6rem; margin-top: .9rem; padding: .9rem 0; }
-  .soar-ui .gate-list li { grid-template-columns: 4rem 1fr; gap: .9rem; font-size: 1.12rem; }
+  .soar-ui .gate-list li { grid-template-columns: 3.3rem 1fr; gap: .9rem; font-size: 1.12rem; }
   .soar-ui .gate-act { margin-top: 1.1rem; }
   .soar-ui .gate-note { margin-top: .6rem; }
 
@@ -427,35 +502,40 @@
 
   /* The podium keeps the middle: the race stands above it, the rating below. */
   .soar-ui .verdict { --edge: 1.2rem; }
-  .soar-ui .verdict-scrim { background: linear-gradient(to top, rgb(var(--ink) / .94), rgb(var(--ink) / .84) 40%, transparent 54%, transparent 66%, rgb(var(--ink) / .72) 80%); }
+  /* Dark as far up as the names go. */
+  .soar-ui .verdict-scrim { background: linear-gradient(to top, rgb(var(--ink) / .94), rgb(var(--ink) / .84) calc(var(--safe-b) + 28rem), transparent calc(var(--safe-b) + 37rem), transparent 66%, rgb(var(--ink) / .72) 80%); }
   .soar-ui .verdict-race { display: contents; }
   .soar-ui .verdict-race > :not(.vrs) { position: absolute; left: var(--edge-l); margin: 0; }
   .soar-ui .verdict-course { top: calc(var(--safe-t) + 1.1rem); font-size: 1.5rem; }
   .soar-ui .verdict .verdict-big { top: calc(var(--safe-t) + 3rem); font-size: 4.4rem; line-height: .86; }
   .soar-ui .verdict[data-mode="solo"] .verdict-big { font-size: 6.4rem; }
-  .soar-ui .verdict-race > .verdict-score { left: auto; right: var(--edge-r); top: calc(var(--safe-t) + 3.5rem); gap: .6rem; font-size: 2.6rem; }
+  .soar-ui .verdict-race > .verdict-score { left: auto; right: var(--edge-r); top: calc(var(--safe-t) + 4.3rem); gap: .6rem; font-size: 2.6rem; }
   .soar-ui .verdict-score > i { width: .9rem; }
   .soar-ui .verdict-race > .verdict-time { top: calc(var(--safe-t) + 7.8rem); }
   .soar-ui .verdict[data-mode="solo"] .verdict-race > .verdict-time { top: calc(var(--safe-t) + 9.2rem); }
-  .soar-ui .vrs { position: absolute; left: var(--edge-l); right: var(--edge-r); bottom: calc(var(--safe-b) + 18.2rem); font-size: 1.15rem; }
+  .soar-ui .vrs { position: absolute; left: var(--edge-l); right: var(--edge-r); bottom: calc(var(--safe-b) + 19.3rem); font-size: 1.15rem; }
   .soar-ui .vr { height: 1.95rem; }
-  .soar-ui .verdict-rank { left: var(--edge-l); right: var(--edge-r); width: auto; bottom: calc(var(--safe-b) + 6rem); display: grid; grid-template: "crest rank elo" auto "crest bar bar" auto "crest next next" auto "level level level" auto / 7.6rem auto 1fr; align-items: center; gap: .1rem 1rem; text-align: left; }
+  .soar-ui .verdict-rank { left: var(--edge-l); right: var(--edge-r); width: auto; bottom: calc(var(--safe-b) + 6rem); display: grid; grid-template: "crest rank elo" auto "crest bar bar" auto "crest next next" auto "level level level" auto / 7rem auto 1fr; align-items: center; gap: .1rem 1rem; text-align: left; }
   .soar-ui .verdict-rank h3 { display: none; }
-  .soar-ui .rise { grid-area: crest; width: 7.6rem; margin: 0; }
+  .soar-ui .rise { grid-area: crest; width: 7rem; margin: 0; }
   .soar-ui .rise-ring { width: 4rem; height: 4rem; margin: -2rem; }
-  .soar-ui .rise-word { bottom: calc(100% + .1rem); right: auto; font-size: 1.6rem; }
+  .soar-ui .rise-word { left: 0; right: auto; bottom: calc(100% + .35rem); font-size: 1.6rem; }
   .soar-ui .rise-rank { grid-area: rank; margin: 0; font-size: 2.1rem; }
   .soar-ui .rise-elo { grid-area: elo; justify-content: flex-end; min-height: 0; margin: 0; }
   .soar-ui .rise-elo b { font-size: 2rem; }
   .soar-ui .rise-elo i { font-size: 1.5rem; }
   .soar-ui .verdict-rank .wing-bar { grid-area: bar; margin: .3rem 0; }
   .soar-ui .rise-next { grid-area: next; min-height: 1.3em; margin: 0; font-size: 1.05rem; }
-  .soar-ui .rise-level { grid-area: level; margin-top: .6rem; padding-top: .6rem; }
+  .soar-ui .rise-level { grid-area: level; grid-template: "level gain pay" auto "bar bar bar" auto / auto 1fr auto; gap: .5rem .8rem; margin-top: .6rem; padding-top: .6rem; }
+  .soar-ui .rise-pay { margin: 0; }
+  .soar-ui .rise-pay .lumens { font-size: 1.5rem; }
+  .soar-ui .rise-pay .pay-parts { display: none; }
   .soar-ui .verdict-foot { bottom: calc(var(--safe-b) + 1rem); height: 3.9rem; }
   .soar-ui .verdict-foot .link span { font-size: 1.2rem; }
   .soar-ui .verdict-foot .when { display: none; }
   .soar-ui .verdict-foot .slab { width: 13.5rem; margin-left: auto; margin-right: .5rem; font-size: 1.9rem; }
-  .soar-ui[data-screen="verdict"] .chat[data-view="feed"] { display: none; }
+  .soar-ui[data-screen="verdict"] .chat { --edge: 1.2rem; }
+  .soar-ui[data-screen="verdict"] .chat[data-view="feed"] { left: auto; right: var(--edge-r); top: calc(var(--safe-t) + .2rem); width: 12rem; }
 }
 @media (orientation: portrait) and (min-width: 601px) {
   .soar-ui .ranked, .soar-ui .verdict { --edge: 3rem; }
@@ -485,7 +565,8 @@
   .soar-ui [data-mode="solo"] .wing-me { right: calc(50% + 6.2rem); }
   .soar-ui [data-mode="solo"] .wing-races { left: calc(50% + 6.2rem); }
   .soar-ui .wing h3 { font-size: 1.3rem; }
-  .soar-ui .wing-crest { width: 5.4rem; margin-top: .3rem; }
+  .soar-ui [data-mode] .wing-crest { width: 5.4rem; margin-top: .3rem; }
+  .soar-ui [data-mode="solo"] .wing-crest { position: absolute; left: 1.2rem; top: 1.6rem; width: 4.7rem; margin: 0; }
   .soar-ui .wing-rank { margin-top: .2rem; font-size: 1.8rem; }
   .soar-ui .wing-elo { margin-top: .1rem; }
   .soar-ui .wing-elo b { font-size: 1.5rem; }
@@ -507,7 +588,8 @@
   .soar-ui .door-switch small { display: none; }
   .soar-ui .party-code { display: flex; align-items: baseline; gap: .8rem; margin-top: .2rem; }
   .soar-ui .party-code b { font-size: 2.1rem; }
-  .soar-ui .wing-party > .link { font-size: 1.25rem; }
+  .soar-ui .party-ways { display: flex; gap: 1.3rem; margin: 0; white-space: nowrap; }
+  .soar-ui .party-ways .link { font-size: 1.2rem; }
   .soar-ui .ranked :is(.party-join, .party-leave) { top: calc(var(--row-2) + 9.7rem); }
   .soar-ui .party-join .field-label { font-size: 1rem; }
   .soar-ui .party-join .code-boxes { margin-top: .2rem; }
@@ -524,7 +606,7 @@
   .soar-ui .gate h2 { font-size: 3rem; }
   .soar-ui .gate-line { min-height: 0; margin-top: .5rem; font-size: 1.08rem; }
   .soar-ui .gate-list { gap: .3rem; margin-top: .6rem; padding: .5rem 0; }
-  .soar-ui .gate-list li { grid-template-columns: 3.4rem 1fr; gap: .8rem; font-size: 1.1rem; }
+  .soar-ui .gate-list li { grid-template-columns: 2.7rem 1fr; gap: .8rem; font-size: 1.1rem; }
   .soar-ui .gate-act { min-height: 0; margin-top: .7rem; }
   .soar-ui .gate-note { margin-top: .4rem; font-size: .98rem; }
 
@@ -557,7 +639,7 @@
   .soar-ui .vr .chip { font-size: .82rem; }
   .soar-ui .verdict-rank { width: 15rem; bottom: calc(var(--safe-b) + 4.7rem); }
   .soar-ui .verdict-rank h3 { font-size: 1.25rem; }
-  .soar-ui .rise { width: 9.6rem; margin-top: 1rem; }
+  .soar-ui .rise { width: min(9.6rem, 100dvh - var(--safe-t) - var(--safe-b) - 17.9rem); margin-top: 1rem; }
   .soar-ui .rise-ring { width: 4.6rem; height: 4.6rem; margin: -2.3rem; }
   .soar-ui .rise-word { bottom: calc(100% + .2rem); font-size: 1.7rem; }
   .soar-ui .rise-rank { margin-top: .4rem; font-size: 2.1rem; }
@@ -566,11 +648,15 @@
   .soar-ui .rise-elo i { font-size: 1.4rem; }
   .soar-ui .verdict-rank .wing-bar { margin-top: .3rem; }
   .soar-ui .rise-next { min-height: 1.25em; margin-top: .3rem; font-size: 1.02rem; }
-  .soar-ui .rise-level { margin-top: .5rem; padding-top: .5rem; }
+  .soar-ui .rise-level { grid-template: "level gain pay" auto "bar bar bar" auto / auto 1fr auto; gap: .5rem .8rem; margin-top: .5rem; padding-top: .5rem; }
+  .soar-ui .rise-pay { margin: 0; }
+  .soar-ui .rise-pay .lumens { font-size: 1.45rem; }
+  .soar-ui .rise-pay .pay-parts { display: none; }
   .soar-ui .verdict-foot { bottom: calc(var(--safe-b) + .3rem); height: 3.6rem; }
   .soar-ui .verdict-foot .when { margin-right: 1.6rem; }
   .soar-ui .verdict-foot .slab { width: 14rem; font-size: 1.8rem; }
-  .soar-ui[data-screen="verdict"] .chat[data-view="feed"] { display: none; }
+  .soar-ui[data-screen="verdict"] .chat { --edge: 1.4rem; }
+  .soar-ui[data-screen="verdict"] .chat[data-view="feed"] { left: var(--edge-l); right: auto; top: calc(var(--safe-t) + .6rem); width: 15rem; }
 }
 
 /* ---- touch ---- */

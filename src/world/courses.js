@@ -146,8 +146,8 @@ export const COURSES = {
   2: { ...stormcrown, medals: { author: 46, gold: 53, silver: 67, bronze: 95 } },
   3: { ...moonwake, medals: { author: 50, gold: 58, silver: 74, bronze: 105 } },
   4: {
-    id: 4, slot: '4b', name: 'Stormchase', biome: 'dawn', endless: true, tagline: 'The storm is behind you. How far?',
-    medals: { author: 9000, gold: 6000, silver: 3500, bronze: 1500 },
+    id: 4, slot: '4c', name: 'Stormchase', biome: 'dawn', endless: true, tagline: 'Every map, no end, and a storm behind you.',
+    medals: { author: 20000, gold: 10000, silver: 5000, bronze: 2500 },
   },
 };
 // The solo menu.

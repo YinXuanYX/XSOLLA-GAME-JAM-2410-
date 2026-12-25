@@ -142,6 +142,9 @@ void main() {
 // The lids that close the tube reach from its wall to its middle.
 const ROUND = 40, RINGS = 44, LID = [33, 28, 21, 13, 6, 0.4], LID_AT = 104;
 export class LiteStorm {
+  // The shaders it is painted with, for whoever wants them ready ahead.
+  static brushes() { return [new Pass(FRONT), new Pass(WALL)].map(({ material }) => material); }
+
   constructor(storm) {
     const u = storm.uniforms, clear = { transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }, mesh = (geometry, vertexShader, fragmentShader, uniforms, order) => {
       const m = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ ...clear, vertexShader, fragmentShader, uniforms: { ...ATMOS, ...uniforms } }));
