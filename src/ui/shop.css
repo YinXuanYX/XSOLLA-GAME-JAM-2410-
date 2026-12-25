@@ -57,8 +57,8 @@
 .soar-ui .good > .good-art { --by: 5.2rem; position: absolute; z-index: -1; left: 50%; top: 1rem; height: calc(100% - var(--by)); aspect-ratio: 1; translate: -50% 0; transition: transform .35s var(--out); }
 .soar-ui .good:is(.is-focus, .is-seen) > .good-art { transform: scale(1.08); }
 .soar-ui .good-art .face { display: block; width: 100%; height: 100%; overflow: visible; }
-.soar-ui .good-art:is([data-kind="scarf"], [data-kind="trail"]) { overflow: hidden; transform: skewX(var(--slant)); }
-.soar-ui .good:is(.is-focus, .is-seen) > .good-art:is([data-kind="scarf"], [data-kind="trail"]) { transform: skewX(var(--slant)) scale(1.06); }
+.soar-ui .good-art:is([data-kind="scarf"], [data-kind="vapour"]) { overflow: hidden; transform: skewX(var(--slant)); }
+.soar-ui .good:is(.is-focus, .is-seen) > .good-art:is([data-kind="scarf"], [data-kind="vapour"]) { transform: skewX(var(--slant)) scale(1.06); }
 
 /* A banner is its own picture, so it fills the card and only its foot is dark. */
 .soar-ui .good > .good-art[data-kind="banner"] { inset: var(--edge-w); height: auto; aspect-ratio: auto; translate: none; clip-path: var(--shape); transform: none; }
@@ -86,7 +86,7 @@
 .soar-ui [data-count="4"] .good > .good-art { left: auto; right: 1.4rem; top: 50%; height: 6.6rem; translate: 0 -50%; }
 .soar-ui [data-count="4"] .good::after { background: radial-gradient(60% 90% at 76% 50%, color-mix(in srgb, var(--rarity) 36%, rgb(var(--night))), rgb(var(--night)) 90%); }
 .soar-ui [data-count="4"] .good-name { font-size: 1.7rem; }
-.soar-ui [data-count="4"] .good > :is([data-kind="scarf"], [data-kind="trail"]) { right: 1.9rem; }
+.soar-ui [data-count="4"] .good > :is([data-kind="scarf"], [data-kind="vapour"]) { right: 1.9rem; }
 
 /* The spotlight of the day. */
 .soar-ui .good.is-wide { grid-column: 1 / -1; justify-content: center; height: 11rem; padding: 0 15rem 0 1.6rem; }
@@ -107,7 +107,7 @@
 .soar-ui .good.is-set::after { background: linear-gradient(100deg, rgb(var(--night)) 34%, color-mix(in srgb, var(--rarity) 34%, rgb(var(--night)))); }
 .soar-ui .is-set .good-parts { flex: none; display: flex; align-items: center; gap: .5rem; }
 .soar-ui .good-parts .good-art { position: relative; width: 4rem; height: 4rem; }
-.soar-ui .good-parts .good-art:is([data-kind="scarf"], [data-kind="trail"]) { width: 3rem; height: 3.6rem; margin-inline: .35rem; }
+.soar-ui .good-parts .good-art:is([data-kind="scarf"], [data-kind="vapour"]) { width: 3rem; height: 3.6rem; margin-inline: .35rem; }
 .soar-ui .good-parts .good-art[data-kind="banner"] { width: 3.1rem; height: 4.8rem; clip-path: polygon(0 0, 100% 0, 100% 84%, 50% 100%, 0 84%); }
 .soar-ui .good.is-set > .gems { left: 1.5rem; top: .9rem; }
 .soar-ui .good.is-set > .good-off { right: auto; left: 6.2rem; top: .62rem; font-size: 1rem; }
@@ -219,7 +219,7 @@
   .soar-ui :is(.good-cost, .good-have) { font-size: 1.12rem; gap: .35rem; }
   .soar-ui [data-count="4"] .good { padding-right: 5.6rem; }
   .soar-ui [data-count="4"] .good > .good-art { right: .6rem; height: 4.9rem; }
-  .soar-ui [data-count="4"] .good > :is([data-kind="scarf"], [data-kind="trail"]) { right: 1.1rem; height: 4.4rem; }
+  .soar-ui [data-count="4"] .good > :is([data-kind="scarf"], [data-kind="vapour"]) { right: 1.1rem; height: 4.4rem; }
   .soar-ui [data-count="4"] .good-name { font-size: 1.4rem; }
   .soar-ui .good.is-wide, .soar-ui .shop-hello + .goods .good.is-wide { height: 9.4rem; padding: 0 9.6rem 0 1.1rem; }
   .soar-ui .good.is-wide > .good-art { --by: 1.4rem; right: 1.1rem; top: .7rem; }
@@ -234,7 +234,7 @@
   .soar-ui .good.is-set > .good-off { left: 5.4rem; }
   .soar-ui .is-set .good-parts { gap: .15rem; }
   .soar-ui .good-parts .good-art { width: 2.9rem; height: 2.9rem; }
-  .soar-ui .good-parts .good-art:is([data-kind="scarf"], [data-kind="trail"]) { width: 2.1rem; height: 2.6rem; margin-inline: .3rem; }
+  .soar-ui .good-parts .good-art:is([data-kind="scarf"], [data-kind="vapour"]) { width: 2.1rem; height: 2.6rem; margin-inline: .3rem; }
   .soar-ui .good-parts .good-art[data-kind="banner"] { width: 2.3rem; height: 3.6rem; }
   .soar-ui .is-set .good-name { font-size: 1.35rem; }
 
@@ -306,7 +306,7 @@
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 700px) {
   .soar-ui [data-count="4"] .good { padding-right: 5.6rem; }
   .soar-ui [data-count="4"] .good > .good-art { right: .6rem; height: 4.9rem; }
-  .soar-ui [data-count="4"] .good > :is([data-kind="scarf"], [data-kind="trail"]) { right: 1.1rem; height: 4.4rem; }
+  .soar-ui [data-count="4"] .good > :is([data-kind="scarf"], [data-kind="vapour"]) { right: 1.1rem; height: 4.4rem; }
   .soar-ui [data-count="4"] .good-name { font-size: 1.4rem; }
 }
 /* With the bars of the browser in view there is no room for more than the name and what can be done. A note stands under the

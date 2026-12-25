@@ -21,11 +21,19 @@ Every other map is somewhere vast. This one is somewhere you know, and it is onl
 | 2800 to 3360 | Out through the garden door, over the terrace | The last string ends at the bird table |
 | 3360 to 4160 | The long grass, between poppies and cornflowers | Bounce on the toadstools, or hook a bumblebee. A charm of goldfinches comes along |
 | 4160 to 4790 | Through a hollow log, over the roots | |
-| 4790 to 6020 | Once and a quarter round the oak, up into its crown | One long swing for either hand, then lantern by lantern. Let go at the white lights |
+| 4790 to 6020 | Once and a quarter round the oak, up into its crown | Hook the red and blue lantern on the trunk for one long swing, then lantern by lantern. Let go at the white lights |
 | 6020 to 6550 | Along the great limb and through the tree house | A robin carries the next lantern. Hook it and hold on |
 | 6550 to 7300 | Down to the pond | The wind again, with the winged seeds of a sycamore to steer through |
 | 7300 to 8000 | Over the pond, under the willow and the bridge | Stay low. Touch the water and you skip. A dragonfly goes your way |
 | 8000 to 8875 | Home along the border | The sprinkler throws you while it is on. Fly through the bells, each a step higher, to the picnic |
+
+## Round the oak
+
+The oak hides the way round it, so this is where people used to get stuck.
+
+- The swing's circle is 150 m wide and a hook usually flies 104 m, so its rope is longer (`reach` in `course.js`). It holds from the last lantern before the oak, all the way round and from the ground.
+- A tape in the colours of the signs shows the way from the log to the crown (`course.ribbon`).
+- Whoever drops 110 m below the line is back at the last ring (`fall`). Only the climb round the oak is that high over the ground.
 
 ## What is only here
 
@@ -51,8 +59,9 @@ The light is path traced once, on the graphics card of whoever builds the map, a
 
 It has no light picture. The sun stands still, so its shadows are drawn once when the map opens, as the sun sees the garden (`castYard` in `garden/shade.js`), and everything out there reads that picture. It costs one look on Low (four on bark and wood, where you would see the grain) and four on High, for a shadow from every leaf.
 
-- **Trees** grow in `garden/trees.js`: limbs, and the places where leaves sit. What you bump into and what you see come from the same limbs. Nothing grows into the way, and nothing into the tree house.
+- **Trees** grow in `garden/trees.js`: limbs, and the places where leaves sit. What you bump into and what you see come from the same function, `barked`, folds and all, so nobody sinks into bark. Limbs and roots are shut at their ends and so is the wall of the hollow log. An open end is a trap: people fly in and never come out. Nothing grows into the way, and nothing into the tree house.
 - **Flowers** are picked out one by one every frame, near ones in full and far ones lean, so a whole meadow is two draws for each kind. They bend out of the way between your eye and you, or a poppy would fill the screen.
+- **The ground** you see and the one you stand on have the same corners (`SODS` in `garden/plan.js`).
 - **Grass** is three carpets that go along with you, each in the hole of the next.
 - **Sunbeams** (`garden/rays.js`, not on Low) walk through a soft copy of the sun's picture.
 - **Birds** are of five kinds, with painted plumage and wings of real feathers (`garden/plumage.js`). `garden/wings.js` says what they do: flocks that circle, others that sit until you come close and fly beside you, and some that only watch from the string of lights. They keep out of your face, a test makes sure.

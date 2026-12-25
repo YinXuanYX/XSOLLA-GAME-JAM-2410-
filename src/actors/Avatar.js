@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { courierGeometry } from './courier.js';
 import { createSkeleton, PELVIS_Y, SHOULDER, ELBOW_Y, WRIST_Y, HIP, KNEE_Y, ANKLE_Y } from './skeleton.js';
 import { createBodyMaterial, createClothMaterial, createGhostDepthMaterial, createGhostMaterial } from './materials.js';
+import { ACCENT } from './paint.js';
 import { OUTFITS } from './skins.js';
-import { SCARVES, TRAILS, cleanLook, trailOf } from '../net/looks.js';
+import { SCARVES, VAPOURS, cleanLook, vapourOf } from '../net/looks.js';
 import { COLORS } from '../net/protocol.js';
 import { Scarf } from './Scarf.js';
 import { AirTrails } from './AirTrails.js';
@@ -55,9 +56,12 @@ class Spring {
 }
 
 export class Avatar {
-  constructor({ ghost = false, rival = false } = {}) {
+  // trail: the track in Trails that shows what this courier leaves behind. Whoever moves the courier feeds it.
+  constructor({ ghost = false, rival = false, trail = null } = {}) {
     this.ghost = ghost;
     this.rival = rival;
+    this.trail = trail;
+    if (trail) trail.other = rival;
     this.object3D = new THREE.Group();
     this.object3D.name = ghost ? 'courier-ghost' : 'courier';
     const { bones, skeleton } = createSkeleton();
@@ -93,8 +97,8 @@ export class Avatar {
 
     this.scarf = new Scarf(this.clothMaterial, ghost ? { segments: 14, cheap: true } : {});
     if (ghost) this.scarf.mesh.renderOrder = 2;
-    this.trails = ghost || rival ? null : new AirTrails();
-    this.worldObjects = this.trails ? [this.scarf.mesh, this.trails.mesh] : [this.scarf.mesh];
+    this.vapour = ghost || rival ? null : new AirTrails();
+    this.worldObjects = this.vapour ? [this.scarf.mesh, this.vapour.mesh] : [this.scarf.mesh];
 
     this.time = 0;
     this.pose = new Float32Array(CHANNELS);
@@ -203,7 +207,7 @@ export class Avatar {
     this.scarf.reset(this.anchors, yaw);
     this.scarf.mesh.position.copy(position);
     this.scarf.skin(this.anchors);
-    this.trails?.reset(this.wrists[0], this.wrists[1]);
+    this.vapour?.reset(this.wrists[0], this.wrists[1]);
   }
 
   /** Puts on a look from cleanLook. `color` is an index into COLORS, worn on the accents and the scarf of a look without `duo`. */
@@ -218,10 +222,10 @@ export class Avatar {
     uniforms.uFinish.value = finish;
     uniforms.uMagic.value = magic;
     this.clothMaterial.userData.uniforms.uWeave.value = SCARVES.findIndex((s) => s.id === look.scarf);
-    const trail = trailOf(look);
-    // A rival leaves a wake in their colour, so they only get lines when they wear more than vapour.
-    if (this.rival) this.trails = trail === TRAILS[0].id ? null : (this.lines ??= new AirTrails());
-    this.trails?.wear(trail);
+    const vapour = vapourOf(look);
+    // A rival leaves a boot trail already, so they only get wrist lines when they wear more than vapour.
+    if (this.rival) this.vapour = vapour === VAPOURS[0].id ? null : (this.lines ??= new AirTrails());
+    this.vapour?.wear(vapour);
     this.#tint();
   }
 
@@ -243,17 +247,18 @@ export class Avatar {
   }
 
   #tint() {
-    const color = this.team ?? this.own, body = this.bodyMaterial.userData.uniforms;
+    const color = this.team ?? this.own, body = this.bodyMaterial.userData.uniforms, hex = color?.getHex();
+    this.trail?.dress(this.look, hex ?? ACCENT.L, hex ?? ACCENT.R);
     for (const { uTeam } of [body, this.clothMaterial.userData.uniforms]) color ? uTeam.value.set(color.r, color.g, color.b, 1) : uTeam.value.set(0, 0, 0, 0);
     body.uWash.value = this.team ? OUTFITS[this.look.skin].wash : 0;
   }
 
-  setVisible(on, trails = on) {
+  setVisible(on, vapour = on) {
     this.object3D.visible = on;
     this.scarf.mesh.visible = on;
-    if (!this.trails) return;
-    this.trails.shown = trails;
-    this.trails.mesh.visible = trails && this.trails.strength > 0.01;
+    if (!this.vapour) return;
+    this.vapour.shown = vapour;
+    this.vapour.mesh.visible = vapour && this.vapour.strength > 0.01;
   }
 
   // `over` rolls the body onto its head, 0 to 1, where the world is turned over. `wind` blows on the scarf and the trails of
@@ -273,7 +278,7 @@ export class Avatar {
     this.right.set(Math.cos(this.heading.x), 0, -Math.sin(this.heading.x));
     this.scarf.update(dt, wind ? _v.copy(velocity).sub(wind) : velocity, this.anchors, this.right, this.ghost ? null : this.bumpers, grounded ? -FOOT_DROP + 0.03 : -Infinity);
     if (this.ghost) return;
-    this.trails?.update(dt, this.m.speed, this.wrists[0], this.wrists[1], wind);
+    this.vapour?.update(dt, this.m.speed, this.wrists[0], this.wrists[1], wind);
     const body = this.bodyMaterial.userData.uniforms, cloth = this.clothMaterial.userData.uniforms;
     body.uGlow.value = 0.58 + 0.58 * flow + 0.08 * Math.sin(this.time * 3.1);
     cloth.uGlow.value = flow * flow;
@@ -287,9 +292,9 @@ export class Avatar {
     this.object3D.position.copy(position);
     this.rig.position.copy(position);
     this.scarf.mesh.position.copy(position);
-    if (!this.trails?.mesh.visible) return;
+    if (!this.vapour?.mesh.visible) return;
     for (const wrist of this.wrists) wrist.add(_v);
-    this.trails.write(this.wrists[0], this.wrists[1]);
+    this.vapour.write(this.wrists[0], this.wrists[1]);
   }
 
   getMuzzle(side, out) {
@@ -297,6 +302,13 @@ export class Avatar {
     out.copy(MUZZLE);
     if (!right) out.x = -out.x;
     return out.applyMatrix4(this.bones[right ? 'foreR' : 'foreL'].matrixWorld);
+  }
+
+  /** Where the boots are in the world, between the two, and which way is right for the body. A roll turns it round and round. */
+  tread(at, side) {
+    const l = this.limbs[0].foot.matrixWorld.elements, r = this.limbs[1].foot.matrixWorld.elements;
+    side.copy(AXIS_X).applyQuaternion(this.object3D.quaternion);
+    return at.set((l[12] + r[12]) / 2, (l[13] + r[13]) / 2, (l[14] + r[14]) / 2);
   }
 
   simulate(dt, velocity, yaw, hooks, grounded, burst) {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TRAILS } from '../net/looks.js';
+import { VAPOURS } from '../net/looks.js';
 
 const SAMPLES = 22;
 const SPACING = 1 / 75;
@@ -124,7 +124,7 @@ export class AirTrails {
     this.mesh = new THREE.Mesh(g, this.material);
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
-    this.wear(TRAILS[0].id);
+    this.wear(VAPOURS[0].id);
   }
 
   wear(trail) {

@@ -4,7 +4,7 @@ import { Link } from '../net/Link.js';
 import { BOLT_REACH, COUNT_FROM, EMOTES, FLAG, LAST_CALL_MS, PHASES, TICK_HZ, cleanCode } from '../net/protocol.js';
 import { teamScore } from '../net/ranked.js';
 import { COURSES } from '../world/courses.js';
-import { ItemFx, Relics, Wakes } from './fx.js';
+import { ItemFx, Relics } from './fx.js';
 import { Podium } from './Podium.js';
 import { Racer } from './Racer.js';
 import { Rivals, colorOf } from './Rivals.js';
@@ -449,12 +449,11 @@ export class RaceMode {
   // Built on the first race. A solo player never pays for it.
   #scene() {
     if (this.rivals) return;
-    const { scene, pipeline, effects } = this.game;
-    this.wakes = new Wakes();
+    const { scene, pipeline, effects, trails } = this.game;
     this.itemFx = new ItemFx();
     this.podium = new Podium();
-    this.rivals = new Rivals({ scene, fx: pipeline.fx, wakes: this.wakes, effects });
-    pipeline.fx.add(this.wakes.mesh, this.itemFx.fx);
+    this.rivals = new Rivals({ scene, fx: pipeline.fx, trails, effects });
+    pipeline.fx.add(this.itemFx.fx);
     scene.add(this.podium.root);
   }
 
@@ -701,6 +700,7 @@ export class RaceMode {
     this.finished = performance.now();
     this.time = time;
     this.#cross();
+    this.profile.tour(state.level.course.id);
     state.slow = 0.3;
     chase.kick = 1;
     effects.ring(this.racer.flight.position, GOLD, 30, 1);
@@ -876,10 +876,10 @@ export class RaceMode {
       const at = this.podium.spot(place, new THREE.Vector3());
       body.reset(at, this.podium.yaw + Math.PI);
       body.setVisible(true);
-      if (body.trails) body.trails.mesh.visible = false;
+      if (body.vapour) body.vapour.mesh.visible = false;
       return { body, at, place, cheer: place <= 3 ? 1 : 0, color: mine ? colorOf(this.me) : rival.color };
     }).filter(Boolean);
-    for (let i = 0; i < 8; i++) this.wakes.reset(i);
+    game.trails.cut();
     const mine = room.results.find((r) => r.id === this.id);
     if (mine) game.audio.podium(mine.place);
     const winner = this.stand.find((s) => s.place === 1);
@@ -935,9 +935,8 @@ export class RaceMode {
   draw(dt) {
     if (!this.active || !this.rivals) return;
     const { camera, state, drawn, ui } = this.game, { racer, live } = this;
-    if (this.stage === 'podium') { this.#celebrate(dt); this.wakes.update(); this.itemFx.update(dt, camera.position, []); return; }
+    if (this.stage === 'podium') { this.#celebrate(dt); this.itemFx.update(dt, camera.position, []); return; }
     this.rivals.draw(dt, camera, state.level.upAt);
-    this.wakes.update();
     const s = this.stage === 'watch' ? this.ghost.s : racer.s;
     this.relics?.update(dt, state.time, s, this.stage === 'watch' ? NONE : racer.relics, Boolean(racer.item));
     this.itemFx.update(dt, camera.position, [

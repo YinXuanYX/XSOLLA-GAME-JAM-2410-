@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PerspectiveCamera, Vector3 } from 'three';
+import { Trails, WIDTH } from '../src/actors/Trails.js';
 import { BESIDE, EYE, FAR, NEAR, Wardrobe, landing } from '../src/game/wardrobe.js';
 import { Run } from '../src/game/run.js';
 import { cleanLook } from '../src/net/looks.js';
@@ -28,10 +29,11 @@ const room = (left, top, width, height) => ({ left, top, width, height });
 function open(level = dawn, box = room(616, 0, 664, 720), [wide, high] = [1280, 720], still = false) {
   Object.assign(globalThis, { innerWidth: wide, innerHeight: high });
   const camera = new PerspectiveCamera(62, wide / high, 0.3, 6000), log = [], run = new Run(level), avatar = {
-    reset: (position, yaw) => log.push(['reset', position.clone(), yaw]), setVisible: (on) => log.push(['visible', on]), update: (dt, now) => { avatar.now = { ...now }; }, closeUp: (on) => { avatar.near = on; },
+    reset: (position, yaw) => log.push(['reset', position.clone(), yaw]), setVisible: (on) => log.push(['visible', on]), update: (dt, now) => { avatar.now = { ...now, position: now.position.clone(), velocity: now.velocity.clone() }; }, closeUp: (on) => { avatar.near = on; },
+    tread: (at, side) => { side.set(Math.cos(avatar.now.yaw), 0, -Math.sin(avatar.now.yaw)); return at.copy(avatar.now.position); },
   };
-  const state = { level, run, pilot: null }, effects = { root: { visible: true }, fx: { visible: true } }, drawn = new Vector3();
-  const wardrobe = new Wardrobe({ state, avatar, effects, camera, drawn, room: () => box, calm: { matches: still } });
+  const state = { level, run, pilot: null }, effects = { root: { visible: true }, fx: { visible: true } }, drawn = new Vector3(), trails = new Trails(), trail = trails.own;
+  const wardrobe = new Wardrobe({ state, avatar, trail, effects, camera, drawn, room: () => box, calm: { matches: still } });
   wardrobe.enter();
   const wait = (seconds) => { for (let t = 0; t < seconds; t += 1 / 60) wardrobe.update(1 / 60); };
   wait(0.05);
@@ -39,7 +41,7 @@ function open(level = dawn, box = room(616, 0, 664, 720), [wide, high] = [1280, 
   const seen = (y = 0) => { camera.updateMatrixWorld(); const p = drawn.clone().setY(drawn.y + y).project(camera); return { x: (p.x + 1) / 2 * wide, y: (1 - p.y) / 2 * high }; };
   // 1 when the camera looks the courier in the face, -1 when it stands behind them.
   const facing = () => { const { yaw } = avatar.now, x = camera.position.x - drawn.x, z = camera.position.z - drawn.z; return (-Math.sin(yaw) * x - Math.cos(yaw) * z) / Math.hypot(x, z); };
-  return { wardrobe, state, avatar, effects, camera, drawn, log, wait, seen, facing };
+  return { wardrobe, state, avatar, trails, trail, effects, camera, drawn, log, wait, seen, facing };
 }
 
 test('the courier stands in the middle of the free part of any screen and fits it', () => {
@@ -81,19 +83,19 @@ test('it shows the face, the back for as long as it is about scarves, and the fa
   assert.ok(facing() > 0.85 && avatar.now.burst > 0.9, 'a new skin turns them back, with a spin');
 });
 
-test('trails need wind, and only while there is one to see', () => {
+test('wrist vapours need wind, and only while there is one to see', () => {
   const { wardrobe, wait, avatar, camera } = open();
   avatar.look = cleanLook();
   wait(0.02);
   assert.equal(avatar.now.wind, null, 'the one that everybody has only shows in flight');
-  wardrobe.face('trail');
+  wardrobe.face('vapour');
   wait(0.02);
   const { wind } = avatar.now, right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
   assert.ok(wind.length() > 3 && wind.clone().normalize().dot(right) > 0.9, 'it blows across the picture');
   wardrobe.face('skin');
   wait(0.02);
   assert.equal(avatar.now.wind, null);
-  avatar.look = cleanLook({ trail: 'aurora' });
+  avatar.look = cleanLook({ vapour: 'aurora' });
   wait(0.02);
   assert.ok(avatar.now.wind, 'one from the shop is always there');
 });
@@ -158,4 +160,44 @@ test('a map that comes up behind the menu meanwhile takes over', () => {
   wait(0.02);
   assert.equal(wardrobe.run.level, storm);
   assert.ok(drawn.distanceTo(storm.spawn) < 5);
+});
+
+test('for a trail they take off, and it streams away behind them', () => {
+  const { wardrobe, avatar, trails, trail, drawn, wait, seen } = open();
+  assert.ok(avatar.now.grounded && !trail.shown, 'nobody who stands has one');
+  wardrobe.fly(true);
+  wait(3);
+  assert.ok(!avatar.now.grounded && avatar.now.position.y > drawn.y + 0.5 && avatar.now.velocity.length() > 40, 'the pose of a flight');
+  assert.ok(avatar.now.position.distanceTo(drawn) < 1.6, 'on the spot');
+  trails.update();
+  const { out } = trail, way = new Vector3(-Math.sin(avatar.now.yaw), 0, -Math.cos(avatar.now.yaw)), back = [], young = [];
+  for (let k = 0; k < out.length; k += WIDTH) if (trail.now - out[k + 3] < 1.1) back.push(-way.dot(new Vector3(out[k], out[k + 1], out[k + 2]).sub(avatar.now.position))), young.push(trail.now - out[k + 3]);
+  assert.ok(Math.abs(back[0]) < 0.01 && back.every((far, i) => !i || far >= back[i - 1] - 0.01), 'it starts at them and leads away');
+  assert.ok(back.at(-1) > 9 && back.at(-1) < 16, `${back.at(-1)} m of it fit behind the platform`);
+  // They stand to the left, which leaves the rest of the room to the trail.
+  const { x } = seen(0.9);
+  assert.ok(x > 616 && x < 616 + 664 * 0.45, `${x}`);
+
+  wardrobe.turn(Math.PI / 0.011);
+  wardrobe.show('tint');
+  wait(0.1);
+  assert.ok(avatar.now.burst > 0.7, 'a new colour comes with a roll');
+  assert.ok(Math.abs(avatar.now.yaw - dawn.spawnYaw - Math.PI) < 1e-6, 'and leaves them the way they were turned');
+  wardrobe.fly(false);
+  wait(4);
+  assert.ok(avatar.now.grounded && avatar.now.position.equals(drawn) && !trail.shown, 'back on the platform');
+  wardrobe.fly(true);
+  wait(1);
+  wardrobe.leave();
+  assert.ok(!trail.shown && trail.origin.length() === 0, 'nothing of it is left for the flight');
+});
+
+test('without motion they are in the air at once and hold still', () => {
+  const { wardrobe, avatar, wait } = open(dawn, undefined, undefined, true);
+  wardrobe.fly(true);
+  wait(0.02);
+  const at = avatar.now.position.clone();
+  wardrobe.show('trail');
+  wait(1);
+  assert.ok(!avatar.now.grounded && avatar.now.position.distanceTo(at) < 1e-6 && avatar.now.burst === 0);
 });

@@ -50,6 +50,12 @@ test('inside a turnover everything falls up, and falling too far up ends the run
   assert.equal(run.state, 'dead');
 });
 
+test('nothing beyond the hourglass shows while you fall, and nothing before it once you are through', () => {
+  const [leap] = track.leaps, after = level.gates.find((g) => g.s > leap.s), before = level.gates.findLast((g) => g.s < leap.s);
+  assert.ok(level.hidden(after.s, leap.s - 40) && !level.hidden(before.s, leap.s - 200));
+  assert.ok(level.hidden(before.s, leap.s + 40) && !level.hidden(after.s, leap.s + 40));
+});
+
 test('the dial turns the speed you fall with into speed ahead', () => {
   const [leap] = track.leaps, run = runAt(leap.s - 20, 85);
   let fell = 0;

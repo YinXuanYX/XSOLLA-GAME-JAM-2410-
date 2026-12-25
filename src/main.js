@@ -35,6 +35,7 @@ import { Account } from './game/account.js';
 import { Friends } from './game/friends.js';
 import { Wardrobe } from './game/wardrobe.js';
 import { Avatar } from './actors/Avatar.js';
+import { Trails, strength } from './actors/Trails.js';
 import { AudioEngine } from './audio/AudioEngine.js';
 import { UI } from './ui/UI.js';
 import { RaceMode } from './race/RaceMode.js';
@@ -59,7 +60,8 @@ const pipeline = new Pipeline(renderer, scene, camera);
 const chase = new ChaseCamera(camera);
 const director = new Director(camera);
 const effects = new Effects();
-const avatar = new Avatar();
+const trails = new Trails();
+const avatar = new Avatar({ trail: trails.own });
 const ghostAvatar = new Avatar({ ghost: true });
 const audio = new AudioEngine();
 const save = new Save();
@@ -68,7 +70,7 @@ const profile = new Profile();
 const recorder = new Recorder();
 const lightning = new Lightning();
 scene.add(effects.root, avatar.object3D, avatar.scarf.mesh);
-pipeline.fx.add(effects.fx, lightning.mesh, avatar.trails.mesh, ghostAvatar.object3D, ...ghostAvatar.worldObjects);
+pipeline.fx.add(effects.fx, lightning.mesh, trails.mesh, avatar.vapour.mesh, ghostAvatar.object3D, ...ghostAvatar.worldObjects);
 shareAtmosphere(scene);
 shareAtmosphere(pipeline.fx);
 avatar.object3D.traverse((o) => { if (o.isSkinnedMesh && !o.customDepthMaterial) o.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); });
@@ -108,7 +110,7 @@ const ui = new UI({
 });
 ui.setInput(handheld ? 'touch' : 'mouse');
 const account = new Account({ save, profile, courses: COURSE_LIST, mouse: () => ui.input === 'mouse' }), friends = new Friends({ account });
-const wardrobe = new Wardrobe({ state, avatar, effects, camera, drawn, room: () => ui.box, calm: matchMedia('(prefers-reduced-motion: reduce)'), suit: suitUp });
+const wardrobe = new Wardrobe({ state, avatar, trail: trails.own, effects, camera, drawn, room: () => ui.box, calm: matchMedia('(prefers-reduced-motion: reduce)'), suit: suitUp });
 ui.join({ profile, save, account, friends, courses: COURSE_LIST });
 // Settings and records change here, in another tab or on another device.
 save.listen((what) => {
@@ -160,6 +162,7 @@ function applySettings() {
     surfaceUniforms.uBlades.value = q.blades;
     surfaceUniforms.uDetail.value = avatar.bodyMaterial.userData.uniforms.uDetail.value = q.detail;
     effects.particles = q.particles;
+    trails.setQuality(q);
     const limit = q.lod === Infinity ? 6000 : q.distance;
     ATMOS.uRange.value.set([limit * 0.56, limit, 0]);
   }
@@ -759,20 +762,25 @@ function complete(e) {
   }, level.endless ? 900 : 1500);
 }
 
+const LOST = 5;   // seconds without getting any further
 function hints() {
-  const { run, level } = state;
+  const { run, level } = state, here = !race.active || race.flying;
   let text = race.active ? race.hint() : null;
-  if (!race.active && (!save.records[slotOf(level.course)] || level.endless)) {
+  // A map tells what is special about it until you have flown it home, once alone or in two races.
+  const known = !level.endless && (save.records[slotOf(level.course)] || profile.toured[level.course.id] > 1);
+  if (!text && here && !known) {
     for (const h of level.hints) if (run.s >= h.s && run.s < h.s + 190) text = (ui.input === 'touch' && h.touch) || h.text;
   }
-  if (level.course.rapids && run.state === 'running' && (!race.active || race.flying)) {
+  if (level.course.rapids && run.state === 'running' && here) {
     // Short, because there are under two seconds to read them in. It comes once the split ring is the next one.
     const next = level.gates[run.nextGate];
     if (run.rapid > 0) text = '<b>Hook</b> to vault out';
     else if (Number.isFinite(run.water) && next.also.length && next.s - run.s > 110) text = '<b>Let go</b> and ride the flood';
   }
+  // Whoever gets nowhere hears of the way back.
+  if (here && run.state === 'running' && run.checkpoint >= 0 && state.view.pointer.still > LOST) text = 'Stuck? <kbd>F</kbd> takes you back to the last ring';
   // On a swing it says when, because the moment is short.
-  if (run.whirl && (!race.active || race.flying)) text = run.strain() < 0 ? 'Hold on' : '<b>Let go</b>';
+  if (run.whirl && here) text = run.strain() < 0 ? 'Hold on' : '<b>Let go</b>';
   if (run.state === 'finished') text = null;
   if (text !== state.hint) ui.hint(state.hint = text);
 }
@@ -885,6 +893,7 @@ function frame(dt) {
   Object.assign(avatarState, { velocity: flight.velocity, yaw: chase.yaw, pitch: chase.pitch, hooks: flight.hooks, grounded: flight.grounded, flow: run.flow, burst: state.burst, over: state.mode === 'menu' ? Number(flight.up < 0) : chase.tipped });
   if (state.mode === 'menu') { avatarState.yaw = state.pilot.yaw; avatarState.pitch = state.pilot.pitch; }
   if (step > 0 && avatar.object3D.visible && !wardrobe.open && !(race.active && state.mode === 'results')) avatar.update(step, avatarState);
+  if (!wardrobe.open) leaveTrail(step);
   race.camera(dt);
   if (state.ghost && live) {
     const on = state.ghost.sample(run.time, ghostP, ghostV) && ghostP.distanceTo(drawn) > 5;
@@ -902,6 +911,7 @@ function frame(dt) {
   if (level.endless) drift(run.s);
   else if (view.hours) daytime(run.s);
   race.draw(step);
+  trails.update();
   race.idle();
 
   weather(dt);
@@ -920,7 +930,14 @@ function frame(dt) {
     state: state.mode === 'menu' ? 'menu' : state.mode === 'paused' ? 'paused' : state.mode === 'results' || state.mode === 'finishing' ? 'finished' : run.state === 'dead' ? 'dead' : run.state === 'ready' || run.state === 'grid' ? 'ready' : 'running',
   });
 }
-const _zero = new THREE.Vector3(), _dir = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+const _zero = new THREE.Vector3(), _dir = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _boots = new THREE.Vector3(), _side = new THREE.Vector3();
+
+// From the boots of the pose that this frame shows.
+function leaveTrail(dt) {
+  if (dt <= 0) return;
+  const { flight, flow } = state.run, there = avatar.object3D.visible && !(race.active && state.mode === 'results');
+  trails.own.feed(dt, there ? avatar.tread(_boots, _side) : null, _side, flight.velocity, strength(flight.speed, flow, state.burst), flight.up);
+}
 
 function weather(dt) {
   lightning.update(dt);
@@ -1085,6 +1102,8 @@ function frameSim(dt) {
   chase.update(dt, drawn, state.run.flight.velocity, state.level.solids, state.time);
   Object.assign(avatarState, { velocity: state.run.flight.velocity, yaw: chase.yaw, pitch: chase.pitch, hooks: state.run.flight.hooks, grounded: state.run.flight.grounded, flow: state.run.flow, over: chase.tipped, burst: state.burst = Math.max(0, state.burst - dt * 1.8) });
   avatar.update(dt, avatarState);
+  leaveTrail(dt);
+  trails.update();
   effects.update(dt, { muzzle: (side, out) => avatar.getMuzzle(side, out), hooks: state.run.flight.hooks, velocity: state.run.flight.velocity });
 }
 
@@ -1105,6 +1124,8 @@ function view(id, s, r = 0, u = 6, yaw = 0, pitch = 0, fov = 65, still = false) 
   load(id);
   state.frozen = true;
   avatar.setVisible(false);
+  trails.cut();
+  trails.update();
   state.run.restart();
   state.run.s = s;
   state.level.track.place(s, r, u, camera.position);
@@ -1141,7 +1162,7 @@ function bench(id = 1, from = 200, n = 90) {
 }
 
 const race = new RaceMode({
-  profile, account, friends, state, ui, audio, chase, effects, avatar, camera, scene, pipeline, drawn, ready, load, stage, takeOver,
+  profile, account, friends, state, ui, audio, chase, effects, trails, avatar, camera, scene, pipeline, drawn, ready, load, stage, takeOver,
   // `?auto=0.8` lets a bot fly the local racer too. The race tests use it.
   run(run) {
     state.run = run;
@@ -1160,7 +1181,7 @@ const race = new RaceMode({
   compile: settle,
 });
 
-window.game = { race, bench, frame, wardrobe, strike, lightning, state, play, menu, restart, seek, view, chase, pipeline, atmosphere, renderer, scene, camera, audio, ui, save, profile, account, friends, avatar, THREE };
+window.game = { race, bench, frame, wardrobe, strike, lightning, state, play, menu, restart, seek, view, chase, pipeline, atmosphere, renderer, scene, camera, audio, ui, save, profile, account, friends, avatar, trails, THREE };
 
 function measureBoot() {
   const gl = renderer.getContext(), pixel = new Uint8Array(4), times = [];

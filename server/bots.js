@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import { clamp, lerp } from '../src/core/noise.js';
 import { Pilot } from '../src/game/pilot.js';
 import { Racer } from '../src/race/Racer.js';
-import { CRESTS, SCARVES, SKINS } from '../src/net/looks.js';
+import { CRESTS, SCARVES, SKINS, TRAILS } from '../src/net/looks.js';
 import { FLAG } from '../src/net/protocol.js';
 
 export const BOT_NAMES = [
@@ -11,8 +11,9 @@ export const BOT_NAMES = [
 ];
 
 // `pick` takes one of a list. Bots wear what everybody has, so whatever comes from the shop is on somebody who bought it.
+// Their trails are in their own colour, all but None, which no rival can have.
 const [skins, crests, scarves] = [SKINS, CRESTS, SCARVES].map((list) => list.filter(({ price }) => !price));
-export const dressBot = (pick) => ({ skin: pick(skins).id, crest: pick(crests).id, scarf: pick(scarves).id });
+export const dressBot = (pick) => ({ skin: pick(skins).id, crest: pick(crests).id, scarf: pick(scarves).id, trail: pick(TRAILS.slice(0, -1)).id, tint: 'own', reach: 'medium' });
 
 // Ranges run from the slowest bot in a field to the fastest.
 // effort: how hard it flies when nobody is near, `top`: the most it ever gives. hands: Pilot skill.

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { PerspectiveCamera } from 'three';
 import { COURSES } from '../src/world/courses.js';
 import { Level } from '../src/world/level.js';
+import { readBakes } from '../tools/bakes.mjs';
 import { Pointer } from '../src/world/waymarks/pointer.js';
 import '../src/world/waymarks/surfaces.js';
 
@@ -26,6 +27,17 @@ test('turned away, the arrow says which way to turn back', () => {
     assert.ok(right.x < -0.85, `turned ${turn} to the right it must point left, not (${right.x.toFixed(2)}, ${right.y.toFixed(2)})`);
   }
   assert.ok(Math.abs(look(180).x) > 0.85, 'straight behind means turn round, never up');
+});
+
+test('at the end of a fall the arrow never points past the dial you leap through', () => {
+  const clock = new Level(COURSES[12], readBakes()[12], { props: false }), [leap] = clock.track.leaps, down = clock.track.tangent(leap.s - 30).clone();
+  for (const back of [80, 50, 20]) {
+    const s = leap.s - back, pointer = new Pointer(clock), run = { s, state: 'running', nextGate: clock.gates.findIndex((g) => g.s > s), clock: 0 };
+    camera.position.copy(clock.track.at(s)).addScaledVector(down, -6);
+    camera.lookAt(clock.track.at(leap.s));
+    for (let i = 0; i < 60; i++) pointer.update(1 / 60, run, camera, { light: true }, true);
+    assert.equal(pointer.root.visible, false, `${back} m above the dial, looking at it, the arrow points somewhere else`);
+  }
 });
 
 test('the arrow stays away on the grid, in the menu and after the finish', () => {

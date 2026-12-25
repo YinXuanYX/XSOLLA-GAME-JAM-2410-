@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { BANNERS, DEFAULT_BANNER, RARITIES } from '../src/net/banners.js';
-import { CRESTS, SCARVES, SKINS, TRAILS, cleanLook, trailOf } from '../src/net/looks.js';
+import { CRESTS, SCARVES, SKINS, VAPOURS, cleanLook, vapourOf } from '../src/net/looks.js';
 import { FIELD } from '../src/net/ranked.js';
 import { BEST, COIN, DAILY, GOODS, KINDS, MEDAL_PAY, OFFERS, RACE, SETS, WELCOME, billFor, dayEnds, dayOf, dressed, goodOf, has, isFree, isThing, medalsUpTo, offersOn, priceOn, racePay, rankedPay, setOf } from '../src/net/shop.js';
 import { bannerArt, bannerTones } from '../src/ui/banners.js';
@@ -14,7 +14,7 @@ import { trail } from '../src/ui/trails.js';
 
 const DAY = 86400000, YEAR = Array.from({ length: 366 }, (_, i) => 20400 + i);
 const of = (kind) => GOODS.filter((g) => g.kind === kind);
-const LISTS = { skin: SKINS, crest: CRESTS, scarf: SCARVES, trail: TRAILS };
+const LISTS = { skin: SKINS, crest: CRESTS, scarf: SCARVES, vapour: VAPOURS };
 
 // ---- what there is ----
 
@@ -22,7 +22,7 @@ test('what everybody could wear before there was a shop is still everybody\'s', 
   assert.deepEqual(SKINS.slice(0, 8).map((s) => s.id), ['courier', 'midnight', 'cinder', 'frost', 'ranger', 'blossom', 'gilded', 'phantom']);
   assert.deepEqual(CRESTS.slice(0, 7).map((s) => s.id), ['wings', 'horns', 'plume', 'fin', 'halo', 'ears', 'none']);
   assert.deepEqual(SCARVES.slice(0, 6).map((s) => s.id), ['bands', 'plain', 'stripes', 'checks', 'dots', 'flame']);
-  for (const [kind, list, free] of [['skin', SKINS, 8], ['crest', CRESTS, 7], ['scarf', SCARVES, 6], ['trail', TRAILS, 1]]) {
+  for (const [kind, list, free] of [['skin', SKINS, 8], ['crest', CRESTS, 7], ['scarf', SCARVES, 6], ['vapour', VAPOURS, 1]]) {
     assert.deepEqual(list.map(({ id }) => isFree(kind, id)), list.map((_, i) => i < free), kind);
     assert.ok(list.slice(0, free).every((g) => g.price === undefined));
   }
@@ -30,8 +30,8 @@ test('what everybody could wear before there was a shop is still everybody\'s', 
 });
 
 test('whatever is for sale has a name, a line, a rarity and a price that goes with it', () => {
-  assert.deepEqual(KINDS, ['banner', 'skin', 'crest', 'scarf', 'trail']);
-  assert.ok(of('banner').length >= 8 && of('skin').length >= 6 && of('crest').length >= 4 && of('scarf').length >= 3 && of('trail').length >= 3);
+  assert.deepEqual(KINDS, ['banner', 'skin', 'crest', 'scarf', 'vapour']);
+  assert.ok(of('banner').length >= 8 && of('skin').length >= 6 && of('crest').length >= 4 && of('scarf').length >= 3 && of('vapour').length >= 3);
   assert.equal(new Set(GOODS.map((g) => g.key)).size, GOODS.length);
   assert.equal(new Set(GOODS.map((g) => `${g.kind} ${g.name}`)).size, GOODS.length);
   assert.equal(new Set(GOODS.map((g) => g.line)).size, GOODS.length, 'nobody wrote the same line twice');
@@ -67,7 +67,7 @@ test('a set is worth more than its parts cost, and everything in it is for sale'
 // ---- the pictures ----
 
 test('everything in the shop has a picture of its own', () => {
-  const who = (kind, id) => ({ color: 1, look: cleanLook({ [kind]: id }) }), draw = { skin: face, crest: face, scarf: cloth, trail };
+  const who = (kind, id) => ({ color: 1, look: cleanLook({ [kind]: id }) }), draw = { skin: face, crest: face, scarf: cloth, vapour: trail };
   for (const [kind, list] of Object.entries(LISTS)) {
     const all = list.map(({ id }) => draw[kind](who(kind, id)));
     assert.equal(new Set(all).size, list.length, kind);
@@ -146,19 +146,19 @@ test('a better flight never pays less', () => {
 // ---- who may wear what ----
 
 test('a look keeps what its wearer owns and goes back to what they had for the rest', () => {
-  const want = cleanLook({ skin: 'solaris', crest: 'dragon', scarf: 'dots', trail: 'aurora', duo: false });
+  const want = cleanLook({ skin: 'solaris', crest: 'dragon', scarf: 'dots', vapour: 'aurora', duo: false });
   assert.deepEqual(dressed(want), cleanLook({ scarf: 'dots', duo: false }), 'a guest has the free things alone');
-  assert.deepEqual(dressed(want, ['skin:solaris', 'trail:aurora']), cleanLook({ skin: 'solaris', scarf: 'dots', trail: 'aurora', duo: false }));
+  assert.deepEqual(dressed(want, ['skin:solaris', 'vapour:aurora']), cleanLook({ skin: 'solaris', scarf: 'dots', vapour: 'aurora', duo: false }));
   assert.deepEqual(dressed(want, new Set(['crest:dragon']), cleanLook({ skin: 'frost' })), cleanLook({ skin: 'frost', crest: 'dragon', scarf: 'dots', duo: false }));
   assert.equal(dressed(want, [], cleanLook({ skin: 'obsidian' })).skin, 'courier', 'what they had on counts only if it is theirs');
   for (const raw of [null, undefined, 5, 'x', { skin: '__proto__' }]) assert.deepEqual(dressed(raw), cleanLook());
   assert.ok(has([], 'skin', 'frost') && has([], 'banner', DEFAULT_BANNER) && !has([], 'skin', 'solaris') && !has(['skin:solaris'], 'crest', 'solaris'));
 });
 
-test('a look says nothing of a plain trail, so the ones from before are still the same', () => {
-  assert.deepEqual(cleanLook({ trail: 'vapour' }), { skin: 'courier', crest: 'wings', scarf: 'bands', duo: true });
-  assert.equal(cleanLook({ trail: 'neon' }).trail, 'neon');
-  assert.deepEqual([trailOf(null), trailOf({}), trailOf({ trail: 'neon' }), cleanLook({ trail: 'smoke' }).trail], ['vapour', 'vapour', 'neon', undefined]);
+test('a look says nothing of a plain vapour, so the ones from before are still the same', () => {
+  assert.deepEqual(cleanLook({ vapour: 'vapour' }), { skin: 'courier', crest: 'wings', scarf: 'bands', duo: true, trail: 'streaks', tint: 'own', reach: 'medium' });
+  assert.equal(cleanLook({ vapour: 'neon' }).vapour, 'neon');
+  assert.deepEqual([vapourOf(null), vapourOf({}), vapourOf({ vapour: 'neon' }), cleanLook({ vapour: 'smoke' }).vapour], ['vapour', 'vapour', 'neon', undefined]);
 });
 
 test('what both sides share brings nothing of the page or the server along', () => {

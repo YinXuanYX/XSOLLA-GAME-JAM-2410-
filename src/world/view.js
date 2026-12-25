@@ -13,6 +13,8 @@ import { Drift, Mist, waterfall } from './scenery.js';
 import { createBirds, createWhale } from './setpieces.js';
 import { LOOKS } from './maps/looks.js';
 import { ChaseScene } from './chase/Scene.js';
+import { Ribbon } from './ribbon.js';
+import { grownAt } from './waymarks/index.js';
 import { Pointer } from './waymarks/pointer.js';
 import './waymarks/surfaces.js';
 
@@ -52,7 +54,9 @@ export class LevelView {
     this.motes = new Motes(level);
     this.signs = new SignLights(level);
     this.pointer = new Pointer(level);
+    this.ribbon = level.course.ribbon ? new Ribbon(level) : null;
     this.root.add(this.lanterns.group, this.gates.group, this.signs.group, this.pointer.root);
+    if (this.ribbon) this.fx.add(this.ribbon.mesh);
     this.fx.add(this.signs.glow, this.lanterns.halos, this.lanterns.beam, this.gates.membrane, this.motes.group);
     this.tunnels = level.currents.filter((c) => c.show !== 0).map(c => windTunnel(level, c, detailTexture()));
     for (const mesh of this.tunnels) this.fx.add(mesh);
@@ -137,7 +141,7 @@ export class LevelView {
   }
 
   setQuality(q) {
-    for (const mesh of [this.gates.membrane, ...this.tunnels]) {
+    for (const mesh of [this.gates.membrane, this.ribbon?.mesh, ...this.tunnels]) {
       if (!mesh || !!mesh.material.defines.LIGHT === !!q.light) continue;
       if (q.light) mesh.material.defines.LIGHT = 1;
       else delete mesh.material.defines.LIGHT;
@@ -162,6 +166,7 @@ export class LevelView {
     }
     for (const { mesh } of this.falls) if (!q.flat) show(mesh);
     for (const { bulbs, glow } of this.signs.items) { show(bulbs); show(glow); }
+    if (this.ribbon) show(this.ribbon.mesh);
     if (this.whale && !q.flat) { show(this.whale.object3D); if (!q.light) show(this.wake); }
     this.decor?.unveil?.(show);
     for (const ship of this.ships) { show(ship.object3D); if (q.lod < Infinity) show(ship.far); }
@@ -200,6 +205,7 @@ export class LevelView {
     this.motes.update(dt, time, run);
     this.signs.update(dt, time, run, camera, q);
     this.pointer.update(dt, run, camera, q, this.guiding);
+    this.ribbon?.update(dt, run, this.guiding);
     const sun = pipeline.sun;
     if (q.shadow) {
       this.shadow ??= sun.shadow.clone();
@@ -207,6 +213,7 @@ export class LevelView {
       this.shadow.updateMatrices(sun);
     }
     const shadow = q.shadow ? this.shadow.getFrustum() : null;
+    this.#signposts(run);
     this.batches.update(camera, shadow, q, reach, trees);
     for (const mesh of this.tunnels) mesh.frustumCulled = q.light;
     for (const { mesh, bounds } of this.falls) mesh.visible = !q.flat && bounds.distanceToPoint(eye) < reach;
@@ -259,6 +266,18 @@ export class LevelView {
       if (q.flat) this.whale.object3D.visible = false;
       else this.#swim(dt, time, run);
       if (q.light) this.wake.visible = false;
+    }
+  }
+
+  // A sign that is not shown is not there to bump into either.
+  #signposts(run) {
+    for (const w of this.level.waymarks) {
+      const { part } = w, grown = grownAt(this.level, w, run.s);
+      if (grown === part.grown) continue;
+      part.grown = grown;
+      w.item.off = part.off = !grown;
+      const { elements } = grown < 1 ? w.matrix.clone().scale(_p.setScalar(grown)) : w.matrix;
+      for (const drawn of [...part.items, part.light]) if (drawn) drawn.data = elements;
     }
   }
 

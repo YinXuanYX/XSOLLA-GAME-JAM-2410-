@@ -10,7 +10,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANNERS } from '../src/net/banners.js';
 import { PLACES } from '../src/net/friends.js';
-import { CRESTS, SCARVES, SKINS, TRAILS } from '../src/net/looks.js';
+import { CRESTS, SCARVES, SKINS, VAPOURS } from '../src/net/looks.js';
 import { COLORS } from '../src/net/protocol.js';
 import { GOODS, SETS, WELCOME, offersOn } from '../src/net/shop.js';
 
@@ -22,7 +22,7 @@ if (out) mkdirSync(out, { recursive: true });
 
 const SIZES = {
   '720p': [1280, 720], desk: [1600, 900], wide: [2560, 1080],
-  landscape: [844, 390, { left: 47, right: 47, bottom: 21, top: 0 }], short: [667, 320, {}], tiny: [568, 320, {}],
+  landscape: [844, 390, { left: 47, right: 47, bottom: 21, top: 0 }], short: [667, 320, {}], tiny: [568, 320, {}], bars: [806, 271, {}],
   portrait: [390, 844, { left: 0, right: 0, bottom: 34, top: 47 }], small: [360, 616, {}], tabletTall: [820, 1180, {}], tablet: [1180, 820, {}],
 };
 const PHONES = Object.keys(SIZES).filter((name) => SIZES[name][2]);
@@ -168,23 +168,23 @@ async function profile(p) {
   check('Enter opens it too', await p.view() === 'profile');
 
   // Lays out one part of the look and returns the name of what is worn there.
-  const lay = async (part) => { await p.see((id) => document.querySelector(`.part[data-id="${id}"]`).focus(), part); await p.press('Enter'); return p.text('.pick b'); };
+  const lay = async (part) => { await p.see((id) => document.querySelector(`.part[data-id="${id}"]`).focus(), part); await p.press('Enter'); return p.text('[data-tab="look"] .pick b'); };
   const on = (part, wear) => p.see((a, b) => document.querySelector(`.tiles[data-part="${a}"] [data-wear="${b}"]`).focus(), part, wear), pick = async (part, wear) => { await on(part, wear); await p.press('Enter'); };
-  const worn = (part) => p.see((a) => [...document.querySelectorAll(`.tiles[data-part="${a}"] [aria-checked="true"]`)].map((n) => n.dataset.wear).join(), part), tiles = (part, what) => p.see((a, b) => [...document.querySelectorAll(`.tiles[data-part="${a}"]:not([hidden]) .tile`)].filter((n) => n.firstChild.querySelector(b)).length, part, what);
+  const worn = (part) => p.see((a) => [...document.querySelectorAll(`[data-part="${a}"] [aria-checked="true"]`)].map((n) => n.dataset.wear).join(), part), tiles = (part, what) => p.see((a, b) => [...document.querySelectorAll(`.tiles[data-part="${a}"]:not([hidden]) .tile`)].filter((n) => n.firstChild.querySelector(b)).length, part, what);
   const names = [];
-  for (const part of ['skin', 'crest', 'scarf', 'trail', 'banner', 'colour']) names.push(await lay(part));
+  for (const part of ['skin', 'crest', 'scarf', 'vapour', 'banner', 'colour']) names.push(await lay(part));
   check('it shows what is worn by name', names.join() === 'Midnight,Horns,Checks,Vapour,First Flight,Red and blue', names);
-  check('with red and blue it says what others see', await p.text('.pick-note') === 'Online everyone wears one colour. Yours is Jade.', await p.text('.pick-note'));
-  for (const [part, list, what] of [['skin', SKINS, '.face'], ['crest', CRESTS, '.face'], ['scarf', SCARVES, '.cloth'], ['trail', TRAILS, 'svg'], ['banner', BANNERS, '.good-sky'], ['colour', ['duo', ...COLORS], 'i']]) {
+  check('with red and blue it says what others see', await p.text('[data-tab="look"] .pick-note') === 'Online everyone wears one colour. Yours is Jade.', await p.text('[data-tab="look"] .pick-note'));
+  for (const [part, list, what] of [['skin', SKINS, '.face'], ['crest', CRESTS, '.face'], ['scarf', SCARVES, '.cloth'], ['vapour', VAPOURS, 'svg'], ['banner', BANNERS, '.good-sky'], ['colour', ['duo', ...COLORS], 'i']]) {
     await lay(part);
-    const shown = await p.see(() => document.querySelectorAll('.tiles:not([hidden])').length), drawn = await tiles(part, what), walk = await p.walk('.dresser :is(button, input, a), .corner button', '.part');
+    const shown = await p.see(() => document.querySelectorAll('[data-tab="look"] .tiles:not([hidden])').length), drawn = await tiles(part, what), walk = await p.walk('.dresser :is(button, input, a), .corner button', '.part');
     check(`${part}: everything there is has its picture, and nothing else is laid out`, shown === 1 && drawn === list.length, { shown, drawn });
-    check(`${part}: arrows reach everything a guest has`, walk.count === list.length + 14 && !walk.missed.length && !walk.lost.length, walk);
+    check(`${part}: arrows reach everything a guest has`, walk.count === list.length + 15 && !walk.missed.length && !walk.lost.length, walk);
   }
   await lay('skin');
   const parts = [];
-  for (let i = 0; i < 6; i++) { parts.push(await p.see(() => document.querySelector('.tiles:not([hidden])').dataset.part)); await p.press('ArrowRight'); }
-  check('the arrows go through the parts and lay each of them out', parts.join() === 'skin,crest,scarf,trail,banner,colour', parts);
+  for (let i = 0; i < 6; i++) { parts.push(await p.see(() => document.querySelector('[data-tab="look"] .tiles:not([hidden])').dataset.part)); await p.press('ArrowRight'); }
+  check('the arrows go through the parts and lay each of them out', parts.join() === 'skin,crest,scarf,vapour,banner,colour', parts);
   await lay('crest');
   const before = await p.see(() => document.querySelector('.tiles[data-part="crest"] .tile span').innerHTML);
   await lay('skin');
@@ -205,13 +205,34 @@ async function profile(p) {
 
   await lay('skin');
   await on('skin', 'solaris');
-  const solaris = { tile: await p.text('.tiles[data-part="skin"] [data-wear="solaris"]'), pick: await p.text('.pick'), said: await p.see(() => document.activeElement.ariaLabel) };
+  const solaris = { tile: await p.text('.tiles[data-part="skin"] [data-wear="solaris"]'), pick: await p.text('[data-tab="look"] .pick'), said: await p.see(() => document.activeElement.ariaLabel) };
   check('what is not theirs says its price', /^[\d,]+ Lumens$/.test(solaris.tile) && /^Solaris [\d,]+ Lumens in the shop$/.test(solaris.pick) && /^Solaris, [\d,]+ Lumens in the shop$/.test(solaris.said), solaris);
   await p.press('Enter');
   await wait(300);
   check('and leads to its place in the shop', await p.view() === 'shop' && await p.see(() => document.querySelector('.good.is-seen')?.dataset.id) === 'skin:solaris' && (await p.me()).look.skin === 'cinder');
   await p.press('Escape');
   check('from where Esc comes back to it', await p.view() === 'profile' && (await p.focus()).wear === 'solaris' && (await p.focus()).marked, await p.focus());
+
+  await p.click('.tabs [data-tab="trail"]');
+  const value = (part) => p.text(`.pick[data-part="${part}"] b`), pickTrail = async (part, wear) => { await p.see((a, b) => document.querySelector(`.pick[data-part="${a}"] [data-wear="${b}"]`).focus(), part, wear); await p.press('Enter'); };
+  const note = () => p.text('.panel[data-tab="trail"] .pick-note'), picture = () => p.see(() => document.querySelector('.pick[data-part="trail"] .tile span').innerHTML);
+  check('on the Trail tab the courier takes off', (await p.reports('fly')).at(-1) === true && await p.shown('.pick[data-part="trail"]') && !(await p.shown('[data-tab="look"] .parts')), await p.reports('fly'));
+  check('every trail has a picture, every tint and length a swatch', await p.see(() => document.querySelectorAll('.tile .wisp').length === 10 && document.querySelectorAll('.tile .ink').length === 13));
+  check('it shows what is picked by name', await value('trail') === 'Streaks' && await value('tint') === 'Matching' && await value('reach') === 'Medium');
+  const trailWalk = await p.walk('.dresser :is(button, input, a), .corner button');
+  check('arrows reach everything there', trailWalk.count > 27 && !trailWalk.missed.length && !trailWalk.lost.length, trailWalk);
+  const plain = await picture();
+  await pickTrail('trail', 'comet');
+  check('Enter on a trail picks it', (await p.me()).look.trail === 'comet' && await value('trail') === 'Comet' && await worn('trail') === 'comet' && (await p.reports('show')).at(-1) === 'trail');
+  await pickTrail('tint', 'sunset');
+  check('its colours are on all the pictures', (await p.me()).look.tint === 'sunset' && plain !== await picture() && (await p.reports('show')).at(-1) === 'tint');
+  await p.click('.pick[data-part="reach"] [data-wear="long"]');
+  check('and it can be longer', (await p.me()).look.reach === 'long' && await value('reach') === 'Long');
+  check('it says what others see', await note() === 'From far off, others see it in your race colour, Lime.', await note());
+  await pickTrail('trail', 'none');
+  check('None says that a race still shows one', /you still leave a thin one/.test(await note()), await note());
+  await p.click('.tabs [data-tab="look"]');
+  check('back on the look they land', (await p.reports('fly')).at(-1) === false && await p.shown('[data-tab="look"] .parts'));
 
   await p.click('.profile .name input');
   await p.type('wasd qe');
@@ -244,9 +265,9 @@ async function profile(p) {
   check('Best runs has every map with the best and the time still to come', rows.length === await p.see(() => preview.courses.length) && rows[0] === 'First Light 0:36.42' && rows.some((r) => /No time yet/.test(r)) && rows[3] === 'Stormchase 5,230 m', rows);
   await p.press('Escape');
   await p.press('Enter');
-  check('the next visit starts with the look again', await p.shown('.pick') && !(await p.shown('.run')));
+  check('the next visit starts with the look again', await p.shown('.tiles[data-part="skin"]') && !(await p.shown('.run')));
 
-  await p.open('screen=profile&as=in&part=banner&owned=banner:neon-meridian,trail:aurora');
+  await p.open('screen=profile&as=in&part=banner&owned=banner:neon-meridian,vapour:aurora');
   check('there is nothing to press on a banner that is up', await worn('banner') === 'first-flight' && await p.shown('.showcase-flag'));
   await pick('banner', 'neon-meridian');
   await wait(150);
@@ -255,9 +276,9 @@ async function profile(p) {
   await pick('banner', 'first-flight');
   await wait(150);
   check('and stays when the server does not answer, which it says', await worn('banner') === 'neon-meridian' && /did not answer/.test(await p.text('.pick-note')), await p.text('.pick-note'));
-  await lay('trail');
-  await pick('trail', 'aurora');
-  check('a trail is part of the look', (await p.me()).look.trail === 'aurora' && !(await p.text('.pick-note')) && !(await p.shown('.showcase-flag')), await p.me());
+  await lay('vapour');
+  await pick('vapour', 'aurora');
+  check('a vapour is part of the look', (await p.me()).look.vapour === 'aurora' && !(await p.text('.pick-note')) && !(await p.shown('.showcase-flag')), await p.me());
 
   await p.open('screen=profile&as=in&tab=runs');
   check('a signed-in player sees their places', (await p.texts('.run'))[0] === 'First Light 0:36.42 3rd of 8', (await p.texts('.run'))[0]);
@@ -317,7 +338,7 @@ async function shop(p) {
   check('the first thing on offer is looked at, with the focus on it', await seenWare(p) === today && (await p.focus()).id === today && (await p.focus()).marked, await p.focus());
   const offer = await p.until(() => document.querySelector('.ware .google')?.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
   check('a guest is told what signing in brings', await p.text('.ware-note') === `Sign in to buy it. You start with ${WELCOME} Lumens.` && offer, [await p.text('.ware-note'), offer]);
-  for (const [tab, count] of [['featured', offersOn(Math.floor(Date.now() / 864e5)).length + SETS.length], ...['banner', 'skin', 'crest', 'scarf', 'trail'].map((kind) => [kind, GOODS.filter((g) => g.kind === kind).length])]) {
+  for (const [tab, count] of [['featured', offersOn(Math.floor(Date.now() / 864e5)).length + SETS.length], ...['banner', 'skin', 'crest', 'scarf', 'vapour'].map((kind) => [kind, GOODS.filter((g) => g.kind === kind).length])]) {
     await p.see((id) => { const n = document.querySelector(`.shelves [role="tab"][data-id="${id}"]`); n.click(); n.focus(); }, tab);
     const all = await cards(p), walk = await p.walk('.shopper button, .corner button', PAGES);
     check(`${tab}: everything there is stands on the shelf`, all.length === count && await p.see(() => [...document.querySelectorAll('.good')].every((n) => n.querySelector('.good-art svg'))), { all, count });
@@ -392,7 +413,7 @@ async function shop(p) {
   await wait(150);
   check('and goes on in one press, with its banner', (await p.me()).look.skin === 'sugar' && (await p.me()).look.scarf === 'chevrons' && (await p.calls('wear')).join() === 'frosting-kingdom', { ...await p.me(), wear: await p.calls('wear') });
 
-  await p.open('screen=shop&as=in&coins=5000&tab=trail&see=trail:neon');
+  await p.open('screen=shop&as=in&coins=5000&tab=vapour&see=vapour:neon');
   await p.see(() => { preview.account.mute = true; });
   await p.click('[data-act="shop-buy"]');
   await p.press('Enter');
@@ -669,13 +690,17 @@ async function touch(p) {
     }
     const { look, color } = await p.me();
     check(`every row can be tapped on ${where}`, look.skin === 'blossom' && look.crest === 'halo' && look.scarf === 'dots' && color === 7 && !look.duo, { look, color });
+    await p.tap('.tabs [data-tab="trail"]');
+    for (const wear of ['bubbles', 'rainbow', 'short']) await p.tap(`[data-tab="trail"] [data-wear="${wear}"]`);
+    const { trail, tint, reach } = (await p.me()).look;
+    check(`and those of the trail on ${where}`, trail === 'bubbles' && tint === 'rainbow' && reach === 'short', { trail, tint, reach });
     await p.tap('.tabs [data-tab="runs"]');
     const last = await p.see(() => { const { id, name } = preview.courses.at(-1); return { id, name }; });
     await p.tap(`.run[data-board="${last.id}"]`);
     await wait(400);
     check(`the last map can be reached and opened on ${where}`, await p.sheet() === 'Leaderboard' && await p.text('.board-map b') === last.name, await p.text('.board-map b'));
     await p.tap('[data-step="1"]');
-    check(`the arrows of the board take a finger on ${where}`, await p.text('.board-map b') === 'First Light');
+    check(`the arrows of the board take a finger on ${where}`, await p.text('.board-map b') === 'Hourfall', await p.text('.board-map b'));
     await p.tap('.board [data-act="close"]');
     await p.tap('.profile .back');
     check(`and the way back on ${where}`, await p.view() === 'title');
@@ -714,11 +739,12 @@ async function touch(p) {
 
 const LOOKS = {
   courses: 'screen=courses&all&as=in', guest: 'screen=profile&as=guest', 'one colour': 'screen=profile&as=in&duo=0', 'long name': 'screen=profile&as=cut&long', sure: 'screen=profile&as=in&sure', failed: 'screen=profile&as=failed', none: 'screen=profile&as=none',
+  trail: 'screen=profile&as=in&tab=trail', 'trail in one colour': 'screen=profile&as=guest&duo=0&tab=trail',
   runs: 'screen=profile&as=in&tab=runs&mine=112&rows=100', 'runs of a guest': 'screen=profile&as=lost&tab=runs', board: 'screen=board&as=in&map=9', 'long board': 'screen=board&as=in&map=1&rows=100&mine=400&long', 'board of a guest': 'screen=board&as=guest&map=11', 'lost board': 'screen=board&as=lost&map=1',
   placed: 'screen=results&as=in&said=placed&pay=225', refused: 'screen=results&as=in&said=refused', 'results of a guest': 'screen=results&as=guest&said=cut',
-  crests: 'screen=profile&as=in&part=crest&owned=crest:dragon', banners: 'screen=profile&as=in&part=banner&owned=banner:abyssal-crown&banner=abyssal-crown', trails: 'screen=profile&as=guest&part=trail', colours: 'screen=profile&as=in&part=colour',
-  shop: 'screen=shop&as=in', 'shop of a guest': 'screen=shop&as=guest&tab=skin&see=skin:prismatic', 'shop without a line': 'screen=shop&as=lost&tab=trail', 'banners in the shop': 'screen=shop&as=in&tab=banner&see=banner:stormcrown-sovereign&owned=banner:cinder-maw',
-  'a set': 'screen=shop&as=in&coins=12000&see=set:circuit&owned=trail:neon', 'sure to buy': 'screen=shop&as=in&coins=12000&tab=crest&see=crest:valkyrie&sure', 'scarves that are mine': 'screen=shop&as=in&tab=scarf&owned=all', purse: 'screen=shop&as=in&tab=books&coins=12345&owned=skin:sugar,trail:neon&flown',
+  crests: 'screen=profile&as=in&part=crest&owned=crest:dragon', banners: 'screen=profile&as=in&part=banner&owned=banner:abyssal-crown&banner=abyssal-crown', vapours: 'screen=profile&as=guest&part=vapour', colours: 'screen=profile&as=in&part=colour',
+  shop: 'screen=shop&as=in', 'shop of a guest': 'screen=shop&as=guest&tab=skin&see=skin:prismatic', 'shop without a line': 'screen=shop&as=lost&tab=vapour', 'banners in the shop': 'screen=shop&as=in&tab=banner&see=banner:stormcrown-sovereign&owned=banner:cinder-maw',
+  'a set': 'screen=shop&as=in&coins=12000&see=set:circuit&owned=vapour:neon', 'sure to buy': 'screen=shop&as=in&coins=12000&tab=crest&see=crest:valkyrie&sure', 'scarves that are mine': 'screen=shop&as=in&tab=scarf&owned=all', purse: 'screen=shop&as=in&tab=books&coins=12345&owned=skin:sugar,vapour:neon&flown',
   friends: 'screen=title&all&as=in&crew=list', 'thirty friends': 'screen=title&all&as=in&crew=list&friends=30&who=3&long', requests: 'screen=title&all&as=in&crew=asks&invites=2&asks=3', 'adding friends': 'screen=title&all&as=in&crew=add&seek=ly', 'no friends': 'screen=title&all&as=in&crew=list&friends=0&asks=0&asking=0', 'friends of a guest': 'screen=title&all&as=guest&crew=list',
   'an invitation': 'screen=title&all&as=in&knock=invite&long', 'three cards': 'screen=results&as=in&said=placed&knock=friend,asked,party', 'a card in the shop': 'screen=shop&as=in&knock=invite',
 };

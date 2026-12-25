@@ -22,8 +22,8 @@ A bot flies a course behind the menu, and a line names that course. The number k
 | 1 | Play | The courses, flown alone |
 | 2 | Ranked | One race for a rank, alone or three against three. It needs an account. See [RANKED.md](RANKED.md) |
 | 3 | Custom lobby | Everything in this document |
-| 4 | Profile | Your look, your best runs and your account. See [ACCOUNTS.md](ACCOUNTS.md#on-the-screen) |
-| 5 | Shop | Skins, crests, scarves, trails and banners for the Lumens that flying brings. See [SHOP.md](SHOP.md) |
+| 4 | Profile | Your look, your trail, your best runs and your account. See [ACCOUNTS.md](ACCOUNTS.md#on-the-screen) |
+| 5 | Shop | Skins, crests, scarves, vapours and banners for the Lumens that flying brings. See [SHOP.md](SHOP.md) |
 
 The top right corner has the purse, the friends (key F) and the settings.
 
@@ -34,7 +34,7 @@ Everything below is about custom lobbies. Ranked flies on the same rooms, clock,
 | Feature | Rule |
 | --- | --- |
 | Rival hook | Point at a rival and hook them. You reel in, let go as you reach them, and sling past. Nothing happens to them. The same rival cannot be hooked again for 3 s |
-| Slipstream | Flying in a wake fills Flow, and Flow pays for Burst |
+| Slipstream | Flying in the trail of a rival fills Flow, and Flow pays for Burst |
 | Perfect start | Hook within a fifth of a second of the signal |
 | Relics | Three in a row across the line. One item at a time |
 | Gale | Two seconds of wind at your back |
@@ -93,10 +93,11 @@ Flight constants stay frozen. Everything above works through Flow, wind, boosts 
 
 ### Looks
 
-- A look is `{ skin, crest, scarf, duo }`, and `trail` when it is not the plain one. `src/net/looks.js` has the ids and `cleanLook`, which turns anything into a good look. Unknown ids become the first of their list, so an old page and a new one can meet.
-- The server cleans what `hello` and `profile` bring, takes out what the player has not bought, and passes on the ids. `duo` stays behind: it chooses between red and blue and the racer's own colour when flying alone, and in a race everyone wears their own colour.
+- A look is `{ skin, crest, scarf, duo, trail, tint, reach }`, and `vapour` when it is not the plain one. `src/net/looks.js` has the ids and `cleanLook`, which turns anything into a good look. Unknown ids become the first of their list, so an old page and a new one can meet.
+- The server cleans what `hello` and `profile` bring, takes out what the player has not bought, and passes all of it on but `duo`. That stays behind: it chooses between red and blue and the racer's own colour when flying alone, and in a race everyone wears their own colour.
 - That colour goes on the accents and the scarf of every skin, and a little of it on the pale parts (`wash` in `src/actors/skins.js`).
 - Someone who changes their look during a race is seen in it from the next race on, because bodies are dressed when a race loads.
+- `trail`, `tint` and `reach` are the boot trail that a courier leaves in the air. [TRAILS.md](TRAILS.md) has the styles and what a race does with them.
 - Bots get a random look when they sit down and keep it. They only wear what everybody has.
 
 ### Chat
@@ -179,7 +180,7 @@ room = {
   maps: [5, 6, 7, 8, 9, 10, 11, 1, 2, 3],              // playable map ids that can be voted for (clients also show RANDOM_MAP)
   players: [{ id, name, color, look, bot, ready, vote, points, wins, online, racing }], // vote: null, a map id, or RANDOM_MAP. racing: has a place in this race, set from `draw` on.
                                          // ready: in `load` it means the map is built. Bots are always ready
-                                         // look: { skin, crest, scarf, trail? }, always known ids
+                                         // look: { skin, crest, scarf, trail, tint, reach, vapour? }, always known ids
   map: 5 | null, tied: [5, 6] | null,    // from `draw` on. Always real map ids. tied lists what the lot was drawn from
   startAt: 1766400000000 | null, grid: [4, 2, 7],  // startAt: from `grid` on. grid: ids in slot order, from `load` on, [] before
   results: [{ id, place, time: 61.2 | null, gained: 10 }],  // gained includes awards

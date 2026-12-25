@@ -35,6 +35,7 @@ On Android the game goes full screen when you start a course. iPhone browsers do
 - Big arrow signs show the way at every bend, built from what each place is made of. Look the wrong way and a small one appears over your head.
 - Hooks reel you straight in. Let go and you keep all your speed.
 - Red and blue lanterns mark the line. Any solid surface also works.
+- One that is both red and blue takes either hook. Hold on and it whirls you round what it hangs on.
 - Hooking a lantern with the matching colour is a Sync. Syncs, gates, motes and near misses build Flow. Flow earns Burst charges.
 - Gates are checkpoints. Falling costs about a second, not the run.
 - You race your own best run as a ghost.
@@ -102,7 +103,9 @@ To try it on one computer, run `npm run dev` and open `http://ann.localhost:3000
 
 ## Your profile and the leaderboards
 
-Press **Profile** on the title screen for your name, your look and your best runs. The courier on the start platform wears what you pick. Drag to turn them, or press Q and E.
+Press **Profile** on the title screen for your name, your look, your trail and your best runs. The courier on the start platform wears what you pick, and takes off to show you the trail. Drag to turn them, or press Q and E.
+
+There are nine trails in ten sets of colours and three lengths, and everybody you race sees yours. `docs/TRAILS.md` says how they work.
 
 **Sign in with Google** and all of it is there on every device, and your best runs go on the leaderboard of each map. Playing never needs an account, only Ranked, friends and the purse do. L opens the leaderboard from the course select and from the results, and so does a row of **Best runs**. `docs/ACCOUNTS.md` has the design.
 

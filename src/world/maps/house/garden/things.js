@@ -21,8 +21,10 @@ export function log(k) {
   const ring = (r, t, end, deep) => Array.from({ length: n }, (_, i) => { const a = (i / n) * TAU, torn = end * (3.4 * Math.sin(a * 3 + end * 2) + 2.2 * Math.sin(a * 7 + 1) + 1.1 * Math.sin(a * 17) + 0.7 * Math.sin(a * 29 + 2)), q = r * (1 + deep * (0.040 * Math.sin(a * 9 + t * 5) + 0.030 * Math.sin(a * 4 - t * 7 + 2) + 0.012 * Math.sin(a * 23 + t * 3)) + 0.04 * Math.sin(t * 6 + a)); return [Math.cos(a) * q, Math.sin(a) * q * 0.96, -t * long + torn]; });
   k.at(x0, LOG.y, z0, yaw, () => {
     const rows = (r, deep) => Array.from({ length: S + 1 }, (_, j) => { const t = j / S; return ring(r, t, j === 0 ? 1 : j === S ? -1 : 0, deep); });
-    k.ghost(() => k.skin(rows(LOG.r, 1).map((r) => [...r].reverse()), { crease: 9 }));
     k.firm(() => { k.use(M.WOOD, { tint: [0.40, 0.25, 0.13], gloss: 0.05, density: 4 }); k.skin(rows(LOG.hole, 1), { crease: 9 }); });
+    // Between this wood and the bark, which is a limb of the oak, there is room for somebody your size. So the broken ends
+    // are shut right up to the bark, or whoever clips the rim flies into the wall and is never seen again.
+    for (const [t, end] of [[0, 1], [1, -1]]) k.firm(() => { k.use(M.WOOD, { tint: [0.16, 0.10, 0.06], gloss: 0.05, density: 4 }); const a = ring(LOG.hole, t, end, 1), b = a.map(([x, y, z]) => { const q = 44.6 / Math.hypot(x, y); return [x * q, y * q, z - end * 0.3]; }); k.skin(end > 0 ? [a, b] : [b, a], { crease: 9 }); });
     // The broken ends, with the rings of its years.
     for (const [t, end] of [[0, 1], [1, -1]]) for (const [r0, r1, tint] of [[LOG.hole, LOG.hole + 3.4, [0.34, 0.22, 0.12]], [LOG.hole + 3.4, LOG.r - 3.6, [0.58, 0.42, 0.25]]]) { k.use(M.WOOD, { tint, gloss: 0.05, density: 4 }); const a = ring(r1, t, end, 1), b = ring(r0, t, end, 1), out = end > 0 ? [b, a] : [a, b]; k.skin(out, { crease: 9, uv: (i, j) => [(j === (end > 0 ? 0 : 1) ? r0 : r1) * 2.4, (i / n) * TAU * 40] }); }
   });

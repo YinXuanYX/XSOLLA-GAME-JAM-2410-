@@ -1,4 +1,4 @@
-// What a courier can wear. The game and the server share this file, so it imports nothing.
+// What a courier can wear, and what they leave behind in the air. The game and the server share this file, so it imports nothing.
 // Ids are saved and sent, so an id never changes its meaning. The first of each list is what everyone starts with.
 // Whatever has a `price` comes from the shop, with one of RARITIES from banners.js and a `line` about it. The rest is everybody's.
 export const SKINS = [
@@ -28,20 +28,35 @@ export const SCARVES = [
   { id: 'prism', name: 'Prism', rarity: 'epic', price: 950, line: 'White thread goes in. Every colour comes out.' },
 ];
 // What the wrists leave in the air at speed.
-export const TRAILS = [
+export const VAPOURS = [
   { id: 'vapour', name: 'Vapour' },
   { id: 'ember', name: 'Embers', rarity: 'standard', price: 300, line: 'You leave the air a little burnt.' },
   { id: 'neon', name: 'Neon', rarity: 'rare', price: 550, line: 'Two tubes of light and a faint hum.' },
   { id: 'aurora', name: 'Aurora', rarity: 'epic', price: 900, line: 'A curtain of the north, cut to size.' },
   { id: 'stardust', name: 'Stardust', rarity: 'legendary', price: 1800, line: 'Somebody will have to sweep that up.' },
 ];
+export const TRAILS = [
+  { id: 'streaks', name: 'Streaks' }, { id: 'silk', name: 'Silk' }, { id: 'comet', name: 'Comet' }, { id: 'blaze', name: 'Blaze' }, { id: 'volt', name: 'Volt' },
+  { id: 'aurora', name: 'Aurora' }, { id: 'stardust', name: 'Stardust' }, { id: 'petals', name: 'Petals' }, { id: 'bubbles', name: 'Bubbles' }, { id: 'none', name: 'None' },
+];
+// The colours of a trail. `own` are those the courier wears, src/actors/inks.js has the others.
+export const TINTS = [
+  { id: 'own', name: 'Matching' }, { id: 'sunset', name: 'Sunset' }, { id: 'ember', name: 'Ember' }, { id: 'gold', name: 'Gold' }, { id: 'meadow', name: 'Meadow' },
+  { id: 'lagoon', name: 'Lagoon' }, { id: 'frost', name: 'Frost' }, { id: 'blossom', name: 'Blossom' }, { id: 'midnight', name: 'Midnight' }, { id: 'rainbow', name: 'Rainbow' },
+];
+// How long a trail hangs in the air.
+export const REACHES = [{ id: 'medium', name: 'Medium', seconds: 1.1 }, { id: 'short', name: 'Short', seconds: 0.6 }, { id: 'long', name: 'Long', seconds: 1.7 }];
 
 const known = (list, id) => (list.some((o) => o.id === id) ? id : list[0].id);
 
 // Raw JSON in, a whole look out. `duo` wears the red and blue of the hooks when flying alone, not the racer's own colour.
-// `trail` is only there when it is not the plain one, so looks from before there were any are still the same.
+// `vapour` is only there when it is not the plain one, so looks from before there were any are still the same.
 export function cleanLook(raw) {
-  const trail = known(TRAILS, raw?.trail);
-  return { skin: known(SKINS, raw?.skin), crest: known(CRESTS, raw?.crest), scarf: known(SCARVES, raw?.scarf), duo: raw?.duo !== false, ...(trail !== TRAILS[0].id && { trail }) };
+  const vapour = known(VAPOURS, raw?.vapour);
+  return {
+    skin: known(SKINS, raw?.skin), crest: known(CRESTS, raw?.crest), scarf: known(SCARVES, raw?.scarf), duo: raw?.duo !== false,
+    trail: known(TRAILS, raw?.trail), tint: known(TINTS, raw?.tint), reach: known(REACHES, raw?.reach),
+    ...(vapour !== VAPOURS[0].id && { vapour }),
+  };
 }
-export const trailOf = (look) => look?.trail ?? TRAILS[0].id;
+export const vapourOf = (look) => look?.vapour ?? VAPOURS[0].id;

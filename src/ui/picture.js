@@ -7,7 +7,7 @@ const DRAW = {
   skin: (skin, { look, color }) => face({ look: { ...look, skin }, color }),
   crest: (crest, { look, color }) => face({ look: { ...look, crest }, color }),
   scarf: (scarf, { look, color }) => cloth({ look: { ...look, scarf }, color }),
-  trail: (id) => trail({ look: { trail: id } }),
+  vapour: (id) => trail({ look: { vapour: id } }),
   banner: (id, who) => `<span class="good-sky">${bannerArt(id, who)}</span>`,
 };
 

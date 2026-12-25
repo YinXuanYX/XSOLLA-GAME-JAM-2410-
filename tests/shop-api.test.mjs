@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { cleanLook } from '../src/net/looks.js';
+import { VERSION } from '../src/net/protocol.js';
 import { DEFAULT_BANNER } from '../src/net/banners.js';
 import { DAILY, GOODS, RACE, WELCOME, dayOf, goodOf, offersOn, priceOn, racePay } from '../src/net/shop.js';
 import { openSite } from './accounts-kit.mjs';
@@ -85,15 +86,15 @@ test('only what somebody has can be put on, by every way there is', async () => 
   assert.equal((await ann.ask('PUT', '/api/ranked/me', { body: { banner: 'cinder-maw' } })).status, 400);
   // The page may ask for it as it likes: what is not theirs is what they had before.
   assert.equal((await ann.put({ look: { skin: 'frost', crest: 'fin', scarf: 'dots', duo: false } })).json.look.skin, 'frost');
-  const kept = (await ann.put({ look: { skin: 'solaris', crest: 'dragon', scarf: 'flame', trail: 'aurora', duo: true } })).json.look;
+  const kept = (await ann.put({ look: { skin: 'solaris', crest: 'dragon', scarf: 'flame', vapour: 'aurora', duo: true } })).json.look;
   assert.deepEqual(kept, cleanLook({ skin: 'frost', crest: 'fin', scarf: 'flame', duo: true }));
 
-  for (const item of ['skin:solaris', 'banner:cinder-maw', 'trail:aurora']) await post(ann, 'buy', { item, price: 9999 });
+  for (const item of ['skin:solaris', 'banner:cinder-maw', 'vapour:aurora']) await post(ann, 'buy', { item, price: 9999 });
   const worn = await post(ann, 'equip', { item: 'skin:solaris' });
   assert.deepEqual([worn.status, worn.json], [200, { look: { ...kept, skin: 'solaris' }, banner: DEFAULT_BANNER }]);
   assert.deepEqual((await post(ann, 'equip', { item: 'banner:cinder-maw' })).json, { look: { ...kept, skin: 'solaris' }, banner: 'cinder-maw' });
-  assert.deepEqual((await ann.put({ look: { ...kept, trail: 'aurora', crest: 'dragon' } })).json.look, { ...kept, trail: 'aurora' });
-  assert.deepEqual((await post(ann, 'equip', { item: 'trail:vapour' })).json.look, kept, 'and what is free is always there');
+  assert.deepEqual((await ann.put({ look: { ...kept, vapour: 'aurora', crest: 'dragon' } })).json.look, { ...kept, vapour: 'aurora' });
+  assert.deepEqual((await post(ann, 'equip', { item: 'vapour:vapour' })).json.look, kept, 'and what is free is always there');
   assert.equal((await ann.ask('PUT', '/api/ranked/me', { body: { banner: 'cinder-maw' } })).status, 200);
 });
 
@@ -116,28 +117,28 @@ test('the offers of the day are the same here and in the page', async () => {
 
 // ---- in a room ----
 
-const WANT = { skin: 'solaris', crest: 'dragon', scarf: 'dots', trail: 'aurora', duo: false };
+const WANT = { skin: 'solaris', crest: 'dragon', scarf: 'dots', vapour: 'aurora', duo: false };
 
 test('others only see what somebody owns, whatever their page says', () => {
-  const s = service(), ann = s.player('ann', { owned: ['skin:solaris', 'trail:aurora'] });
+  const s = service(), ann = s.player('ann', { owned: ['skin:solaris', 'vapour:aurora'] });
   ann.say('profile', { name: 'Ann', color: 1, look: WANT });
   ann.say('create');
   const look = () => ann.last('room').players.find((p) => p.id === ann.id).look;
   // In a race everybody wears their colour, so `duo` stays behind.
-  assert.deepEqual(look(), { skin: 'solaris', crest: 'wings', scarf: 'dots', trail: 'aurora' });
+  assert.deepEqual(look(), { skin: 'solaris', crest: 'wings', scarf: 'dots', trail: 'streaks', tint: 'own', reach: 'medium', vapour: 'aurora' });
   const guest = s.player(null);
   guest.say('profile', { name: 'Gus', color: 2, look: WANT });
   guest.say('join', { code: ann.last('room').code });
-  assert.deepEqual(ann.last('room').players.find((p) => p.id === guest.id).look, { skin: 'courier', crest: 'wings', scarf: 'dots' }, 'a guest has the free things alone');
+  assert.deepEqual(ann.last('room').players.find((p) => p.id === guest.id).look, { skin: 'courier', crest: 'wings', scarf: 'dots', trail: 'streaks', tint: 'own', reach: 'medium' }, 'a guest has the free things alone');
   // What was bought a moment ago counts at once.
   s.store.all.get('ann').owned.push('crest:dragon');
   ann.say('profile', { name: 'Ann', color: 1, look: WANT });
-  assert.deepEqual(look(), { skin: 'solaris', crest: 'dragon', scarf: 'dots', trail: 'aurora' });
+  assert.deepEqual(look(), { skin: 'solaris', crest: 'dragon', scarf: 'dots', trail: 'streaks', tint: 'own', reach: 'medium', vapour: 'aurora' });
 });
 
 test('a server without accounts shows free things only', () => {
   const s = service({ store: null }), gus = s.connect();
-  gus.say('hello', { v: 14, name: 'Gus', color: 0, look: WANT });
+  gus.say('hello', { v: VERSION, name: 'Gus', color: 0, look: WANT });
   gus.say('create');
   assert.equal(gus.last('room').players[0].look.skin, 'courier');
 });

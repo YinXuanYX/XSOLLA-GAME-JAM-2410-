@@ -101,8 +101,8 @@ export class Decor {
   // Hands `show` all that cannot be seen from where a race begins. The game draws it once while the map is still covered, so
   // that nothing has to go to the graphics card halfway through a race.
   unveil(show) {
-    this.yard.whole(); const { tiles, rough } = this.yard.land, spare = this.light ? tiles : [rough];
-    for (const root of [this.root, this.fx]) root.traverse((o) => { if (!spare.includes(o)) show(o); });
+    this.yard.whole();
+    for (const root of [this.root, this.fx]) root.traverse(show);
   }
 
   // Takes a picture all round from the middle of every room, for whatever shines in it.

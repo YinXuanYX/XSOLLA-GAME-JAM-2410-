@@ -3,15 +3,17 @@
 //   view=game|back|front|side|left|three|top|face|pack|feet   t=seconds simulated before freezing   fps=60
 //   sheet=pose,pose&views=view,view   contact sheet      mood=day|storm|night   ghost=1   flow=0..1
 //   fov=75  yaw=degrees  dist=metres  bg=sky|cloud|grass  turntable=1
-//   skin=midnight  crest=horns  scarf=dots  trail=ember  color=0..7  own (their colour, not red and blue)  team=0..7 (dressed for a race)
-//   over=skin,crest,scarf,trail,team   one tile for each of them   cols=tiles in a row   plain (no names on the tiles)
+//   skin=midnight  crest=horns  scarf=dots  vapour=ember  color=0..7  own (their colour, not red and blue)  team=0..7 (dressed for a race)
+//   trail=comet  tint=sunset  reach=long   what they leave behind, best seen in pose=turn from view=wake
+//   over=skin,crest,scarf,vapour,team,trail,tint,reach   one tile for each of them   cols=tiles in a row   plain (no names on the tiles)
 //   air=dawn|storm|night|<a map's biome>  the game's own light, sky and picture   quality=ultra|high|medium|low|ultraLow
 //   settle=frames drawn for each tile, 24 unless given
 //   crowd=metres,metres   seven rivals as a race draws them, that far ahead
 //   faces   the flat drawing of every skin and crest, large and as small as in a list   ground=css colour behind them
 import * as THREE from 'three';
 import { Avatar } from '../src/actors/Avatar.js';
-import { CRESTS, SCARVES, SKINS, TRAILS, cleanLook } from '../src/net/looks.js';
+import { Trails, strength } from '../src/actors/Trails.js';
+import { CRESTS, REACHES, SCARVES, SKINS, TINTS, TRAILS, VAPOURS, cleanLook } from '../src/net/looks.js';
 import { COLORS, packMotion, unpackMotion } from '../src/net/protocol.js';
 import { Rivals } from '../src/race/Rivals.js';
 import { MOODS as AIRS, Atmosphere } from '../src/render/atmosphere.js';
@@ -83,14 +85,16 @@ const floor = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 0.5, 64), new THRE
 floor.receiveShadow = true;
 scene.add(floor);
 
-const avatar = new Avatar({ ghost: params.has('ghost') });
+const trails = new Trails(), avatar = new Avatar({ ghost: params.has('ghost'), trail: params.has('ghost') ? null : trails.own });
+trails.setQuality(quality);
 avatar.setQuality(quality);
 if (air) avatar.bodyMaterial.userData.uniforms.uDetail.value = quality.detail;
 for (const mesh of [avatar.body, avatar.scarf.mesh]) setLightMaterial(mesh, quality);
 scene.add(avatar.object3D, avatar.scarf.mesh);
-if (avatar.trails) (pipeline?.fx ?? scene).add(avatar.trails.mesh);
+(pipeline?.fx ?? scene).add(trails.mesh);
+if (avatar.vapour) (pipeline?.fx ?? scene).add(avatar.vapour.mesh);
 
-const wanted = cleanLook({ skin: params.get('skin'), crest: params.get('crest'), scarf: params.get('scarf'), trail: params.get('trail'), duo: !params.has('own') });
+const wanted = cleanLook({ ...Object.fromEntries(['skin', 'crest', 'scarf', 'vapour', 'trail', 'tint', 'reach'].map((part) => [part, params.get(part)])), duo: !params.has('own') });
 function dress({ team, ...look }) {
   avatar.wear({ ...wanted, ...look }, num('color', 0));
   avatar.setTeam(team === undefined ? null : new THREE.Color(COLORS[team].hex));
@@ -102,11 +106,10 @@ dress(race);
 const far = params.get('crowd')?.split(',').map(Number);
 let rivals;
 if (far) {
-  const nothing = { reset() {}, feed() {}, spray() {}, ring() {} };
-  rivals = new Rivals({ scene, fx: pipeline?.fx ?? scene, wakes: nothing, effects: nothing });
+  rivals = new Rivals({ scene, fx: pipeline?.fx ?? scene, trails, effects: { spray() {}, ring() {} } });
   rivals.setQuality(quality);
   const pick = (list, key, i) => (params.get('over')?.includes(key) ? list[i % list.length].id : wanted[key]);
-  rivals.seat(Array.from({ length: 7 }, (_, i) => ({ id: i + 1, color: i, racing: true, look: { skin: pick(SKINS, 'skin', i), crest: pick(CRESTS, 'crest', i), scarf: pick(SCARVES, 'scarf', i) } })), 0);
+  rivals.seat(Array.from({ length: 7 }, (_, i) => ({ id: i + 1, color: i, racing: true, look: { skin: pick(SKINS, 'skin', i), crest: pick(CRESTS, 'crest', i), scarf: pick(SCARVES, 'scarf', i), trail: pick(TRAILS, 'trail', i), tint: pick(TINTS, 'tint', i), reach: pick(REACHES, 'reach', i) } })), 0);
 }
 let clock = 0;
 function fly(dt) {
@@ -172,6 +175,7 @@ const VIEWS = {
   nape: { offset: [0.35, 0.95, 1.2], fov: 40, look: [0, 0.5, 0] },
   pack: { offset: [0.3, 0.55, 1.4], fov: 40, look: [0, 0.3, 0] },
   feet: { offset: [0.8, -0.4, 1.2], fov: 40, look: [0, -0.7, 0] },
+  wake: { offset: [9, 3, 6], fov: 56, look: [1.5, 0, 9] },
   hand: { offset: [-0.9, 0.2, -0.5], fov: 40, look: [-0.2, 0, 0] },
 };
 
@@ -193,10 +197,11 @@ function aimCamera(name, aspect, turn = 0) {
   camera.updateProjectionMatrix();
 }
 
-const muzzle = new THREE.Vector3();
+const muzzle = new THREE.Vector3(), boots = new THREE.Vector3(), side = new THREE.Vector3();
 function step(dt) {
   state.position.addScaledVector(state.velocity, dt);
   avatar.update(dt, state);
+  if (avatar.trail) avatar.trail.feed(dt, avatar.tread(boots, side), side, state.velocity, strength(state.velocity.length(), flow, state.burst));
   if (rivals) { aimCamera('game', innerWidth / innerHeight); fly(dt); }
   sun.position.copy(state.position).add(sunOffset);
   sun.target.position.copy(state.position);
@@ -223,6 +228,7 @@ function begin() {
   state.grounded = false;
   state.hooks.left.active = state.hooks.right.active = false;
   avatar.reset(state.position, 0);
+  trails.cut();
 }
 
 function settle(pose, seconds) {
@@ -236,6 +242,7 @@ function settle(pose, seconds) {
 
 const _at = new THREE.Vector3(), _ahead = new THREE.Vector3();
 function render() {
+  trails.update();
   if (!pipeline) return renderer.render(scene, camera);
   atmosphere.update(0, 0, camera, _at.copy(camera.position).addScaledVector(camera.getWorldDirection(_ahead).setY(0).normalize(), atmosphere.shadowRadius * 0.62).setY(state.position.y - 8));
   pipeline.tick = 0;
@@ -246,7 +253,7 @@ const resize = (w, h) => (pipeline ? pipeline.resize(w, h) : renderer.setSize(w,
 // Every look in every pose from every view, each drawn by itself and then put on one sheet.
 function sheet() {
   const list = (key, d) => (params.get(key) || d).split(','), poses = list('sheet', 'dive'), views = list('views', 'game,back,three,side,front');
-  const over = { skin: SKINS.map(({ id }) => ({ skin: id })), crest: CRESTS.map(({ id }) => ({ crest: id })), scarf: SCARVES.map(({ id }) => ({ scarf: id })), trail: TRAILS.map(({ id }) => ({ trail: id })), team: COLORS.map(({ id }) => ({ team: id })) };
+  const over = { skin: SKINS.map(({ id }) => ({ skin: id })), crest: CRESTS.map(({ id }) => ({ crest: id })), scarf: SCARVES.map(({ id }) => ({ scarf: id })), vapour: VAPOURS.map(({ id }) => ({ vapour: id })), trail: TRAILS.map(({ id }) => ({ trail: id })), tint: TINTS.map(({ id }) => ({ tint: id })), reach: REACHES.map(({ id }) => ({ reach: id })), team: COLORS.map(({ id }) => ({ team: id })) };
   const looks = params.has('over') && !far ? list('over').reduce((all, key) => all.flatMap((a) => over[key].map((b) => ({ ...a, ...b }))), [race]) : [race];
   const each = poses.length * views.length, tiles = looks.length * each, cols = num('cols', views.length > 1 ? views.length : Math.min(4, tiles)), rows = Math.ceil(tiles / cols);
   const w = Math.floor(innerWidth / cols), h = Math.floor(innerHeight / rows), page = document.createElement('canvas'), g = page.getContext('2d');

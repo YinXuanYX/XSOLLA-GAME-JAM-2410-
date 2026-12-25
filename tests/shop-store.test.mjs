@@ -136,10 +136,10 @@ test('a set brings what is missing of it, and costs only that', () => {
   fund(file, ann, 50000);
   store.buy(ann, 'crest:valkyrie', 50000);
   const before = store.purse(ann).coins, bill = billFor('set:sun', store.owned(ann), dayOf(NOON));
-  assert.deepEqual(bill.goods.map((g) => g.key), ['skin:solaris', 'trail:ember', 'banner:gilded-horizon']);
+  assert.deepEqual(bill.goods.map((g) => g.key), ['skin:solaris', 'vapour:ember', 'banner:gilded-horizon']);
   assert.deepEqual(store.buy(ann, 'set:sun', bill.price), { got: bill.goods.map((g) => g.key) });
   assert.equal(store.purse(ann).coins, before - bill.price);
-  assert.deepEqual(new Set(store.owned(ann)), new Set(['crest:valkyrie', 'skin:solaris', 'trail:ember', 'banner:gilded-horizon']));
+  assert.deepEqual(new Set(store.owned(ann)), new Set(['crest:valkyrie', 'skin:solaris', 'vapour:ember', 'banner:gilded-horizon']));
   assert.deepEqual(store.buy(ann, 'set:sun', 50000), { no: 'owned' });
   fund(file, ann, 100);
   assert.deepEqual([store.buy(ann, 'set:far', 50000), store.owned(ann).length], [{ no: 'short' }, 4], 'half a set is never sold');

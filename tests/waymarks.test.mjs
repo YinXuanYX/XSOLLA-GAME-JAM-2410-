@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { Vector3 } from 'three';
 import { COURSES, COURSE_LIST } from '../src/world/courses.js';
 import { Level } from '../src/world/level.js';
+import { grownAt } from '../src/world/waymarks/index.js';
 import { readBakes } from '../tools/bakes.mjs';
 
 const baked = readBakes(), up = new Vector3(0, 1, 0);
@@ -19,6 +20,16 @@ for (const { id, name } of COURSE_LIST.filter((c) => c.id !== 2 && !c.endless)) 
     const stops = [0, ...arrows.map((a) => a.s), ...led, end].sort((a, b) => a - b), [from, to] = level.course.walled ?? [0, 0];
     const widest = Math.max(...stops.slice(1).map((s, i) => s - stops[i] - Math.max(0, Math.min(s, to) - Math.max(stops[i], from))));
     assert.ok(widest < (level.endless ? 1300 : 640), `${widest.toFixed(0)} m without a sign`);
+  });
+
+  test(`${name} only shows the signs of the stretch you are on`, () => {
+    for (let s = 0; s < long; s += 25) for (const a of arrows) {
+      const there = grownAt(level, a, s), ahead = a.s - s;
+      if (level.sight === Infinity) assert.equal(there, 1);
+      else if (ahead < -40 || ahead > level.sight || level.track.leaps.some((l) => l.s > s && l.s < a.s)) assert.equal(there, 0, `at ${s} the sign at ${a.s} points somewhere else`);
+      // From where a sign is made to be read, all of it is there.
+      else if (ahead >= 0 && ahead <= 150) assert.equal(there, 1, `at ${s} the sign at ${a.s} is not there yet`);
+    }
   });
 
   test(`every sign on ${name} can be read on the way in and points where the course goes`, () => {

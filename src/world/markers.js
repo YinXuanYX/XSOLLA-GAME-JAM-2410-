@@ -178,7 +178,7 @@ export class Motes {
     let any = false;
     this.level.motes.forEach((m, i) => {
       const ahead = m.s - run.s;
-      if (ahead < -40 || ahead > far) return this.shown[i] && (this.shown[i] = 0, aSize.setXY(i, 0, 0));
+      if (ahead < -40 || ahead > far || this.level.hidden(m.s, run.s)) return this.shown[i] && (this.shown[i] = 0, aSize.setXY(i, 0, 0));
       this.shown[i] = 1;
       any = true;
       if (run.taken[i]) this.fade[i] = Math.max(0, this.fade[i] - dt * 5);

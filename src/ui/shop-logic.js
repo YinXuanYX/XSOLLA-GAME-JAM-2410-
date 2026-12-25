@@ -1,14 +1,14 @@
 // What the shop shows and says, as plain functions, so node can test them. What there is and what it costs is in
 // src/net/shop.js, and the words cannot disagree with it, because every number comes from there.
 import { DEFAULT_BANNER, RARITIES } from '../net/banners.js';
-import { CRESTS, SCARVES, SKINS, TRAILS, cleanLook } from '../net/looks.js';
+import { CRESTS, SCARVES, SKINS, VAPOURS, cleanLook } from '../net/looks.js';
 import { FIELD } from '../net/ranked.js';
 import { BEST, COIN, DAILY, MEDAL_PAY, RACE, WELCOME, billFor, goodOf, racePay, rankedPay, setOf } from '../net/shop.js';
 import { amount } from './coin.js';
 import { MEDALS, medalName } from './format.js';
 
-export const TABS = [['featured', 'Featured'], ['banner', 'Banners'], ['skin', 'Skins'], ['crest', 'Crests'], ['scarf', 'Scarves'], ['trail', 'Trails']];
-const PLAIN = { skin: SKINS[0].id, crest: CRESTS[0].id, scarf: SCARVES[0].id, trail: TRAILS[0].id };
+export const TABS = [['featured', 'Featured'], ['banner', 'Banners'], ['skin', 'Skins'], ['crest', 'Crests'], ['scarf', 'Scarves'], ['vapour', 'Vapours']];
+const PLAIN = { skin: SKINS[0].id, crest: CRESTS[0].id, scarf: SCARVES[0].id, vapour: VAPOURS[0].id };
 const upper = (word) => word.charAt(0).toUpperCase() + word.slice(1);
 
 // What a key of the shop stands for: one thing, or a set of them. Null when there is no such thing.

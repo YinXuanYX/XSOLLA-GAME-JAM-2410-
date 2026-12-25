@@ -1,7 +1,7 @@
 // The shop as plain data and sums: what there is, what it costs today, and what flying pays. The server sells and pays by
 // this file and the game shows it, so a price is never taken from a request. docs/SHOP.md has the reasons behind the numbers.
 import { BANNERS, DEFAULT_BANNER } from './banners.js';
-import { CRESTS, SCARVES, SKINS, TRAILS, cleanLook } from './looks.js';
+import { CRESTS, SCARVES, SKINS, VAPOURS, cleanLook } from './looks.js';
 
 export const COIN = { one: 'Lumen', many: 'Lumens' };
 export const WELCOME = 600;    // what every account starts with
@@ -9,7 +9,7 @@ const DAY = 86400000;
 
 // ---- goods ----
 
-const SHELVES = { banner: BANNERS.map(({ shop, tagline, ...b }) => ({ ...b, line: tagline, price: shop.price })), skin: SKINS, crest: CRESTS, scarf: SCARVES, trail: TRAILS };
+const SHELVES = { banner: BANNERS.map(({ shop, tagline, ...b }) => ({ ...b, line: tagline, price: shop.price })), skin: SKINS, crest: CRESTS, scarf: SCARVES, vapour: VAPOURS };
 export const KINDS = Object.keys(SHELVES);
 // Whatever is for sale. A `key` names one thing in the whole shop, like 'skin:solaris'.
 export const GOODS = KINDS.flatMap((kind) => SHELVES[kind].filter((g) => g.price > 0).map((g) => ({ ...g, kind, key: `${kind}:${g.id}` })));
@@ -25,7 +25,7 @@ export const has = (owned, kind, id) => isFree(kind, id) || new Set(owned).has(`
 // A look with nothing in it that its wearer does not own. Such a part goes back to what they had on, or to what everybody starts with.
 export function dressed(look, owned = [], last = null) {
   const want = cleanLook(look), had = cleanLook(last), mine = new Set(owned);
-  const parts = ['skin', 'crest', 'scarf', 'trail'].map((kind) => [kind, [want, had].map((l) => l[kind]).find((id) => id && has(mine, kind, id))]);
+  const parts = ['skin', 'crest', 'scarf', 'vapour'].map((kind) => [kind, [want, had].map((l) => l[kind]).find((id) => id && has(mine, kind, id))]);
   return cleanLook({ ...want, ...Object.fromEntries(parts) });
 }
 
@@ -33,12 +33,12 @@ export function dressed(look, owned = [], last = null) {
 export const SET_OFF = 0.2;
 export const SETS = [
   { id: 'sugar', name: 'Sugar Parade', line: 'Everything the King would wear to breakfast.', keys: ['skin:sugar', 'scarf:chevrons', 'banner:frosting-kingdom'] },
-  { id: 'circuit', name: 'Night Circuit', line: 'For the hour when only the signs are awake.', keys: ['skin:cyberneon', 'crest:antlers', 'trail:neon', 'banner:neon-meridian'] },
-  { id: 'north', name: 'Northern Night', line: 'Cold air, clear sky, nobody else about.', keys: ['trail:aurora', 'scarf:starfield', 'banner:aurora-moonwake'] },
+  { id: 'circuit', name: 'Night Circuit', line: 'For the hour when only the signs are awake.', keys: ['skin:cyberneon', 'crest:antlers', 'vapour:neon', 'banner:neon-meridian'] },
+  { id: 'north', name: 'Northern Night', line: 'Cold air, clear sky, nobody else about.', keys: ['vapour:aurora', 'scarf:starfield', 'banner:aurora-moonwake'] },
   { id: 'deep', name: 'Drowned Court', line: 'What the divers never came back to tell.', keys: ['skin:abyssal', 'crest:starlight', 'banner:abyssal-crown'] },
-  { id: 'sun', name: 'Solar Court', line: 'It is always noon somewhere. Bring it along.', keys: ['skin:solaris', 'crest:valkyrie', 'trail:ember', 'banner:gilded-horizon'] },
+  { id: 'sun', name: 'Solar Court', line: 'It is always noon somewhere. Bring it along.', keys: ['skin:solaris', 'crest:valkyrie', 'vapour:ember', 'banner:gilded-horizon'] },
   { id: 'storm', name: 'Storm Throne', line: 'Nobody sits on it. You fly past it.', keys: ['skin:obsidian', 'crest:dragon', 'scarf:lightning', 'banner:stormcrown-sovereign'] },
-  { id: 'far', name: 'Far Sky', line: 'From further out than the maps go.', keys: ['skin:prismatic', 'scarf:prism', 'trail:stardust', 'banner:nebula-dreadnought'] },
+  { id: 'far', name: 'Far Sky', line: 'From further out than the maps go.', keys: ['skin:prismatic', 'scarf:prism', 'vapour:stardust', 'banner:nebula-dreadnought'] },
 ];
 export const setOf = (key) => SETS.find((s) => key === `set:${s.id}`) ?? null;
 

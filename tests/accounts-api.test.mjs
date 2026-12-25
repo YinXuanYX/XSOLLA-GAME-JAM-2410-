@@ -33,7 +33,7 @@ test('name, colour, look and settings are kept and come back on another device',
   const pc = site.browser(), phone = site.browser();
   await pc.signIn();
   await phone.signIn();
-  const look = { skin: 'gilded', crest: 'horns', scarf: 'dots', duo: false }, settings = { fov: 90, invertY: true, sensitivity: 1.4 };
+  const look = { skin: 'gilded', crest: 'horns', scarf: 'dots', duo: false, trail: 'aurora', tint: 'lagoon', reach: 'short' }, settings = { fov: 90, invertY: true, sensitivity: 1.4 };
   const kept = await pc.put({ name: 'Ann', color: 3, look, settings });
   assert.equal(kept.status, 200);
   assert.deepEqual(kept.json, { name: 'Ann', color: 3, look, settings });

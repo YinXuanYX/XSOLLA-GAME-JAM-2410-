@@ -5,7 +5,7 @@ Goal: something to fly for besides a time and a rank. You earn **Lumens** by fly
 ## What a player does
 
 1. **Shop** on the title screen, or key 5. Everybody can look around and try on whatever they like. Buying needs an account, because the Lumens have to belong to somebody.
-2. The shelves have today's offers, the sets, and then banners, skins, crests, scarves and trails. Beside them the courier wears whatever is looked at, and turns when dragged or with Q and E. A banner hangs next to them in full size, with the player's own look, name, level and rank.
+2. The shelves have today's offers, the sets, and then banners, skins, crests, scarves and vapours. Beside them the courier wears whatever is looked at, and turns when dragged or with Q and E. A banner hangs next to them in full size, with the player's own look, name, level and rank.
 3. **Buy** asks once more and says what will be left. Then the thing is theirs, the courier throws their arms up, and the same button puts it on.
 4. The purse at the top opens a page that says what flying brings in, and what went in and out lately.
 5. In the **Profile** the things from the shop are beside those that everybody has. What is theirs goes on from there, banners included. Anything else shows its price and leads to its place in the shop.
@@ -20,9 +20,9 @@ Twenty-six things in five kinds, 27,950 Lumens together.
 | Skins | The eight from before | Sugar Rush 600, Cyberneon 1,100, Abyssal 1,100, Obsidian 1,900, Solaris 2,200, Prismatic 2,400 |
 | Crests | The seven from before | Antlers 500, Dragon 900, Valkyrie 1,000, Starlight 1,800 |
 | Scarves | The six from before | Chevrons 250, Lightning 450, Starfield 850, Prism 950 |
-| Trails | Vapour | Embers 300, Neon 550, Aurora 900, Stardust 1,800 |
+| Vapours | Vapour | Embers 300, Neon 550, Aurora 900, Stardust 1,800 |
 
-A trail is what the wrists leave in the air at speed. One from the shop comes up sooner than vapour, and others see it too.
+A wrist vapour is what the wrists leave in the air at speed. One from the shop comes up sooner than vapour, and others see it too.
 
 | Rarity | Price | Ranked races for one |
 | --- | --- | --- |
@@ -130,7 +130,7 @@ store.ledger(id, n = 12)   // the last lines of the books
 
 ## Adding something
 
-1. A line in `SKINS`, `CRESTS`, `SCARVES` or `TRAILS` in `src/net/looks.js`, or in `BANNERS` in `src/net/banners.js`, with a new `id`, a name, a line about it, a rarity and a price. An id never changes its meaning, because it is saved and sent.
+1. A line in `SKINS`, `CRESTS`, `SCARVES` or `VAPOURS` in `src/net/looks.js`, or in `BANNERS` in `src/net/banners.js`, with a new `id`, a name, a line about it, a rarity and a price. An id never changes its meaning, because it is saved and sent.
 2. What it looks like in the air: `skins.js`, `crests.js`, `WEAVES` in `materials.js` or `AirTrails.js`, all in `src/actors/`. A weave and a trail are numbered by their place in the list.
 3. What it looks like as a picture: `face.js`, `cloth.js`, `trails.js` or `banner-art.js` in `src/ui/`.
 4. `npm test`. `tests/shop.test.mjs` and `tests/looks.test.mjs` fail for anything without a picture of its own, a body to wear or a price that goes with its rarity. The offers are drawn from the whole stock, so the test for them may ask for another `SEED`.

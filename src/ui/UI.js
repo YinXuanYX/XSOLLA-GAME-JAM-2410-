@@ -47,7 +47,7 @@ const MENU = [
   { act: 'courses', name: 'Play', line: 'Fly a course alone, beat your time and earn medals.' },
   { act: 'ranked', name: 'Ranked', line: 'One race for your rank, alone or three against three.' },
   { act: 'race-open', name: 'Custom lobby', line: 'Race friends online, up to eight people.' },
-  { act: 'profile', name: 'Profile', line: 'Your look, your best runs and your account.' },
+  { act: 'profile', name: 'Profile', line: 'Your look, your trail, your best runs and your account.' },
   { act: 'shop', name: 'Shop', line: 'Banners, skins and more, for the Lumens you earn by flying.' },
 ];
 const mainHtml = ({ act, name }, i) => `<button class="main" data-act="${act}" data-main="${i}">${keycap(String(i + 1))}<span class="main-name">${name}</span></button>`;

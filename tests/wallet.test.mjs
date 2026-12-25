@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { Wallet } from '../src/game/wallet.js';
 import { BANNERS, DEFAULT_BANNER } from '../src/net/banners.js';
-import { cleanLook, trailOf } from '../src/net/looks.js';
+import { cleanLook, vapourOf } from '../src/net/looks.js';
 import { FIELD } from '../src/net/ranked.js';
 import { BEST, DAILY, GOODS, MEDAL_PAY, RACE, SETS, WELCOME, billFor, dayEnds, dayOf, offersOn, rankedPay, racePay } from '../src/net/shop.js';
 import { EARNING, TABS, bookLine, choice, countdown, payParts, putOn, refusal, stand, takeOff, wareOf } from '../src/ui/shop-logic.js';
@@ -193,12 +193,12 @@ test('an account that is deleted takes its things along, and the look goes on wi
 const NOW = dayOf(Date.UTC(2026, 11, 25)), me = (more = {}) => ({ name: 'Ann', color: 1, look: cleanLook(), banner: DEFAULT_BANNER, owned: [], coins: WELCOME, day: NOW, state: 'in', ...more });
 
 test('every tab has something on it, and every key a thing or a set', () => {
-  assert.deepEqual(TABS.map(([id]) => id), ['featured', 'banner', 'skin', 'crest', 'scarf', 'trail']);
+  assert.deepEqual(TABS.map(([id]) => id), ['featured', 'banner', 'skin', 'crest', 'scarf', 'vapour']);
   for (const [kind] of TABS.slice(1)) assert.ok(GOODS.some((g) => g.kind === kind));
   for (const { key, kind, name } of GOODS) {
     const ware = wareOf(key);
     assert.deepEqual([ware.key, ware.kind, ware.name, ware.goods.length], [key, kind, name, 1]);
-    assert.match(ware.label, /^(Standard|Rare|Epic|Legendary) (banner|skin|crest|scarf|trail)$/);
+    assert.match(ware.label, /^(Standard|Rare|Epic|Legendary) (banner|skin|crest|scarf|vapour)$/);
   }
   for (const set of SETS) {
     const ware = wareOf(`set:${set.id}`);
@@ -228,7 +228,7 @@ test('a set counts what is missing, and takes nothing off that is not from it', 
   assert.deepEqual(part.missing, goods.slice(1).map((g) => g));
   assert.ok(part.price < stand(key, me()).price);
   const all = me({ owned: goods.map((g) => g.key), look: cleanLook({ scarf: 'dots', duo: false }) }), worn = putOn(key, all);
-  assert.deepEqual([worn.look.skin, worn.look.crest, trailOf(worn.look), worn.look.scarf, worn.look.duo, worn.banner], ['solaris', 'valkyrie', 'ember', 'dots', false, 'gilded-horizon']);
+  assert.deepEqual([worn.look.skin, worn.look.crest, vapourOf(worn.look), worn.look.scarf, worn.look.duo, worn.banner], ['solaris', 'valkyrie', 'ember', 'dots', false, 'gilded-horizon']);
   assert.equal(stand(key, { ...all, ...worn }).state, 'on');
   assert.equal(stand(key, { ...all, ...worn, banner: DEFAULT_BANNER }).state, 'mine', 'with one part missing it can be put on again');
   assert.equal(takeOff(key, { ...all, ...worn }).look.scarf, 'dots');

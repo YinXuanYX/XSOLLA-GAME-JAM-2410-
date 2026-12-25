@@ -220,6 +220,35 @@ test('signing in to an account that is set up brings its name and settings, and 
   assert.equal(server.of('ana').settings.fov, 90);
 });
 
+test('what an update adds to the look is nobody’s choice yet', async () => {
+  const { server, browser } = world(), pc = browser(), phone = browser({ mouse: false }), a = pc.open();
+  a.profile.change({ look: { skin: 'frost' } });
+  await pc.google('ana');
+  a.close();
+  const b = phone.open();
+  await phone.google('ana');
+  b.close();
+  // Both browsers were last here before trails came, and so was the server.
+  const old = ({ trail, tint, reach, ...look }) => look;
+  for (const { storage: { kept } } of [pc, phone]) {
+    const racer = JSON.parse(kept.get('soar.racer'));
+    racer.look = old(racer.look);
+    racer.heard.look = old(racer.heard.look);
+    kept.set('soar.racer', JSON.stringify(racer));
+  }
+  server.of('ana').look = old(server.of('ana').look);
+  const first = pc.open(), sent = server.log.length;
+  await rest();
+  assert.deepEqual(server.log.slice(sent), ['GET /api/me'], 'opening the page is no news');
+  first.profile.change({ look: { ...first.profile.look, trail: 'comet' } });
+  await first.account.sync();
+  assert.equal(server.of('ana').look.trail, 'comet');
+  const second = phone.open();
+  await rest();
+  assert.deepEqual([second.profile.look.trail, second.profile.look.skin], ['comet', 'frost'], 'the trail picked on the other device comes over');
+  assert.equal(server.of('ana').look.trail, 'comet', 'and is not overruled');
+});
+
 test('two people on one computer never see each other’s times or names', async () => {
   const { server, browser, clock } = world(), shared = browser(), tab = shared.open();
   await rest();

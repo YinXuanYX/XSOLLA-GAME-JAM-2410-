@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Avatar } from '../actors/Avatar.js';
+import { strength } from '../actors/Trails.js';
 import { courierGeometry } from '../actors/courier.js';
 import { RopeSet } from '../game/effects.js';
 import { cleanLook } from '../net/looks.js';
@@ -17,15 +18,15 @@ const DETAIL = [[120, 0.055], [30, 0.021]];
 const HOLD = [[45, 0.05], [15, 0.025]], UNSEEN = 0.1;
 const SIDES = ['left', 'right'];
 const HIDDEN = new THREE.MeshBasicMaterial({ visible: false });
-const _v = new THREE.Vector3(), _m = new THREE.Vector3();
+const _v = new THREE.Vector3(), _m = new THREE.Vector3(), _side = new THREE.Vector3();
 
 export const colorOf = (player) => new THREE.Color(COLORS[player?.color]?.hex ?? COLORS[0].hex);
 
 // Everybody else in the race: where they are, what they look like, and their name plates.
 export class Rivals {
-  // `wakes` and `effects` are shared with the local racer.
-  constructor({ scene, fx, wakes, effects }) {
-    Object.assign(this, { scene, fx, wakes, effects });
+  // `trails` and `effects` are shared with the local racer.
+  constructor({ scene, fx, trails, effects }) {
+    Object.assign(this, { scene, fx, trails, effects });
     this.bodies = [];
     this.list = [];
     this.byId = new Map();
@@ -38,7 +39,7 @@ export class Rivals {
 
   #body(i) {
     if (this.bodies[i]) return this.bodies[i];
-    const avatar = new Avatar({ rival: true }), ropes = { left: this.lines.ropes[i * 2], right: this.lines.ropes[i * 2 + 1] };
+    const avatar = new Avatar({ rival: true, trail: this.trails.tracks[i + 1] }), ropes = { left: this.lines.ropes[i * 2], right: this.lines.ropes[i * 2 + 1] };
     avatar.body.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     const body = this.bodies[i] = { avatar, ropes, hooks: { left: { active: false, anchor: new THREE.Vector3() }, right: { active: false, anchor: new THREE.Vector3() } } };
     if (this.quality) this.#quality(body);
@@ -54,8 +55,7 @@ export class Rivals {
       body.avatar.wear(cleanLook(player.look), player.color);
       body.avatar.setTeam(color);
       body.avatar.bodyMaterial.userData.uniforms.uAura.value = 1;
-      if (body.avatar.trails) this.fx.add(body.avatar.trails.mesh);
-      this.wakes.reset(rival.track, color);
+      if (body.avatar.vapour) this.fx.add(body.avatar.vapour.mesh);
       body.avatar.setVisible(false);
       this.list.push(rival);
       this.byId.set(rival.id, rival);
@@ -64,10 +64,10 @@ export class Rivals {
   }
 
   clear() {
-    for (const { body, track } of this.list) {
-      this.#leave(body.avatar);
-      body.avatar.trails?.mesh.removeFromParent();
-      this.wakes.reset(track);
+    for (const { body: { avatar } } of this.list) {
+      this.#leave(avatar);
+      avatar.vapour?.mesh.removeFromParent();
+      avatar.trail.cut();
     }
     this.lines.reset();
     this.shapes.clear();
@@ -168,9 +168,8 @@ export class Rivals {
       if (near && !r.near) { avatar.reset(p, r.now.yaw); r.skip = 1; }
       r.near = near;
       avatar.setVisible(near, near && far < LINES);
-      this.wakes.feed(r.track, dt, r.shown ? _v.copy(p).setY(p.y + 0.1) : null, v.length());
       r.seen = r.shown;
-      if (!near) { for (const side of SIDES) { ropes[side].state = 'idle'; ropes[side].shown = false; } return; }
+      if (!near) { this.#trail(r, dt); for (const side of SIDES) { ropes[side].state = 'idle'; ropes[side].shown = false; } return; }
       if (!crowd) {
         const shape = courierGeometry(avatar.look.crest, DETAIL.find(([beyond]) => far > beyond)?.[1]);
         if (avatar.body.geometry !== shape) avatar.body.geometry = shape;
@@ -185,12 +184,20 @@ export class Rivals {
         r.skip = 0;
         r.spin = false;
       } else avatar.slide(p);
+      this.#trail(r, dt);
       if (seen) crowd?.show(i, p, far);
       for (const side of SIDES) ropes[side].update(dt, avatar.getMuzzle(side, _m), hooks[side]);
       if (r.flags & FLAG.jam && Math.random() < dt * 30) this.effects.spray(p, WHITE, { count: 2, speed: 9, size: 0.12, life: 0.3, gravity: 0, carry: v });
     });
     crowd?.flush();
     this.lines.flush();
+  }
+
+  // It goes on from the boots. Too far off for a body, it starts where the racer is.
+  #trail({ body: { avatar }, shown, near, position, velocity: v, now: { flow }, flags, over }, dt) {
+    if (!shown) return avatar.trail.feed(dt, null);
+    if (near) avatar.tread(_v, _side); else { _v.copy(position); _side.set(-v.z, 0, v.x).normalize(); }
+    avatar.trail.feed(dt, _v, _side, v, strength(v.length(), flow, flags & FLAG.gale ? 1 : 0), over > 0.5 ? -1 : 1);
   }
 
   // Name plate positions in CSS pixels.

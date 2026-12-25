@@ -1,4 +1,4 @@
-import { trailOf } from '../net/looks.js';
+import { vapourOf } from '../net/looks.js';
 
 // The two lines that somebody's wrists leave in the air, as a swatch like the scarves in cloth.js. The colours follow STYLES in
 // actors/AirTrails.js. No ids inside, because many of these share a page.
@@ -17,4 +17,4 @@ const LINES = {
 };
 
 /** The trail of a look as a swatch. */
-export const trail = ({ look = null } = {}) => `<svg class="cloth" viewBox="0 0 40 40" preserveAspectRatio="none" aria-hidden="true"><path fill="#1d2a66" d="M0 0h40v40H0z"/><path fill="#33418f" d="M0 40V22Q18 22 40 4V40z"/>${LINES[trailOf(look)]()}</svg>`;
+export const trail = ({ look = null } = {}) => `<svg class="cloth" viewBox="0 0 40 40" preserveAspectRatio="none" aria-hidden="true"><path fill="#1d2a66" d="M0 0h40v40H0z"/><path fill="#33418f" d="M0 40V22Q18 22 40 4V40z"/>${LINES[vapourOf(look)]()}</svg>`;

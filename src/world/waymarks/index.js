@@ -20,6 +20,14 @@ for (const { biome, arrow, stand } of Object.values(SETS)) {
   registerPrefab(`way_${biome}_stand`, () => ({ ...stand(), coarse: 0.8, lod: 120 }));
 }
 
+// How much of a sign there is to see for somebody at `s`, 0 to 1. Signs are for the stretch you are on. Where a course
+// crosses over itself you would else see those of the other stretches too, and they point somewhere else.
+const BEHIND = 40, GROW = 60;   // metres past a sign until it is gone, and over which one far ahead grows to its full size
+export function grownAt(level, sign, s) {
+  if (level.sight === Infinity) return 1;
+  return sign.s < s - BEHIND || level.hidden(sign.s, s) ? 0 : Math.min(1, Math.max(0, (s + level.sight - sign.s) / GROW));
+}
+
 // The arrow turns to point the way, what holds it stays upright.
 export function raiseWaymarks(level) {
   return (spots[level.course.id] ?? []).flatMap((spot) => {

@@ -26,7 +26,7 @@ A clock the size of a mountain stands above the clouds. One race is one day. You
 
 | Rule | How it works | Where it lives |
 | --- | --- | --- |
-| Swing | Either hook takes hold of a planet and the rope whirls you round it. A release near the way out is clean and gives 8 m/s. In the last 11 m before the rope snaps it is perfect: 26 m/s, held for two seconds, and a Burst. Hold on longer and it snaps, which costs Flow | `Run.#swing`, `Run.strain`, `Run.#fling` |
+| Swing | Either hook takes hold of a planet, by the red and blue lantern in front of it, and the rope whirls you round it. A release near the way out is clean and gives 8 m/s. In the last 11 m before the rope snaps it is perfect: 26 m/s, held for two seconds, and a Burst. Hold on longer and it snaps, which costs Flow | `Run.#swing`, `Run.strain`, `Run.#fling` |
 | Turnover | Between two rings gravity points up. The picture and the courier roll over, so the mouse still means what it says | `flight.up`, `ChaseCamera.over` |
 | Dial | The line stops in one place and goes on in another. You keep your speed, so a fall becomes a launch | `Track.leaps`, `Run.#leap` |
 | Second dial | Hangs 81 m off the line and takes you past the Earth. It saves an expert about 1.4 s | `level.dials`, `Run.#shortcut` |
@@ -35,6 +35,16 @@ A clock the size of a mountain stands above the clouds. One race is one day. You
 | Midnight | From 80.6 s the bell strikes every 2.8 s. Each stroke rolls down the last straight and carries you if it catches you | `waves` with `toll` |
 
 A course says all of this as data, see `course.js`. The flight constants did not change. Bots fly maps 1 to 11 exactly as they did before, checked to the last digit at four skill levels.
+
+## How people find the way
+
+The map crosses over itself, so from almost anywhere you see places you only get to half a minute later. Whatever shows the way has to belong to the stretch you are on.
+
+- **Band of light.** Chevrons run ahead of you along the way for 240 m, round every planet, up the shaft, out through the wall and back in. `course.ribbon` says where and in which colours, `src/world/ribbon.js` draws it. Any course can have one.
+- **Lanterns on the planets.** A swing has a lantern of both colours, for either hand, that stays on your side of the planet (`LAMP` in `body.js`). A simulated newcomer who only goes by what is on the screen never got past the second planet without them. With them everyone gets home.
+- **Signs, rings and lanterns** only show for the next 420 m (`sight`). A sign that does not show is not solid either.
+- **Nothing beyond the hourglass** shows until you are through its dial, and the arrow over your head points at the dial, not through it (`Level.hidden`).
+- **The tips** come in online races as well, until you have flown the map home alone or in two races.
 
 ## What makes it easier on people
 
