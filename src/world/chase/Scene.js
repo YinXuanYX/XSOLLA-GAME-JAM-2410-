@@ -26,7 +26,8 @@ const gloom = (m) => ({ ...m, sunPower: m.sunPower * 0.42, hemiPower: m.hemiPowe
 const outside = (mood, { cos, sin, shift }) => { const [x, y, z] = mood.sunDir; return { ...mood, sunDir: v3(x * cos + z * sin, y, z * cos - x * sin), cloudLift: mood.cloudLift + shift[1], fogBase: mood.fogBase + shift[1] }; };
 const moodOf = (stretch, s = (stretch.a + stretch.b) / 2) => outside(complete(moodAt(stretch.map, s)), stretch);
 
-// A phone builds one shader after the other and stands still meanwhile, so it does that before you start.
+// A phone builds one shader after the other and stands still meanwhile. It does that for the first two places before you
+// start, and for the others in the squalls, which carry you whatever you do.
 const PHONE = globalThis.matchMedia?.('(hover: none) and (pointer: coarse)').matches;
 
 // Where things go onto the graphics card before anybody sees them: a scene as light as any other, in a picture of a few dots.
@@ -209,19 +210,19 @@ export class ChaseScene {
   // One place, from nothing until it can be shown. Yields a promise when it has to wait, and FRAME when a frame has had
   // enough.
   *#build(i) {
-    const place = new Place(this.level, i), { dock, renderer, lite, q } = this, { map } = place.stretch;
+    const place = new Place(this.level, i), { dock, renderer, lite, q } = this, { map } = place.stretch, covered = this.leg < 0;
     this.places.set(i, place);
     // Shaders are built while the worker is busy.
     const storm = dock.keep(...stormOf(q)), brushes = dock.keep(...brushesOf(map, q));
-    if (PHONE) for (const id of this.level.book.maps) dock.keep(...brushesOf(id, q));
     yield ahead(map, q, true);
+    if (PHONE && covered) dock.keep(...brushesOf(this.level.stretches[i + 1].map, q));
     yield* place.raise(this.q);
     yield FRAME;
     place.doing = 'mirror';
     this.#mirror(place, place.stretch.a);
     const env = place.env?.texture ?? null;
     yield FRAME;
-    yield Promise.all([storm, brushes, PHONE ? dock.last : null]);
+    yield Promise.all([storm, brushes, PHONE && covered ? dock.last : null]);
     if (lite && !lite.maps) for (const step of lite.paint(renderer)) { if (step) yield dock.brushes(step); yield FRAME; }
     // It paints its skies and the like in its own weather, not in that of where you are now.
     place.doing = 'paint';
@@ -308,7 +309,7 @@ export class ChaseScene {
   }
 
   update(dt, time, run, camera, pipeline) {
-    const { level, places, storm, eye, sun, hemi, atmosphere } = this, { s } = run, leg = level.legAt(s), { stretches } = level;
+    const { level, places, dock, storm, eye, sun, hemi, atmosphere } = this, { s } = run, leg = level.legAt(s), { stretches } = level;
     if (leg !== this.leg) this.#enter(leg);
     const { here } = this, { from, to } = stretches[leg], deep = Math.abs(level.squallAt(s)), { back } = here;
     // The next place, and the one after it while you still have plenty of time. The first one stays for whoever starts over.
@@ -317,6 +318,7 @@ export class ChaseScene {
       const next = [leg + 1, leg + 2].find((i) => i < stretches.length && !places.has(i));
       if (next) this.job = this.#build(next);
     }
+    if (PHONE && deep > 0.15) dock.keep(...brushesOf(stretches[level.squallAt(s) < 0 ? leg + 2 : leg + 1].map, this.q));
     // One thing a frame, more only where frames are long by nature: as much as a slow frame allows would make the next one
     // slower still. More too when time runs short, and nothing in a squall while all is well.
     this.usual = Math.min(dt, this.usual * 1.001);

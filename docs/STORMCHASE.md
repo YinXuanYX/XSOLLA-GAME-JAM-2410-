@@ -63,7 +63,7 @@ A place is built while you fly the one before it, so nothing on the page may tak
 
 - **Shapes and pictures** that take long go through `made(name, build)`. A worker runs through a whole map once (`rehearse` in `Place.js`) and sends over what that made. Pictures that a material only asks for when it is first drawn have to be asked for there as well, because the worker never draws.
 - **One worker makes one map**, then a fresh one takes over. What it has sent is gone on its side, and the game's code in it would still count on that. `tests/ahead.test.mjs` makes several maps in a row, some of them twice.
-- **Shaders** that paint something once are listed in `BRUSHES` in `sights.js`. They are built while the worker is busy, and kept. A phone stands still for each, so it builds all of them before the first start.
+- **Shaders** that paint something once are listed in `BRUSHES` in `sights.js`. They are built while the worker is busy, and kept. A phone stands still for each. It builds those of the first two places before you start and the others in the squalls, which carry you anyway.
 - **The first place stays**, for whoever starts over.
 - **A sign** belongs to the stretch it stands on. The others are neither drawn nor solid, or they would point somewhere else.
 
