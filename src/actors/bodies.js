@@ -21,6 +21,9 @@ const recent = [];     // their names, the one used last at the end
 // brings the shader for both, so that another crest does not take another shader.
 const kindsOf = ({ attributes: { aFab: { array } } }) => { const kinds = new Set([FABS.plain.id, FABS.cloth.id, FABS.metal.id]); for (let i = 2; i < array.length; i += 4) kinds.add(Math.floor(array[i] + 0.001)); return [...kinds].sort((a, b) => a - b); };
 
+// How tall somebody is in it, from the soles to the tip of the crest.
+const topOf = ({ attributes: { position: { array } } }) => { let top = 0; for (let i = 1; i < array.length; i += 3) top = Math.max(top, array[i]); return top; };
+
 // An outfit without a crest. It is kept for a while, because the next look often only has another crest on it.
 function body(outfit) {
   if (bare.has(outfit)) return bare.get(outfit);
@@ -29,7 +32,7 @@ function body(outfit) {
   MODELS[outfit].build(b);
   const geometry = b.build(), solid = fill(emptySolid(), geometry, b.groups);
   bakeOcclusion(geometry, b.groups, solid);
-  geometry.userData.kinds = kindsOf(geometry);
+  Object.assign(geometry.userData, { kinds: kindsOf(geometry), top: topOf(geometry) });
   const made = { geometry, solid, groups: b.groups };
   bare.set(outfit, made);
   return made;
@@ -63,7 +66,7 @@ function crown(outfit, id) {
   }
   g.setIndex([...from.index.array, ...top.index.array.map((i) => i + count)]);
   g.boundingSphere = from.boundingSphere.clone();
-  g.userData.kinds = kindsOf(g);
+  Object.assign(g.userData, { kinds: kindsOf(g), top: topOf(g) });
   g.userData.coats = Uint32Array.from([...from.userData.coats, ...top.userData.coats.map((i) => i + count)]);
   top.computeBoundingBox();
   bakeOcclusion(g, [...groups, ...b.groups], fill(solid.slice(), top, b.groups), top.boundingBox);

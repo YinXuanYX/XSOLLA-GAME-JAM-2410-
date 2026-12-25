@@ -272,6 +272,7 @@ export class Avatar {
     if (!this.dressed) return;
     const shape = bodyOf(this.look, this.near ? 0 : this.cell);
     this.bodyMaterial.userData.suit?.(shape.userData.kinds);
+    this.tall = shape.userData.top ?? this.tall;
     for (const part of this.object3D.children) part.geometry = shape;
   }
 

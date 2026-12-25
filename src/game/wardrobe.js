@@ -7,7 +7,7 @@ export const HOME = new Vector3(0, 0, 0);
 export const BESIDE = 0.45;           // the camera stands this far to the side of what it looks at
 export const NEAR = 4.6, FAR = 6.2;   // metres to the courier, and to one who gets little of the picture
 export const EYE = 0.55;
-const TALL = 1.9;                     // metres of courier, from the soles to the tip of a crest
+const TALL = 1.82, AIR = 0.08;        // metres of a plain courier from the soles to the tip of the crest, and what stays free above
 const LENS = Math.tan(MathUtils.degToRad(19));
 const LINGER = 2.6;                   // seconds at the back before the camera comes round again
 const TURN = 0.011;                   // radians for each pixel dragged
@@ -29,6 +29,7 @@ export class Wardrobe {
   #flying = false;
   #lift = 0;                // 0 on the stage, 1 in the air
   #weave = 0;
+  #tall = 0;                // what the picture is cut to
   #travel = new Vector3();  // how far the courier would have come
   #sky = { from: null, to: null, now: null, at: 1 };
 
@@ -44,6 +45,7 @@ export class Wardrobe {
     this.#turned = this.#burst = this.#linger = this.#swing.at = this.#swing.speed = this.#lift = this.#weave = 0;
     this.#travel.set(0, 0, 0);
     this.#sky.now = null;
+    this.#tall = this.avatar.tall ?? TALL;
     this.trail.cut();
     avatar.closeUp(true);
     this.#lamps(1);
@@ -108,6 +110,8 @@ export class Wardrobe {
       swing.speed += (20 * (goal - swing.at) - 9 * swing.speed) * dt;
       swing.at += swing.speed * dt;
     }
+    // Some wear horns or a halo.
+    this.#tall += ((this.avatar.tall ?? TALL) - this.#tall) * (this.calm.matches ? 1 : damp(6, dt));
     this.#dress(dt);
     this.#frame();
   }
@@ -148,11 +152,11 @@ export class Wardrobe {
   // Puts the courier in the middle of the room, as big as it allows, by looking past them. In the air they give way to their trail.
   #frame() {
     const { camera, drawn } = this, box = this.box(), wide = innerWidth, high = innerHeight, lift = this.#lift;
-    const share = clamp(Math.min(box.height * 0.9, box.width * 2.1) / high, 0.12, 0.62) * (1 - 0.3 * lift), half = TALL / share / 2;
+    const share = clamp(Math.min(box.height * 0.9, box.width * 2.1) / high, 0.12, 0.62) * (1 - 0.3 * lift), half = (this.#tall + AIR) / share / 2;
     const far = clamp(half / LENS, NEAR, FAR), at = BESIDE + 0.2 * lift + this.#swing.at;
     camera.position.set(drawn.x - Math.sin(at) * far, drawn.y + EYE, drawn.z - Math.cos(at) * far);
     _right.set(-Math.cos(at), 0, Math.sin(at));
-    _aim.copy(drawn).addScaledVector(UP, HOVER * lift)
+    _aim.copy(drawn).addScaledVector(UP, HOVER * lift + (this.#tall - TALL) / 2)
       .addScaledVector(_right, -((box.left + box.width * (0.5 - 0.2 * lift)) / wide * 2 - 1) * half * (wide / high))
       .addScaledVector(UP, -(1 - (box.top + box.height / 2) / high * 2) * half);
     camera.up.copy(UP);
