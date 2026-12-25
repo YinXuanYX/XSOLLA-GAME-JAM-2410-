@@ -68,7 +68,7 @@ The page sends `soar-player: <id>` with everything but `GET /api/me`: the player
 - `player` is `{ id, name, color, look, settings, purse, runs }`. `name`, `color`, `look` and `settings` are null until the page has sent them once. The server cleans all four, so the page takes over what comes back. A name with nothing left after that is `bad`. A part of the look that they have not bought is not kept either: it stays what it was.
 - `purse` is `{ coins, owned, banner, daily, now }`, and `pay` what the run has brought. Both are described in [SHOP.md](SHOP.md#the-api).
 - `runs` has one entry for each course slot (`slotOf` in `save.js`): `{ best, splits, ghost, place, of }`. In Endless `ghost` is null. Slots of routes that were redrawn since can be among them.
-- `course` is a course id, `value` is seconds, or metres in Endless, and `ghost` is what `Recorder` made. Endless needs its ghost too, or nobody could check it.
+- `course` is a course id, `value` is seconds, or metres in Endless, and `ghost` is what `Recorder` made. Endless needs its ghost too, or nobody could check it. It can last for hours, so there the ghost is text (`packed` in `save.js`), and its `splits` are checked and not kept.
 - `better` says whether this run replaced the one on file. `best`, `place` and `of` are about the run on file afterwards.
 - `rows` are the first 100: `{ place, id, name, color, look, value, at }`, `at` in milliseconds. `me` is `{ place, value }` or null. `of` counts everyone on the board.
 - The answers under `/api/ranked/` are described in [RANKED.md](RANKED.md#module-contract). `solo` and `team` are the two ratings, `flights` the last 20 ranked races, `banners` all that the player owns. Only those who have flown their placements are on a ranked leaderboard.

@@ -1,4 +1,5 @@
-import { BufferGeometry, Sphere, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Sphere, Vector3 } from 'three';
+import { M } from './kit.js';
 
 // The most triangles in a part, unless told otherwise, and how long an edge makes a triangle one of the walls.
 const MOST = 14000, WIDE = 40;
@@ -35,3 +36,15 @@ export function cut(room, most = MOST) {
   room.index.array = index;
   return parts;
 }
+
+// The same parts with corners of their own, so that each goes to the graphics card by itself. What Low never draws is left
+// out of its. `userData.art` says that there are pictures on it.
+export const apart = (parts, light) => parts.map((g) => {
+  const { start, main, all } = g.userData, from = g.index.array.subarray(start, start + (light ? main : all)), seat = new Int32Array(g.attributes.position.count).fill(-1), corners = [], out = new BufferGeometry();
+  const index = Uint32Array.from(from, (c) => { if (seat[c] < 0) { seat[c] = corners.length; corners.push(c); } return seat[c]; });
+  for (const [name, { array, itemSize, normalized }] of Object.entries(g.attributes)) { const own = new array.constructor(corners.length * itemSize); corners.forEach((c, i) => { for (let k = 0; k < itemSize; k++) own[i * itemSize + k] = array[c * itemSize + k]; }); out.setAttribute(name, new BufferAttribute(own, itemSize, normalized)); }
+  out.setIndex(new BufferAttribute(corners.length > 65535 ? index : Uint16Array.from(index), 1)); out.boundingSphere = g.boundingSphere.clone();
+  const { array } = out.attributes.aMat; let art = false; for (let i = 0; i < array.length; i += 4) if (array[i] === M.ART) { art = true; break; }
+  out.userData = { art };
+  return out;
+}).filter((g) => g.index.count);

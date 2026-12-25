@@ -81,7 +81,8 @@ function raise(value, seen) {
 }
 
 // Packs things for `postMessage(things, buffers)`: the ones in `only`, or all but the ones in `skip`. The buffers go along,
-// so what was sent is forgotten here. `stuck` hears of what cannot travel.
+// so what was sent is forgotten here. Those in `only` can also be sent without their buffers, as copies, so they stay.
+// `stuck` hears of what cannot travel.
 export function packed({ only = null, skip = [], stuck = () => {} } = {}) {
   const seen = new Map(), buffers = new Set(), kept = new Set(), held = new Set(), things = [];
   for (const name of [...store.keys()]) {
@@ -97,7 +98,7 @@ export function packed({ only = null, skip = [], stuck = () => {} } = {}) {
       for (const key of seen.keys()) if (i++ >= before) seen.delete(key);
     }
   }
-  if (only) return { things, buffers: [] };   // copies, both sides keep them
+  if (only) return { things, buffers: [...buffers] };
   for (const [name] of things) store.delete(name);
   return { things, buffers: [...buffers].filter((b) => b instanceof ArrayBuffer && !kept.has(b)) };
 }
@@ -108,6 +109,11 @@ export function receive(things) {
 }
 
 export const names = () => [...store.keys()];
+
+// Some pictures are only made when something is first drawn with them. A worker never draws, so it asks for those of a mesh.
+export function ask({ material }) {
+  for (const m of [material].flat()) for (const u of Object.values({ ...m?.uniforms, ...m?.userData.own })) void u?.value;
+}
 
 // Lets go of everything whose name passes.
 export const forget = (test) => { for (const name of [...store.keys()]) if (test(name)) store.delete(name); };

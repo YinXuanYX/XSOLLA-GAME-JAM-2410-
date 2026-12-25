@@ -1,7 +1,6 @@
 import * as THREE from 'three';
+import { made } from '../../../core/made.js';
 import { clamp, noise3, rng, smoothstep } from '../../../core/noise.js';
-
-let windows, glyphs;
 
 const finish = (data, w, h) => {
   const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
@@ -16,8 +15,7 @@ const finish = (data, w, h) => {
 
 // One texel per window, so mipmaps give a far tower its true average glow.
 // R how lit a home is, G how lit an office is, B colour of its light, A a free random number.
-export function windowTexture() {
-  if (windows) return windows;
+export const windowTexture = () => made('city windows', () => {
   const n = 256, r = rng(77), data = new Uint8Array(n * n * 4);
   const floors = Array.from({ length: n }, () => (r() < 0.07 ? 0.9 : r() < 0.35 ? 0.04 : 0.27));
   for (let y = 0; y < n; y++) {
@@ -32,13 +30,12 @@ export function windowTexture() {
       data[i + 3] = 255 * r();
     }
   }
-  return (windows = finish(data, n, n));
-}
+  return finish(data, n, n);
+});
 
 // 64 invented letters built from strokes on a small grid. R is distance to the stroke (0.5 is the edge
 // of a tube), G the same for a heavy printed version.
-export function glyphTexture() {
-  if (glyphs) return glyphs;
+export const glyphTexture = () => made('city letters', () => {
   const cell = 64, size = cell * 8, data = new Uint8Array(size * size * 4), r = rng(4021);
   const near = (px, py, [ax, ay, bx, by]) => {
     const dx = bx - ax, dy = by - ay, t = clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1);
@@ -63,6 +60,5 @@ export function glyphTexture() {
       data[i + 2] = data[i + 3] = 255;
     }
   }
-  glyphs = finish(data, size, size);
-  return glyphs;
-}
+  return finish(data, size, size);
+});

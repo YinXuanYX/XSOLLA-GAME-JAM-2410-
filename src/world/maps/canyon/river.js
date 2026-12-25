@@ -229,7 +229,7 @@ void main() {
 
 export class River {
   // The one that phones paint it with, for whoever wants that ready ahead.
-  static brush(shared = ATMOS) { return new THREE.ShaderMaterial({ uniforms: { ...shared, tTile: { value: smallTile() } }, vertexShader: LOW_VERT, fragmentShader: LOW_FRAG }); }
+  static brush(shared, tile = null) { return new THREE.ShaderMaterial({ uniforms: { ...shared, tTile: { value: tile } }, vertexShader: LOW_VERT, fragmentShader: LOW_FRAG }); }
 
   constructor(level) {
     this.plans = level.waves;
@@ -248,7 +248,7 @@ export class River {
         ...this.shared, tWaves: { value: waves }, tLight: { value: light }, tDetail: { value: detailTexture() }, tSky: { value: null }, tScene: { value: null }, tLinear: { value: null }, tShadow: { value: null },
         uScreen: { value: new THREE.Vector2(1, 1) }, uViewProj: { value: new THREE.Matrix4() }, uRayMat: { value: new THREE.Matrix4() }, uShadowMat: { value: new THREE.Matrix4() }, uMarch: { value: 16 }, uShadowOn: { value: 0 },
       };
-      this.mesh = new THREE.Mesh(ribbon(q.light ? 6 : 3, q.light ? 10 : 44), q.light ? River.brush(this.shared) : new THREE.ShaderMaterial({ uniforms, transparent: true, vertexShader: VERT, fragmentShader: FRAG }));
+      this.mesh = new THREE.Mesh(ribbon(q.light ? 6 : 3, q.light ? 10 : 44), q.light ? River.brush(this.shared, smallTile()) : new THREE.ShaderMaterial({ uniforms, transparent: true, vertexShader: VERT, fragmentShader: FRAG }));
       this.mesh.frustumCulled = false;
       this.mesh.renderOrder = -20;
       this.root.add(this.mesh);

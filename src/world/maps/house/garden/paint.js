@@ -63,15 +63,21 @@ const quad = new THREE.PlaneGeometry(2, 2), VERT = 'varying vec2 vUv; void main(
 let easel = null;
 const painters = () => (easel ??= new THREE.Scene().add(...NAMES.map((name) => new THREE.Mesh(quad, new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: `${NOISE}\nvoid main() { ${PAINT[name]} }`, depthTest: false, depthWrite: false })))));
 
-export function drawSkins(renderer, side) {
-  const stack = new THREE.WebGLArrayRenderTarget(side, side, NAMES.length, { depthBuffer: false }), { texture } = stack, was = renderer.getRenderTarget(), gl = renderer.getContext(), quads = painters().children;
-  Object.assign(texture, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: false, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) });
-  NAMES.forEach((_, i) => { quads.forEach((q, k) => { q.visible = k === i; }); renderer.setRenderTarget(stack, i); renderer.render(easel, flat); });
-  for (const q of quads) q.visible = true;
-  renderer.setRenderTarget(was);
-  renderer.state.activeTexture(gl.TEXTURE0); renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, renderer.properties.get(texture).__webglTexture); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); renderer.state.unbindTexture();
+export function skinsOf(renderer, side) {
+  const stack = new THREE.WebGLArrayRenderTarget(side, side, NAMES.length, { depthBuffer: false });
+  Object.assign(stack.texture, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: false, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) });
   return stack;
 }
+// One of them a step, for whoever cannot wait.
+export function* strokes(renderer, stack) {
+  const { texture } = stack, gl = renderer.getContext(), quads = painters().children;
+  for (let i = 0; i < NAMES.length; i++) {
+    const was = renderer.getRenderTarget(); quads.forEach((q, k) => { q.visible = k === i; }); renderer.setRenderTarget(stack, i); renderer.render(easel, flat); for (const q of quads) q.visible = true;
+    renderer.setRenderTarget(was); yield;
+  }
+  renderer.state.activeTexture(gl.TEXTURE0); renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, renderer.properties.get(texture).__webglTexture); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); renderer.state.unbindTexture();
+}
+export const brushes = () => [...painters().children.map((q) => q.material), LEAVES];
 
 // ---- leaves ----
 

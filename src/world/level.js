@@ -43,8 +43,8 @@ export class Level {
     if (baked) this.#index(baked.line);
     this.#gates();
     this.#lanterns();
-    if (props) for (const p of this.course.props) this.#prop(p);
-    this.signs = props ? raiseSigns(this) : [];
+    this.signs = [];
+    if (props) for (const piece of this.furnishing()) void piece;
     // Kept apart from the placements, because maps with their own renderer read those.
     this.waymarks = waymarks ? raiseWaymarks(this) : [];
     if (baked) this.#sowMotes();
@@ -57,6 +57,13 @@ export class Level {
     this.skim = this.course.skim ?? null;
     this.waves = this.course.waves ?? [];
     this.slaps = this.course.slaps ?? [];
+  }
+
+  // Puts up all that stands on the course, one piece at a time. A level made without `props` can still have them this way, by
+  // whoever builds it while the game goes on.
+  *furnishing() {
+    for (const p of this.course.props) { this.#prop(p); yield; }
+    this.signs = raiseSigns(this);
   }
 
   // Start line for races: two rows of four, the front row level with the solo spawn.
@@ -181,7 +188,7 @@ export class Level {
   }
 
   // How things are at distance `s`. The same all the way, except in a chase, which goes through many maps.
-  deathAt() { return this.deathY; }
+  lost(s, p) { return p.y < this.deathY; }
   gravityAt() { return this.course.gravity ?? 1; }
   paceAt() { return 1; }
   // Whether what hangs at one distance is out of sight from another. Beyond a leap lies another place, which you only get

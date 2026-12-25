@@ -13,14 +13,12 @@ export class Pointer {
     this.root = new THREE.Group();
     this.root.matrixAutoUpdate = false;
     this.root.visible = false;
-    this.biomes = level.endless ? [...new Set(level.stretches.map((s) => level.biomeAt(s.from + 1)))] : [level.course.biome];
-    this.sets = this.biomes.map((biome) => {
-      const { meshes, light } = prefab(`way_${biome}_arrow`), full = new THREE.Group();
-      full.add(...meshes.map(({ kind, geometry }) => new THREE.Mesh(geometry, surface(kind, 'held'))));
-      const plain = new THREE.Mesh(light.geometry, surface(light.kind, 'held'));
-      this.root.add(full, plain);
-      return { full, plain };
-    });
+    // A chase goes through all the maps. One arrow for the lot is easier to know again, and only one has to be built.
+    const { meshes, light } = prefab(`way_${level.endless ? 'storm' : level.course.biome}_arrow`);
+    this.full = new THREE.Group();
+    this.full.add(...meshes.map(({ kind, geometry }) => new THREE.Mesh(geometry, surface(kind, 'held'))));
+    this.plain = new THREE.Mesh(light.geometry, surface(light.kind, 'held'));
+    this.root.add(this.full, this.plain);
     this.root.traverse((o) => { o.frustumCulled = o.matrixAutoUpdate = false; });
     this.reset();
   }
@@ -49,8 +47,8 @@ export class Pointer {
     if (Math.abs(_to.x) > _to.length() * 0.15 || !this.side) this.side = _to.x < 0 ? -1 : 1;
     const want = ahead > 0 ? Math.atan2(_to.y - ahead * tall * HIGH * 0.72, _to.x) : Math.atan2(_to.y, this.side * Math.max(Math.abs(_to.x), -ahead * 0.8));
     this.roll += Math.atan2(Math.sin(want - this.roll), Math.cos(want - this.roll)) * (this.power < 0.1 ? 1 : damp(12, dt));
-    const which = level.endless ? this.biomes.indexOf(level.biomeAt(run.s)) : 0;
-    this.sets.forEach(({ full, plain }, i) => { full.visible = i === which && !quality.light; plain.visible = i === which && quality.light; });
+    this.full.visible = !quality.light;
+    this.plain.visible = quality.light;
     const k = SIZE * (tall / 0.6745) * Math.min(1, camera.aspect * 0.9) * (0.4 + 0.6 * this.power) * (1 + 0.05 * Math.sin(run.clock * 6));
     // Leans away at the tip when the way is forward and toward you when it is behind.
     const lean = THREE.MathUtils.clamp(ahead / (_to.length() || 1), -0.8, 0.8) * 0.75;

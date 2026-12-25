@@ -83,7 +83,7 @@ function grassMaterial() {
   return m;
 }
 
-function leafTexture(needle = false) {
+export const leafTexture = (needle = false) => made(needle ? 'needles' : 'leaves', () => {
   const n = 128, data = new Uint8Array(n * n * 4), r = rng(needle ? 8 : 3);
   for (let i = 0; i < n * n; i++) { data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = 205; }
   const leaves = needle ? 60 : 30;
@@ -109,7 +109,7 @@ function leafTexture(needle = false) {
   t.anisotropy = 4;
   t.needsUpdate = true;
   return t;
-}
+});
 
 function leafMaterial(needle) {
   const m = new THREE.MeshLambertMaterial({ map: leafTexture(needle), alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true, alphaToCoverage: true });

@@ -2,8 +2,8 @@ import { names, packed, receive } from '../core/made.js';
 import maker from 'virtual:map-worker';
 import baked from './bakes.js';
 
-// What every map is painted with. The first worker makes it for the page, and a later one gets it from there.
-const SHARED = ['detail', 'slopes', 'clouds', 'plants'], PATIENCE = 8000;
+// What every map is painted with. The first worker makes it for the page, and every later one gets it from the one before.
+const SHARED = ['detail', 'slopes', 'clouds', 'plants', 'leaves', 'needles'], PATIENCE = 8000;
 const here = new Set();
 // Low draws other shapes than the rest.
 const keyOf = (id, quality, chase = false) => `${chase ? 'chase ' : ''}${id} ${quality.light}`;
@@ -11,8 +11,9 @@ let worker = null, job = null;
 const waiting = new Set();   // who waits for something shared
 
 // Starts the worker. Doing it before a map is picked saves a phone more than a second then. More workers do not help: a
-// phone puts them on its slow cores, where three together took longer than one.
-export function hire() {
+// phone puts them on its slow cores, where three together took longer than one. The one `before` it hands it what every map
+// is painted with. Copying that would hold up the page.
+export function hire(before = null) {
   if (worker) return;
   const fresh = worker = new Worker(maker, { type: 'module' });
   worker.onmessage = ({ data }) => {
@@ -28,8 +29,14 @@ export function hire() {
     else { fresh.terminate(); worker = null; }
     for (const look of waiting) look(true);
   };
-  const have = names();
-  worker.postMessage({ start: packed({ only: SHARED }).things, lacks: SHARED.filter((name) => !have.includes(name)) });
+  if (before) {
+    const { port1, port2 } = new MessageChannel();
+    before.postMessage({ heir: port1, only: SHARED }, [port1]);
+    worker.postMessage({ from: port2 }, [port2]);
+  } else {
+    const have = names();
+    worker.postMessage({ start: packed({ only: SHARED }).things, lacks: SHARED.filter((name) => !have.includes(name)) });
+  }
 }
 
 // Resolves once the page has these shared things, or when it had better make them itself.
@@ -63,9 +70,16 @@ export function ahead(id, quality, chase = false) {
       worker = null;
       mine.end();
     };
+    mine.land = (data) => {
+      try { receive(data); here.add(key); mine.end(); } catch (e) { return fallback(e); }
+      // Whatever it sent is gone over there, but the game's code in it still counts on that. So a worker makes one map only,
+      // and the next one comes up while there is time.
+      const before = worker;
+      worker = null;
+      try { hire(before); } catch { before.terminate(); }
+    };
     try {
       hire();
-      mine.land = (data) => { try { receive(data); here.add(key); mine.end(); } catch (e) { fallback(e); } };
       mine.timer = setTimeout(() => fallback(new Error('map worker timed out')), 30000);
       worker.postMessage({ id, quality, line: baked[id], have: names(), chase });
     } catch (e) { fallback(e); }

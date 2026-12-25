@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Pass, target } from '../../../../render/pass.js';
 import { LAWN, YARD } from './plan.js';
-import { lit, yard } from './shade.js';
+import { lit } from './shade.js';
 
 // Light you can see in the air between the trees: the haze of the evening, cut into shafts by whatever stands in the sun.
 // The shadows of single leaves would only be noise in it, so it reads a soft copy of the sun's picture. That holds how far
@@ -40,12 +40,14 @@ export class Rays {
 
   setQuality(q) { this.on = !q.light; this.uniforms.uSteps.value = q.detail ? 18 : q.lod < Infinity ? 7 : 12; }
 
-  // Made once from the sun's picture, whenever that is drawn.
-  soften(renderer) {
+  // Made once from the sun's picture, whenever that is drawn. In steps.
+  *soften(renderer, { sun, side }) {
     this.soft?.dispose(); if (!this.on) { this.soft = null; return; }
-    const was = renderer.getRenderTarget(), type = { type: THREE.FloatType, format: THREE.RGFormat }, one = this.soft = target(SIDE, SIDE, type), two = target(SIDE, SIDE, type), shrink = new Pass(SOFTEN, { tSun: yard.tSun, uTexel: yard.uSoft }), blur = new Pass(BLUR, { tMap: null, uStep: new THREE.Vector2() });
-    shrink.render(renderer, one); for (const [from, to, x, y] of [[one, two, 1, 0], [two, one, 0, 1]]) { blur.uniforms.tMap.value = from.texture; blur.uniforms.uStep.value.set(x / SIDE, y / SIDE); blur.render(renderer, to); }
-    two.dispose(); shrink.material.dispose(); blur.material.dispose(); renderer.setRenderTarget(was); this.uniforms.tSoft.value = one.texture;
+    const type = { type: THREE.FloatType, format: THREE.RGFormat }, one = this.soft = target(SIDE, SIDE, type), two = target(SIDE, SIDE, type), shrink = new Pass(SOFTEN, { tSun: sun.depthTexture, uTexel: 1 / side }), blur = new Pass(BLUR, { tMap: null, uStep: new THREE.Vector2() });
+    const into = (pass, to) => { const was = renderer.getRenderTarget(); pass.render(renderer, to); renderer.setRenderTarget(was); };
+    yield [shrink.material, blur.material];
+    into(shrink, one); yield; for (const [from, to, x, y] of [[one, two, 1, 0], [two, one, 0, 1]]) { blur.uniforms.tMap.value = from.texture; blur.uniforms.uStep.value.set(x / SIDE, y / SIDE); into(blur, to); yield; }
+    two.dispose(); shrink.material.dispose(); blur.material.dispose(); this.uniforms.tSoft.value = one.texture;
   }
 
   update(pipeline, shown) { this.mesh.visible = this.on && shown && Boolean(this.soft); this.uniforms.tDepth.value = pipeline.linear?.texture; this.uniforms.uScreen.value.set(pipeline.w, pipeline.h); }

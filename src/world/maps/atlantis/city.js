@@ -587,6 +587,7 @@ export class City {
     for (const b of this.batches) {
       if (light && b.buildLight) b.lite ??= made(`city lite ${b.name}`, () => sculpt(b.buildLight));
       b.shown.length = 0;
+      b.mesh.material = mat;
       if (b.liteMatrices) {
         if (light) {
           if (!b.liteMesh) {
@@ -602,12 +603,10 @@ export class City {
         } else {
           if (b.liteMesh) b.liteMesh.visible = false;
           b.mesh.visible = true;
-          b.mesh.material = mat;
         }
         continue;
       }
       b.mesh.geometry = light && b.lite ? b.lite : b.full;
-      b.mesh.material = mat;
       if (b.cull) b.mesh.frustumCulled = !light;
       if (!light && b.cull) {
         b.matrices.forEach((m, i) => b.mesh.setMatrixAt(i, m));

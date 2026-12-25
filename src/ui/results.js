@@ -47,10 +47,11 @@ export function resultsHtml(result) {
   }
 
   const stats = [
+    ...(endless ? [['Time', formatTime(result.time).replace(/(\.\d+)$/, '')], ['Places', result.places]] : []),
     ['Top speed', `${Math.round(result.topSpeed)}<small> m/s</small>`],
-    ['Best flow', `${Math.round(result.bestFlow * 100)}<small>%</small>`],
+    ...(endless ? [] : [['Best flow', `${Math.round(result.bestFlow * 100)}<small>%</small>`]]),
     ['Falls', result.falls],
-    ['Motes', `${result.motes}${result.totalMotes ? `<small> / ${result.totalMotes}</small>` : ''}`],
+    ...(endless ? [] : [['Motes', `${result.motes}${result.totalMotes ? `<small> / ${result.totalMotes}</small>` : ''}`]]),
   ];
   const actions = [
     result.nextCourseId ? ['next', 'Next course', 'Enter'] : null,

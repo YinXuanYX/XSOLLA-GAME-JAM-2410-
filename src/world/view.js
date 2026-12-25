@@ -12,9 +12,10 @@ import { SignLights } from './bulbs.js';
 import { Drift, Mist, waterfall } from './scenery.js';
 import { createBirds, createWhale } from './setpieces.js';
 import { LOOKS } from './maps/looks.js';
+import { COURSES } from './courses.js';
 import { ChaseScene } from './chase/Scene.js';
 import { Ribbon } from './ribbon.js';
-import { grownAt } from './waymarks/index.js';
+import { showSigns } from './waymarks/index.js';
 import { Pointer } from './waymarks/pointer.js';
 import './waymarks/surfaces.js';
 
@@ -58,13 +59,13 @@ export class LevelView {
     this.root.add(this.lanterns.group, this.gates.group, this.signs.group, this.pointer.root);
     if (this.ribbon) this.fx.add(this.ribbon.mesh);
     this.fx.add(this.signs.glow, this.lanterns.halos, this.lanterns.beam, this.gates.membrane, this.motes.group);
-    this.tunnels = level.currents.filter((c) => c.show !== 0).map(c => windTunnel(level, c, detailTexture()));
-    for (const mesh of this.tunnels) this.fx.add(mesh);
+    this.tunnels = new Map();
+    this.#blow();
 
     this.mist = new Mist();
     this.fx.add(this.mist.mesh);
     // A chase passes through many places, so it carries the weather of each, and rain for the squalls.
-    this.drifts = (level.endless ? [...new Set(['storm', ...level.stretches.map((s, i) => level.biomeAt(s.from + 1))])] : [biome]).filter((kind) => Drift.KINDS[kind]).map((kind) => ({ kind, drift: new Drift(kind), share: kind === biome ? 1 : 0 }));
+    this.drifts = (level.endless ? [...new Set(['storm', ...level.book.maps.map((id) => COURSES[id].biome)])] : [biome]).filter((kind) => Drift.KINDS[kind]).map((kind) => ({ kind, drift: new Drift(kind), share: kind === biome ? 1 : 0 }));
     for (const d of this.drifts) this.fx.add(d.drift.mesh);
 
     this.#creatures();
@@ -76,6 +77,29 @@ export class LevelView {
     }
     shareAtmosphere(this.root);
     shareAtmosphere(this.fx);
+  }
+
+  // Winds you can see. On a course without an end they come and go, so the light set below may have to be given to a new one.
+  #blow() {
+    const { level, tunnels } = this, now = new Set(level.currents.filter((c) => c.show !== 0));
+    for (const [c, mesh] of tunnels) if (!now.has(c)) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); tunnels.delete(c); }
+    for (const c of now) if (!tunnels.has(c)) {
+      const mesh = windTunnel(level, c, detailTexture());
+      if (this.light) mesh.material.defines.LIGHT = 1;
+      shareAtmosphere(mesh);
+      this.fx.add(mesh);
+      tunnels.set(c, mesh);
+    }
+  }
+
+  // What has to follow a course that grows: its winds, and where no cloud may tower up.
+  #follow(pipeline) {
+    const { level } = this;
+    level.tend();
+    if (this.laid === level.way.version) return;
+    this.laid = level.way.version;
+    this.#blow();
+    if (this.leg !== level.leg) { this.leg = level.leg; pipeline.setCourse(level.track); }
   }
 
   #extras(placement) {
@@ -141,7 +165,8 @@ export class LevelView {
   }
 
   setQuality(q) {
-    for (const mesh of [this.gates.membrane, this.ribbon?.mesh, ...this.tunnels]) {
+    this.light = Boolean(q.light);
+    for (const mesh of [this.gates.membrane, this.ribbon?.mesh, ...this.tunnels.values()]) {
       if (!mesh || !!mesh.material.defines.LIGHT === !!q.light) continue;
       if (q.light) mesh.material.defines.LIGHT = 1;
       else delete mesh.material.defines.LIGHT;
@@ -198,6 +223,7 @@ export class LevelView {
       this.blob.visible = run.flight.grounded;
       if (this.blob.visible) this.blob.position.copy(p).y -= 0.95;
     }
+    if (this.level.endless) this.#follow(pipeline);
     const reach = this.level.endless ? q.endless : q.distance;
     const trees = this.level.endless ? Math.min(q.trees, q.endless * 0.51) : q.trees;
     this.lanterns.update(dt, time, run, camera, q);
@@ -213,9 +239,9 @@ export class LevelView {
       this.shadow.updateMatrices(sun);
     }
     const shadow = q.shadow ? this.shadow.getFrustum() : null;
-    this.#signposts(run);
+    showSigns(this.level, this.level.waymarks, run.s);
     this.batches.update(camera, shadow, q, reach, trees);
-    for (const mesh of this.tunnels) mesh.frustumCulled = q.light;
+    for (const [c, mesh] of this.tunnels) { mesh.frustumCulled = q.light; mesh.visible = !this.level.hidden(c.from, run.s); }
     for (const { mesh, bounds } of this.falls) mesh.visible = !q.flat && bounds.distanceToPoint(eye) < reach;
     for (const { group, bounds } of this.vistas) {
       group.visible = q.vistas > 0 && bounds.distanceToPoint(eye) < q.vistas;
@@ -266,18 +292,6 @@ export class LevelView {
       if (q.flat) this.whale.object3D.visible = false;
       else this.#swim(dt, time, run);
       if (q.light) this.wake.visible = false;
-    }
-  }
-
-  // A sign that is not shown is not there to bump into either.
-  #signposts(run) {
-    for (const w of this.level.waymarks) {
-      const { part } = w, grown = grownAt(this.level, w, run.s);
-      if (grown === part.grown) continue;
-      part.grown = grown;
-      w.item.off = part.off = !grown;
-      const { elements } = grown < 1 ? w.matrix.clone().scale(_p.setScalar(grown)) : w.matrix;
-      for (const drawn of [...part.items, part.light]) if (drawn) drawn.data = elements;
     }
   }
 

@@ -26,6 +26,9 @@ export const DOORS = { kitchen: { x: -565, w: 128, h: 186 }, arch: { x: -560, w:
 export const roomAt = (p) => (p.y > UP - 4 && p.z > WELL.from ? 'loft' : p.z > HALL.max[2] ? 'stairs' : p.z > KITCHEN.max[2] + 20 ? 'hall' : p.z > PARLOUR.max[2] + 10 ? 'kitchen' : p.z > PARLOUR.min[2] - 20 ? 'parlour' : 'garden');
 export const SEEN = { loft: ['loft', 'stairs', 'hall'], stairs: ['loft', 'stairs', 'hall', 'kitchen'], hall: ['loft', 'stairs', 'hall', 'kitchen', 'parlour'], kitchen: ['hall', 'kitchen', 'parlour', 'garden'], parlour: ['hall', 'kitchen', 'parlour', 'garden'], garden: ['hall', 'kitchen', 'parlour', 'garden'] };
 export const IRIS = { loft: 1, stairs: 1.04, hall: 1.18, kitchen: 1.34, parlour: 1.36, garden: 0.42 };
+// It gets used to the light outside on the way to the garden door: 0 in the parlour, 1 out on the terrace.
+export const doorAt = (p) => Math.min(1, Math.max(0, (PARLOUR.min[2] + 90 - p.z) / 110));
+export const irisAt = (p) => { const here = roomAt(p); return here === 'parlour' ? IRIS.parlour + (IRIS.garden - IRIS.parlour) * doorAt(p) : IRIS[here]; };
 
 // Glass. `at` is the middle of the pane, `w` its width, `h` its height, `face` the way out through it. `x` and `y` say how
 // many panes it is cut into. Light comes in through every one of them, so the light baker and the beams read this list.

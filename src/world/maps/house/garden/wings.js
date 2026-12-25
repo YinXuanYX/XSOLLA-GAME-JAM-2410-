@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { made } from '../../../../core/made.js';
 import { noise3, rng, smoothstep } from '../../../../core/noise.js';
 import { S } from '../course.js';
 import { GROUND, PERCH } from '../plan.js';
@@ -37,7 +38,8 @@ function seats() {
   const wire = lineOf(STRINGS[2]); for (const [i, d] of [172, 163, 155, 141, 133].entries()) { wire.at(wire.length - d, _a); sit(_a.clone().setY(_a.y + 0.5), Math.PI / 2 + 0.25 * Math.sin(i * 2.7) + (i === 3 ? Math.PI : 0), SPARROW); }
   sit(roof(-26), 0.5, FINCH); sit(roof(-13), -0.4, FINCH); sit(roof(31), 2.4, TIT);
   for (const [t, side, yaw, kind] of [[0.40, 1, 0.3, ROBIN], [0.62, -1, 2.9, SWALLOW], [0.68, -1, 2.6, SWALLOW]]) sit(placed(BRIDGE.x, LAWN + 34 + BRIDGE.rise * Math.sin(Math.PI * t) ** 0.9, BRIDGE.z, BRIDGE.yaw, [(t - 0.5) * BRIDGE.long, 0, side * (BRIDGE.wide / 2 - 3)]), yaw + BRIDGE.yaw, kind);
-  const { points: p, radii: r } = trees()[0].limbs[1]; for (const [i, t, kind] of [[1, 0.35, TIT], [1, 0.62, TIT], [2, 0.3, ROBIN]]) sit(p[i].clone().lerp(p[i + 1], t).add(_a.set(0, (r[i] + (r[i + 1] - r[i]) * t) * 0.97, 0)), 2.2 + i, kind);
+  // Growing the whole oak for three birds would hold up the page.
+  const { points: p, radii: r } = made('garden perch', () => { const { points, radii } = trees()[0].limbs[1]; return { points, radii }; }); for (const [i, t, kind] of [[1, 0.35, TIT], [1, 0.62, TIT], [2, 0.3, ROBIN]]) sit(p[i].clone().lerp(p[i + 1], t).add(_a.set(0, (r[i] + (r[i + 1] - r[i]) * t) * 0.97, 0)), 2.2 + i, kind);
   sit(new THREE.Vector3((LOG.from[0] + LOG.to[0]) / 2, LOG.y + 45, (LOG.from[1] + LOG.to[1]) / 2), 1.1, ROBIN);
   sit(placed(PICNIC.x, landAt(PICNIC.x, PICNIC.z) + 2.4, PICNIC.z, PICNIC.yaw, [-34, 0, 48]), 1.4, ROBIN);
   return out;
@@ -70,14 +72,18 @@ function steer(b, dt, lean = 1) {
 const BEATS = [58, 52, 58, 54, 34];   // how fast each kind beats its wings
 
 export class Wings {
-  constructor(level) {
-    this.level = level; this.root = new THREE.Group(); this.fx = new THREE.Group(); this.now = 0; this.at = 0; this.pace = 0; this.off = new THREE.Vector3();
+  // As mere `scenery` it leaves out what only a race on this map has rules for: rides, seeds in the way and the robin with its lantern.
+  constructor(level, { scenery = false, slow = false } = {}) {
+    this.level = level; this.root = new THREE.Group(); this.fx = new THREE.Group(); this.now = 0; this.at = 0; this.pace = 0; this.off = new THREE.Vector3(); this.raising = this.#raise(level, scenery); if (!slow) for (const step of this.raising) void step;
+  }
+
+  *#raise(level, scenery) {
     const r = rng(88), feather = this.feather = feathered(), body = this.body = bodies(), film = this.film = films(), trace = this.trace = traces();
     this.flights = { fine: new Flight('fine', 14, feather), plain: new Flight('plain', 30, feather), far: new Flight('far', 60, feather) };
-    this.swarms = { bee: new Swarm('bee', 18, body, { wings: film }), dragonfly: new Swarm('dragonfly', 9, body, { wings: film }), butterfly: new Swarm('butterfly', 30, body), key: new Swarm('key', 52, body, { trace }) };
+    yield; this.swarms = { bee: new Swarm('bee', 18, body, { wings: film }), dragonfly: new Swarm('dragonfly', 9, body, { wings: film }), butterfly: new Swarm('butterfly', 30, body), key: new Swarm('key', 52, body, { trace }) };
     for (const f of Object.values(this.flights)) this.root.add(f.mesh);
     for (const s of Object.values(this.swarms)) { this.root.add(s.mesh); for (const m of s.extra) this.fx.add(m); }
-
+    yield;
     this.rounds = ROUNDS.flatMap(({ kind, n, pace, gap, spread, way }, f) => {
       const at = circuit(way);
       return Array.from({ length: n }, (_, i) => {
@@ -87,12 +93,12 @@ export class Wings {
         return Object.assign(b, { rate, seed, group: f });
       });
     });
-    this.trips = TRIPS.map((trip) => ({ ...trip, birds: Array.from({ length: trip.n }, (_, i) => this.#companion(trip, i, r)) }));
-    this.sitting = seats().map(({ at, yaw, kind }, i) => this.#sitter(at, yaw, kind, i, r));
-    this.hero = Object.assign(bird(ROBIN, 21, 0.62), { rate: 1 }); this.free = Object.assign(bird(ROBIN, 21, 0.62), { rate: 1 }); this.loose = null; this.string = STRINGS.findIndex((s) => s.bird);
-    this.rides = level.rides.map((plan, i) => ({ plan, i })).filter(({ plan }) => plan.kind === 'bee' || plan.kind === 'dragonfly');
-    this.pads = level.pads.map((pad, i) => ({ pad, i })).filter(({ pad }) => pad.kind === 'seed');
-    this.#scatter(level, r);
+    yield; this.trips = TRIPS.map((trip) => ({ ...trip, birds: Array.from({ length: trip.n }, (_, i) => this.#companion(trip, i, r)) }));
+    yield; this.sitting = seats().map(({ at, yaw, kind }, i) => this.#sitter(at, yaw, kind, i, r));
+    this.hero = Object.assign(bird(ROBIN, 21, 0.62), { rate: 1 }); this.free = Object.assign(bird(ROBIN, 21, 0.62), { rate: 1 }); this.loose = null; this.string = scenery ? -1 : STRINGS.findIndex((s) => s.bird);
+    this.rides = scenery ? [] : level.rides.map((plan, i) => ({ plan, i })).filter(({ plan }) => plan.kind === 'bee' || plan.kind === 'dragonfly');
+    this.pads = scenery ? [] : level.pads.map((pad, i) => ({ pad, i })).filter(({ pad }) => pad.kind === 'seed');
+    yield; this.#scatter(level, r);
   }
 
   // Where one is between two bursts of its wings, 0 to 1.
@@ -156,7 +162,7 @@ export class Wings {
     this.pace = jump ? run.flight.velocity.dot(track.tangent(run.s, _a)) : this.pace + (run.flight.velocity.dot(track.tangent(run.s, _a)) - this.pace) * (1 - Math.exp(-dt * 4)); this.at = jump ? run.s : this.at + this.pace * dt + (run.s - this.at - this.pace * dt) * (1 - Math.exp(-dt * 2.2));
     _b.subVectors(run.flight.position, track.at(run.s, _a)); this.off.lerp(_b, jump ? 1 : 1 - Math.exp(-dt * 3));
     const { flights, swarms } = this; for (const f of Object.values(flights)) f.begin(); for (const s of Object.values(swarms)) s.begin();
-    this.#birds(dt, run, jump); this.#carrier(dt, run); this.#insects(now, dt, run); this.#seeds(now, run);
+    this.#birds(dt, run, jump); if (this.string >= 0) this.#carrier(dt, run); this.#insects(now, dt, run); this.#seeds(now, run);
     for (const f of Object.values(flights)) f.end(); for (const s of Object.values(swarms)) s.end();
   }
 
