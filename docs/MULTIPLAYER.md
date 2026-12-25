@@ -204,14 +204,15 @@ A `Run` for races. `begin()` is the signal, `rivals` is a list its owner keeps u
 ```js
 avatar.wear(look, color)   // look: from cleanLook. color: an index into COLORS, worn on accents and scarf by a look without `duo`
 avatar.setTeam(hex)        // one colour for a race, over any look. null goes back to what `wear` put on
-courierGeometry(crest, cell)      // one mesh for all who have that crest. cell: drops what is smaller, in metres
+bodyOf(look, cell)                // one mesh for all in that outfit and crest. cell: drops what is smaller, in metres
 face({ look, color })             // src/ui/face.js: the helmet from the front as an SVG string without ids. look may be null
 ```
 
 - `paint.js` lists the parts of a courier: shell, suit, trim, boots, metal, visor, core, left and right. Every vertex carries its part in `aPart`. A skin in `skins.js` dyes the parts and can change their finish, and the shader keeps the lighter and darker paint within a part apart.
-- `crests.js` builds what goes on the helmet. The body and its shading are made once, about 0.2 s. A crest adds its own triangles behind those of the body and shades only what is near it, 20 to 50 ms.
+- An outfit is a body of its own, and a skin is an outfit in one colour. [SKINS.md](SKINS.md) says how they are made. A worker sews the body of everybody in the lobby (`tailor.js`), so that a race does not wait for them.
+- `crests.js` builds what goes on the helmet. A crest adds its own triangles behind those of the body and shades only what is near it, 20 to 50 ms.
 - Scarf patterns are drawn in the cloth shader, `WEAVES` in `materials.js`, numbered as in `SCARVES`. On Low only your own scarf has them, not those of rivals.
-- Skins, crests and patterns are uniforms and geometry, never new shaders, and the courier stays one draw. On Low all rivals share one mesh that has the crests of everyone in the race.
+- Colours, crests and patterns are uniforms and geometry, never new shaders, and the courier stays one draw. An outfit has a shader with the materials it is made of. On Low all rivals in one outfit share one mesh that has the crests of everyone who wears it.
 - `dev/avatar.html` shows any look in any pose and light, and contact sheets over all of them. The options are at the top of `dev/avatar.js`.
 
 ### `src/ui/RaceUI.js`, reached as `ui.race`

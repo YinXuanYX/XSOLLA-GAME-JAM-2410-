@@ -6,18 +6,18 @@ Goal: a skin is somebody else, not the same courier in another paint. You know i
 
 An **outfit** is a body of its own: helmet, back piece, materials, moving parts. Each comes in a few colours, and every one of those is a **skin** with an id in `src/net/looks.js`. Ids are saved and sent, so an id never changes its meaning.
 
-| Outfit | From behind | Moves or glows |
-| --- | --- | --- |
-| Courier | Coat tails, a cable drum for each hook | The core on the back, with Flow |
-| Shogun | Wide helmet, crescent, two crossed swords, skirt of plates | Eyes of the mask |
-| Orbit | Round helmet, life-support pack | Thrusters, with speed |
-| Vanguard | Thruster wings, V-fin | Wings open and burn, with speed |
-| Molten | Rock shoulders, spikes | Lava, with Flow. Stones circle round |
-| Astral | Hood, long split robe, golden rings | A sky in the cloth, turning rings |
-| Drake | Dragon wings, horns, tail | Wings fold, spread and beat |
-| Kitsune | A fan of tails, tall ears | Tails sway, foxfire |
-| Clockwork | A wind-up key | Key and gears, faster with speed |
-| Patches | Round head, round ears | Ears and tail wobble |
+| | Outfit | From behind | Moves or glows |
+| --- | --- | --- | --- |
+| <img src="../public/skins/courier.webp" width="72" alt=""> | Courier, in 8 dyes | Coat tails, a cable drum for each hook | The core on the back, with Flow |
+| <img src="../public/skins/shogun.webp" width="72" alt=""> | Shogun | Wide helmet, crescent, two crossed swords, skirt of plates | Eyes of the mask |
+| <img src="../public/skins/orbit.webp" width="72" alt=""> | Orbit | Round helmet, life-support pack | Thrusters, with speed |
+| <img src="../public/skins/vanguard.webp" width="72" alt=""> | Vanguard | Thruster wings, V-fin | Wings open and burn, with speed |
+| <img src="../public/skins/molten.webp" width="72" alt=""> | Molten | Rock shoulders, spikes | Lava, with Flow. Stones circle round |
+| <img src="../public/skins/astral.webp" width="72" alt=""> | Astral | Hood, long split robe, golden rings | A sky in the cloth, turning rings |
+| <img src="../public/skins/drake.webp" width="72" alt=""> | Drake | Dragon wings, horns, tail | Wings fold, spread and beat |
+| <img src="../public/skins/kitsune.webp" width="72" alt=""> | Kitsune | A fan of tails, tall ears | Tails sway, foxfire |
+| <img src="../public/skins/clockwork.webp" width="72" alt=""> | Clockwork | A dial behind the head, a wind-up key | Key and gears, faster with speed |
+| <img src="../public/skins/patches.webp" width="72" alt=""> | Patches | Round head and ears, a jar of honey on a knapsack | The propeller on the cap, with speed. Ears lie back in the wind |
 
 ## What makes one good
 
@@ -36,7 +36,7 @@ Metres. Y is up, feet on 0, the courier looks along -Z, so +X is their right. Ev
 
 Every outfit has, from `models/parts.js`:
 
-- `scarfWrap(b)`: the scarf round the neck. Its two loose ends start at (∓0.045, 1.512, 0.112) and stream over the back, so keep the space behind the neck free, up to 0.25 behind the chest.
+- `scarfWrap(b)`: the scarf round the neck. Its two loose ends start at (∓0.045, 1.512, 0.112) and stream over the back, so keep the space behind the neck free, up to 0.25 behind the chest. What sticks out further goes into `bumps` as a ball, `['chest', x, y, z from that bone, radius]`, and the scarf lies over it.
 - `launcher(b, side)`: where the rope leaves the wrist, 0.07 outside of it at y 0.896.
 - `hand(b)`: a hand that can close. It may be bigger or armoured, but it needs the same `gripL` bone.
 
@@ -76,9 +76,27 @@ b.apart(3, () => { ... })      // shade this on its own, for what hangs off the 
 | `jetL`, `jetR` | Flames that grow from the place of the bone. Paint them with `flame` |
 | `tail00L` to `tail12L` | The coat tails, or tails of fur with `moves.tails` |
 
+How somebody stands in the dressing room and on the podium is theirs too: `STANCES` in `poses.js`. Who is in `HOVERS` floats a little above the ground.
+
 ## The flat drawing
 
 `src/ui/helmets/<outfit>.js` draws the head for lists and leaderboards, 64 by 64, in flat shapes with the light from the left. It has to be known at 32 pixels.
+
+## The dressing room
+
+On the Profile screen the courier stands on a stage above the clouds (`src/game/room.js`), and every skin has a sky of its own in `SKIES` there. `src/game/wardrobe.js` has the camera, which makes room for horns and halos. The cards show pictures from `public/skins`, one for each skin. After a change to an outfit take them again:
+
+```bash
+node tools/portraits.mjs patches patches-panda   # without names it takes all of them, in half a minute
+```
+
+## A new outfit
+
+1. Its ids and names in `src/net/looks.js`, at the end. The server needs that file too.
+2. The body in `src/actors/models/`, and its line in `models/index.js`.
+3. The head in `src/ui/helmets/`, and its line in the `index.js` there.
+4. A stance in `poses.js`, a sky for each colour in `room.js`, and the pictures.
+5. The checks below.
 
 ## Budget
 
@@ -99,6 +117,8 @@ OUTFIT=shogun node --test tests/outfits.test.mjs
 ## How it is drawn
 
 - `bodies.js` builds a body once, with its shading and worn edges, and keeps it. One body is one draw call, whatever it is made of.
+- That takes a tenth of a second on a fast computer and most of one on a phone, so `tailor.js` has a worker do it, in the lobby already for everybody who sits there.
 - `materials.js` has the shader. It only contains the materials that the outfit wears, because every one of them makes it slower to build.
 - Low has one colour for each point. What glows still glows there (`PLAIN_FABRIC_GLSL`), but fine patterns are gone. So the big shapes and their colours have to carry the design.
-- Rivals farther off are rough copies with fewer triangles. On Low all rivals in one outfit share a draw call.
+- Rivals farther off are rough copies with fewer triangles, and so is everybody on Low in flight. A point of a copy stands for all that was near it and takes the paint of what was put on last there. So add things from the inside out: body, cloth, plates, trims.
+- On Low all rivals in one outfit share a draw call.

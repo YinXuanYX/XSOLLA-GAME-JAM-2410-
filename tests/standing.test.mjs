@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CRESTS, REACHES, SCARVES, SKINS, TINTS, TRAILS, cleanLook } from '../src/net/looks.js';
+import { CRESTS, OUTFITS, REACHES, SCARVES, TINTS, TRAILS, cleanLook } from '../src/net/looks.js';
 import { COLORS } from '../src/net/protocol.js';
 import { cloth } from '../src/ui/cloth.js';
 import { accountLine, boardPitch, placeText, runLine } from '../src/ui/standing.js';
@@ -55,7 +55,8 @@ test('every scarf has a swatch of its own, in the colours it is worn in', () => 
   for (const svg of drawn) assert.ok(!/NaN|undefined| id=/.test(svg) && svg.includes('#dc1830') && svg.includes('#1a6fe0'), svg);
   const jade = cloth({ look: cleanLook({ scarf: 'stripes', duo: false }), color: 1 });
   assert.ok(jade.includes(`#${COLORS[1].hex.toString(16)}`) && !jade.includes('#dc1830'));
-  assert.ok(SKINS.length <= 8 && CRESTS.length <= 8 && SCARVES.length <= 8, 'a row on an upright phone has eight places');
+  assert.ok([...OUTFITS.map((o) => o.skins), CRESTS, SCARVES].every((row) => row.length <= 8), 'a row on an upright phone has eight places');
+  assert.ok(OUTFITS.length <= 10, 'two lines of five cards');
 });
 
 test('every trail, tint and length has a picture of its own, in the colours it is worn in', () => {
