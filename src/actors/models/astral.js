@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Loft, flip, grid, lathe, map, strap, tube } from '../shapes.js';
-import { bead, blob, brick, crystal, curl, dome, ellipse, face, gem, hoop, join, mirrored, moulding, onBall, onto, panel, prism, round, rounded, shifted, stand, strip, studs, trim } from '../kit.js';
+import { bead, brick, dome, ellipse, face, gem, hoop, join, mirrored, moulding, onBall, onto, panel, prism, round, rounded, stand, strip, trim } from '../kit.js';
 import { CLOTH, PART, SIDE, accent } from '../paint.js';
 import { HIP, SHOULDER } from '../skeleton.js';
 import { LEG, SHAFT, TORSO, bootSkin, hand, launcher, legSkin, scarfWrap, torsoSkin } from './parts.js';
@@ -10,19 +10,22 @@ const { clamp, smoothstep: smooth } = THREE.MathUtils;
 const [SX, , SZ] = SHOULDER;
 
 // A mage in a robe cut from the night sky, with gold to hold it together. In a race the sky takes the racer's colour.
-const base = { shell: 0x1c1148, suit: 0x1b2046, trim: 0x7a4cc4, boots: 0x2c1c5a, metal: 0xecb44c, visor: 0xd8f6ff, core: 0x35c6e8 };
+const base = { shell: 0x1c1148, suit: 0x262c5e, trim: 0x7a4cc4, boots: 0x2c1c5a, metal: 0xecb44c, visor: 0xd8f6ff, core: 0x35c6e8 };
 const P = {
   sky: [PART.shell, base.shell, 0.7, 0, 0, 'cosmos'],
   pleat: [PART.shell, 0x3b2594, 0.85, 0, 0, 'cloth'],
   velvet: [PART.suit, base.suit, 0.85, 0, 0, 'cloth'],
   lining: [PART.trim, base.trim, 0.6, 0, 0, { of: 'cloth', twist: 0.6 }],
+  dim: [PART.trim, 0x3c2470, 0.8, 0, 0, 'cloth'],
   leather: [PART.boots, base.boots, 0.5, 0, 0, 'leather'],
-  gold: [PART.metal, base.metal, 0.28, 0.88, 0, 'metal'],
-  scroll: [PART.metal, 0xa8752a, 0.34, 0.88, 0, { of: 'filigree', twist: 0.5 }],
+  gold: [PART.metal, base.metal, 0.28, 0.78, 0, 'metal'],
+  scroll: [PART.metal, 0xb98434, 0.34, 0.75, 0, { of: 'filigree', twist: 0.5 }],
+  thread: [PART.metal, 0xf2bb52, 0.42, 0.4, 0, 'metal'],   // spun gold on cloth, which stays bright in the shade
+  orb: [PART.trim, 0x9a62e8, 0.3, 0, 0, 'lacquer'],
   void: [PART.boots, 0x050608, 0.95, 0],
   eye: [PART.visor, base.visor, 0.4, 0, 3.6],
-  stone: [PART.core, base.core, 0.1, 0, 0.55, 'glass'],
-  star: [PART.core, 0x9deaff, 0.3, 0, 1.1],
+  stone: [PART.core, base.core, 0.14, 0, 0.5, 'glass'],
+  star: [PART.core, 0x8fe4ff, 0.3, 0, 0.75],
 };
 const enamel = (side, scale = 0.8) => accent(side, scale, 0.34, 0.1, 0, 'lacquer');
 const silk = (side, scale = 0.8) => [SIDE[side], new THREE.Color(CLOTH[side]).multiplyScalar(scale), 0.62, 0, 0, { of: 'cloth', twist: 0.6 }];
@@ -48,8 +51,9 @@ const robeSkin = (v) => {
   return rows(v.y).flatMap((w, r) => [`tail0${r}L`, w * (1 - across), `tail1${r}L`, w * across]);
 };
 const stoleSkin = (v) => (v.y > ROWS[0] - 0.004 ? ['hips', 1] : rows(v.y).flatMap((w, r) => [`tail0${r}L`, w / 2, `tail0${r}R`, w / 2]));
-// What hangs before the legs follows them, down to the knee and below.
-const apronSkin = (v) => { const w = smooth(v.y, 1.03, 0.88) * 0.9, low = smooth(v.y, 0.6, 0.44) * 0.75; return ['hips', 1 - w, 'thighL', w * (1 - low), 'shinL', w * low]; };
+// What hangs before a leg lies round it, or it would stand up like a board when the knee does.
+const apronSkin = (v) => { const w = smooth(v.y, 1.015, 0.95), low = smooth(v.y, 0.62, 0.42) * 0.8; return ['hips', 1 - w, 'thighL', w * (1 - low), 'shinL', w * low]; };
+const apron = (x, y, more, out) => { const d = Math.max(0, 1.0 - y), a = 1.2 - 1.78 * x, r = 0.1 + 0.05 * d + 0.12 * d * d + more; return out.set(HIP[0] - 0.012 - Math.sin(a) * r, y, 0.002 - Math.cos(a) * r); };
 
 // How far the robe stands off the body: a is 0 behind and PI in front. Narrow at the hips, wide at the hem.
 function robe(a, y, more, out) {
@@ -76,16 +80,16 @@ const CROWN = 0.74;   // how much of a fold is its round outside. The rest is th
 const wave = (s) => { const c = s - Math.floor(s); return c < CROWN ? Math.sin((c / CROWN) * PI) ** 0.7 : -0.55 * Math.sin(((c - CROWN) / (1 - CROWN)) * PI); };
 
 /** One tail: folds of sky with a pleat between them, a lining, and gold round its edge. */
-function tail(b, { from, to, folds, hem, skin, off = 0, deep = 0.034, lining = P.lining, edge = 0.024, foot = 0.044, nv = 10 }) {
-  const n = folds - 1 + CROWN, place = drape((x, y, out) => robe(from + (to - from) * x, hem(x) + (WAIST - hem(x)) * y, off + (0.003 + deep * (1 - y) ** 1.2) * wave(x * n), out));
+function tail(b, { on, folds, hem, skin, top = WAIST, deep = 0.034, lining = P.lining, edge = 0.024, foot = 0.044, nv = 10 }) {
+  const n = folds - 1 + CROWN, place = drape((x, y, out) => on(x, hem(x) + (top - hem(x)) * y, (0.003 + deep * (1 - y) ** 1.2) * wave(x * n), out));
   for (let i = 0; i < folds; i++) {
     b.add(strip(place, [i / n, (i + CROWN) / n], [0, 1], [0], 5, nv), P.sky, skin);
     if (i < folds - 1) b.add(strip(place, [(i + CROWN) / n, (i + 1) / n], [0, 1], [0], 2, nv), P.pleat, skin);
     const spot = sewn(place, (i + CROWN / 2) / n, 0.15);
-    b.add(panel(spot, rays(4, 0.024, 0.0065, 0.016), { height: 0.0055, bevel: 0.0015, sink: 0.002, inner: 1, step: 1 }), P.gold, skin);
+    b.add(panel(spot, rays(4, 0.024, 0.0065, 0.016), { height: 0.0055, bevel: 0.0015, sink: 0.002, inner: 1, step: 1 }), P.thread, skin);
   }
   b.add(flip(strip(place, [0, 1], [0, 1], [-0.004], folds * 4, nv)), lining, skin);
-  b.add(border(place, edge, foot, folds * 5, nv), P.gold, skin);
+  b.add(border(place, edge, foot, folds * 5, nv), P.thread, skin);
 }
 
 /** A flat border down one side of a cloth, along its hem and up the other side. */
@@ -101,19 +105,20 @@ function border(place, edge, foot, nu, nv, rise = 0.006) {
 function skirts(b) {
   b.apart(3, () => {
     b.both((side) => {
-      tail(b, { from: 0.98, to: 2.02, folds: 3, hem: (x) => 0.17 + 0.2 * x * x, skin: robeSkin, off: -0.006, lining: silk(side) });
-      tail(b, { from: 0.03, to: 1.08, folds: 3, hem: (x) => 0.27 - 0.14 * x ** 1.4, skin: robeSkin, off: 0.004 });
-      tail(b, { from: 2.04, to: 2.98, folds: 2, hem: (x) => 0.36 + 0.1 * x, skin: apronSkin, deep: 0.02 });
+      tail(b, { on: (x, y, more, out) => robe(0.98 + 1.12 * x, y, more - 0.006, out), folds: 3, hem: (x) => 0.17 + 0.22 * x * x, skin: robeSkin, lining: silk(side) });
+      tail(b, { on: (x, y, more, out) => robe(0.03 + 1.05 * x, y, more + 0.004, out), folds: 3, hem: (x) => 0.27 - 0.14 * x ** 1.4, skin: robeSkin });
+      tail(b, { on: apron, top: 1.0, folds: 2, hem: (x) => 0.37 + 0.08 * x, skin: apronSkin, deep: 0.02, lining: P.dim });
     });
     // A stole down the middle of the back with the moon on it, from new to full and back.
-    const low = (x) => 0.36 - 0.06 * (1 - Math.abs(2 * x - 1)), place = drape((x, y, out) => { const h = low(x) + (WAIST - low(x)) * y; robe(0, h, 0.016 + 0.014 * (1 - y), out); out.x = (1 - 2 * x) * (0.054 + 0.026 * (1 - y)); return out; });
+    const wide = (h) => 0.054 + 0.03 * (WAIST - h) / 0.7, low = (x) => 0.36 - 0.06 * (1 - Math.abs(2 * x - 1));
+    const on = (x, h, out) => { robe(0, h, 0.016 + 0.02 * (WAIST - h), out); out.x = x; return out; }, place = drape((x, y, out) => { const h = low(x) + (WAIST - low(x)) * y; return on((1 - 2 * x) * wide(h), h, out); });
     b.add(strip(place, [0, 1], [0, 1], [0], 4, 10), P.velvet, stoleSkin);
     b.add(flip(strip(place, [0, 1], [0, 1], [-0.004], 4, 10)), P.lining, stoleSkin);
-    b.add(border(place, 0.018, 0.026, 6, 10), P.gold, stoleSkin);
-    for (const [y, r, shade, way] of [[0.84, 0.021, 0.45, -1], [0.69, 0.025, 0, -1], [0.51, 0.034, -1, 1], [0.32, 0.028, 0, 1], [0.165, 0.025, 0.45, 1]]) {
-      const spot = sewn(place, 0.5, y);
-      b.add(panel(spot, moon(r, shade, way), { height: 0.008, bevel: 0.0025, sink: 0.002, inner: 1 }), P.gold, stoleSkin);
-      if (shade > -1) b.add(trim(spot, ellipse(r + 0.001, r + 0.001, 16), { width: 0.004, height: 0.005, step: 1 }), P.gold, stoleSkin);
+    b.add(border(place, 0.018, 0.026, 6, 10), P.thread, stoleSkin);
+    for (const [h, r, shade, way] of [[0.92, 0.022, 0.45, -1], [0.8, 0.027, 0, -1], [0.66, 0.036, -1, 1], [0.525, 0.03, 0, 1], [0.415, 0.026, 0.45, 1]]) {
+      const spot = (x, y, lift, out) => { on(-x, h + y, out).z += lift; return out; };
+      b.add(panel(spot, moon(r, shade, way), { height: 0.008, bevel: 0.0025, sink: 0.002, inner: 1 }), P.thread, stoleSkin);
+      if (shade > -1) b.add(trim(spot, ellipse(r + 0.001, r + 0.001, 16), { width: 0.004, height: 0.005, step: 1 }), P.thread, stoleSkin);
     }
   });
 }
@@ -136,7 +141,8 @@ function body(b) {
   const seat = new Loft([[0.835, 0.05, 0.05, 0.06], [0.86, 0.11, 0.082, 0.094, 0, 0.002, 2.3], [0.91, 0.158, 0.096, 0.112, 0, 0.004, 2.5], [0.97, 0.158, 0.106, 0.116, 0, 0.002, 2.4], [1.04, 0.145, 0.105, 0.11, 0, 0, 2.2]]);
   b.add(seat.mesh(20, 5, { capStart: true }), P.velvet, 'hips');
 
-  // The girdle, with a compass for a buckle.
+  // A sash, and over it the girdle with a compass for a buckle.
+  b.add(new Loft([[1.045, 0.158, 0.122, 0.124, 0, 0.001, 2.25], [1.09, 0.148, 0.114, 0.113, 0, 0, 2.2], [1.135, 0.15, 0.115, 0.113, 0, 0, 2.2]], { relief: (a, k) => 0.0045 * Math.sin(k * 210 + Math.sin(a * 2 + 0.6) * 1.9) }).mesh(30, 11), P.lining, torsoSkin);
   b.add(strap(GIRDLE, [[-PI, 1.034], [-PI / 2, 1.034], [0, 1.024], [PI / 2, 1.034], [PI, 1.034]], 0.052, 0.009, 36), P.leather, 'hips');
   for (const y of [-0.024, 0.024]) b.add(bead(round(GIRDLE), [[-PI, 1.034 + y], [-PI / 2, 1.034 + y], [0, 1.024 + y], [PI / 2, 1.034 + y], [PI, 1.034 + y]], 0.006, { lift: 0.008, steps: 40, sides: 6 }), P.gold, 'hips');
   const buckle = onto(GIRDLE, 0, 1.026);
@@ -146,32 +152,51 @@ function body(b) {
   b.both(() => { for (const a of [-0.62, -1.12, -1.62, -2.12, -2.62]) b.add(panel(onto(GIRDLE, a, 1.03 + 0.004 * smooth(-a, 0, 1.5)), rays(4, 0.022, 0.008, 0.022), { height: 0.013, bevel: 0.003, inner: 1, step: 1 }), P.gold, 'hips'); });
 }
 
-const LAPPET = rounded(mirrored([[0, 0.052], [0.026, 0.05], [0.034, 0.02], [0.028, -0.03], [0, -0.066]]), 0.007);
-/** The mantle on the chest: a broad collar, and tongues of enamel that hang from it before and behind. */
+const PETAL = rounded(mirrored([[0, 0.05], [0.034, 0.05], [0.041, 0.012, 0.02], [0.027, -0.032, 0.016], [0, -0.07]]), 0.004, 3);
+/** The mantle on the chest: a broad collar, and petals of gold and enamel that hang from it before and behind. */
 function mantle(b) {
-  const collar = (a) => { const s = Math.abs(Math.sin(a)); return 1.392 + 0.014 * s; };
-  const place = (x, y, lift, out) => YOKE.point(x, collar(x) + y, lift, out);
-  for (const [from, to] of [[-1.02, 1.02], [PI - 1.02, PI + 1.02]]) {
-    b.add(moulding(place, [from, to], [[-0.02, 0], [-0.02, 0.014], [-0.014, 0.018], [-0.006, 0.018], [-0.002, 0.013], [0.036, 0.013], [0.04, 0.018], [0.05, 0.016], [0.054, 0.006], [0.084, 0.008], [0.086, -0.004]], 24), P.scroll, 'chest');
-    for (const y of [-0.014, 0.045]) b.add(bead(place, Array.from({ length: 9 }, (_, i) => [from + ((to - from) * i) / 8, y]), 0.0052, { lift: 0.015, steps: 24, sides: 5 }), P.gold, 'chest');
+  const place = (x, y, lift, out) => YOKE.point(x, 1.392 + 0.014 * Math.abs(Math.sin(x)) + y, lift, out);
+  for (const [from, to] of [[-1.1, 1.1], [PI - 1.1, PI + 1.1]]) {
+    b.add(moulding(place, [from, to], [[-0.02, 0], [-0.02, 0.014], [-0.014, 0.018], [-0.006, 0.018], [-0.002, 0.013], [0.036, 0.013], [0.04, 0.018], [0.05, 0.016], [0.054, 0.006], [0.084, 0.008], [0.086, -0.004]], 22), P.scroll, 'chest');
+    for (const y of [-0.014, 0.045]) b.add(bead(place, Array.from({ length: 9 }, (_, i) => [from + ((to - from) * i) / 8, y]), 0.0055, { lift: 0.015, steps: 22, sides: 5 }), P.gold, 'chest');
   }
   b.both((side) => {
-    for (const [a, k, size, paint] of [[-0.62, 1.335, 0.9, enamel(side)], [-1.0, 1.338, 0.95, P.scroll], [-2.72, 1.325, 1.02, enamel(side)], [-2.27, 1.332, 1, P.scroll]]) {
-      const spot = onto(YOKE, a, k), shape = LAPPET.map(([x, y]) => [x * size, y * size]);
-      b.add(panel(spot, shape, { height: 0.01, bevel: 0.0035, inner: 1, step: 0.018 }), paint, 'chest');
-      b.add(trim(spot, shape, { width: 0.0062, height: 0.0145, step: 0.018 }), P.gold, 'chest');
+    for (const [a, k, size, paint, off] of [[-0.52, 1.33, 0.92, enamel(side), 0], [-0.82, 1.335, 0.96, P.scroll, 0.005], [-1.12, 1.338, 0.94, enamel(side), 0], [-2.68, 1.325, 1.02, enamel(side), 0], [-2.32, 1.33, 1.02, P.scroll, 0.005], [-1.99, 1.335, 0.96, enamel(side), 0]]) {
+      const spot = onto(YOKE, a, k), raised = (x, y, lift, out) => spot(x, y, lift + off, out), shape = PETAL.map(([x, y]) => [x * size, y * size]);
+      b.add(panel(raised, shape, { height: 0.009, bevel: 0.0035, inner: 1, step: 0.02, dome: 0.004 }), paint, 'chest');
+      b.add(trim(raised, shape, { width: 0.0062, height: 0.0135, step: 0.02 }), P.gold, 'chest');
     }
   });
-  // The breastplate and its stone.
-  const chest = onto(YOKE, 0, 1.3), plate = rounded(mirrored([[0, 0.075], [0.05, 0.07], [0.062, 0.02], [0.05, -0.05], [0, -0.13]]), 0.01);
-  b.add(panel(chest, plate, { height: 0.016, bevel: 0.005, dome: 0.004 }), P.scroll, 'chest');
+  // The breastplate: a stone in the middle of a sun.
+  const chest = onto(YOKE, 0, 1.29), plate = rounded(mirrored([[0, 0.092], [0.05, 0.09], [0.08, 0.055], [0.08, 0.01], [0.055, -0.05], [0.026, -0.105], [0, -0.165]]), 0.012), sun = (x, y, lift, out) => chest(x, y + 0.018, lift, out);
+  b.add(panel(chest, plate, { height: 0.016, bevel: 0.005, dome: 0.003 }), P.scroll, 'chest');
   b.add(trim(chest, plate, { width: 0.008, height: 0.022 }), P.gold, 'chest');
-  b.add(stand(hoop(0.041, 0.03, 0.02, 24), [0, 1.316, -0.158], [0, 0.03, -1]), P.gold, 'chest');
-  b.add(gem([0, 1.316, -0.16], [0, 0.03, -1], 0.033, { high: 0.02 }), P.stone, 'chest');
-  // Behind it is a star, which also holds the yoke of the rings.
-  const nape = onto(YOKE, PI, 1.27), shield = rounded(mirrored([[0, 0.12], [0.036, 0.115], [0.05, 0.03], [0.044, -0.03], [0, -0.095]]), 0.01);
-  b.add(panel(nape, shield, { height: 0.014, bevel: 0.005 }), P.scroll, 'chest');
-  b.add(trim(nape, shield, { width: 0.0075, height: 0.02 }), P.gold, 'chest');
+  b.add(panel(sun, rays(12, 0.068, 0.036, 0.055), { height: 0.0235, bevel: 0.003, inner: 1, step: 1 }), P.gold, 'chest');
+  b.add(panel(sun, ellipse(0.0415, 0.0415, 24), { height: 0.028, bevel: 0.004, inner: 1, step: 1 }), P.velvet, 'chest');
+  b.add(trim(sun, ellipse(0.043, 0.043, 24), { width: 0.007, height: 0.033, step: 1 }), P.gold, 'chest');
+  b.add(gem([0, 1.309, -0.1715], [0, 0.02, -1], 0.035, { high: 0.02 }), P.stone, 'chest');
+  // Behind there is a smaller one, which also holds the yoke of the rings.
+  const nape = onto(YOKE, PI, 1.27), shield = rounded(mirrored([[0, 0.12], [0.036, 0.115], [0.054, 0.03], [0.044, -0.03], [0, -0.1]]), 0.01);
+  b.add(panel(nape, shield, { height: 0.016, bevel: 0.005 }), P.scroll, 'chest');
+  b.add(trim(nape, shield, { width: 0.0075, height: 0.022 }), P.gold, 'chest');
+}
+
+/** What a stargazer carries: phials of starlight on the left and an astrolabe on the right, before the thighs. */
+function tools(b, side) {
+  const cord = (x, y) => b.add(tube([[x, 1.022, -0.128], [x - 0.002, 0.985, -0.135], [x - 0.004, y, -0.128]], 0.0032, { sides: 4, steps: 5 }), P.leather, apronSkin);
+  if (side === 'L') return [[-0.118, 0.94], [-0.152, 0.905]].forEach(([x, y], i) => {
+    const at = [x - 0.004, y - 0.062, -0.127 + i * 0.012];
+    cord(x, y);
+    b.add(stand(lathe([[0, 0], [0.011, 0.002], [0.0155, 0.011], [0.0155, 0.032], [0.008, 0.043], [0.007, 0.05]], 10), at, [0, 1, 0]), i ? P.stone : P.star, apronSkin);
+    b.add(stand(lathe([[0.0095, 0.046], [0.0105, 0.049], [0.0105, 0.059], [0.006, 0.064], [0, 0.065]], 10), at, [0, 1, 0]), P.gold, apronSkin);
+    b.add(stand(hoop(0.0172, 0.0148, 0.0045, 12), [at[0], at[1] + 0.02, at[2]], [0, 1, 0]), P.gold, apronSkin);
+  });
+  const at = [-0.137, 0.895, -0.13], way = [-0.42, 0.06, -1], disc = (part, off = 0) => b.add(face(part, [at[0] - 0.39 * off, at[1], at[2] - 0.92 * off], way), P.gold, apronSkin);
+  cord(-0.128, 0.935);
+  b.add(face(prism(ellipse(0.036, 0.036, 22), 0.007, { bevel: 0.002 }), at, way), P.velvet, apronSkin);
+  disc(prism(ellipse(0.041, 0.041, 22), 0.01, { bevel: 0.002, holes: [ellipse(0.033, 0.033, 22)] }));
+  disc(prism(ellipse(0.02, 0.02, 16), 0.005, { bevel: 0.0015, holes: [ellipse(0.0155, 0.0155, 16)] }), 0.006);
+  disc(prism(rays(4, 0.034, 0.005, 0.034), 0.004, { bevel: 0.001 }), 0.0075);
 }
 
 // ---- arms and legs ----
@@ -208,16 +233,17 @@ function arm(b, side) {
   hand(b, { glove: P.leather, back: P.gold });
 
   // Three tiers over the shoulder, the points of which turn up.
-  const tier = (r, size, shift, paint) => {
+  const tier = (r, size, shift, paint, under) => {
     const ball = onBall([SX + 0.012, 1.4, SZ], [r + 0.008, r, r + 0.018], [-0.78, 0.63, 0], [0.63, 0.78, 0]), flare = (x, y, lift, out) => ball(x, y + shift, lift + 1.1 * Math.max(0, -y - 0.02) ** 1.5 + 1.2 * Math.max(0, Math.abs(x) - 0.06) ** 1.5, out);
     const shape = rounded(mirrored([[0, 0.06], [0.07, 0.05], [0.118, 0.006], [0.088, -0.048], [0.04, -0.074], [0, -0.135]].map(([x, y]) => [x * size, y * size])), 0.008);
     b.add(panel(flare, shape, { height: 0.011, bevel: 0.004, inner: 2, step: 0.018 }), paint, 'padL');
     b.add(trim(flare, shape, { width: 0.009, height: 0.017, step: 0.018 }), P.gold, 'padL');
-    b.add(flip(panel((x, y, lift, out) => flare(x, y, -lift - 0.003, out), shape, { height: 0.002, bevel: 0.001, sink: 0.003, inner: 1, step: 0.03 })), P.velvet, 'padL');
+    b.add(flip(panel((x, y, lift, out) => flare(x, y, -lift - 0.003, out), shape, { height: 0.002, bevel: 0.001, sink: 0.003, inner: 1, step: 0.03 })), under, 'padL');
   };
-  tier(0.088, 1.1, -0.012, P.scroll);
-  tier(0.104, 0.9, 0.004, enamel(side));
-  tier(0.119, 0.58, 0.02, P.scroll);
+  // In flight they are seen from below.
+  tier(0.088, 1.1, -0.012, P.scroll, enamel(side));
+  tier(0.104, 0.9, 0.004, enamel(side), P.dim);
+  tier(0.119, 0.58, 0.02, P.scroll, P.dim);
   b.group = 0;
 }
 
@@ -251,9 +277,14 @@ function leg(b) {
   const sole = mirrored([[0, 0.226], [0.02, 0.196], [0.04, 0.15], [0.05, 0.1], [0.046, 0.04], [0.037, -0.01], [0.037, -0.06], [0.028, -0.09], [0, -0.1]]);
   const under = (x, y, lift, out) => out.set(HIP[0] - 0.002 + x, 0.014 + 0.05 * smooth(y, 0.12, 0.24) ** 1.6 - lift, -y);
   b.add(panel(under, sole, { height: 0.014, bevel: 0.004, inner: 2, step: 0.03 }), P.lining, 'footL');
-  b.add(trim(under, sole, { width: 0.009, height: 0.018, step: 0.03 }), P.gold, 'footL');
-  b.add(panel((x, y, lift, out) => under(x, y + 0.095, lift, out), rays(8, 0.062, 0.012, 0.03), { height: 0.0185, bevel: 0.003, inner: 1, step: 1 }), P.gold, 'footL');
-  b.add(panel((x, y, lift, out) => under(y, -0.058 - x, lift, out), moon(0.027, 0.3), { height: 0.0185, bevel: 0.003, inner: 1 }), P.gold, 'footL');
+  b.add(trim(under, sole, { width: 0.009, height: 0.018, step: 0.03 }), P.thread, 'footL');
+  // Gold on the toe and round the ankle.
+  const shoe = round(SHOE);
+  b.add(moulding(shoe, [-1.75, 1.75], [[-0.236, 0.001], [-0.2, 0.004], [-0.165, 0.004], [-0.16, 0]], 10), P.scroll, 'footL');
+  b.add(bead(shoe, [[-1.75, -0.162], [-0.9, -0.158], [0, -0.135], [0.9, -0.158], [1.75, -0.162]], 0.0042, { lift: 0.003, steps: 14, sides: 5 }), P.gold, 'footL');
+  b.add(strap(SHAFT, [[-PI, 0.105], [-PI / 2, 0.098], [0, 0.092], [PI / 2, 0.098], [PI, 0.105]], 0.016, 0.009, 18), P.gold, bootSkin);
+  b.add(panel((x, y, lift, out) => under(x, y + 0.095, lift, out), rays(8, 0.062, 0.012, 0.03).map(([sx, sy]) => [sx * 0.62, sy]), { height: 0.0185, bevel: 0.003, inner: 1, step: 1 }), P.thread, 'footL');
+  b.add(panel((x, y, lift, out) => under(-y, -0.056 + x, lift, out), moon(0.026, 0.3, -1), { height: 0.0185, bevel: 0.003, inner: 1 }), P.thread, 'footL');
 }
 
 // ---- the head ----
@@ -275,19 +306,20 @@ const gap = (y) => 0.5 + 0.2 * smooth(y, 1.55, 1.64) - 0.7 * smooth(y, 1.68, 1.7
 
 function hood(b) {
   // Below it lies on the shoulders, and gives way when the head tips back.
-  const skin = (v) => { const w = smooth(v.y, 1.62, 1.545) * smooth(v.z, 0, 0.12) * 0.5; return ['head', 1 - w, 'neck', w * 0.6, 'chest', w * 0.4]; };
+  const skin = (v) => { const w = smooth(v.y, 1.69, 1.545) * smooth(v.z, 0, 0.12) * 0.34; return ['head', 1 - w, 'neck', w * 0.6, 'chest', w * 0.4]; };
   const cloth = (x, y, lift, out) => { const k = 1.545 + (TOP - 1.545) * y, g = Math.max(0.001, gap(k)); return HOOD.point(g + (2 * PI - 2 * g) * x, k, lift, out); };
   b.add(strip(cloth, [0, 1], [0, 1], [0], 30, 24), P.sky, skin);
   b.add(flip(strip(cloth, [0, 1], [0, 0.76], [-0.008], 24, 8)), P.void, skin);
   b.both(() => { b.add(strap(HOOD, Array.from({ length: 11 }, (_, i) => { const k = 1.548 + (i / 10) * 0.246; return [-Math.max(0, gap(k)) - 0.03, k]; }), 0.018, 0.008, 22), P.gold, 'head'); });
   // A band from the brow over the crown to the nape, and a cap on the peak.
-  for (const [a, ks] of [[0, [1.795, 1.81, 1.83, 1.85, 1.868]], [PI, [1.55, 1.6, 1.66, 1.72, 1.77, 1.81, 1.845, 1.866]]]) b.add(strap(HOOD, ks.map((k) => [a, k]), 0.022, 0.006, 16), P.gold, skin);
+  for (const [a, ks] of [[0, [1.795, 1.81, 1.83, 1.85, 1.868]], [PI, [1.55, 1.6, 1.66, 1.72, 1.77, 1.81, 1.845, 1.866]]]) b.add(strap(HOOD, ks.map((k) => [a, k]), 0.022, 0.006, 26), P.gold, skin);
   b.add(stand(lathe([[0.034, -0.004], [0.036, 0], [0.03, 0.01], [0.02, 0.028], [0.0004, 0.064]], 12), [0, 1.868, 0.112], [0, 0.42, 1]), P.gold, 'head');
   // Nobody is in there. Two stars look out, and a few more hang where a face would be.
   b.add(new Loft([[1.52, 0.08, 0.05, 0.09], [1.6, 0.105, 0.05, 0.12], [1.7, 0.108, 0.06, 0.12], [1.78, 0.08, 0.06, 0.09], [1.8, 0.01, 0.01, 0.01]]).mesh(16, 8), P.void, 'head');
-  b.both(() => {
-    b.add(face(prism(blob([[-0.021, 0.006], [0, 0.0095], [0.02, -0.002], [0.004, -0.0075]], 3), 0.006, { bevel: 0.002 }), [-0.038, 1.676, -0.08], [-0.1, 0, -1]), P.eye, 'head');
-  });
+  b.both(() => { b.add(face(prism(rays(4, 0.0125, 0.0055, 0.034).map(([x, y]) => [x, y + Math.max(0, x) * 0.1]), 0.006, { bevel: 0.002 }), [-0.038, 1.676, -0.08], [-0.12, 0, -1]), P.eye, 'head'); });
+  const chart = [[-0.066, 1.735], [-0.03, 1.752], [0.012, 1.733], [0.055, 1.745], [0.0, 1.7], [0.012, 1.645], [-0.014, 1.622], [0.034, 1.605], [-0.052, 1.612]], z = -0.098;
+  for (const [i, j] of [[0, 1], [1, 2], [2, 3], [2, 4], [4, 5], [5, 6], [5, 7], [6, 8]]) b.add(tube([[...chart[i], z], [...chart[j], z]], 0.0011, { sides: 3, steps: 1, caps: false }), P.gold, 'head');
+  chart.forEach(([x, y], i) => b.add(stand(dome(0.0032 + 0.0018 * (i % 3 === 2), 0.004, 7, 2), [x, y, z], [0, 0, -1]), P.gold, 'head'));
 }
 
 // ---- the rings ----
@@ -305,9 +337,10 @@ function rings(b) {
   b.apart(4, () => {
     orbit(b, OUTER, 0.022, 0.01, 24, 'rotor0', 'wing0L');
     orbit(b, INNER, 0.017, 0.009, 0, 'rotor1', 'wing1L');
-    planet(b, 1.2, OUTER, 0.026, P.star, 'rotor0');
-    planet(b, 3.9, OUTER, 0.018, P.lining, 'rotor0');
-    planet(b, 0.4, INNER, 0.02, P.lining, 'rotor1');
+    planet(b, 1.2, OUTER, 0.025, P.star, 'rotor0');
+    b.add(stand(hoop(0.04, 0.031, 0.003, 22, 0.001), [Math.cos(1.2) * OUTER, AT[1] + Math.sin(1.2) * OUTER, AT[2]], [0.45, 0.35, 1]), P.gold, 'rotor0');
+    planet(b, 3.9, OUTER, 0.019, P.orb, 'rotor0');
+    planet(b, 0.4, INNER, 0.021, P.orb, 'rotor1');
     for (const y of [1, -1]) b.add(tube([[0, AT[1] + y * (INNER - 0.002), AT[2]], [0, AT[1] + y * (OUTER + 0.002), AT[2]]], 0.006, { sides: 6, steps: 2 }), P.gold, 'wing0L');
     b.both(() => {
       b.add(tube([[-0.02, 1.215, 0.135], [-0.09, 1.185, 0.17], [-0.18, 1.14, 0.225], [-0.245, 1.12, 0.29], [-OUTER - 0.012, AT[1], AT[2]]], (t) => [0.0105 - 0.003 * t, 0.0105 - 0.003 * t], { sides: 6, steps: 14 }), P.gold, 'chest');
@@ -337,7 +370,7 @@ export default {
     mantle(b);
     scarfWrap(b);
     skirts(b);
-    b.both((side) => { leg(b); arm(b, side); });
+    b.both((side) => { leg(b); arm(b, side); tools(b, side); });
     hood(b);
     rings(b);
   },
