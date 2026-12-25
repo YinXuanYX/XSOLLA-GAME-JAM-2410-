@@ -97,7 +97,7 @@ export class UI {
   showMenu({ courses, records, settings })     // records[courseId] = { best, medal } | undefined
   showGame(course)        // hides menus, shows the HUD
   showPause()  showResults(result)
-  // result: { course, time, best, isBest, medal, nextMedal: { name, time } | null, splits: [{ time, delta }],
+  // result: { course, time, best, isBest, medal, nextMedal: { name, time } | null, review: { against, parts: [{ time, delta, lost, falls }] } | null,
   //           topSpeed, bestFlow, falls, motes, totalMotes, distance, nextCourseId }
   update(dt, hud)
   // hud: { time, speed, flow, charges, maxCharges, gate, totalGates, distance, threat, best,
