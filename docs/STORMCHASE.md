@@ -16,6 +16,8 @@ It never wins by itself. `stormAt` in `src/game/run.js` says how fast it comes o
 
 Where bots fly slower it is slower too. The best bot flies 76 m/s through a stretch and 94 in a squall, so good flying is always enough. It is never more than 330 m behind you.
 
+It always comes from behind. On a lap round a tower or a planet a storm that stood on the course would be beside you or in your way, so there it comes round with you (`Storm.update` in `storm.js`).
+
 **A fall costs 180 m of that at most.** The way back to the last ring can be 500 m long. Before this rule nearly every chase of people who fly like people ended within three seconds of one fall.
 
 | Medal | Metres |
@@ -54,6 +56,16 @@ Most of the rules a race map has for itself stay at home, like rides, vents, str
 `gates` and `motes` of the level only get longer, because a run goes by their numbers. Every other list holds what is near, so nothing may walk to a last stretch: there is none.
 
 The server draws the course from the seed that comes with a run and flies the ghost through it, as far as that went. An hour of flying is 301 km and takes it 0.8 s on a PC. A run without its seed is refused. A ghost stops after three hours, and so does the distance that counts.
+
+## No hitches
+
+A place is built while you fly the one before it, so nothing on the page may take longer than a few milliseconds at a time. `game.state.view.decor.slow` lists the steps that took more than 6.
+
+- **Shapes and pictures** that take long go through `made(name, build)`. A worker runs through a whole map once (`rehearse` in `Place.js`) and sends over what that made. Pictures that a material only asks for when it is first drawn have to be asked for there as well, because the worker never draws.
+- **One worker makes one map**, then a fresh one takes over. What it has sent is gone on its side, and the game's code in it would still count on that. `tests/ahead.test.mjs` makes several maps in a row, some of them twice.
+- **Shaders** that paint something once are listed in `BRUSHES` in `sights.js`. They are built while the worker is busy, and kept. A phone stands still for each, so it builds all of them before the first start.
+- **The first place stays**, for whoever starts over.
+- **A sign** belongs to the stretch it stands on. The others are neither drawn nor solid, or they would point somewhere else.
 
 ## Working on a stretch
 
