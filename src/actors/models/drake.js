@@ -23,7 +23,7 @@ const P = {
   strap: [PART.suit, 0x4a3323, 0.55, 0, 0, 'leather'],
   dark: [PART.suit, 0x120f0d, 0.5, 0, 0, { of: 'lacquer', twist: 0.6 }],
   belly: [PART.boots, 0xb0935c, 0.42, 0, 0, { of: 'lacquer', twist: 0.35 }],
-  pad: [PART.metal, 0xa08556, 0.7, 0, 0, 'leather'],
+  pad: [PART.metal, 0x86704a, 0.8, 0, 0, 'leather'],
   bronze: [PART.metal, base.metal, 0.3, 0.95, 0, 'metal'],
   armour: [PART.metal, tint(base.metal, 0.78), 0.34, 0.95, 0, { of: 'metal', twist: 0.3 }],
   eye: [PART.visor, base.visor, 0.4, 0, 4.2],
@@ -164,7 +164,7 @@ function tail(b) {
   }
   // The barb, flat like the head of an arrow.
   const end = LINE[80], on = end.clone().sub(LINE[74]).normalize(), up = V(0, 1, 0).addScaledVector(on, -on.y).normalize();
-  const barb = mirrored([[0, 0.19], [0.02, 0.105], [0.046, 0.035], [0.086, -0.052], [0.04, -0.016], [0.014, 0], [0, -0.03]]), pale = [PART.boots, (v) => shade.set(base.boots).multiplyScalar(lerp(0.35, 0.9, smooth(v.distanceTo(end), 0.0, 0.14))), 0.42, 0, 0, BONE];
+  const barb = mirrored([[0, 0.19], [0.02, 0.105], [0.046, 0.035], [0.086, -0.052], [0.04, -0.016], [0.014, 0], [0, -0.03]]), pale = [PART.boots, (v) => shade.set(base.boots).multiplyScalar(lerp(0.32, 0.75, smooth(v.distanceTo(end), 0.0, 0.15))), 0.42, 0, 0, BONE];
   for (const [size, deep] of [[1, 0.012], [0.5, 0.034]]) b.add(face(prism(barb.map(([x, y]) => [x * size, y * size]), deep, { bevel: 0.0065 }), end.toArray(), up.toArray(), on.toArray()), pale, last);
   b.add(stand(lathe([[0.012, -0.012], [0.02, -0.012], [0.023, 0], [0.02, 0.012], [0.012, 0.012]], 12), LINE[77].toArray(), on.toArray()), P.bronze, last);
 }
@@ -439,7 +439,7 @@ export default {
   base,
   skins: {
     drake: { wash: 0.8 },
-    'drake-ruby': { shell: [0x760e19], suit: [0x1d1a1b], trim: [0x3a1a1e], boots: [0x4a4040, 0.8], metal: [0xd6a548, 0.9], visor: [0xff4312], core: [0xff4a16], wash: 0.8 },
+    'drake-ruby': { shell: [0xa30d1d], suit: [0x1d1a1b], trim: [0x3a1a1e], boots: [0x4a4040, 0.8], metal: [0xd6a548, 0.9], visor: [0xff4312], core: [0xff4a16], wash: 0.8 },
     'drake-ivory': { shell: [0xbdb0b0, 1.5, -0.25], suit: [0x2c3644], trim: [0x486a94], boots: [0x55687c, 0.9], metal: [0xb8c4d0, 0.9], visor: [0x5fe8ff], core: [0x35c4ff], wash: 0.75 },
   },
   fit: { size: 1.16, shift: [0, 0.01, 0.01] },
