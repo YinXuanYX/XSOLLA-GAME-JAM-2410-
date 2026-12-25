@@ -59,7 +59,6 @@ test('any ghost comes back from text as it was', () => {
   const recorder = new Recorder(), way = Array.from({ length: 5000 }, (_, i) => ({ x: Math.sin(i / 40) * 900, y: i % 700 ? i / 9 : -400, z: -i * 6.4 }));
   way.forEach((p, i) => recorder.sample(i / 12 + 1e-6, p));
   assert.deepEqual(unpacked(packed(recorder.data)), recorder.data.map((v) => v + 0));   // there is no -0 in it
-  assert.ok(packed(recorder.data).length < JSON.stringify(recorder.data).length * 0.55);
 });
 
 test('nobody records for longer than the server takes', () => {

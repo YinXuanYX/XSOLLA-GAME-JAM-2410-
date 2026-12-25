@@ -131,7 +131,7 @@ export class ChaseScene {
     this.hemi = atmosphere.hemi.clone();
     this.dock = new Dock(this.renderer);
     // What the parts of a map ask of a run and of the picture, as things are where that map is.
-    this.run = { s: 0, time: 0, flight: { position: new THREE.Vector3(), velocity: new THREE.Vector3() } };
+    this.run = { s: 0, time: 0, state: 'ready', whirl: null, strain: () => -1, flight: { position: new THREE.Vector3(), velocity: new THREE.Vector3() } };
     this.pipeline = null;
   }
 
@@ -288,6 +288,10 @@ export class ChaseScene {
     const own = this.run, { flight } = own;
     own.s = s - here.stretch.at + here.stretch.a;
     own.time = run.time;
+    own.state = run.state;
+    // The swing you hold, as the lantern it is on its own map.
+    own.whirl = run.whirl?.own ?? null;
+    own.strain = () => run.strain();
     flight.position.copy(run.flight.position).applyMatrix4(back);
     flight.velocity.copy(run.flight.velocity).transformDirection(back).multiplyScalar(run.flight.velocity.length());
     this.#light(flight.position);
