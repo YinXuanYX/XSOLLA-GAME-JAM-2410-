@@ -58,6 +58,14 @@ export class Chase extends Level {
   // The next place only comes in sight in the middle of the squall.
   hidden(s, from) { return this.legAt(s) !== this.legAt(from); }
 
+  // What somebody at `s` has to know, because nobody can know what comes next in a chase. `whirled`: they have been round a
+  // planet before.
+  tipAt(s, whirled) {
+    if (this.upAt(s) > 0 && this.upAt(s + 170) < 0) return 'The world <b>turns over</b>. Everything falls up.';
+    if (whirled || !this.lanterns.some((l) => l.swing && l.s < s + 190 && s < l.until && !this.hidden(l.s, s))) return null;
+    return 'Hook the <b class="l">red</b> and <b class="r">blue</b> lantern with either hand and <b>hold on</b>';
+  }
+
   // Called with every step of a run. Nothing stands in your way while a squall has you: it brings you to its middle from
   // wherever it caught you, and no rock may hold you there.
   enter(s, caught = false) {

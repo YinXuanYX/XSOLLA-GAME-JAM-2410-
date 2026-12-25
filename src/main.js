@@ -676,6 +676,7 @@ function react(e) {
     }
     case 'turn': if (live) { audio.thunder(0, 200); chase.shake(1); if (!race.active) ui.toast(e.title, 'warn'); } break;
     case 'fling':
+      if (live) state.whirled = true;
       if (e.side != null) {
         effects.ring(p, WHITE, 11, 0.45);
         effects.spray(p, GOLD, { count: 26, speed: 16, size: 0.16, life: 0.6, gravity: 2, carry: _v.copy(v).multiplyScalar(0.8) });
@@ -761,6 +762,7 @@ function hints() {
   if (!text && here && !known) {
     for (const h of level.hints) if (run.s >= h.s && run.s < h.s + 190) text = (ui.input === 'touch' && h.touch) || h.text;
   }
+  if (level.endless && run.state === 'running') text = level.tipAt(run.s, state.whirled) ?? text;
   if (level.course.rapids && run.state === 'running' && here) {
     // Short, because there are under two seconds to read them in. It comes once the split ring is the next one.
     const next = level.gates[run.nextGate];
