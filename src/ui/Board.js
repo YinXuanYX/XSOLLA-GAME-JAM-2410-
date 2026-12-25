@@ -1,5 +1,5 @@
 import { slotOf } from '../game/save.js';
-import { googleButton } from './art.js';
+import { googleButton, keycap } from './art.js';
 import { face } from './face.js';
 import { formatScore } from './format.js';
 import { arrow } from './race/art.js';
@@ -34,7 +34,7 @@ export class Board {
       <div class="board-map"><button class="turnto" data-act="board-turn" data-step="-1" aria-label="Map before">${arrow('back')}</button><b role="status"></b>
         <button class="turnto" data-act="board-turn" data-step="1" aria-label="Map after">${arrow('on')}</button><small></small></div>
       <div class="board-list" tabindex="-1"></div>
-      <button class="row row-done" data-act="close"><span class="row-label">Done</span><kbd data-on="mouse">Esc</kbd></button></div>`;
+      <button class="row row-done" data-act="close"><span class="row-label">Done</span>${keycap('Esc')}</button></div>`;
     [this.$map, this.$count, this.$list] = ['.board-map b', '.board-map small', '.board-list'].map((s) => this.el.querySelector(s));
   }
 

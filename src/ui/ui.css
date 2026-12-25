@@ -99,7 +99,9 @@ html {
 /* ---- keys and icons ---- */
 
 /* Markup that only one kind of player needs. */
-.soar-ui[data-input="mouse"] [data-on="touch"], .soar-ui[data-input="touch"] [data-on="mouse"] { display: none; }
+.soar-ui[data-input="mouse"] [data-on]:not([data-on~="mouse"]),
+.soar-ui[data-input="touch"] [data-on]:not([data-on~="touch"]),
+.soar-ui[data-input="pad"] [data-on]:not([data-on~="pad"]) { display: none; }
 
 .soar-ui kbd {
   display: inline-grid;

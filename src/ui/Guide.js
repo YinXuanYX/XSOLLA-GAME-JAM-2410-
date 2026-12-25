@@ -1,4 +1,5 @@
 import { TEAM_POINTS } from '../net/ranked.js';
+import { keycap } from './art.js';
 import { GUIDE, modeName, rungs } from './ladder-logic.js';
 import './ladder.css';
 import { crest, rankTone } from './ranked-art.js';
@@ -24,9 +25,9 @@ export class Guide {
         <div class="how-parts">${[
           [modeName('solo'), GUIDE.solo],
           [modeName('team'), GUIDE.team, `<ol class="how-points" aria-label="Points from first to last">${TEAM_POINTS.map((n) => `<li><b>${n}</b></li>`).join('')}</ol>`],
-          ['The same for everybody', `${GUIDE.same} <span data-on="touch">${GUIDE.touch}</span>`], ['AI racers', GUIDE.ai], ['The shield', GUIDE.shield], ['Leaving a race', GUIDE.leaving],
+          ['The same for everybody', `${GUIDE.same} <span data-on="touch pad">${GUIDE.touch}</span>`], ['AI racers', GUIDE.ai], ['The shield', GUIDE.shield], ['Leaving a race', GUIDE.leaving],
         ].map(partHtml).join('')}</div></div>
-      <button class="row row-done" data-act="close"><span class="row-label">Done</span><kbd data-on="mouse">Esc</kbd></button></div>`;
+      <button class="row row-done" data-act="close"><span class="row-label">Done</span>${keycap('Esc')}</button></div>`;
     [this.$in, this.$rungs, this.$done] = ['.how-in', '.rungs', '.row-done'].map((s) => this.el.querySelector(s));
   }
 

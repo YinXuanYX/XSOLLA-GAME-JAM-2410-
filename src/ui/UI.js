@@ -6,6 +6,7 @@ import '@fontsource/barlow/500.css';
 import '@fontsource/barlow/600.css';
 import './ui.css';
 import './touch.css';
+import './pad.css';
 import { Board } from './Board.js';
 import { Guide } from './Guide.js';
 import { Hud } from './Hud.js';
@@ -18,24 +19,30 @@ import { RaceUI } from './RaceUI.js';
 import './account.css';
 import { normalise } from './layout.js';
 import { runLine } from './standing.js';
+import { normaliseBinds, primaryCode } from '../game/binds.js';
 import { slotOf } from '../game/save.js';
-import { logo, medal, keycap, slidersIcon, cloudBank } from './art.js';
+import { logo, medal, keycap, codeCap, setKeyDisplay, slidersIcon, cloudBank } from './art.js';
+import { onPad } from './pad-art.js';
 import { formatTime, formatScore, formatMetres, formatDelta, medalName, MEDALS, escapeHtml } from './format.js';
 
-const CONTROLS = [
-  [['LMB'], 'Left hook'],
-  [['RMB'], 'Right hook'],
-  [['W', 'A', 'S', 'D'], 'Steer'],
-  [['Space'], 'Burst'],
-  [['R'], 'Restart', 'solo'],
-  [['C'], 'Use item', 'race'],
-  [['1-6'], 'Emotes', 'race'],
-  [['T'], 'Chat', 'race'],
-  [['Esc'], 'Pause'],
-];
-
-const legend = () => `<ul class="legend">${CONTROLS
-  .map(([keys, label, only]) => `<li${only ? ` data-only="${only}"` : ''}><span class="keys">${keys.map(keycap).join('')}</span>${label}</li>`).join('')}</ul>`;
+function legend(binds = normaliseBinds(null)) {
+  const customPause = binds.pause.find((c) => c && c !== 'KeyP');
+  const rows = [
+    [codeCap(primaryCode(binds, 'left')) + onPad('lt'), 'Left hook'],
+    [codeCap(primaryCode(binds, 'right')) + onPad('rt'), 'Right hook'],
+    [['forward', 'steerLeft', 'back', 'steerRight'].map((id) => codeCap(primaryCode(binds, id))).join('') + onPad('ls'), 'Steer'],
+    [onPad('rs'), 'Look', null, 'pad'],
+    [codeCap(primaryCode(binds, 'burst')) + onPad('a') + onPad('rb'), 'Burst'],
+    [onPad('y'), 'Last gate', null, 'pad'],
+    [codeCap(primaryCode(binds, 'restart')) + onPad('view'), 'Restart', 'solo'],
+    [codeCap(primaryCode(binds, 'item')) + onPad('x'), 'Use item', 'race'],
+    ['<kbd data-on="mouse" class="wide">1-6</kbd>' + onPad('dpad'), 'Emotes', 'race'],
+    [keycap('T'), 'Chat', 'race', 'mouse'],
+    [`<kbd data-on="mouse" class="wide">Esc</kbd>${customPause ? codeCap(customPause) : ''}${onPad('menu')}`, 'Pause'],
+  ];
+  return `<ul class="legend">${rows
+    .map(([keys, label, only, on]) => `<li${only ? ` data-only="${only}"` : ''}${on ? ` data-on="${on}"` : ''}><span class="keys">${keys}</span>${label}</li>`).join('')}</ul>`;
+}
 
 // The title's menu, in the order of its number keys. An entry marked `soon` is not built yet and only says so.
 const MENU = [
@@ -75,7 +82,9 @@ export class UI {
   #led = 'courses';
   #editFrom = null;
   #courseId = null;
+  #hint = null;
   #veil = { on: false, animation: null };
+  screenVersion = 0;
 
   constructor(handlers) {
     this.handlers = handlers;
@@ -87,7 +96,10 @@ export class UI {
       onPress: (action) => (action === 'restart' && this.race.on ? this.race.openTray() : handlers.onPress?.(action)),
     });
     this.settings = new Settings({
-      onApply: (values) => this.touch.setLayout(normalise(values.touchLayout), values.touchOpacity),
+      onApply: (values) => {
+        this.touch.setLayout(normalise(values.touchLayout), values.touchOpacity);
+        this.#applyBinds(values.binds);
+      },
       onChange: (values) => handlers.onSettings?.(values),
       focus: (item) => this.#focus(item),
     });
@@ -118,7 +130,7 @@ export class UI {
         <button class="link to-board" data-act="board">${keycap('L')}<span>Leaderboard</span></button>
         <button class="link to-settings" data-act="settings">${slidersIcon()}<span>Settings</span></button>
         <nav class="courses" aria-label="Courses"></nav>
-        <div class="foot" data-on="mouse">${legend()}<span class="go">${keycap('Enter')}Fly</span></div>
+        <div class="foot" data-on="mouse pad">${legend()}<span class="go">${keycap('Enter')}Fly</span></div>
       </section>
       <section class="screen pause">
         <div class="scrim scrim-side"></div>
@@ -135,15 +147,18 @@ export class UI {
             <button class="entry" data-act="race-leave" data-only="race"><span>Leave race</span></button>
           </nav>
         </div>
-        <div class="foot" data-on="mouse">${legend()}</div>
+        <div class="foot" data-on="mouse pad">${legend()}</div>
       </section>
       <section class="screen results"></section>
+      <button class="pad-notice" type="button" hidden></button>
       <div class="veil">${cloudBank()}<i></i></div>`;
     this.root.prepend(this.hud.el, this.race.hud.el, this.touch.el, this.race.hud.top);
     this.race.mount(this.root);
     this.root.querySelector('.menu .logo').before(this.profile.el);
     this.root.querySelector('.veil').before(this.settings.el, this.board.el, this.ladder.el, this.guide.el, this.editor.el);
     this.$ = (selector) => this.root.querySelector(selector);
+    this.$padNotice = this.$('.pad-notice');
+    this.$padNotice.addEventListener('click', () => { this.$padNotice.hidden = true; });
     this.setInput('mouse');
     document.body.append(this.root);
 
@@ -154,8 +169,8 @@ export class UI {
       this.#act(button);
     });
     this.root.addEventListener('pointermove', (e) => {
-      // The mouse drifting over a button must not take the focus from someone typing.
-      if (e.pointerType === 'touch' || document.activeElement?.matches('input[type="text"]')) return;
+      // The mouse drifting over a button must not take the focus from someone typing or rebinding.
+      if (e.pointerType === 'touch' || this.settings.listening || document.activeElement?.matches('input[type="text"]')) return;
       const item = e.target.closest('button, a, label.row');
       if (!item) return;
       const target = item.matches('label') ? item.querySelector('input') : item;
@@ -173,6 +188,39 @@ export class UI {
     this.root.dataset.input = mode;
     this.touch.release();
     if (this.#current && !displayed(this.#current)) this.#focus(this.#items()[0], true);
+  }
+
+  get sheetOpen() { return Boolean(this.#sheet); }
+
+  setPad({ connected = false, style = 'xbox', nonStandard = null } = {}) {
+    if (connected) this.root.dataset.pad = 'on';
+    else delete this.root.dataset.pad;
+    this.root.dataset.padStyle = style;
+    const msg = nonStandard ? 'This controller uses a layout the browser does not recognize.' : '';
+    this.settings.setPadWarning(msg);
+    if (msg) {
+      this.$padNotice.innerHTML = `${msg}<b>Dismiss</b>`;
+      this.$padNotice.hidden = false;
+    } else {
+      this.$padNotice.hidden = true;
+    }
+    if (this.#current && !displayed(this.#current)) this.#focus(this.#items()[0], true);
+  }
+
+  setLayoutMap(map) {
+    this.settings.setLayoutMap(map);
+    this.#applyBinds(this.settings.values.binds, map);
+  }
+
+  #applyBinds(raw, layoutMap) {
+    const binds = normaliseBinds(raw);
+    setKeyDisplay(binds, layoutMap);
+    if (!this.root) return;
+    const html = legend(binds);
+    for (const node of this.root.querySelectorAll('.foot .legend')) node.outerHTML = html;
+    this.race.hud.refreshKeys();
+    this.race.stage.refreshKeys();
+    if (this.#hint) this.hud.hint(this.#hint);
   }
 
   // Whose account, name and best runs the screens are about: src/game/{account,profile,save}.js, and every course there is.
@@ -269,7 +317,7 @@ export class UI {
 
   toast(text, tone) { this.hud.toast(text, tone); }
 
-  hint(text) { this.hud.hint(text); }
+  hint(text) { this.#hint = text; this.hud.hint(text); }
 
   // Resolves when the wipe has fully covered, or fully cleared.
   veil(on) {
@@ -308,6 +356,7 @@ export class UI {
     if (screen !== 'menu' && this.#menuView === 'profile') this.#view('title');
     this.touch.release();
     this.#screen = screen;
+    this.screenVersion++;
     // A key press that caused this call must not also act on the new screen.
     this.#readyAt = performance.now() + guard;
     this.#setCurrent(null);
@@ -329,6 +378,7 @@ export class UI {
   #view(view) {
     const { dataset } = this.$('.menu'), was = dataset.view;
     this.#menuView = dataset.view = view;
+    if (was !== view) this.screenVersion++;
     if (was !== view && [was, view].includes('profile')) this.handlers.onProfile?.(view === 'profile' ? 'enter' : 'leave');
   }
 
@@ -393,6 +443,7 @@ export class UI {
   #openSheet(sheet) {
     this.#opener = this.#current;
     this.#sheet = sheet;
+    this.screenVersion++;
     sheet.el.classList.add('on');
     this.root.classList.add('sheet-open');
     this.#setInert();
@@ -401,8 +452,10 @@ export class UI {
 
   #closeSheet(restore = true) {
     if (!this.#sheet) return;
+    this.settings.cancel();
     this.#sheet.el.classList.remove('on');
     this.#sheet = null;
+    this.screenVersion++;
     this.root.classList.remove('sheet-open');
     this.#setInert();
     if (!restore || !this.#opener) return;
@@ -433,6 +486,7 @@ export class UI {
   #openEditor() {
     const { touchLayout, touchOpacity } = this.settings.values;
     this.#editFrom = this.#current;
+    this.screenVersion++;
     this.root.classList.add('editing');
     this.#setInert();
     this.#setCurrent(null);
@@ -441,6 +495,7 @@ export class UI {
 
   #closeEditor() {
     if (!this.#editing) return;
+    this.screenVersion++;
     this.root.classList.remove('editing');
     this.#setInert();
     this.#focus(this.#editFrom, true);
@@ -464,6 +519,7 @@ export class UI {
       case 'ranked-guide': this.guide.show(this.race.pilot.rating, this.race.pilot.mode); return this.#openSheet(this.guide);
       case 'sign-in': return this.#screen === 'ranked' ? handlers.onRace?.('ranked-sign-in') : this.account.signIn(this.#sheet === this.board ? `board-${this.board.course.id}` : 'profile');
       case 'layout': return this.#openEditor();
+      case 'reset-binds': return this.settings.resetBinds();
       case 'start': return this.#start(Number(button.dataset.id));
       case 'resume': return handlers.onResume?.();
       case 'restart': return handlers.onRestart?.();

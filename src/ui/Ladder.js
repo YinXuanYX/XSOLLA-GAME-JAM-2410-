@@ -1,5 +1,5 @@
 import { rankName } from '../net/ranked.js';
-import { googleButton } from './art.js';
+import { googleButton, keycap } from './art.js';
 import { face } from './face.js';
 import { escapeHtml } from './format.js';
 import { agoText, countText, endText, homeText, ladderPitch, modeName, noRaces, placingText, racerName, recordText, signed, toneOf } from './ladder-logic.js';
@@ -49,7 +49,7 @@ export class Ladder {
     this.el.innerHTML = `<div class="sheet-in"><h2>Ranked leaderboard</h2>
       <div class="ladder-head"><div class="tabs" role="tablist">${TABS.map(([id, name]) => `<button class="link" role="tab" data-act="ladder-tab" data-tab="${id}"><span>${name}</span></button>`).join('')}</div><small role="status"></small></div>
       <div class="board-list" tabindex="-1"></div>
-      <button class="row row-done" data-act="close"><span class="row-label">Done</span><kbd data-on="mouse">Esc</kbd></button></div>`;
+      <button class="row row-done" data-act="close"><span class="row-label">Done</span>${keycap('Esc')}</button></div>`;
     [this.$count, this.$list] = ['.ladder-head small', '.board-list'].map((s) => this.el.querySelector(s));
     this.tabs = [...this.el.querySelectorAll('[role="tab"]')];
   }

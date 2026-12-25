@@ -1,7 +1,7 @@
 import { EMOTES, ITEMS, LAST_CALL_MS, SEATS } from '../../net/protocol.js';
 import { TEAMS } from '../../net/ranked.js';
 import { calm, onChange } from '../Hud.js';
-import { keycap } from '../art.js';
+import { bindKeycap, keycap } from '../art.js';
 import { escapeHtml } from '../format.js';
 import { teamMark } from '../ranked-art.js';
 import { arrow, chip, colourOf, emoteRow, itemIcon, itemSlot, speech } from './art.js';
@@ -89,7 +89,7 @@ export class RaceHud {
       <div class="callout"><b></b><span></span></div>
       <div class="count"><i class="hookline hookline-red"></i><i class="hookline hookline-blue"></i><b></b></div>
       <div class="states">${Object.entries(STATUS).map(([kind, label]) => `<p class="state state-${kind}">${itemIcon(kind)}<span>${label}</span><i class="meter"><i></i></i></p>`).join('')}</div>
-      <div class="held">${keycap('C')}${itemSlot()}<p class="held-text"><b></b><span></span></p></div>`;
+      <div class="held"><span class="held-key">${bindKeycap('item')}</span>${itemSlot()}<p class="held-text"><b></b><span></span></p></div>`;
     this.top = document.createElement('div');
     this.top.className = 'race-top';
     this.top.innerHTML = `
@@ -149,6 +149,8 @@ export class RaceHud {
 
   // How many rows of the list fit is the stylesheet's choice.
   measure() { this.#rows = Number(getComputedStyle(this.$ranks).getPropertyValue('--rows')) || SEATS; }
+
+  refreshKeys() { this.$('.held-key').innerHTML = bindKeycap('item'); }
 
   nameOf(id) { return this.#entries.get(id)?.name ?? 'a rival'; }
 

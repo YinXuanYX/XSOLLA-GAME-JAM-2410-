@@ -53,6 +53,8 @@
   gap: .55rem;
   cursor: default;
 }
+.soar-ui .row-bind:has(.bind-slot.is-focus) { color: #fff; }
+.soar-ui .row-bind:has(.bind-slot.is-focus)::before { transform: skewX(-12deg); }
 .soar-ui .bind-slot {
   display: inline-flex;
   align-items: center;
