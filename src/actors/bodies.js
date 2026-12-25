@@ -1,20 +1,30 @@
 import * as THREE from 'three';
 import { Builder, bakeOcclusion, emptySolid, fill } from './build.js';
 import { CROWNS } from './crests.js';
-import { FREE } from './fabrics.js';
+import { FABS, FREE } from './fabrics.js';
 import { MODELS } from './models/index.js';
 import { HELMET } from './models/parts.js';
+import { forget, made, names } from '../core/made.js';
 import { outfitOf } from '../net/looks.js';
 import { simplify } from '../world/batches.js';
 
-const bare = new Map(), crowned = new Map();
+// What a courier is before anything is put on.
+export const NOBODY = new Builder().build();
+const bare = new Map(), BARE = 2;
 
-// Every material on it, for the shader. The rough copies have no others.
-const kindsOf = ({ attributes: { aFab: { array } } }) => { const kinds = new Set([0]); for (let i = 2; i < array.length; i += 4) kinds.add(Math.floor(array[i] + 0.001)); return [...kinds].sort((a, b) => a - b); };
+// Every size of triangle, in metres, that a preset or a distance asks for.
+export const CELLS = [0.011, 0.019, 0.021, 0.038, 0.055, 0.07, 0.12];
+const KEEP = 20;       // bodies at once: eight racers, those on Low without their crests too, and a few from the wardrobe
+const recent = [];     // their names, the one used last at the end
 
-// An outfit without a crest. Its shading is the slow part, so it is done once.
+// Every material on it, for the shader. The rough copies have no others. Crests are of cloth and metal, and an outfit
+// brings the shader for both, so that another crest does not take another shader.
+const kindsOf = ({ attributes: { aFab: { array } } }) => { const kinds = new Set([FABS.plain.id, FABS.cloth.id, FABS.metal.id]); for (let i = 2; i < array.length; i += 4) kinds.add(Math.floor(array[i] + 0.001)); return [...kinds].sort((a, b) => a - b); };
+
+// An outfit without a crest. It is kept for a while, because the next look often only has another crest on it.
 function body(outfit) {
   if (bare.has(outfit)) return bare.get(outfit);
+  if (bare.size >= BARE) bare.delete(bare.keys().next().value);
   const b = new Builder();
   MODELS[outfit].build(b);
   const geometry = b.build(), solid = fill(emptySolid(), geometry, b.groups);
@@ -41,7 +51,7 @@ function crest(b, id, { crest: own, fit }) {
 
 function crown(outfit, id) {
   const { geometry: from, solid, groups } = body(outfit);
-  if (id === 'none') return from;
+  if (id === 'none') return from.clone();
   const b = new Builder();
   crest(b, id, MODELS[outfit]);
   const top = b.build(), count = from.attributes.position.count, g = new THREE.BufferGeometry();
@@ -68,11 +78,30 @@ function rough(shape) {
   return shape;
 }
 
-/** What somebody in this look is, as one skinned geometry that everyone who looks like it shares. `cell` drops what is smaller, in metres. */
-export function bodyOf({ skin = 'courier', crest: id = 'wings' } = {}, cell = 0) {
-  const outfit = outfitOf(skin), key = `${outfit} ${id}`;
-  if (!crowned.has(key)) crowned.set(key, crown(outfit, id));
-  const whole = crowned.get(key);
+const nameOf = ({ skin = 'courier', crest: id = 'wings' } = {}) => `body ${outfitOf(skin)} ${id}`;
+export const sewn = (look) => names().includes(nameOf(look));
+
+// Lets go of the body that nobody has asked for the longest. Whoever still wears it keeps it.
+function use(name) {
+  if (recent.at(-1) === name) return;
+  const at = recent.indexOf(name);
+  if (at >= 0) recent.splice(at, 1);
+  recent.push(name);
+  if (recent.length <= KEEP) return;
+  const old = recent.shift();
+  if (!names().includes(old)) return;   // a worker has sent it away
+  const whole = made(old);
+  forget((each) => each === old);
+  for (const shape of [whole, ...whole.reduced?.values() ?? []]) shape.dispose();
+}
+
+/**
+ * What somebody in this look is, as one skinned geometry that everyone who looks like it shares. `cell` drops what is
+ * smaller, in metres. The first time it takes a while, so src/actors/tailor.js has a worker make it ahead.
+ */
+export function bodyOf(look = {}, cell = 0) {
+  const { skin = 'courier', crest: id = 'wings' } = look, name = nameOf(look), whole = made(name, () => crown(outfitOf(skin), id));
+  use(name);
   if (!cell) return whole;
   const copy = rough(simplify(whole, cell));
   copy.userData.kinds = whole.userData.kinds;

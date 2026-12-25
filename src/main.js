@@ -34,6 +34,9 @@ import { Profile } from './game/profile.js';
 import { Account } from './game/account.js';
 import { Wardrobe } from './game/wardrobe.js';
 import { Avatar } from './actors/Avatar.js';
+import { NOBODY, bodyOf } from './actors/bodies.js';
+import { createBodyMaterial } from './actors/materials.js';
+import { sew } from './actors/tailor.js';
 import { Trails, strength } from './actors/Trails.js';
 import { AudioEngine } from './audio/AudioEngine.js';
 import { UI } from './ui/UI.js';
@@ -104,7 +107,12 @@ const ui = new UI({
   },
   onPress: (action) => press(action),
   onRace: (action, data) => race.act(action, data),
-  onProfile: (action, data) => wardrobe[action](data),
+  onProfile: async (action, data) => {
+    if (action === 'fit') return fit(data);
+    // A new body comes a moment after it was picked, and the spin comes with it.
+    if (action === 'show') await dressed;
+    wardrobe[action](data);
+  },
 });
 ui.setInput(handheld ? 'touch' : 'mouse');
 const account = new Account({ save, profile, courses: COURSE_LIST, mouse: () => ui.input === 'mouse' });
@@ -257,6 +265,23 @@ function caughtUp() {
     const look = () => { if (gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.UNSIGNALED) return setTimeout(look, 16); gl.deleteSync(sync); done(); };
     look();
   });
+}
+
+// A worker makes somebody's body and the graphics card its shader, so nothing stands still when it is put on. `soon` goes
+// before the others. On Low one shader serves every outfit, and rivals are drawn together there, see Crowd.
+const trials = new Map();
+async function fit(look, { soon = false, rival = false } = {}) {
+  const { light } = pipeline.quality;
+  await Promise.all([sew(look, soon), light && rival && sew({ ...look, crest: 'none' }, soon)]);
+  if (light) return;
+  const { kinds } = bodyOf(look).userData, key = kinds.join();
+  if (!trials.has(key)) {
+    trials.set(key, new THREE.SkinnedMesh(NOBODY, createBodyMaterial()));
+    trials.get(key).material.userData.suit(kinds);
+  }
+  renderer.setRenderTarget(pipeline.a);
+  await renderer.compileAsync(trials.get(key), camera, scene);
+  await caughtUp();
 }
 
 // Readies everything the map will show while it is still covered: first the shaders, with the world standing
@@ -453,8 +478,15 @@ function lockPointer() {
   p?.catch?.(() => renderer.domElement.requestPointerLock()?.catch?.(() => {}));
 }
 
-// A crest worn for the first time takes up to 50 ms to build, so a look from another device waits for the next start.
-function suitUp() { for (const each of [avatar, ghostAvatar]) each.wear(profile.look, profile.color); }
+// Puts on what the profile says, at once or as soon as the body for it is there. Then `dressed` resolves.
+// A look from another device waits for the next start.
+let dressed = null;
+function suitUp() {
+  const { look, color } = profile;
+  if (avatar.fits(look)) { dressed = null; return wear(look, color); }
+  const mine = dressed = fit(look, { soon: true }).then(() => { if (mine === dressed) wear(look, color); });
+}
+function wear(look, color) { for (const each of [avatar, ghostAvatar]) each.wear(look, color); }
 
 // Puts the current run on its start line with a clean picture.
 function stage() {
@@ -1148,7 +1180,7 @@ function bench(id = 1, from = 200, n = 90) {
 }
 
 const race = new RaceMode({
-  profile, account, state, ui, audio, chase, effects, trails, avatar, camera, scene, pipeline, drawn, ready, load, stage, takeOver,
+  profile, account, state, ui, audio, chase, effects, trails, avatar, camera, scene, pipeline, drawn, ready, fit, load, stage, takeOver,
   // `?auto=0.8` lets a bot fly the local racer too. The race tests use it.
   run(run) {
     state.run = run;
@@ -1209,7 +1241,11 @@ const hz = await new Promise((done) => {
   requestAnimationFrame(tick);
   setTimeout(() => done(60), 900);
 });
+// Their body is made meanwhile. The shader for it comes with those of the map.
+const body = sew(profile.look);
 load(startCourse);
+await body;
+wear(profile.look, profile.color);
 // Start the worker while the GPU compiles the first scene.
 try { hire(); } catch { /* the page makes its maps itself */ }
 await warmUp();

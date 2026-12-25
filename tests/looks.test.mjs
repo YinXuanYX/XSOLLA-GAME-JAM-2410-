@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { rng } from '../src/core/noise.js';
 import { Avatar } from '../src/actors/Avatar.js';
-import { bodyOf } from '../src/actors/bodies.js';
+import { CELLS as SIZES, bodyOf } from '../src/actors/bodies.js';
 import { CROWNS } from '../src/actors/crests.js';
 import { createClothMaterial } from '../src/actors/materials.js';
 import { PART, PARTS } from '../src/actors/paint.js';
@@ -19,7 +19,7 @@ import { face } from '../src/ui/face.js';
 import { Hub } from '../server/Hub.js';
 import { levels, table } from './server-kit.mjs';
 
-const CELLS = [0, 0.011, 0.019, 0.021, 0.038, 0.055, 0.07, 0.12];   // every size of triangle a preset or a distance asks for
+const CELLS = [0, ...SIZES];
 const OLD = { skin: 'courier', crest: 'wings', scarf: 'bands', duo: true, trail: 'streaks', tint: 'own', reach: 'medium' };
 const LISTS = { skin: SKINS, crest: CRESTS, scarf: SCARVES, trail: TRAILS, tint: TINTS, reach: REACHES };
 const known = (look) => Object.entries(LISTS).every(([part, list]) => list.some(({ id }) => id === look[part]));
@@ -46,7 +46,11 @@ test('the first of each list is the courier of old', () => {
     assert.equal(dye[i * 4 + 3], 0, `${PARTS[i]} keeps its paint`);
     assert.deepEqual([...finish.slice(i * 3, i * 3 + 3)], [1, 0, 1]);
   }
-  assert.equal(new Avatar().body.geometry, bodyOf({ crest: 'wings' }));
+  const avatar = new Avatar();
+  assert.ok(!avatar.fits(OLD) && avatar.body.geometry.index.count === 0, 'nobody is there before the first wear');
+  avatar.wear(cleanLook(), 0);
+  assert.ok(avatar.fits(OLD));
+  assert.equal(avatar.body.geometry, bodyOf({ crest: 'wings' }));
 });
 
 test('any bad look becomes a good one', () => {

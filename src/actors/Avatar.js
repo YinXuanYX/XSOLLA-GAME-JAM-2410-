@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { bodyOf } from './bodies.js';
+import { NOBODY, bodyOf } from './bodies.js';
 import { createSkeleton, rigUp, PELVIS_Y, SHOULDER, ELBOW_Y, WRIST_Y, HIP, KNEE_Y, ANKLE_Y } from './skeleton.js';
 import { createBodyMaterial, createClothMaterial, createGhostDepthMaterial, createGhostMaterial } from './materials.js';
 import { ACCENT } from './paint.js';
@@ -57,6 +57,7 @@ class Spring {
   }
 }
 
+// A courier has no body before the first wear(), so that nobody waits for one that is taken off at once.
 export class Avatar {
   // trail: the track in Trails that shows what this courier leaves behind. Whoever moves the courier feeds it.
   constructor({ ghost = false, rival = false, trail = null } = {}) {
@@ -69,13 +70,15 @@ export class Avatar {
     const { bones, skeleton } = createSkeleton();
     this.bones = bones;
     this.look = cleanLook();
+    this.dressed = false;
     this.own = this.team = null;
     this.cell = 0;
     this.near = false;
     this.bodyMaterial = ghost ? createGhostMaterial() : createBodyMaterial();
     this.clothMaterial = ghost ? this.bodyMaterial : createClothMaterial();
-    this.body = new THREE.SkinnedMesh(bodyOf(this.look), this.bodyMaterial);
-    this.bodyMaterial.userData.suit?.(this.body.geometry.userData.kinds);
+    this.body = new THREE.SkinnedMesh(NOBODY, this.bodyMaterial);
+    // Only the order of drawing asks for it, and working it out would move every point by its bones.
+    this.body.boundingSphere = NOBODY.boundingSphere;
     // The bones stand outside the scene, so a frame works them out once and the renderer never walks them.
     this.rig = new THREE.Group();
     this.stand = new THREE.Group();
@@ -97,6 +100,7 @@ export class Avatar {
       depth.position.copy(this.body.position);
       depth.frustumCulled = false;
       depth.renderOrder = 1;
+      depth.boundingSphere = NOBODY.boundingSphere;
       this.body.renderOrder = 2;
       this.object3D.add(depth);
     }
@@ -218,7 +222,8 @@ export class Avatar {
   wear(look, color = 0) {
     const other = outfitOf(look.skin) !== outfitOf(this.look.skin);
     this.look = look;
-    if (other) this.#fit();
+    this.dressed = true;
+    if (other) { this.#fit(); this.applyPose(NO_HOOKS); }
     this.own = look.duo ? null : new THREE.Color(COLORS[color]?.hex ?? COLORS[0].hex);
     this.#shape();
     // A ghost is only an outline, so there is nothing to dye.
@@ -226,6 +231,9 @@ export class Avatar {
     this.clothMaterial.userData.uniforms.uWeave.value = SCARVES.findIndex((s) => s.id === look.scarf);
     this.#tint();
   }
+
+  /** Whether it has the body of this look already, so that wear() only has to dye it. */
+  fits({ skin, crest }) { return this.dressed && crest === this.look.crest && outfitOf(skin) === outfitOf(this.look.skin); }
 
   /** Puts a racer's colour over the look, or with null goes back to what the player chose. */
   setTeam(color) {
@@ -257,6 +265,7 @@ export class Avatar {
   }
 
   #shape() {
+    if (!this.dressed) return;
     const shape = bodyOf(this.look, this.near ? 0 : this.cell);
     this.bodyMaterial.userData.suit?.(shape.userData.kinds);
     for (const part of this.object3D.children) part.geometry = shape;

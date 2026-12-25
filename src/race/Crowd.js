@@ -13,22 +13,24 @@ const _vp = new THREE.Matrix4(), _frustum = new THREE.Frustum(), _ball = new THR
 
 // The body of one outfit again, for as many racers as there are seats, with each of `crests` on its head.
 function copies(skin, crests, cell) {
-  const bare = bodyOf({ skin, crest: 'none' }, cell), n = bare.index.count, from = [], index = [...bare.index.array], g = new THREE.InstancedBufferGeometry();
-  for (let i = 0; i < bare.attributes.position.count; i++) from.push([bare, i, 0]);
+  const bare = bodyOf({ skin, crest: 'none' }, cell), size = bare.attributes.position.count, more = [], index = [...bare.index.array], g = new THREE.InstancedBufferGeometry();
   crests.forEach((crest, k) => {
     // A crest comes after the body, so what follows the body's triangles is the crest.
     const whole = bodyOf({ skin, crest }, cell), place = new Map();
-    for (const v of whole.index.array.subarray(n)) {
-      if (!place.has(v)) { place.set(v, from.length); from.push([whole, v, k + 1]); }
+    for (const v of whole.index.array.subarray(bare.index.count)) {
+      if (!place.has(v)) { place.set(v, size + more.length); more.push([whole, v, k + 1]); }
       index.push(place.get(v));
     }
   });
   for (const [name, { array, itemSize }] of Object.entries(bare.attributes)) {
-    const out = new array.constructor(from.length * itemSize);
-    from.forEach(([{ attributes }, v], i) => { for (let c = 0; c < itemSize; c++) out[i * itemSize + c] = attributes[name].array[v * itemSize + c]; });
+    const out = new array.constructor((size + more.length) * itemSize);
+    out.set(array);
+    more.forEach(([{ attributes }, v], i) => { for (let c = 0; c < itemSize; c++) out[(size + i) * itemSize + c] = attributes[name].array[v * itemSize + c]; });
     g.setAttribute(name, new THREE.BufferAttribute(out, itemSize));
   }
-  g.setAttribute('aCrest', new THREE.BufferAttribute(Float32Array.from(from, ([, , k]) => k), 1));
+  const whose = new Float32Array(size + more.length);
+  more.forEach(([, , k], i) => { whose[size + i] = k; });
+  g.setAttribute('aCrest', new THREE.BufferAttribute(whose, 1));
   g.setIndex(index);
   g.setAttribute('aWho', new THREE.InstancedBufferAttribute(new Float32Array(SEATS), 1).setUsage(THREE.DynamicDrawUsage));
   g.instanceCount = 0;
