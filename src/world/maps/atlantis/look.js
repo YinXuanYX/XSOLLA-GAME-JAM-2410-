@@ -55,12 +55,18 @@ class Atlantis {
     this.fx.add(this.beams);
   }
 
-  setQuality(q) { this.beams.visible = !q.flat; }
+  setQuality(q) {
+    this.beams.visible = !q.flat;
+    this.city.setQuality(q);
+    this.caves.setQuality(q);
+    this.fighters.setQuality(q);
+    this.sea.setQuality(q);
+  }
 
   update(dt, time, run, camera, pipeline) {
     const eye = camera.position;
     const age = run.time - (run.clash?.at ?? Infinity);
-    this.city.update(eye, time, age);
+    this.city.update(eye, time, age, camera);
     this.mantas.updateSchool(run);
     this.fighters.root.visible = eye.z < -550 && eye.z > -1650;
     if (this.fighters.root.visible) this.fighters.update(age, time);
@@ -68,7 +74,8 @@ class Atlantis {
     this.caves.update(eye, time);
     this.sea.material.depthWrite = eye.y >= this.waterline;
     this.sea.position.set(eye.x, this.waterline, eye.z);
-    this.fish.visible = this.fx.visible = eye.y < this.waterline;
+    this.fish.visible = eye.y < this.waterline && (eye.z > -1500 || eye.z < -2450);
+    this.fx.visible = eye.y < this.waterline;
 
     // Follow the camera even during a replay, a respawn or the podium shot.
     const y = eye.y - this.waterline;
@@ -93,7 +100,7 @@ class Atlantis {
     this.fish.geometry.dispose();
     this.fish.material.dispose();
     this.sea.geometry.dispose();
-    this.sea.material.dispose();
+    this.sea.disposeMaterials();
   }
 }
 

@@ -10,7 +10,7 @@ const TIP = 18;
 
 // The pieces of armour are rigid. Each vertex needs only a joint number and
 // a finish, so a whole warrior (including the weapon) fits in one draw.
-function armour(cold) {
+function armour(cold, light = false) {
   const parts = [];
   function add(joint, metal, g) {
     if (g.index) g = g.toNonIndexed();
@@ -20,10 +20,10 @@ function armour(cold) {
     g.setAttribute('finish', new T.BufferAttribute(new Uint8Array(n).fill(metal), 1));
     parts.push(g);
   }
-  const shell = (x, y, z, a, b, c, roll = 0) => new T.SphereGeometry(1, 12, 8)
+  const shell = (x, y, z, a, b, c, roll = 0) => new T.SphereGeometry(1, light ? 7 : 12, light ? 5 : 8)
     .scale(a, b, c).rotateZ(roll).translate(x, y, z);
-  const rim = (r, y, t = .14) => new T.TorusGeometry(r, t, 6, 22).rotateX(Math.PI / 2).translate(0, y, 0);
-  const plate = (r, base, y, height) => new T.CylinderGeometry(r, base, height, 14).translate(0, y, 0);
+  const rim = (r, y, t = .14) => new T.TorusGeometry(r, t, light ? 4 : 6, light ? 10 : 22).rotateX(Math.PI / 2).translate(0, y, 0);
+  const plate = (r, base, y, height) => new T.CylinderGeometry(r, base, height, light ? 8 : 14).translate(0, y, 0);
   const jewel = (x, y, z, a, b, c, roll = 0) => new T.OctahedronGeometry().scale(a, b, c).rotateZ(roll).translate(x, y, z);
 
   add(HIPS, MAIL, shell(0, 0, 0, 2.3, 2.45, 3.6));
@@ -90,7 +90,7 @@ function armour(cold) {
 
   // Model the fork along +X, with the origin at the fist and the central
   // prong's point exactly TIP units ahead of it.
-  const shaft = (a, b, r) => new T.CylinderGeometry(r, r, b - a, 12).rotateZ(-Math.PI / 2).translate((a + b) / 2, 0, 0);
+  const shaft = (a, b, r) => new T.CylinderGeometry(r, r, b - a, light ? 6 : 12).rotateZ(-Math.PI / 2).translate((a + b) / 2, 0, 0);
   add(SPEAR, GILT, shaft(-7.5, 10.3, .46));
   add(SPEAR, LIGHT, jewel(-7.7, 0, 0, 1.72, .81, .81));
   for (const x of [-6.1, -2, 2, 7, 8.2]) add(SPEAR, LIGHT, shaft(x, x + .49, .57));
@@ -160,9 +160,11 @@ class Champion {
       enamel: { value: new T.Color(cold ? 0x007c93 : 0xb91b4b) },
       flame: { value: new T.Color(cold ? 0x19eeff : 0xff681a) },
     };
-    this.mesh = new T.Mesh(armour(cold), new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms: this.uniforms }));
+    this.fullGeo = armour(cold, false);
+    this.fullGeo.boundingSphere = new T.Sphere(V(), 112);
+    this.liteGeo = null;
+    this.mesh = new T.Mesh(this.fullGeo, new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms: this.uniforms }));
     this.mesh.scale.x = cold ? 1 : -1;
-    this.mesh.geometry.boundingSphere = new T.Sphere(V(), 112);
     for (const i of [ARM, ARM + 3, LEG, LEG + 3]) {
       this.bones[i].add(this.bones[i + 1]);
       this.bones[i + 1].position.y = i >= LEG ? -8 : -5.5;
@@ -239,14 +241,25 @@ export class Fighters {
     this.update(-Infinity, 0);
   }
 
+  setQuality(q) {
+    for (const fighter of this.pair) {
+      if (q.light && !fighter.liteGeo) {
+        fighter.liteGeo = armour(fighter.cold, true);
+        fighter.liteGeo.boundingSphere = new T.Sphere(V(), 112);
+      }
+      fighter.mesh.geometry = q.light ? fighter.liteGeo : fighter.fullGeo;
+    }
+  }
+
   update(age, time) {
     for (const fighter of this.pair) fighter.update(age, time);
   }
 
   dispose() {
-    for (const { mesh } of this.pair) {
-      mesh.geometry.dispose();
-      mesh.material.dispose();
+    for (const fighter of this.pair) {
+      fighter.fullGeo.dispose();
+      fighter.liteGeo?.dispose();
+      fighter.mesh.material.dispose();
     }
   }
 }
