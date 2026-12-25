@@ -177,6 +177,7 @@
   .soar-ui .who { bottom: 1.6rem; }
   .soar-ui .who b { font-size: 2.3rem; }
   .soar-ui .who small { font-size: 1.25rem; }
+  .soar-ui .dresser:has(.panel[data-tab="runs"]:not([hidden])) .who { visibility: hidden; }
   .soar-ui .card { height: 6.6rem; }
   .soar-ui .card span { left: .5rem; font-size: 1.1rem; }
   .soar-ui .profile header { grid-template-columns: 1fr 15rem; }
