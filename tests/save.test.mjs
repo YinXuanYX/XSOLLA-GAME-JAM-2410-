@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Vector3 } from 'three';
-import { DEFAULT_SETTINGS, Ghost, Recorder, SHARED_SETTINGS, Save, cleanSettings, medalFor, nextMedal } from '../src/game/save.js';
+import { DEFAULT_SETTINGS, Ghost, LONGEST, Recorder, SHARED_SETTINGS, Save, cleanSettings, medalFor, nextMedal, packed, unpacked } from '../src/game/save.js';
 
 const timed = { endless: false, medals: { author: 30, gold: 36, silver: 46, bronze: 70 } };
 const endless = { endless: true, medals: { author: 9000, gold: 6000, silver: 3500, bronze: 1500 } };
@@ -44,11 +44,30 @@ test('a save from before accounts opens as it was and stays readable', () => {
   assert.deepEqual(now.records, { ...old.records, 3: { best: 44, medal: 'silver', splits: [], ghost: [1, 2, 3] } });
 });
 
-test('an Endless run keeps its ghost', () => {
+test('an Endless run keeps its ghost, as text', () => {
   const save = new Save(storage()), storm = { id: 4, ...endless };
   save.submit(storm, 2000, [], [7, 8, 9]);
   assert.equal(save.submit(storm, 1000, [], [1, 1, 1]).better, false);
-  assert.deepEqual(save.records[4].ghost, [7, 8, 9]);
+  assert.deepEqual(unpacked(save.records[4].ghost), [7, 8, 9]);
+  assert.deepEqual(new Ghost(save.records[4].ghost).points, [[0.7, 0.8, 0.9]]);
+});
+
+test('any ghost comes back from text as it was', () => {
+  const far = [0, 1, -1, 127, -127, 128, -128, 129, -5000, 65536, -16777216, 999999, -999999, 12, 0];
+  assert.deepEqual(unpacked(packed(far)), far);
+  assert.deepEqual(unpacked(packed([])), []);
+  const recorder = new Recorder(), way = Array.from({ length: 5000 }, (_, i) => ({ x: Math.sin(i / 40) * 900, y: i % 700 ? i / 9 : -400, z: -i * 6.4 }));
+  way.forEach((p, i) => recorder.sample(i / 12 + 1e-6, p));
+  assert.deepEqual(unpacked(packed(recorder.data)), recorder.data.map((v) => v + 0));   // there is no -0 in it
+  assert.ok(packed(recorder.data).length < JSON.stringify(recorder.data).length * 0.55);
+});
+
+test('nobody records for longer than the server takes', () => {
+  const recorder = new Recorder();
+  for (let i = 0; i < LONGEST + 50; i++) recorder.sample(i / 12 + 1e-4, { x: i, y: 0, z: 0 });
+  assert.equal(recorder.data.length, LONGEST * 3);
+  assert.ok(recorder.full);
+  assert.ok(packed(recorder.data).length < 700 * 1024);
 });
 
 test('settings from outside come in clean', () => {

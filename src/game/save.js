@@ -98,7 +98,7 @@ export class Save extends Owned {
   // Returns the record before this run, whether this run beat it, and the run as Account wants it. `auto` marks a run of
   // the autopilot, which stays on this device. `seed` is what a chase was drawn from, so that others can follow the ghost.
   submit(course, value, splits, ghost, auto = false, seed = null) {
-    const slot = slotOf(course), medal = medalFor(course, value), run = { best: value, medal, splits, ghost: course.endless ? packed(ghost) : ghost, ...(auto && { auto }), ...(seed !== null && { seed }) };
+    const slot = slotOf(course), medal = medalFor(course, value), run = { best: value, medal, splits, ghost: ghost && course.endless ? packed(ghost) : ghost, ...(auto && { auto }), ...(seed !== null && { seed }) };
     const old = this.edit((all) => {
       const records = this.part(all, this.owner).records ??= {}, before = records[slot];
       if (beats(course, run, before)) records[slot] = run;
