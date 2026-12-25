@@ -1,5 +1,5 @@
 import { COURSES } from './courses.js';
-import { packed, receive } from '../core/made.js';
+import { ask, packed, receive } from '../core/made.js';
 import { cloudVolume } from '../render/textures.js';
 import { Level } from './level.js';
 import { LevelView } from './view.js';
@@ -10,7 +10,12 @@ import { rehearse } from './chase/Place.js';
 // What the page wants made: map `id`, or for a chase only what that shows of it. `have` are the names the page has.
 function make({ id, quality, line, have, chase }) {
   if (chase) rehearse(id, book, baked, quality);
-  else new LevelView(new Level(COURSES[id], line)).setQuality(quality);
+  else {
+    const view = new LevelView(new Level(COURSES[id], line));
+    view.setQuality(quality);
+    for (const mesh of view.batches.used(quality)) ask(mesh);
+    for (const root of [view.root, view.fx]) root.traverse(ask);
+  }
   const { things, buffers } = packed({ skip: have });
   postMessage(things, buffers);
 }

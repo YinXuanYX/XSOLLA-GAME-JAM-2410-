@@ -110,5 +110,10 @@ export function receive(things) {
 
 export const names = () => [...store.keys()];
 
+// Some pictures are only made when something is first drawn with them. A worker never draws, so it asks for those of a mesh.
+export function ask({ material }) {
+  for (const m of [material].flat()) for (const u of Object.values({ ...m?.uniforms, ...m?.userData.own })) void u?.value;
+}
+
 // Lets go of everything whose name passes.
 export const forget = (test) => { for (const name of [...store.keys()]) if (test(name)) store.delete(name); };

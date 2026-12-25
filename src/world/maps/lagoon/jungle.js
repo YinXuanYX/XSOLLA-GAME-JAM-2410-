@@ -144,26 +144,37 @@ const _view = new THREE.Matrix4(), _frustum = new THREE.Frustum();
 
 // All plants of the map, kept in square chunks. Whatever is in view is packed into one draw per kind and detail.
 // `tone` is GLSL for `vec3 leafTone(float seed, float hue, float bright)`, `dress(name, geometry)` may change a plant, and
-// `rooms` says whether the rock of Azure Teeth hides some of them.
+// `rooms` says whether the rock of Azure Teeth hides some of them. A `slow` one is still to be planted: run through `planting`,
+// one small step at a time, while the game goes on.
 export class Jungle {
-  constructor(plants, { tone = TONE, dress = (name, g) => g, rooms = true } = {}) {
+  constructor(plants, { tone = TONE, dress = (name, g) => g, rooms = true, slow = false } = {}) {
     this.rooms = rooms;
     this.root = new THREE.Group();
+    this.planting = this.#plant(plants, tone, dress);
+    if (!slow) for (const step of this.planting) void step;
+  }
+
+  *#plant(plants, tone, dress) {
     const sheet = leafSheet(), chunks = new Map(), totals = Object.fromEntries(PLANT_NAMES.map((n) => [n, 0]));
-    for (const [name, e] of plants) {
-      const key = `${Math.floor(e[12] / CHUNK)},${Math.floor(e[14] / CHUNK)}`;
+    for (const [i, [name, e]] of plants.entries()) {
+      const key = Math.floor(e[12] / CHUNK) * 4096 + Math.floor(e[14] / CHUNK);
       let c = chunks.get(key);
       if (!c) chunks.set(key, (c = { bounds: new THREE.Box3(), kinds: new Map() }));
       c.bounds.expandByPoint(_p.set(e[12], e[13], e[14]));
       if (!c.kinds.has(name)) c.kinds.set(name, []);
       c.kinds.get(name).push(e);
       totals[name]++;
+      if (i % 4000 === 3999) yield;
     }
-    this.chunks = [...chunks.values()].map((c) => {
+    yield;
+    this.chunks = [];
+    for (const c of chunks.values()) {
       const sphere = c.bounds.getBoundingSphere(new THREE.Sphere());
       sphere.radius += 9;
-      return { sphere, mode: -1, kinds: [...c.kinds].map(([name, list]) => { const data = new Float32Array(list.length * 16); list.forEach((e, i) => data.set(e, i * 16)); return { at: PLANT_NAMES.indexOf(name), count: list.length, data }; }) };
-    });
+      this.chunks.push({ sphere, mode: -1, kinds: [...c.kinds].map(([name, list]) => { const data = new Float32Array(list.length * 16); list.forEach((e, i) => data.set(e, i * 16)); return { at: PLANT_NAMES.indexOf(name), count: list.length, data }; }) });
+      if (this.chunks.length % 24 === 0) yield;
+    }
+    yield;
     this.full = material(sheet, tone);
     this.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: sheet, alphaTest: 0.4, side: THREE.DoubleSide });
     this.meshes = PLANT_NAMES.map((name) => [false, true].map((far) => {

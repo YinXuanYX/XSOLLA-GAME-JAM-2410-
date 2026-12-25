@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SEA_Y } from '../../core/constants.js';
-import { forget } from '../../core/made.js';
+import { ask, forget } from '../../core/made.js';
 import { MOODS, blendMood, shareAtmosphere } from '../../render/atmosphere.js';
 import { setLightMaterial } from '../../render/light.js';
 import { PALETTES, applyPalette } from '../../render/surfaces.js';
@@ -170,7 +170,9 @@ const _a = new THREE.Vector3();
 export function rehearse(id, book, bakes, q) {
   const { length } = native(id, bakes).track, stretch = { map: id, a: 0, b: length, turn: 0, cos: 1, sin: 0, shift: [0, 0, 0] };
   const solids = new Solids(), rows = book.props[id], level = { stretches: [stretch], bakes, book, rowsOf: () => rows, raised: new Map(), *raising() { for (const [name] of rows) solids.add(prefab(name), _still); } };
-  for (const step of new Place(level, 0).raise(q)) void step;
+  const place = new Place(level, 0);
+  for (const step of place.raise(q)) void step;
+  for (const mesh of place.meshes().keys()) ask(mesh);
   forget((name) => name === 'canyon plants');
 }
 const _still = new THREE.Matrix4();

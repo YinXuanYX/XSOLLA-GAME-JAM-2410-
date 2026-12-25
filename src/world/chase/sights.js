@@ -132,7 +132,8 @@ export const SIGHTS = {
     const water = new Water(chartTexture(chart, lit)), horizon = new Horizon();
     water.setQuality(q);
     yield;
-    const close = yield* place.near(made('chase bay plants', () => pack(plants())), 620), distant = yield* place.near(made('chase bay far plants', () => pack(sow(horizon.planted))), 620), jungle = new Jungle(close.concat(distant));
+    const close = yield* place.near(made('chase bay plants', () => pack(plants())), 620), distant = yield* place.near(made('chase bay far plants', () => pack(sow(horizon.planted))), 620), jungle = new Jungle(close.concat(distant), { slow: true });
+    yield* jungle.planting;
     jungle.setQuality(q);
     yield;
     place.add({ scene: new Group().add(floor, horizon.root), under: water.mesh, update: ({ eye, pipeline }) => water.update(eye, pipeline, sky.texture, spray), dispose() { for (const mesh of floor.children) mesh.geometry.dispose(); water.dispose(); horizon.dispose(); } });
@@ -170,7 +171,8 @@ export const SIGHTS = {
     scree.setQuality(q);
     place.add({ scene: scree.root, update: ({ eye }) => scree.update(eye), dispose: () => scree.dispose() });
     yield;
-    const jungle = new Jungle(yield* place.near(plants, 620), { tone: TONE, dress, rooms: false });
+    const jungle = new Jungle(yield* place.near(plants, 620), { tone: TONE, dress, rooms: false, slow: true });
+    yield* jungle.planting;
     jungle.setQuality(q);
     place.add({ scene: jungle.root, update: ({ eye, shadow }) => jungle.update(eye, shadow), dispose: () => jungle.dispose() });
   },
