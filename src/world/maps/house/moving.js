@@ -116,21 +116,60 @@ const GAPS = [0, 22.5, 42.5];
 const SHINE = /* glsl */ `varying vec3 vP; varying vec2 vQ; uniform float uTime, uHit[7]; uniform sampler2D tDetail;`;
 const flat = (fragment, uniforms) => new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexShader: 'varying vec3 vP; varying vec2 vQ; void main() { vP = position; vQ = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: SHINE + fragment });
 
+const shapes = () => made('house moving', () => ({ dart: bare(dart), toast: bare(toast), trolleys: STRINGS.filter((s) => !s.bird).map((s) => bare((k) => trolley(k, s.drop))), train: [engine, wagon(BLUE, blocks), wagon(YELLOW, balls)].map(bare) }));
+const loose = (geometry, material) => { const mesh = new THREE.Mesh(geometry, material); mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; return mesh; };
+const painted = (roughness) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness });
+
+// The wooden train, round and round on its rails.
+export class Train {
+  constructor() {
+    this.wood = painted(0.42); this.cars = shapes().train.map((g) => loose(g, this.wood));
+    // How far along the rails each of their points lies.
+    this.rail = LOOP.map((p) => new THREE.Vector3(...p)); this.miles = [0];
+    this.rail.forEach((p, i) => this.miles.push(this.miles[i] + p.distanceTo(this.rail[(i + 1) % this.rail.length])));
+  }
+
+  #onRails(d, out) {
+    const { miles, rail } = this, all = miles.at(-1), at = ((d % all) + all) % all; let i = 0; while (miles[i + 1] < at) i++;
+    return out.lerpVectors(rail[i], rail[(i + 1) % rail.length], (at - miles[i]) / (miles[i + 1] - miles[i]));
+  }
+
+  update(now) { this.cars.forEach((mesh, i) => { const d = GAPS[i] - now * 30; this.#onRails(d + 7, _a); this.#onRails(d - 7, _b); mesh.matrix.makeRotationY(Math.atan2(_a.x - _b.x, _a.z - _b.z)).setPosition(_a.add(_b).multiplyScalar(0.5)); mesh.matrixWorldNeedsUpdate = true; }); }
+  set visible(on) { for (const mesh of this.cars) mesh.visible = on; }
+  dispose() { for (const { geometry } of this.cars) geometry.dispose(); this.wood.dispose(); }
+}
+
+// Two slices that jump out of the toaster and drop back in. Its slots glow while it works.
+export class Toast {
+  constructor(level) {
+    this.beat = level.pads.find((p) => p.kind === 'toaster').beat; this.dull = painted(0.92);
+    this.slices = [-2.6, 2.6].map((z) => ({ z, mesh: loose(shapes().toast, this.dull) }));
+    this.slots = new THREE.Mesh(new THREE.PlaneGeometry(17, 7.6).rotateX(-Math.PI / 2), flat(/* glsl */ `
+      uniform float uGlow; void main() { float z = abs(abs(vP.z) - 2.6); gl_FragColor = vec4(vec3(1.0, 0.20, 0.03) * uGlow * (smoothstep(1.3, 0.7, z) * 1.6 + 0.10 * smoothstep(3.8, 0.0, z)) * smoothstep(8.6, 7.0, abs(vP.x)), 1.0); }`, { uGlow: { value: 0 } }));
+    this.slots.position.set(TOASTER.x, TOASTER.y + 16.0, TOASTER.z); this.slots.rotation.y = 1.35;
+  }
+
+  // Up with a jolt, a moment in the air, and back down.
+  update(now) {
+    const { every, on, phase } = this.beat, t = (((now + phase) % every) + every) % every, up = t < on ? 4 * 46 * (t / on) * (1 - t / on) : 0; this.slots.material.uniforms.uGlow.value = t < on ? 0.35 : 0.35 + 0.65 * (t - on) / (every - on);
+    this.slices.forEach(({ z, mesh }, i) => { _m.makeRotationY(1.35); _a.set(0, 0, z).applyMatrix4(_m); mesh.matrix.compose(_b.set(TOASTER.x + _a.x, TOASTER.y + 12.4 + up * (i ? 0.88 : 1), TOASTER.z + _a.z), _q.setFromRotationMatrix(_m).multiply(_r.setFromAxisAngle(_c.set(0, 0, 1), (i ? -1 : 1) * up * 0.006)), _c.set(1, 1, 1)); mesh.matrixWorldNeedsUpdate = true; });
+  }
+  set visible(on) { this.slots.visible = on; for (const { mesh } of this.slices) mesh.visible = on; }
+  dispose() { this.slices[0].mesh.geometry.dispose(); this.slots.geometry.dispose(); this.slots.material.dispose(); this.dull.dispose(); }
+}
+
 export class Moving {
   constructor(level) {
     this.level = level;
     this.root = new THREE.Group();
     this.fx = new THREE.Group();
-    const wood = this.wood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42 }), dull = this.dull = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), brass = this.brass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.9 });
-    this.shapes = made('house moving', () => ({ dart: bare(dart), toast: bare(toast), trolleys: STRINGS.filter((s) => !s.bird).map((s) => bare((k) => trolley(k, s.drop))), train: [engine, wagon(BLUE, blocks), wagon(YELLOW, balls)].map(bare) }));
-    const add = (geometry, material) => { const mesh = new THREE.Mesh(geometry, material); mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; this.root.add(mesh); return mesh; };
+    const dull = this.dull = painted(0.92), brass = this.brass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.9 });
+    this.shapes = shapes(); this.train = new Train(); this.toast = new Toast(level);
+    const add = (geometry, material) => { const mesh = loose(geometry, material); this.root.add(mesh); return mesh; };
     this.darts = level.rides.map((plan, i) => ({ plan, i })).filter(({ plan }) => plan.kind === 'plane').map((d) => ({ ...d, mesh: add(this.shapes.dart, dull) }));
-    this.slices = [-2.6, 2.6].map((z) => ({ z, mesh: add(this.shapes.toast, dull) }));
+    this.root.add(...this.toast.slices.map(({ mesh }) => mesh));
     this.trolleys = this.shapes.trolleys.map((g) => add(g, brass));   // the last string is a bird, see garden/wings.js
-    this.cars = this.shapes.train.map((g) => add(g, wood));
-    // How far along the rails each of their points lies.
-    this.rail = LOOP.map((p) => new THREE.Vector3(...p)); this.miles = [0];
-    this.rail.forEach((p, i) => this.miles.push(this.miles[i] + p.distanceTo(this.rail[(i + 1) % this.rail.length])));
+    this.root.add(...this.train.cars);
 
     this.ball = new THREE.SphereGeometry(RADIUS, 40, 28); this.floor = new THREE.PlaneGeometry(56, 56).rotateX(-Math.PI / 2);
     this.marbles = MARBLES.map((which) => {
@@ -160,14 +199,9 @@ export class Moving {
         float ends = smoothstep(0.0, 0.06, vQ.y) * smoothstep(1.0, 0.94, vQ.y); gl_FragColor = vec4((vec3(1.0, 0.60, 0.20) * c + vec3(1.0, 0.84, 0.50) * ring * 1.6) * wire * ends, 1.0);
       }`, u));
     this.harp.position.set(PIANO.x, PIANO.strings + 0.7, PIANO.front);
-    // The slots of the toaster glow while it works.
-    this.slots = new THREE.Mesh(new THREE.PlaneGeometry(17, 7.6).rotateX(-Math.PI / 2), flat(/* glsl */ `
-      uniform float uGlow; void main() { float z = abs(abs(vP.z) - 2.6); gl_FragColor = vec4(vec3(1.0, 0.20, 0.03) * uGlow * (smoothstep(1.3, 0.7, z) * 1.6 + 0.10 * smoothstep(3.8, 0.0, z)) * smoothstep(8.6, 7.0, abs(vP.x)), 1.0); }`, { ...u, uGlow: { value: 0 } }));
-    this.slots.position.set(TOASTER.x, TOASTER.y + 16.0, TOASTER.z); this.slots.rotation.y = 1.35;
     this.draught = new Draught(level);
-    this.root.add(this.draught.scraps);
-    this.fx.add(this.skin, this.harp, this.slots, this.draught.bubbles);
-    this.toaster = level.pads.find((p) => p.kind === 'toaster');
+    this.root.add(this.draught.scraps.mesh);
+    this.fx.add(this.skin, this.harp, this.toast.slots, this.draught.bubbles);
   }
 
   setQuality(q) {
@@ -178,11 +212,6 @@ export class Moving {
 
   // What a marble mirrors: the picture taken in the room it is in.
   mirror(cubes) { this.cubes = cubes; this.draught.mirror(cubes.stairs); }
-
-  #onRails(d, out) {
-    const { miles, rail } = this, all = miles.at(-1), at = ((d % all) + all) % all; let i = 0; while (miles[i + 1] < at) i++;
-    return out.lerpVectors(rail[i], rail[(i + 1) % rail.length], (at - miles[i]) / (miles[i + 1] - miles[i]));
-  }
 
   update(dt, time, run, camera) {
     const { uniforms: u } = this, now = run.time ?? time;
@@ -215,21 +244,16 @@ export class Moving {
       mesh.matrix.compose(_a.copy(ride.position).setY(ride.position.y + 0.8 * Math.sin(now * 1.3 + i)), _q, _b.set(1, 1, 1)); mesh.matrixWorldNeedsUpdate = true;
     }
 
-    // Up with a jolt, a moment in the air, and back down.
-    const { every, on, phase } = this.toaster.beat, t = (((now + phase) % every) + every) % every, up = t < on ? 4 * 46 * (t / on) * (1 - t / on) : 0; this.slots.material.uniforms.uGlow.value = t < on ? 0.35 : 0.35 + 0.65 * (t - on) / (every - on);
-    this.slices.forEach(({ z, mesh }, i) => { _m.makeRotationY(1.35); _a.set(0, 0, z).applyMatrix4(_m); mesh.matrix.compose(_b.set(TOASTER.x + _a.x, TOASTER.y + 12.4 + up * (i ? 0.88 : 1), TOASTER.z + _a.z), _q.setFromRotationMatrix(_m).multiply(_r.setFromAxisAngle(_c.set(0, 0, 1), (i ? -1 : 1) * up * 0.006)), _c.set(1, 1, 1)); mesh.matrixWorldNeedsUpdate = true; });
-
+    this.toast.update(now); this.train.update(now);
     // The wheel each lantern hangs on. Yours goes where you go.
     this.trolleys.forEach((mesh, i) => { const s = STRINGS[i], line = lineOf(s), at = run.zip && this.level.course.strings.indexOf(run.zip.string) === i ? Math.min(line.length, run.zip.at) : s.along; line.at(at, _a); line.at(Math.max(0, at - 2), _b); _c.subVectors(_a, _b); mesh.matrix.makeRotationY(Math.atan2(_c.x, _c.z)).setPosition(_a); mesh.matrixWorldNeedsUpdate = true; });
 
-    this.cars.forEach((mesh, i) => { const d = GAPS[i] - now * 30; this.#onRails(d + 7, _a); this.#onRails(d - 7, _b); mesh.matrix.makeRotationY(Math.atan2(_a.x - _b.x, _a.z - _b.z)).setPosition(_a.add(_b).multiplyScalar(0.5)); mesh.matrixWorldNeedsUpdate = true; });
-    const upstairs = camera.position.y > UP - 60; for (const mesh of this.cars) mesh.visible = upstairs; this.skin.visible = upstairs; this.harp.visible = !upstairs && camera.position.z < KITCHEN.min[2] + 200; this.slots.visible = !upstairs && camera.position.z > PARLOUR.min[2]; for (const { mesh } of this.slices) mesh.visible = this.slots.visible;
+    const upstairs = camera.position.y > UP - 60; this.train.visible = this.skin.visible = upstairs; this.harp.visible = !upstairs && camera.position.z < KITCHEN.min[2] + 200; this.toast.visible = !upstairs && camera.position.z > PARLOUR.min[2];
   }
 
   dispose() {
-    this.draught.dispose();
-    const { dart: d, toast: t, trolleys, train } = this.shapes;
-    for (const g of [d, t, ...trolleys, ...train, this.ball, this.floor, this.sheet, this.skin.geometry, this.slots.geometry]) g.dispose();
-    for (const m of [this.wood, this.dull, this.brass, this.skin.material, this.harp.material, this.slots.material, ...this.marbles.flatMap(({ glass, spot }) => [glass, spot.material])]) m.dispose();
+    for (const part of [this.draught, this.train, this.toast]) part.dispose();
+    for (const g of [this.shapes.dart, ...this.shapes.trolleys, this.ball, this.floor, this.sheet, this.skin.geometry]) g.dispose();
+    for (const m of [this.dull, this.brass, this.skin.material, this.harp.material, ...this.marbles.flatMap(({ glass, spot }) => [glass, spot.material])]) m.dispose();
   }
 }
