@@ -100,7 +100,7 @@ html {
 .soar-ui .screen:not(.on) button { pointer-events: none; }
 /* Nor does a view of the menu that is on its way out, or a quick click lands on what lay there a moment ago. This names what can
    be pressed, because a star here would have every shape of every picture looked at again whenever the view changes. */
-.soar-ui :is(.menu:not([data-view="title"]) .home, .menu:not([data-view="courses"]) .courses, .menu:not([data-view="profile"]) .dresser, .menu:not([data-view="shop"]) .shopper, .menu:not([data-view="race"]) .race-home) :is(button, a, input, .field, .panel, .room, .shop-stage) { pointer-events: none; }
+.soar-ui :is(.menu:not([data-view="title"]) .home, .menu:not([data-view="courses"]) .choose, .menu:not([data-view="profile"]) .dresser, .menu:not([data-view="shop"]) .shopper, .menu:not([data-view="race"]) .race-home) :is(button, a, input, .field, .panel, .room, .shop-stage) { pointer-events: none; }
 
 .soar-ui .scrim { position: absolute; }
 
@@ -245,54 +245,8 @@ html {
 .soar-ui .menu:not([data-view="courses"]) .to-board { display: none; }
 .soar-ui .turn { display: none; }
 
-.soar-ui .courses {
-  position: absolute;
-  left: var(--edge-l);
-  right: var(--edge-r);
-  bottom: calc(var(--safe-b) + 6.4rem);
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1.8rem 2.6rem;
-}
-.soar-ui .menu .foot, .soar-ui .course { transition: opacity .3s, transform .5s var(--out); }
-.soar-ui .menu:not([data-view="courses"]) :is(.courses, .menu > .foot) { visibility: hidden; }
-.soar-ui .menu:not([data-view="courses"]) :is(.course, .menu > .foot) { opacity: 0; transform: translateY(2.5rem); }
-
-.soar-ui .course { position: relative; display: flex; flex-direction: column; opacity: .8; }
-.soar-ui .course.is-focus { opacity: 1; transform: translateY(-.9rem); }
-.soar-ui .course-rule { position: relative; height: 1px; background: rgb(255 255 255 / .55); }
-.soar-ui .course-rule::after {
-  content: "";
-  position: absolute;
-  inset: -1px 0;
-  height: .22rem;
-  background: #fff;
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform .35s var(--out);
-}
-.soar-ui .course.is-focus .course-rule::after { transform: none; }
-.soar-ui .course-top { display: flex; justify-content: space-between; align-items: center; height: 3.6rem; }
-.soar-ui .course-id { font: italic 600 1.5rem/1 "Barlow Condensed", sans-serif; }
-.soar-ui .course .medal { width: 4.4rem; }
-.soar-ui .course-name {
-  font: italic 700 min(3rem, 3.8vw)/1 "Barlow Condensed", sans-serif;
-  letter-spacing: -.005em;
-  white-space: nowrap;
-  transform-origin: 0 100%;
-  transition: transform .35s var(--out);
-}
-.soar-ui .course.is-focus .course-name { transform: scale(1.16); }
-.soar-ui .course-line { margin-top: .5rem; min-height: 2.7em; font-size: 1.02rem; text-wrap: balance; }
-.soar-ui .course-best {
-  display: flex;
-  justify-content: space-between;
-  margin-top: .7rem;
-  font: 600 1.18rem/1.2 "Barlow Condensed", sans-serif;
-  font-variant-numeric: tabular-nums;
-}
-.soar-ui .course-best b { font-weight: 600; }
-.soar-ui .course-next { opacity: .8; }
+.soar-ui .menu .foot { transition: opacity .3s, transform .5s var(--out); }
+.soar-ui .menu:not([data-view="courses"]) > .foot { visibility: hidden; opacity: 0; transform: translateY(2.5rem); }
 
 /* ---- HUD ---- */
 
@@ -658,6 +612,7 @@ html {
 .soar-ui[data-biome="candy"] .veil { color: #ffc2d5; }
 .soar-ui[data-biome="home"] .veil { color: #e6b377; }
 .soar-ui .veil svg { display: block; width: 100%; height: 100%; filter: blur(1.6rem); }
+.soar-ui .veil.is-behind { z-index: -1; }
 /* It only shows when a map takes a while. It moves by transforms alone, so a busy page cannot stop it. */
 .soar-ui .veil i { position: absolute; left: 50%; top: 50%; width: 11rem; height: .2rem; margin-left: -5.5rem; overflow: hidden; background: rgb(var(--ink) / .22); opacity: 0; transition: opacity .15s; }
 .soar-ui .veil i::after { content: ""; position: absolute; inset: 0; background: rgb(var(--ink) / .75); transform-origin: 0 0; animation: veil-wait 1.4s ease-in-out infinite; }
@@ -716,19 +671,6 @@ html {
 .soar-ui .results.on .earned .medal-feather { animation: soar-wing .55s calc(.76s + var(--i) * .1s) cubic-bezier(.2, 1.3, .4, 1) both; }
 .soar-ui .results.on .earned .medal-star { animation: soar-pop .5s 1.15s var(--out) both; }
 
-/* Keep the courses in two rows, with room for the longer names to grow on focus. A third row would push the first off the top. */
-@media (orientation: landscape) {
-  .soar-ui .courses:has(.course:nth-child(11)) {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    column-gap: 1.8vw;
-    & .course { container-type: inline-size; }
-    & .course-name { font-size: min(3rem, 15.5cqi); }
-    & .course.is-focus .course-name { transform: scale(1.08); }
-    & .course-best { flex-wrap: wrap; column-gap: .3rem; font-size: min(1.18rem, 17cqi); }
-  }
-  .soar-ui .courses:has(.course:nth-child(13)) { grid-template-columns: repeat(7, minmax(0, 1fr)); column-gap: 1.6vw; }
-}
-
 /* ---- portrait ---- */
 
 @media (orientation: portrait) {
@@ -750,26 +692,7 @@ html {
   .soar-ui .scrim-title { background: linear-gradient(to top, rgb(var(--ink) / .7), rgb(var(--ink) / .5) 34%, rgb(var(--ink) / .1) 54%, transparent); }
   .soar-ui .scrim-menu { height: 100%; background: linear-gradient(to top, rgb(var(--ink) / .76), rgb(var(--ink) / .6) 45%, rgb(var(--ink) / .5) 75%, transparent); }
 
-  .soar-ui .courses {
-    bottom: calc(var(--safe-b) + 1.2rem);
-    max-height: calc(100dvh - var(--safe-t) - var(--safe-b) - 7.4rem);
-    grid-template-columns: 1fr;
-    gap: 1rem;
-    overflow: hidden auto;
-    scrollbar-width: none;
-  }
   .soar-ui .menu .foot { display: none; }
-  .soar-ui .course { display: grid; grid-template-columns: 1.9rem 1fr auto; padding-bottom: .4rem; }
-  .soar-ui .course.is-focus { transform: none; }
-  .soar-ui .course-top { display: contents; }
-  .soar-ui .course-rule, .soar-ui .course-best { grid-column: 1 / -1; }
-  .soar-ui .course-rule { margin: 1px 0 .8rem; }
-  .soar-ui .course-id { grid-area: 2 / 1; align-self: end; margin-bottom: .15em; }
-  .soar-ui .course .medal { grid-area: 2 / 3; align-self: center; width: 5rem; }
-  .soar-ui .course-name { grid-area: 2 / 2; font-size: 2.6rem; }
-  .soar-ui .course.is-focus .course-name { transform: none; }
-  .soar-ui .course-line { grid-area: 3 / 2 / 4 / 4; min-height: 0; margin-top: .3rem; }
-  .soar-ui .course-best { margin: .35rem 0 0 1.9rem; }
 
   .soar-ui .scrim-side { background: linear-gradient(90deg, rgb(var(--ink) / .84), rgb(var(--ink) / .5)); }
   .soar-ui .list { margin-top: 2.4rem; }
@@ -827,12 +750,6 @@ html {
   .soar-ui .flying b { font-size: 1.7rem; }
   .soar-ui .corner { top: calc(var(--safe-t) + .3rem); }
   .soar-ui .gpu-notice { top: calc(var(--safe-t) + 5rem); bottom: auto; }
-  .soar-ui .courses { gap: .9rem 2rem; }
-  .soar-ui .course-top { height: 2.8rem; }
-  .soar-ui .course-line { display: none; }
-  .soar-ui .course-name { font-size: min(2.7rem, 3.8vw); }
-  .soar-ui .course.is-focus .course-name { transform: scale(1.08); }
-  .soar-ui .course-best { flex-wrap: wrap; column-gap: .6rem; white-space: nowrap; }
 
   .soar-ui .pause-in { top: calc(50% + (var(--safe-t) - var(--safe-b)) / 2); }
   .soar-ui .pause h2 { font-size: 4.6rem; }
@@ -865,8 +782,6 @@ html {
 /* A phone on its side with the bars of the browser in view. Five entries under each other would run into the logo. */
 @media (orientation: landscape) and (max-height: 345px) {
   .soar-ui { --logo-title: .46; }
-  .soar-ui .course-top { height: 2rem; }
-  .soar-ui .course .medal { width: 3.6rem; }
   .soar-ui .mains { display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, auto); justify-items: start; column-gap: 4rem; }
 }
 
@@ -875,11 +790,10 @@ html {
 .soar-ui[data-input="touch"] {
   & :is(.link, .entry, .main, .row-act, .row-done, .course):active { opacity: .6; }
   & .link { min-height: 44px; }
-  & .course { opacity: 1; }
   & .entry { min-height: 44px; opacity: 1; }
   & .main { min-width: 60px; }
   & .fps { left: 50%; top: auto; bottom: calc(var(--safe-b) + .5rem); transform: translateX(-50%); }
-  & :is(.courses, .res-in, .sheet-rows) { pointer-events: auto; touch-action: pan-y; overscroll-behavior: contain; }
+  & :is(.res-in, .sheet-rows) { pointer-events: auto; touch-action: pan-y; overscroll-behavior: contain; }
   & .touch-key { display: inline-block; vertical-align: middle; line-height: 0; }
 
   & .hud-shade { background: radial-gradient(26rem 13rem at 50% 0, rgb(var(--ink) / .42), rgb(var(--ink) / .3) 45%, rgb(var(--ink) / .08) 80%, transparent); }
@@ -956,7 +870,6 @@ html {
 }
 @media (orientation: landscape) and (max-height: 500px) {
   .soar-ui[data-input="touch"] {
-    & .courses { bottom: calc(var(--safe-b) + 2rem); }
     & .hud-top { padding-top: .8rem; }
     & .clock-main { font-size: 3.4rem; }
     & .clock-frac { font-size: 2.1rem; }

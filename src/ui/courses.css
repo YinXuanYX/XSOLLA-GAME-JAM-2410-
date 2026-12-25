@@ -1,0 +1,97 @@
+/* The course select: a wall of pictures that leans like the one in the lobby, and above it what there is to know about the
+   course with the focus. The world behind it stays in view between the two and the logo. */
+.soar-ui .choose { --lean: 5deg; --wide: 7; position: absolute; left: var(--edge-l); right: var(--edge-r); bottom: calc(var(--safe-b) + 6.2rem); display: flex; flex-direction: column; gap: 1.9rem; }
+.soar-ui .menu:not([data-view="courses"]) .choose { visibility: hidden; transition: visibility 0s .3s; }
+
+.soar-ui .about { display: flex; align-items: flex-end; justify-content: space-between; gap: 2.4rem; font-family: var(--face); transition: opacity .3s, transform .5s var(--out); }
+.soar-ui .menu:not([data-view="courses"]) .about { opacity: 0; transform: translateX(-1.6rem); }
+.soar-ui .about-what { min-width: 0; }
+.soar-ui .about h2 { font: italic 700 5.2rem/.92 var(--face); letter-spacing: -.01em; white-space: nowrap; }
+.soar-ui .about-line { margin-top: .5rem; font: 500 1.35rem/1.3 Barlow, sans-serif; }
+.soar-ui .about-facts { display: flex; flex-wrap: wrap; gap: .2rem 1.5rem; margin-top: .8rem; font: 600 1.35rem/1.15 var(--face); font-variant-numeric: tabular-nums; }
+.soar-ui .about-facts span + span { position: relative; }
+.soar-ui .about-facts span + span::before { content: ""; position: absolute; left: -.86rem; top: .1em; bottom: .1em; width: .14rem; background: rgb(255 255 255 / .5); transform: skewX(var(--slant)); }
+.soar-ui .about-facts b { font-weight: 700; }
+
+/* The four medals in the order they are earned. The next one stands out, and below them is what it still takes. */
+.soar-ui .about-goals { flex: none; text-align: right; }
+.soar-ui .about-goals ol { display: flex; gap: 1.5rem; }
+.soar-ui .goal { width: 6.6rem; font: 600 1.15rem/1.15 var(--face); font-variant-numeric: tabular-nums; text-align: center; opacity: .8; }
+.soar-ui .goal .medal { width: 100%; filter: grayscale(1) brightness(.62) drop-shadow(0 .1rem .3rem rgb(var(--ink) / .5)); opacity: .62; }
+.soar-ui .goal b { display: block; margin-top: .3rem; font: italic 700 1.4rem/1 var(--face); }
+.soar-ui .goal span { display: block; margin-top: .2rem; }
+.soar-ui .goal.is-earned { opacity: 1; }
+.soar-ui .goal.is-earned .medal { filter: drop-shadow(0 .1rem .3rem rgb(var(--ink) / .5)); opacity: 1; }
+.soar-ui .goal.is-next { opacity: 1; color: var(--gold); }
+.soar-ui .goal.is-next .medal { opacity: .95; filter: grayscale(.55) brightness(.9) drop-shadow(0 .1rem .3rem rgb(var(--ink) / .5)); }
+.soar-ui .about-goals > p { margin-top: .7rem; font: italic 700 1.5rem/1 var(--face); }
+
+.soar-ui .courses { display: grid; grid-template-columns: repeat(var(--wide), minmax(0, 1fr)); grid-auto-rows: max-content; gap: .5rem; margin: 0 1.2rem; transform: skewX(calc(-1 * var(--lean))); }
+.soar-ui .course { position: relative; overflow: hidden; min-width: 0; aspect-ratio: 16 / 10; container-type: inline-size; background: rgb(var(--night)); font-family: var(--face); transition: opacity .3s calc(var(--i) * .012s), translate .5s calc(var(--i) * .012s) var(--out); }
+.soar-ui .menu:not([data-view="courses"]) .course { opacity: 0; translate: 0 2.2rem; transition-delay: 0s; }
+.soar-ui .course .pic { inset: -1px -9%; opacity: .86; transform: skewX(var(--lean)); transition: transform .5s var(--out), opacity .2s; }
+.soar-ui .course::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(to top, rgb(var(--night) / .92), rgb(var(--night) / .6) 30%, transparent 64%), linear-gradient(170deg, rgb(var(--night) / .5), transparent 38%); }
+.soar-ui .course::after { content: ""; position: absolute; inset: 0; z-index: 3; border: 0 solid #fff; transition: border-width .12s; }
+.soar-ui .course.is-focus::after { border-width: .2rem; }
+.soar-ui .course.is-focus .pic { opacity: 1; transform: skewX(var(--lean)) scale(1.08); }
+.soar-ui .course-in { position: absolute; inset: 0; z-index: 2; display: flex; flex-wrap: wrap; align-content: flex-end; align-items: baseline; justify-content: space-between; column-gap: .5rem; padding: 4cqi 6cqi; transform: skewX(var(--lean)); }
+.soar-ui .course-id { position: absolute; left: 6cqi; top: 5cqi; font: italic 700 min(1.35rem, 13cqi)/1 var(--face); opacity: .9; }
+.soar-ui .course .medal { position: absolute; right: 5cqi; top: 4cqi; width: min(3.9rem, 34cqi); }
+.soar-ui .course-name { flex: 1 0 100%; font: italic 700 min(1.7rem, 15.4cqi)/1.05 var(--face); white-space: nowrap; }
+.soar-ui .course-best { font: 600 min(1.2rem, 12.5cqi)/1.15 var(--face); font-variant-numeric: tabular-nums; }
+.soar-ui .course-best:empty { display: none; }
+
+/* ---- upright: two to a row, and the wall scrolls under what stands above it ---- */
+
+@media (orientation: portrait) {
+  .soar-ui .choose { --wide: 2; --lean: 4deg; top: calc(var(--safe-t) + 5.2rem); bottom: var(--safe-b); gap: 1.1rem; }
+  .soar-ui .about { flex: none; flex-direction: column; align-items: stretch; gap: 1.1rem; }
+  .soar-ui .about h2 { font-size: 3.2rem; }
+  .soar-ui .about-line { margin-top: .3rem; font-size: 1.1rem; }
+  .soar-ui .about-facts { margin-top: .5rem; font-size: 1.2rem; }
+  .soar-ui .about-goals { text-align: left; }
+  .soar-ui .about-goals ol { justify-content: space-between; gap: .6rem; }
+  .soar-ui .goal { flex: 1; width: auto; max-width: 7rem; font-size: 1.1rem; }
+  .soar-ui .goal b { font-size: 1.15rem; }
+  .soar-ui .about-goals > p { margin-top: .6rem; font-size: 1.25rem; }
+  .soar-ui .courses { flex: 1; min-height: 0; align-content: start; margin: 0; padding: .8rem .6rem 1.6rem; overflow: hidden auto; scrollbar-width: none; transform: none; mask: linear-gradient(transparent, #000 .8rem calc(100% - 2rem), transparent); }
+  /* A tall wall would lean off the screen, so here each card leans on its own. */
+  .soar-ui .course { transform: skewX(calc(-1 * var(--lean))); }
+}
+@media (orientation: portrait) and (min-width: 601px) {
+  .soar-ui .choose { --wide: 3; gap: 1.8rem; }
+  .soar-ui .about { flex-direction: row; align-items: flex-end; }
+  .soar-ui .about h2 { font-size: 4rem; }
+  .soar-ui .about-goals { flex: none; text-align: right; }
+  .soar-ui .goal { width: 5rem; }
+}
+
+/* ---- a phone on its side: everything smaller, and what is above the wall on one line ---- */
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .soar-ui .choose { bottom: calc(var(--safe-b) + 1rem); gap: .9rem; }
+  .soar-ui .about { align-items: center; gap: 1.6rem; }
+  .soar-ui .about h2 { font-size: 2.6rem; }
+  .soar-ui .about-line { display: none; }
+  .soar-ui .about-facts { margin-top: .3rem; font-size: 1.15rem; }
+  .soar-ui .about-goals ol { gap: .9rem; }
+  .soar-ui .goal { width: 4.4rem; font-size: 1.02rem; }
+  .soar-ui .goal b { display: none; }
+  .soar-ui .about-goals > p { margin-top: .3rem; font-size: 1.15rem; }
+  .soar-ui .courses { gap: .35rem; margin: 0 .5rem; }
+}
+/* With the bars of the browser in view there is room for the wall and one line. */
+@media (orientation: landscape) and (max-height: 345px) {
+  .soar-ui .choose { gap: .5rem; }
+  .soar-ui .about-goals ol { display: none; }
+  .soar-ui .about-facts { display: none; }
+  .soar-ui .course { aspect-ratio: 16 / 9; }
+}
+
+.soar-ui[data-input="touch"] {
+  & .course { width: 100%; min-height: 46px; opacity: 1; }
+  & .courses { pointer-events: auto; touch-action: pan-y; overscroll-behavior: contain; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .soar-ui[data-input="touch"] .menu > .foot { display: none; }
+}

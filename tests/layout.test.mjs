@@ -122,7 +122,6 @@ test('the smallest button still takes a fingertip', () => {
 });
 
 test('the course select holds every course in two rows', () => {
-  const css = readFileSync(new URL('../src/ui/ui.css', import.meta.url), 'utf8'), n = COURSE_LIST.length;
-  const [, , columns] = [...css.matchAll(/\.courses:has\(\.course:nth-child\((\d+)\)\) \{\s*grid-template-columns: repeat\((\d+),/g)].filter(([, from]) => n >= from).at(-1);
-  assert.ok(n <= 2 * columns, `${n} courses need a third row, which pushes the first under the logo. Give the grid in ui.css another column`);
+  const css = readFileSync(new URL('../src/ui/courses.css', import.meta.url), 'utf8'), n = COURSE_LIST.length, wide = Number(/\.choose \{[^}]*--wide: (\d+)/.exec(css)[1]);
+  assert.ok(n <= 2 * wide, `${n} courses need a third row, which pushes what stands above them under the logo. Give the wall in courses.css another column`);
 });

@@ -8,6 +8,7 @@ import './ui.css';
 import './touch.css';
 import './pad.css';
 import { Board } from './Board.js';
+import { aboutHtml, cardHtml } from './courses.js';
 import { FriendList } from './Friends.js';
 import { Guide } from './Guide.js';
 import { Hud } from './Hud.js';
@@ -72,12 +73,6 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const portrait = matchMedia('(orientation: portrait)');
 
 const displayed = (node) => node.getClientRects().length > 0;
-
-function nextMedal(course, record) {
-  const start = MEDALS.indexOf(record?.medal) + 1;
-  const name = MEDALS[start];
-  return name && course.medals ? { name, time: course.medals[name] } : null;
-}
 
 export class UI {
   #screen = null;
@@ -156,7 +151,7 @@ export class UI {
           <button class="link to-friends" data-act="friends" aria-label="Friends">${crewIcon()}<span>Friends</span><b class="crew-online"></b><i class="badge" hidden></i></button>
           <button class="link to-settings" data-act="settings" aria-label="Settings">${slidersIcon()}<span>Settings</span></button>
         </div>
-        <nav class="courses" aria-label="Courses"></nav>
+        <div class="choose"><div class="about" aria-hidden="true"></div><nav class="courses" aria-label="Courses"></nav></div>
         <div class="foot" data-on="mouse pad">${legend()}<span class="go">${keycap('Enter')}Fly</span></div>
       </section>
       <section class="screen pause">
@@ -290,20 +285,17 @@ export class UI {
   // Best runs can change at any time, by signing in for one.
   showRecords(records) {
     if (!this.courses) return;
-    this.$('.courses').innerHTML = this.courses.map((course) => {
-      const record = records[slotOf(course)];
-      const next = nextMedal(course, record);
-      const best = record?.best ? `<b>${formatScore(course, record.best)}</b>` : course.endless ? 'No run yet' : 'No time yet';
-      return `<button class="course" data-act="start" data-id="${course.id}">
-        <span class="course-rule"></span>
-        <span class="course-top"><span class="course-id">${course.id}</span>${medal(record?.medal)}</span>
-        <span class="course-name">${escapeHtml(course.name)}</span>
-        <span class="course-line">${escapeHtml(course.tagline)}</span>
-        <span class="course-best"><span>${best}</span>${next
-          ? `<span class="course-next">${medalName(next.name)} ${formatScore(course, next.time)}</span>` : ''}</span>
-      </button>`;
-    }).join('');
+    this.records = records;
+    const fresh = !Object.keys(records).length;
+    this.$('.courses').innerHTML = this.courses.map((course, i) => cardHtml(course, records[slotOf(course)], i, fresh && !i)).join('');
+    this.#paintAbout();
     this.#keep();
+  }
+
+  // What there is to know about the course with the focus.
+  #paintAbout() {
+    const course = this.courses?.find(({ id }) => id === this.#courseId);
+    if (course) this.$('.about').innerHTML = aboutHtml(course, this.records[slotOf(course)], this.account?.placeOf(course) ?? null);
   }
 
   // The course the bot behind the menu is flying.
@@ -360,9 +352,11 @@ export class UI {
 
   hint(text) { this.#hint = text; this.hud.hint(text); }
 
-  // Resolves when the wipe has fully covered, or fully cleared.
-  veil(on) {
+  // Resolves when the wipe has fully covered, or fully cleared. Whoever looks through the courses keeps the menu: then it only
+  // goes over the world `behind` that.
+  veil(on, { behind = false } = {}) {
     const state = this.#veil;
+    if (on && (!state.on || !behind)) this.$('.veil').classList.toggle('is-behind', state.behind = behind);
     if (on === state.on) return state.animation?.finished ?? Promise.resolve();
     state.on = on;
     const frames = calm.matches
@@ -465,6 +459,7 @@ export class UI {
 
   #showCourses() {
     this.#led = 'courses';
+    this.#paintAbout();
     this.#view('courses');
     this.#focus(this.$(`.course[data-id="${this.#courseId}"]`), true);
     this.#current?.scrollIntoView({ block: 'nearest' });
@@ -649,7 +644,7 @@ export class UI {
     mark(this.#current, false);
     this.#current = item;
     mark(item, true);
-    if (item?.matches('.course')) this.#courseId = Number(item.dataset.id);
+    if (item?.matches('.course') && Number(item.dataset.id) !== this.#courseId) { this.#courseId = Number(item.dataset.id); this.#paintAbout(); }
     if (item?.dataset.main) this.$('.main-line').textContent = MENU[item.dataset.main].line;
   }
 
@@ -684,7 +679,7 @@ export class UI {
     if (this.#screen === null || e.ctrlKey || e.metaKey || e.altKey || this.race.chat.owns(e)) return;
     if (this.#screen === 'game') { if (this.race.flightKey(e)) e.preventDefault(); return; }
     const typing = e.target.matches?.('input[type="text"]');
-    if (!typing && !this.#editing && !this.#veil.on && this.knocks.key(e)) { this.handlers.onSelect?.(); return e.preventDefault(); }
+    if (!typing && !this.#editing && (!this.#veil.on || this.#veil.behind) && this.knocks.key(e)) { this.handlers.onSelect?.(); return e.preventDefault(); }
     if (this.#editing) {
       if (e.code === 'Escape') { e.preventDefault(); this.handlers.onSelect?.(); this.editor.cancel(); }
       return;

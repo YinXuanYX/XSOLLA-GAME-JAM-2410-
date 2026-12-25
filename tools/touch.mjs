@@ -175,9 +175,7 @@ async function screens(name) {
     const { right, bottom } = document.querySelector('.logo-type').getBoundingClientRect();
     return [...document.querySelectorAll('.main')].map((n) => n.getBoundingClientRect()).every((r) => r.left > right || r.top >= bottom);
   }));
-  for (const [i, act] of ['courses', 'ranked', 'race-open', 'profile', 'soon'].entries()) check(page.where, `entry ${i + 1} of the menu can be reached`, await centre(page, `.main[data-main="${i}"][data-act="${act}"]`).then((r) => r && r.left >= 0 && r.right <= (PHONES[name]?.width ?? 1e4) && r.bottom <= (PHONES[name]?.height ?? 1e4) + 1));
-  await tap(page, '.main[data-main="4"]');
-  check(page.where, 'an entry that is not ready says so and stays', await page.evaluate(() => document.querySelector('.menu').dataset.view === 'title' && /still being built/.test(document.querySelector('.main-line').textContent)));
+  for (const [i, act] of ['courses', 'ranked', 'race-open', 'profile', 'shop'].entries()) check(page.where, `entry ${i + 1} of the menu can be reached`, await centre(page, `.main[data-main="${i}"][data-act="${act}"]`).then((r) => r && r.left >= 0 && r.right <= (PHONES[name]?.width ?? 1e4) && r.bottom <= (PHONES[name]?.height ?? 1e4) + 1));
   await tap(page, '.main[data-act="courses"]');
   await look('courses');
   for (const id of [1, 2, 3, 4, 7, 13]) check(page.where, `course ${id} can be reached`, await centre(page, `.course[data-id="${id}"]`).then((r) => r && r.left >= 0 && r.top >= 0 && r.right <= (PHONES[name]?.width ?? 1e4) && r.bottom <= (PHONES[name]?.height ?? 1e4) + 1));

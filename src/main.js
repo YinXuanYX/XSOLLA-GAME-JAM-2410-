@@ -370,7 +370,7 @@ function queuePreview(id) {
     await ready(id);
     // The endless course is only made ready. Its storm has no place behind the menu.
     if (id === 4 || !idle()) return;
-    await ui.veil(true);
+    await ui.veil(true, { behind: true });
     if (idle()) {
       load(id);
       await settle();
@@ -379,7 +379,7 @@ function queuePreview(id) {
     }
     // A course being started has put the veil on too, and takes it off itself.
     if (!state.veiled) ui.veil(false);
-  }, 250);
+  }, 450);
 }
 
 // The first pictures of a map still send things to the graphics card. Resolves when they come evenly, for the cover to lift.

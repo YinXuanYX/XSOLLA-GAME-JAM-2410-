@@ -147,6 +147,8 @@ class Player {
       const spots = pressed.map((b) => [b, b.getBoundingClientRect(), scroller(b)?.getBoundingClientRect()]).filter(([, r, s]) => !s || (r.bottom <= s.bottom + 1 && r.top >= s.top - 1));
       spots.forEach(([a, p], i) => spots.slice(i + 1).forEach(([b, q]) => {
         if (a.contains(b) || b.contains(a) || Boolean(a.closest('.knocks')) !== Boolean(b.closest('.knocks'))) return;
+        // The cards of the courses lean in step, so only the boxes around them meet.
+        if (a.matches('.course') && b.matches('.course')) return;
         if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 6 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 6) bad.push(`button "${a.textContent.trim() || a.ariaLabel}" lies on "${b.textContent.trim() || b.ariaLabel}"`);
       }));
       const room = [...document.querySelectorAll('.showcase-room')].find(shown), sheet = root.classList.contains('sheet-open');

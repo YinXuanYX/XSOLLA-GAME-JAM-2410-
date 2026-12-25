@@ -5,7 +5,7 @@
 //   &said=placed|worse|refused|cut|never: what the server answered to the run on the results, with &pay=225 (what the run has paid)
 // dev/accounts.js has the options for the account and the leaderboard.
 import { UI } from '../src/ui/UI.js';
-import { COURSE_LIST } from '../src/world/courses.js';
+import COURSE_LIST from 'virtual:course-cards';
 import { makeOwners, payOf } from './accounts.js';
 import { visit } from './friends.js';
 
