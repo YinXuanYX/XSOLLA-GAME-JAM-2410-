@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Loft, lathe, map, tube } from '../shapes.js';
 import { cut as faceted, mirrored, onFlat, rounded, shifted, stand, studs } from '../kit.js';
-import { PART, accent } from '../paint.js';
+import { CLOTH, PART, SIDE, accent } from '../paint.js';
 import { ELBOW_Y, HIP, KNEE_Y, SHOULDER, WRIST_Y } from '../skeleton.js';
 import { armSkin, bootSkin, launcher, legSkin, scarfWrap, torsoSkin } from './parts.js';
 
@@ -15,13 +15,12 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const base = { shell: 0xffb210, suit: 0x272b34, trim: 0xcdd1d6, boots: 0x15171c, metal: 0x97a1ae, visor: 0x62e9ff, core: 0x2fd0ff };
 const P = {
   shell: [PART.shell, base.shell, 0.4, 0, 0, { of: 'lacquer', twist: 0.3 }],
-  seams: [PART.shell, base.shell, 0.4, 0, 0, 'panels'],
   calm: [PART.shell, base.shell, 0.42, 0, 0, { of: 'lacquer', twist: 0.45 }],
   deep: [PART.shell, 0xd07a08, 0.5, 0, 0, { of: 'lacquer', twist: 0.6 }],
   trim: [PART.trim, base.trim, 0.42, 0, 0, { of: 'lacquer', twist: 0.45 }],
   grey: [PART.trim, 0x7c828c, 0.5, 0, 0, { of: 'lacquer', twist: 0.6 }],
   frame: [PART.suit, base.suit, 0.42, 0.55, 0, 'metal'],
-  dark: [PART.suit, 0x1b1e26, 0.6, 0.1, 0, { of: 'lacquer', twist: 0.75 }],
+  dark: [PART.suit, 0x1f232c, 0.55, 0.1, 0, 'panels'],
   rubber: [PART.boots, base.boots, 0.8, 0],
   steel: [PART.metal, base.metal, 0.28, 0.95, 0, 'metal'],
   void: [PART.boots, 0x07080b, 0.9, 0],
@@ -106,6 +105,10 @@ function inset(points, d) {
 }
 /** Its corners cut off. */
 const cut = (points, c = 0.008) => (c ? rounded(points, c, 1) : points);
+/** Two of its four corners cut off, which gives a plate a direction. */
+const snip = (points, c) => cut(points.map(([x, y], i) => [x, y, i % 2 ? c : 0.0016]), c);
+// What wears the colour of a hook.
+const hooked = (side, scale = 1) => [SIDE[side], new THREE.Color(CLOTH[side]).multiplyScalar(scale), 0.38, 0, 0, { of: 'lacquer', twist: 0.35 }];
 
 /** A plate with a sharp bevel, cut to any drawing. */
 function slab(place, points, { height = 0.006, bevel = 0.002, sink = 0.003 } = {}) {
@@ -132,12 +135,12 @@ const tile = ([tl, tr, br, bl], u0, u1, v0, v1, d = 0.004) => { const at = (u, v
 
 /** Plates on the faces of a hull: [row, side, u0, u1, v0, v1, paint, how thick, how much is cut off its corners, gap round it]. */
 function clad(b, part, skin, list) {
-  for (const [row, side, u0, u1, v0, v1, paint, height = 0.005, c = 0.007, gap = 0.004] of list) { const place = on(part, row, side); b.add(slab(place, cut(tile(place.shape, u0, u1, v0, v1, gap), c), { height }), paint, skin); }
+  for (const [row, side, u0, u1, v0, v1, paint, height = 0.005, c = 0.006, gap = 0.004] of list) { const place = on(part, row, side); b.add(slab(place, snip(tile(place.shape, u0, u1, v0, v1, gap), c), { height }), paint, skin); }
 }
 
 /** Slats over a dark hole with four corners, in a frame of its own. */
 function grille(b, place, shape, n, skin, { slat = P.frame, rim = P.frame, high = 0.008, wide = 0.0045, lean = 0.72 } = {}) {
-  b.add(slab(place, shape, { height: 0.0016, bevel: 0.0005 }), P.void, skin);
+  b.add(slab(place, shape, { height: 0.002, bevel: 0.0005 }), P.void, skin);
   if (rim) b.add(frame(place, shape, wide, high), rim, skin);
   const part = sharp(), at = (u, v, lift) => place(...mix(mix(shape[3], shape[2], u), mix(shape[0], shape[1], u), v), lift, V());
   for (let i = 0; i < n; i++) {
@@ -156,7 +159,7 @@ function nozzle(b, at, way, r, skin, { long = r * 1.4, seg = 12, bell = P.frame 
   b.add(set([[0.9, 0.72], [1, 0.78], [1, 0.97], [0.95, 1], [0.86, 1], [0.8, 0.92]]), P.steel, skin);
   b.add(set([[0.8, 0.92], [0.62, 0.4]]), P.void, skin);
   b.add(set([[0.62, 0.4], [0.3, 0.32]]), P.hot, skin);
-  b.add(set([[0.3, 0.32], [0.2, 0.62], [0.0002, 0.84]]), P.frame, skin);
+  b.add(set([[0.3, 0.32], [0.22, 0.5], [0.0002, 0.62]]), P.frame, skin);
 }
 
 /** A ram: a dark sleeve and a bright rod between two points. */
@@ -195,24 +198,28 @@ function torso(b) {
     b.add(block, P.frame, torsoSkin);
     b.add(slab(on(block, 0, BACK), rect(0.03, 0.011), { height: 0.003, bevel: 0.001 }), P.line, torsoSkin);
   }
-  const chest = hull([[1.222, -0.1, 0.1, -0.112, 0.1, 0.03], [1.265, -0.136, 0.136, -0.142, 0.122, 0.035], [1.345, -0.16, 0.16, -0.156, 0.132, 0.04], [1.405, -0.154, 0.154, -0.14, 0.13, 0.04], [1.45, -0.118, 0.118, -0.1, 0.11, 0.035]]);
+  // The ribs are bare frame, the breast plate lies over them.
+  const ribs = hull([[1.216, -0.094, 0.094, -0.104, 0.096, 0.03], [1.262, -0.126, 0.126, -0.13, 0.118, 0.034], [1.32, -0.14, 0.14, -0.14, 0.126, 0.036]]);
+  b.add(ribs, P.frame, 'chest');
+  const chest = hull([[1.29, -0.146, 0.146, -0.15, 0.13, 0.036], [1.345, -0.162, 0.162, -0.16, 0.136, 0.04], [1.405, -0.156, 0.156, -0.142, 0.132, 0.04], [1.45, -0.118, 0.118, -0.1, 0.11, 0.035]]);
   b.add(chest, P.shell, 'chest');
   b.add(hull([[1.44, -0.1, 0.1, -0.09, 0.1, 0.03], [1.472, -0.085, 0.085, -0.075, 0.09, 0.03]]), P.frame, 'chest');
   // The keel down the front, with a sight in it.
-  const keel = hull([[1.232, -0.02, 0.02, -0.142, -0.09, 0.008], [1.285, -0.038, 0.038, -0.186, -0.1, 0.014], [1.36, -0.046, 0.046, -0.196, -0.1, 0.018], [1.432, -0.032, 0.032, -0.13, -0.08, 0.01]]);
+  const keel = hull([[1.228, -0.016, 0.016, -0.142, -0.09, 0.006], [1.29, -0.036, 0.036, -0.19, -0.1, 0.014], [1.36, -0.044, 0.044, -0.2, -0.1, 0.018], [1.436, -0.03, 0.03, -0.128, -0.08, 0.01]]);
   b.add(keel, P.trim, 'chest');
   const sight = on(keel, 1, FRONT);
-  b.add(slab(sight, cut([[0.022, 0.026], [-0.022, 0.026], [-0.013, -0.028], [0.013, -0.028]], 0.005), { height: 0.004 }), P.dark, 'chest');
-  b.add(slab(sight, [[0.014, 0.018], [0, 0.008], [-0.014, 0.018], [-0.014, 0.008], [0, -0.004], [0.014, 0.008]], { height: 0.0062, bevel: 0.0008 }), P.lamp, 'chest');
-  clad(b, keel, 'chest', [[2, FRONT, 0, 1, 0.1, 0.95, P.grey, 0.004]]);
+  b.add(slab(sight, cut([[0.02, 0.028], [-0.02, 0.028], [-0.011, -0.03], [0.011, -0.03]], 0.004), { height: 0.004 }), P.dark, 'chest');
+  b.add(slab(sight, [[0.014, 0.02], [0, 0.009], [-0.014, 0.02], [-0.014, 0.011], [0, 0], [0.014, 0.011]], { height: 0.0062, bevel: 0.0008 }), P.lamp, 'chest');
+  clad(b, keel, 'chest', [[2, FRONT, 0.16, 0.84, 0.16, 0.9, P.dark, 0.004, 0.003]]);
   b.both((side) => {
-    // Air intakes that lean out over the ribs.
-    const scoop = hull([[1.244, -0.118, -0.05, -0.15, -0.1, 0.006], [1.272, -0.15, -0.046, -0.182, -0.1, 0.012], [1.352, -0.158, -0.052, -0.204, -0.1, 0.014], [1.378, -0.152, -0.056, -0.162, -0.1, 0.01]], { at: (v) => { v.z += 0.55 * Math.max(0, -0.07 - v.x) * smooth(v.z, -0.1, -0.14); } });
-    b.add(scoop, P.calm, 'chest');
-    holes(b, scoop, 1, FRONT, [0.02, 0.98, 0.04, 0.96], 4, 'chest', { high: 0.012, wide: 0.006, rim: P.deep });
-    clad(b, scoop, 'chest', [[1, OUT, 0.02, 0.7, 0.1, 0.9, P.deep, 0.004]]);
-    clad(b, chest, 'chest', [[1, OUT, 0, 1, 0, 0.92, P.shell, 0.005], [3, FRONT, 0.68, 1, 0, 1, P.shell, 0.005]]);
-    holes(b, chest, 0, OUT, [0.1, 0.9, 0.1, 0.9], 3, 'chest');
+    // Air intakes lean out over the ribs, lower and further out than they are deep.
+    const scoop = hull([[1.25, -0.146, -0.052, -0.128, -0.09, 0.004], [1.276, -0.166, -0.044, -0.176, -0.09, 0.008], [1.336, -0.166, -0.05, -0.212, -0.09, 0.01], [1.366, -0.158, -0.056, -0.176, -0.09, 0.008]], { at: (v) => { const far = Math.max(0, -0.05 - v.x); v.z += 0.62 * far * smooth(v.z, -0.09, -0.13); v.y += 0.16 * far; } });
+    b.add(scoop, P.shell, 'chest');
+    const mouth = on(scoop, 1, FRONT), [tl, tr, br, bl] = tile(mouth.shape, 0, 1, 0, 1, 0.007);
+    grille(b, mouth, [tl, tr, mix(br, tr, 0.12), mix(bl, br, 0.2)], 3, 'chest', { high: 0.014, wide: 0.004, rim: P.shell, slat: P.steel, lean: 0.55 });
+    clad(b, scoop, 'chest', [[0, FRONT, 0, 1, 0, 1, P.trim, 0.005, 0.004], [1, OUT, 0.02, 0.98, 0, 1, P.dark, 0.004]]);
+    clad(b, chest, 'chest', [[0, OUT, 0.3, 1, 0, 1, P.trim, 0.005, 0.012], [1, OUT, 0, 1, 0, 0.92, P.shell, 0.005, 0.014], [2, FRONT, 0.68, 1, 0, 1, P.shell, 0.006, 0.008]]);
+    holes(b, ribs, 0, OUT, [0.1, 0.9, 0.1, 0.9], 3, 'chest');
     // What holds it up.
     piston(b, [-0.088, 1.028, -0.042], [-0.098, 1.24, -0.062], 0.0125, torsoSkin);
     piston(b, [-0.09, 1.028, 0.044], [-0.098, 1.24, 0.06], 0.0125, torsoSkin);
@@ -230,21 +237,21 @@ function hips(b) {
   // The tail, which the spine runs into.
   const tail = hull([[0.846, -0.016, 0.016, 0.05, 0.112, 0.005], [0.9, -0.032, 0.032, 0.05, 0.156, 0.01], [0.965, -0.04, 0.04, 0.06, 0.158, 0.012], [1.032, -0.034, 0.034, 0.07, 0.122, 0.01]]);
   b.add(tail, P.trim, 'hips');
-  clad(b, tail, 'hips', [[1, BACK, 0.12, 0.88, 0.1, 0.95, P.dark, 0.003]]);
+  clad(b, tail, 'hips', [[1, BACK, 0.12, 0.88, 0.1, 0.95, P.dark, 0.003, 0.004]]);
   b.add(slab(on(tail, 1, BACK), rect(0.01, 0.044), { height: 0.0055, bevel: 0.0012 }), P.line, 'hips');
   holes(b, tail, 0, BACK, [0.12, 0.88, 0.2, 0.95], 3, 'hips', { rim: null });
   const swing = (most) => (v) => { const w = smooth(v.y, 1.0, 0.9) * most; return ['hips', 1 - w, 'thighL', w]; };
   b.both((side) => {
     const front = hull([[0.832, -0.156, -0.054, -0.144, -0.114, 0.008], [0.89, -0.164, -0.05, -0.148, -0.112, 0.01], [1.008, -0.128, -0.05, -0.124, -0.094, 0.008]]);
     b.add(front, P.shell, swing(0.85));
-    clad(b, front, swing(0.85), [[1, FRONT, 0, 1, 0.42, 1, P.shell, 0.006], [1, FRONT, 0, 0.62, 0, 0.4, P.shell, 0.006], [1, FRONT, 0.64, 1, 0, 0.4, P.trim, 0.006], [0, FRONT, 0, 1, 0, 1, P.deep, 0.004]]);
+    clad(b, front, swing(0.85), [[1, FRONT, 0, 1, 0.42, 1, P.shell, 0.006], [1, FRONT, 0, 0.62, 0, 0.4, P.shell, 0.006], [1, FRONT, 0.64, 1, 0, 0.4, P.dark, 0.005, 0.003], [0, FRONT, 0, 1, 0, 1, P.trim, 0.004, 0.004]]);
     const flank = hull([[0.822, -0.23, -0.196, -0.046, 0.05, 0.012], [0.876, -0.224, -0.184, -0.068, 0.072, 0.014], [1.0, -0.16, -0.126, -0.066, 0.07, 0.012]]);
     b.add(flank, P.shell, swing(0.7));
-    clad(b, flank, swing(0.7), [[1, OUT, 0, 1, 0.5, 1, P.trim, 0.006, 0.012], [1, OUT, 0, 1, 0, 0.47, P.shell, 0.006, 0.01], [0, OUT, 0, 1, 0, 1, P.deep, 0.004, 0.01]]);
-    b.add(slab(on(flank, 1, OUT), rect(0.07, 0.012, 0, 0.03), { height: 0.009, bevel: 0.002 }), accent(side, 0.85, 0.4, 0.05), swing(0.7));
+    clad(b, flank, swing(0.7), [[1, OUT, 0, 1, 0.3, 1, P.shell, 0.007, 0.014], [1, OUT, 0, 1, 0, 0.27, P.dark, 0.005, 0.004], [0, OUT, 0, 1, 0, 1, P.trim, 0.004, 0.008]]);
+    b.add(slab(on(flank, 1, OUT), [[0.044, 0.026], [-0.024, 0.026], [-0.034, 0.01], [0.034, 0.01]], { height: 0.0095, bevel: 0.0015 }), hooked(side), swing(0.7));
     const rear = hull([[0.842, -0.16, -0.052, 0.13, 0.158, 0.01], [0.895, -0.168, -0.046, 0.124, 0.162, 0.012], [1.014, -0.124, -0.044, 0.094, 0.13, 0.01]]);
     b.add(rear, P.shell, swing(0.7));
-    clad(b, rear, swing(0.7), [[1, BACK, 0, 1, 0.45, 1, P.shell, 0.006], [1, BACK, 0, 0.6, 0, 0.42, P.trim, 0.006], [0, BACK, 0, 1, 0, 1, P.deep, 0.004]]);
+    clad(b, rear, swing(0.7), [[1, BACK, 0, 1, 0.45, 1, P.shell, 0.006, 0.014], [1, BACK, 0, 0.6, 0, 0.42, P.shell, 0.006], [0, BACK, 0, 1, 0, 1, P.trim, 0.005, 0.004]]);
     holes(b, rear, 1, BACK, [0.62, 1, 0, 0.42], 3, swing(0.7));
   });
 }
@@ -256,10 +263,10 @@ function leg(b, side) {
   const thigh = hull([[0.575, -0.152, -0.034, -0.07, 0.066, 0.02], [0.66, -0.174, -0.022, -0.09, 0.09, 0.026], [0.84, -0.182, -0.016, -0.096, 0.1, 0.03], [0.92, -0.164, -0.022, -0.078, 0.084, 0.026]]);
   b.add(thigh, P.shell, 'thighL');
   clad(b, thigh, 'thighL', [
-    [1, BACK, 0, 0.3, 0, 1, P.shell, 0.006], [1, BACK, 0.7, 1, 0, 1, P.shell, 0.006], [0, BACK, 0, 1, 0.12, 1, P.trim, 0.006, 0.012],
-    [1, OUT, 0, 1, 0.36, 1, P.shell, 0.006, 0.014], [1, OUT, 0, 0.48, 0, 0.33, P.deep, 0.005], [0, OUT, 0, 1, 0.1, 1, P.shell, 0.005],
-    [1, FRONT, 0, 1, 0.2, 0.86, P.shell, 0.007, 0.014], [0, FRONT, 0, 1, 0.1, 1, P.grey, 0.005, 0.01],
-    [1, 3, 0, 1, 0.1, 0.9, P.deep, 0.003, 0.004], [1, 1, 0, 1, 0.1, 0.9, P.deep, 0.003, 0.004],
+    [1, BACK, 0, 0.3, 0, 1, P.shell, 0.006], [1, BACK, 0.7, 1, 0, 1, P.shell, 0.006], [0, BACK, 0, 1, 0.12, 1, P.trim, 0.006, 0.008],
+    [1, OUT, 0, 1, 0.36, 1, P.shell, 0.006, 0.014], [1, OUT, 0, 0.48, 0, 0.33, P.dark, 0.005, 0.003], [0, OUT, 0, 1, 0.1, 1, P.shell, 0.005],
+    [1, FRONT, 0, 1, 0.2, 0.86, P.shell, 0.007, 0.014], [0, FRONT, 0, 1, 0.1, 1, P.dark, 0.005, 0.004],
+    [1, 3, 0, 1, 0.1, 0.9, P.deep, 0.003, 0.004],
   ]);
   holes(b, thigh, 1, OUT, [0.5, 1, 0, 0.33], 3, 'thighL');
   // A ram lies in the channel down its back.
@@ -276,21 +283,20 @@ function leg(b, side) {
   const shin = hull([[0.125, -0.158, -0.034, -0.066, 0.096, 0.026], [0.165, -0.174, -0.025, -0.084, 0.118, 0.03], [0.3, -0.172, -0.024, -0.092, 0.132, 0.034], [0.42, -0.16, -0.032, -0.086, 0.116, 0.03], [0.49, -0.138, -0.046, -0.058, 0.072, 0.024]]);
   b.add(shin, P.shell, 'shinL');
   clad(b, shin, 'shinL', [
-    [1, FRONT, 0, 1, 0.3, 1, P.shell, 0.007, 0.01], [1, FRONT, 0, 1, 0, 0.27, P.deep, 0.005], [2, FRONT, 0, 1, 0, 0.84, P.shell, 0.007, 0.012],
+    [1, FRONT, 0, 1, 0.3, 1, P.shell, 0.007, 0.01], [1, FRONT, 0, 1, 0, 0.27, P.dark, 0.005, 0.004], [2, FRONT, 0, 1, 0, 0.84, P.shell, 0.007, 0.012],
     [2, OUT, 0, 1, 0, 1, P.shell, 0.006, 0.014], [1, OUT, 0, 0.42, 0.08, 1, P.shell, 0.006, 0.008], [0, OUT, 0, 1, 0, 1, P.trim, 0.005], [0, FRONT, 0, 1, 0, 1, P.trim, 0.005], [0, BACK, 0, 1, 0, 1, P.trim, 0.005],
-    [1, 3, 0, 1, 0.1, 1, P.shell, 0.005, 0.008], [2, 3, 0, 1, 0.05, 0.9, P.deep, 0.004, 0.006], [1, 5, 0, 1, 0.1, 1, P.shell, 0.005, 0.008], [1, 1, 0, 1, 0.1, 0.9, P.deep, 0.003, 0.006],
-  ]);
+    [1, 3, 0, 1, 0.1, 1, P.shell, 0.005, 0.008], [2, 3, 0, 1, 0.05, 0.9, P.deep, 0.004, 0.006], [1, 5, 0, 1, 0.1, 1, P.shell, 0.005, 0.008],   ]);
   holes(b, shin, 1, OUT, [0.44, 1, 0.08, 1], 5, 'shinL');
   // The booster in the calf, and a fin that keeps it straight.
   const jet = hull([[0.225, -0.14, -0.052, 0.09, 0.166, 0.014], [0.28, -0.146, -0.046, 0.1, 0.194, 0.018], [0.36, -0.142, -0.05, 0.1, 0.184, 0.018], [0.44, -0.122, -0.066, 0.08, 0.124, 0.012]]);
   b.add(jet, P.frame, 'shinL');
-  clad(b, jet, 'shinL', [[1, BACK, 0, 1, 0.05, 1, P.trim, 0.006, 0.012], [0, BACK, 0, 1, 0.1, 1, P.grey, 0.005, 0.01], [1, OUT, 0.1, 0.95, 0.1, 0.9, P.grey, 0.004]]);
+  clad(b, jet, 'shinL', [[1, BACK, 0, 1, 0.05, 1, P.trim, 0.006, 0.008], [0, BACK, 0, 1, 0.1, 1, P.shell, 0.005, 0.004], [1, OUT, 0.1, 0.95, 0.1, 0.9, P.grey, 0.004]]);
   holes(b, jet, 2, BACK, [0.04, 0.96, 0.05, 0.85], 4, 'shinL', { rim: P.trim });
   nozzle(b, [HX - 0.004, 0.24, 0.135], [0, -1, 0.32], 0.043, 'shinL');
   const way = V(-0.42, -0.42, 0.8).normalize(), wide = V(0, 0.88, 0.47), n = V().crossVectors(wide, way).normalize();
   wide.crossVectors(way, n).normalize();
   const fin = (u, v, w) => V(-0.158, 0.34, 0.1).addScaledVector(way, u).addScaledVector(wide, v).addScaledVector(n, w);
-  b.add(blade([[-0.02, -0.05, 0.03, 0.014], [0.05, -0.042, 0.012, 0.011], [0.115, -0.036, -0.022, 0.004]], fin, { edge: 0.22 }), accent(side, 0.9, 0.4, 0.05), 'shinL');
+  b.add(blade([[-0.02, -0.05, 0.03, 0.014], [0.05, -0.042, 0.012, 0.011], [0.115, -0.036, -0.022, 0.004]], fin, { edge: 0.22 }), hooked(side), 'shinL');
 }
 
 function foot(b) {
@@ -302,8 +308,8 @@ function foot(b) {
   // The toe is a block of its own.
   const toe = hull([[0.0, -0.148, -0.04, -0.206, -0.124, 0.03, 0.006], [0.024, -0.158, -0.032, -0.224, -0.124, 0.034, 0.006], [0.058, -0.146, -0.044, -0.14, -0.124, 0.006]]);
   b.add(toe, P.trim, 'footL');
-  clad(b, toe, 'footL', [[1, FRONT, 0.08, 0.92, 0.08, 0.92, P.shell, 0.005, 0.012]]);
-  clad(b, shoe, 'footL', [[2, FRONT, 0, 1, 0.05, 0.9, P.shell, 0.007, 0.012], [1, OUT, 0.04, 0.5, 0, 1, P.deep, 0.004], [1, BACK, 0.04, 0.96, 0, 1, P.trim, 0.006, 0.008], [2, BACK, 0.1, 0.9, 0.05, 0.9, P.shell, 0.005]]);
+  clad(b, toe, 'footL', [[1, FRONT, 0.06, 0.94, 0.3, 0.98, P.shell, 0.005, 0.01]]);
+  clad(b, shoe, 'footL', [[2, FRONT, 0, 1, 0.05, 0.9, P.shell, 0.007, 0.012], [1, OUT, 0.04, 0.5, 0, 1, P.dark, 0.004, 0.003], [1, BACK, 0.04, 0.96, 0, 1, P.trim, 0.006, 0.008], [2, BACK, 0.1, 0.9, 0.05, 0.9, P.shell, 0.005]]);
   holes(b, shoe, 1, OUT, [0.52, 0.96, 0, 1], 3, 'footL');
   // The sole, with a lifter in the arch.
   const sole = onFlat([HX - 0.002, 0, -0.053], [0, -1, 0], [0, 0, -1]), pad = (points, paint, height = 0.012) => b.add(slab(sole, cut(points, 0.006), { height }), paint, 'footL');
@@ -319,12 +325,12 @@ function foot(b) {
 
 function arm(b, side) {
   b.group = side === 'L' ? 1 : 2;
-  const hook = accent(side, 0.85, 0.4, 0.05, 0, { of: 'lacquer', twist: 0.4 });
+  const hook = hooked(side);
   const bone = new Loft([[0.9, 0.03, 0.03, 0.03, SX, SZ, 2.6], [1.0, 0.036, 0.036, 0.036, SX, SZ, 2.6], [ELBOW_Y, 0.036, 0.038, 0.038, SX, SZ, 2.6], [1.3, 0.04, 0.042, 0.042, SX, SZ, 2.6], [1.44, 0.046, 0.048, 0.048, SX, SZ, 2.4]]);
   b.add(bone.mesh(10, 12), P.rubber, armSkin);
   const upper = hull([[1.205, SX - 0.05, SX + 0.044, SZ - 0.046, SZ + 0.048, 0.016], [1.29, SX - 0.056, SX + 0.046, SZ - 0.054, SZ + 0.056, 0.02], [1.38, SX - 0.05, SX + 0.042, SZ - 0.05, SZ + 0.052, 0.018]]);
   b.add(upper, P.frame, 'upperL');
-  clad(b, upper, 'upperL', [[0, OUT, 0, 1, 0.05, 1, P.trim, 0.006], [0, BACK, 0, 1, 0.05, 1, P.grey, 0.005], [0, FRONT, 0, 1, 0.05, 1, P.grey, 0.005]]);
+  clad(b, upper, 'upperL', [[0, OUT, 0, 1, 0.05, 1, P.trim, 0.006, 0.01], [0, BACK, 0, 1, 0.05, 1, P.shell, 0.005, 0.008], [0, FRONT, 0, 1, 0.05, 1, P.shell, 0.005, 0.008]]);
   drum(b, [SX, ELBOW_Y, SZ], [-1, 0, 0], 0.044, 0.05, 'foreL');
   cable(b, [[SX + 0.022, 1.25, SZ + 0.05], [SX + 0.026, 1.18, SZ + 0.064], [SX + 0.026, 1.12, SZ + 0.064], [SX + 0.02, 1.06, SZ + 0.052]], 0.0062, armSkin);
   const fore = hull([[0.918, SX - 0.036, SX + 0.04, SZ - 0.042, SZ + 0.044, 0.014], [0.985, SX - 0.044, SX + 0.054, SZ - 0.058, SZ + 0.062, 0.018], [1.1, SX - 0.044, SX + 0.052, SZ - 0.058, SZ + 0.064, 0.018]]);
@@ -334,7 +340,7 @@ function arm(b, side) {
   for (const [z0, z1] of [[-0.082, -0.022], [0.046, 0.112]]) {
     const half = hull([[0.93, SX - 0.074, SX - 0.036, z0 + 0.014, z1 - 0.014, 0.008], [1.0, SX - 0.084, SX - 0.036, z0, z1, 0.012], [1.12, SX - 0.084, SX - 0.036, z0, z1, 0.012], [1.18, SX - 0.07, SX - 0.04, z0 + 0.012, z1 - 0.012, 0.008]]);
     b.add(half, hook, 'foreL');
-    clad(b, half, 'foreL', [[1, OUT, 0, 1, 0, 0.74, accent(side, 1, 0.36, 0.05, 0, { of: 'lacquer', twist: 0.3 }), 0.005, 0.008], [1, OUT, 0, 1, 0.77, 1, P.trim, 0.005, 0.004], [2, OUT, 0.1, 0.9, 0.05, 0.85, P.trim, 0.004]]);
+    clad(b, half, 'foreL', [[1, OUT, 0, 1, 0, 0.6, hook, 0.006, 0.008], [1, OUT, 0, 1, 0.62, 1, P.dark, 0.004, 0.003], [2, OUT, 0.06, 0.94, 0.05, 0.9, P.trim, 0.004, 0.006]]);
   }
   b.add(hull([[0.94, SX - 0.056, SX - 0.04, SZ - 0.03, SZ + 0.03, 0.006], [1.12, SX - 0.056, SX - 0.04, SZ - 0.03, SZ + 0.03, 0.006]]), P.dark, 'foreL');
   launcher(b, side);
@@ -345,14 +351,19 @@ function arm(b, side) {
   b.add(block, P.shell, pad);
   b.add(hull([[1.336, -0.306, -0.186, -0.08, 0.1, 0.02], [1.38, -0.324, -0.178, -0.094, 0.114, 0.022]]), P.frame, pad);
   clad(b, block, pad, [
-    [1, OUT, 0, 1, 0.02, 1, P.shell, 0.007, 0.018], [2, OUT, 0.06, 0.94, 0, 0.92, P.deep, 0.005, 0.01],
-    [1, BACK, 0.4, 0.66, 0, 1, hook, 0.007, 0], [2, BACK, 0.4, 0.66, 0, 1, hook, 0.007, 0], [1, BACK, 0, 0.38, 0, 1, P.shell, 0.006], [1, BACK, 0.68, 1, 0, 1, P.shell, 0.006], [0, BACK, 0, 1, 0, 1, P.trim, 0.005],
-    [1, FRONT, 0.34, 0.6, 0, 1, hook, 0.007, 0], [2, FRONT, 0.34, 0.6, 0, 1, hook, 0.007, 0], [1, FRONT, 0.62, 1, 0, 1, P.shell, 0.006], [0, FRONT, 0, 1, 0, 1, P.trim, 0.005], [0, OUT, 0, 1, 0, 1, P.trim, 0.005],
+    [1, BACK, 0.38, 0.62, 0, 1, hook, 0.008, 0], [2, BACK, 0.38, 0.62, 0, 1, hook, 0.008, 0], [1, BACK, 0, 0.36, 0, 1, P.shell, 0.006], [1, BACK, 0.64, 1, 0, 1, P.shell, 0.006, 0.01], [0, BACK, 0, 1, 0, 1, P.trim, 0.005, 0.004],
+    [1, FRONT, 0.38, 0.62, 0, 1, hook, 0.008, 0], [2, FRONT, 0.38, 0.62, 0, 1, hook, 0.008, 0], [1, FRONT, 0.64, 1, 0, 1, P.shell, 0.006, 0.01], [0, FRONT, 0, 1, 0, 1, P.trim, 0.005, 0.004],
   ]);
-  holes(b, block, 1, FRONT, [0, 0.32, 0.1, 0.95], 5, pad);
-  const outer = on(block, 1, OUT);
-  number(b, (x, y, lift, out) => outer(x, y, lift + 0.0068, out), 0.0, 0.002, 0.024, side, P.dark, pad);
-  b.add(slab(onFlat([-0.212, 1.5502, 0.01], [0, 1, 0], [0, 0, -1]), cut(rect(0.046, 0.13), 0.01), { height: 0.006 }), P.trim, pad);
+  holes(b, block, 1, FRONT, [0, 0.36, 0.1, 0.95], 4, pad, { slat: P.steel });
+  // A second plate stands off the block on its outside, with the number on it, and hangs lower than the block.
+  const shield = onFlat([-0.356, 1.448, 0.01], [-1, 0.2, 0], [0, 1, 0]), edge = [[0.1, 0.034], [0.07, 0.068], [-0.076, 0.068], [-0.104, 0.034], [-0.104, -0.066], [-0.062, -0.102], [0.036, -0.102], [0.1, -0.05]];
+  b.add(slab(shield, edge, { height: 0.013, bevel: 0.004, sink: 0.008 }), P.shell, pad);
+  b.add(slab(shield, inset(edge, 0.012), { height: 0.016, sink: -0.01 }), P.shell, pad);
+  b.add(slab(shield, [[0.088, -0.05], [-0.092, -0.05], [-0.092, -0.062], [-0.056, -0.092], [0.034, -0.092], [0.084, -0.054]], { height: 0.019, sink: -0.012 }), P.trim, pad);
+  b.add(slab(onFlat([-0.34, 1.44, 0.01], [-1, 0.2, 0]), inset(edge, 0.02), { height: 0.012, sink: 0.012 }), P.frame, pad);
+  number(b, (x, y, lift, out) => shield(x, y, lift + 0.0155, out), 0.0, 0.01, 0.027, side, P.dark, pad);
+  // A rail over its top, from front to back.
+  b.add(slab(onFlat([-0.206, 1.5502, 0.01], [0, 1, 0], [0, 0, -1]), snip(rect(0.03, 0.15), 0.01), { height: 0.007 }), P.trim, pad);
   // Two small thrusters look out from under it.
   for (const x of [-0.285, -0.225]) nozzle(b, [x, 1.36, 0.096], [0, -0.35, 1], 0.021, pad, { long: 0.03, seg: 8 });
   b.group = 0;
@@ -362,7 +373,7 @@ function arm(b, side) {
 function hand(b) {
   const grip = 'gripL', palm = hull([[0.815, SX - 0.016, SX + 0.018, SZ - 0.04, SZ + 0.038, 0.008], [0.87, SX - 0.02, SX + 0.022, SZ - 0.036, SZ + 0.034, 0.01], [0.915, SX - 0.026, SX + 0.028, SZ - 0.03, SZ + 0.03, 0.01]]);
   b.add(palm, P.frame, 'handL');
-  clad(b, palm, 'handL', [[0, OUT, 0, 1, 0, 1, P.trim, 0.006, 0.01]]);
+  clad(b, palm, 'handL', [[0, OUT, 0, 1, 0, 1, P.shell, 0.006, 0.01]]);
   for (let i = 0; i < 4; i++) {
     const z = SZ - 0.029 + i * 0.0195, long = [0.034, 0.04, 0.037, 0.03][i];
     b.add(hull([[0.808 - long, SX - 0.009, SX + 0.01, z - 0.0085, z + 0.0085, 0.003], [0.813, SX - 0.013, SX + 0.012, z - 0.0085, z + 0.0085, 0.003]], { bevel: 0.002, rim: 1 }), P.grey, grip);
@@ -384,27 +395,27 @@ function head(b) {
   const nape = hull([[1.6, -0.05, 0.05, 0.08, 0.124, 0.012], [1.632, -0.068, 0.068, 0.076, 0.134, 0.016], [1.68, -0.074, 0.074, 0.07, 0.122, 0.016]]);
   b.add(nape, P.shell, 'head');
   holes(b, nape, 1, BACK, [0.08, 0.92, 0.1, 0.9], 3, 'head');
-  clad(b, nape, 'head', [[0, BACK, 0, 1, 0, 1, P.trim, 0.005]]);
+  clad(b, nape, 'head', [[0, BACK, 0, 1, 0, 1, P.trim, 0.005, 0.003]]);
 
   // The face: a dark slot with the eyes in it, a mask with two breathing holes, a guard on the chin.
   b.add(hull([[1.636, -0.07, 0.07, -0.108, -0.05, 0.03], [1.676, -0.078, 0.078, -0.112, -0.05, 0.034]]), P.void, 'head');
   const mask = hull([[1.584, -0.024, 0.024, -0.12, -0.05, 0.01], [1.606, -0.038, 0.038, -0.13, -0.05, 0.018], [1.645, -0.046, 0.046, -0.116, -0.05, 0.026]]);
   b.add(mask, P.trim, 'head');
-  b.add(hull([[1.553, -0.014, 0.014, -0.128, -0.06, 0.005], [1.584, -0.024, 0.024, -0.146, -0.06, 0.009], [1.606, -0.018, 0.018, -0.136, -0.06, 0.006]]), P.shell, 'head');
+  b.add(hull([[1.553, -0.014, 0.014, -0.128, -0.06, 0.005], [1.58, -0.021, 0.021, -0.14, -0.06, 0.008], [1.598, -0.016, 0.016, -0.133, -0.06, 0.006]]), P.dark, 'head');
   b.both((side) => {
     for (const y of [1.618, 1.63]) b.add(slab(onFlat([-0.034, y, -0.123], [-0.72, 0.1, -0.8]), rect(0.022, 0.006), { height: 0.002, bevel: 0.0005 }), P.void, 'head');
     const jaw = hull([[1.572, -0.07, -0.032, -0.094, 0.02, 0.01], [1.618, -0.094, -0.048, -0.106, 0.066, 0.014], [1.68, -0.1, -0.06, -0.082, 0.074, 0.014]]);
     b.add(jaw, P.calm, 'head');
-    clad(b, jaw, 'head', [[1, OUT, 0.55, 1, 0.05, 0.95, P.shell, 0.005, 0.008], [0, OUT, 0.1, 0.95, 0.1, 0.95, P.deep, 0.004]]);
+    clad(b, jaw, 'head', [[0, OUT, 0.1, 0.95, 0.1, 0.95, P.dark, 0.004, 0.006]]);
     // The brow comes down over the eyes in a sharp V.
-    b.add(solid([[0, 1.668, -0.128], [-0.05, 1.68, -0.118], [-0.09, 1.692, -0.076]].map(([x, y, z]) => [[0, 0.024, 0.03], [0, 0.02, -0.002], [0, 0, -0.006], [0, 0, 0.03]].map(([dx, dy, dz]) => V(x + dx, y + dy, z + dz)).reverse())), P.trim, 'head');
+    b.add(solid([[0, 1.672, -0.137], [-0.05, 1.684, -0.126], [-0.094, 1.698, -0.078]].map(([x, y, z]) => [[0, 0.024, 0.03], [0, 0.02, -0.002], [0, 0, -0.006], [0, 0, 0.03]].map(([dx, dy, dz]) => V(x + dx, y + dy, z + dz)).reverse())), P.trim, 'head');
     const eye = onFlat([-0.04, 1.6605, -0.1075], [-0.34, 0, -1], [0, 1, 0]);
     b.add(slab(eye, [[0.036, -0.004], [-0.034, 0.01], [-0.03, 0.0], [0.034, -0.0135]], { height: 0.007, bevel: 0.001 }), P.eye, 'head');
     // Over the ears.
     const ear = hull([[1.622, -0.116, -0.09, 0.0, 0.052, 0.01], [1.645, -0.122, -0.09, -0.02, 0.068, 0.012], [1.69, -0.122, -0.09, -0.02, 0.068, 0.012], [1.712, -0.112, -0.086, 0.0, 0.052, 0.01]]);
     b.add(ear, P.trim, 'head');
     holes(b, ear, 1, OUT, [0.04, 0.6, 0.02, 0.98], 3, 'head');
-    clad(b, ear, 'head', [[1, OUT, 0.63, 0.97, 0.02, 0.98, accent(side, 0.95, 0.4, 0.05), 0.006, 0.004], [1, BACK, 0, 1, 0.05, 0.95, accent(side, 0.95, 0.4, 0.05), 0.005, 0.003]]);
+    clad(b, ear, 'head', [[1, OUT, 0.63, 0.97, 0.02, 0.98, hooked(side), 0.006, 0.003], [1, BACK, 0, 1, 0.05, 0.95, hooked(side), 0.005, 0.002, 0.003]]);
   });
 }
 
@@ -420,13 +431,13 @@ function pack(b) {
     const back = on(box, 1, BACK);
     b.add(slab(back, tile(back.shape, 0.3, 0.7, 0, 1), { height: 0.002 }), P.void, 'chest');
     b.add(slab(back, rect(0.013, 0.112), { height: 0.006, bevel: 0.0015 }), P.line, 'chest');
-    clad(b, box, 'chest', [[1, BACK, 0, 0.28, 0, 1, P.trim, 0.009, 0.008], [1, BACK, 0.72, 1, 0, 1, P.trim, 0.009, 0.008], [2, BACK, 0, 1, 0.1, 0.8, P.shell, 0.007, 0.012]]);
+    clad(b, box, 'chest', [[1, BACK, 0, 0.28, 0, 1, P.trim, 0.009, 0.004, 0.002], [1, BACK, 0.72, 1, 0, 1, P.trim, 0.009, 0.004, 0.002], [2, BACK, 0, 1, 0.06, 0.9, P.shell, 0.007, 0]]);
     for (const y of [-0.034, 0.0, 0.034]) b.add(slab(back, rect(0.032, 0.006, 0, y), { height: 0.008, bevel: 0.0015 }), P.frame, 'chest');
     holes(b, box, 0, BACK, [0.05, 0.95, 0.1, 1], 4, 'chest');
     b.both(() => {
       const pod = hull([[1.182, -0.118, -0.066, 0.11, 0.18, 0.012], [1.23, -0.13, -0.064, 0.11, 0.21, 0.018], [1.29, -0.13, -0.064, 0.12, 0.212, 0.018], [1.38, -0.12, -0.064, 0.12, 0.186, 0.016], [1.418, -0.102, -0.064, 0.11, 0.146, 0.01]]);
       b.add(pod, P.shell, 'chest');
-      clad(b, pod, 'chest', [[1, BACK, 0, 1, 0, 1, P.shell, 0.006, 0.008], [0, BACK, 0, 1, 0, 1, P.deep, 0.004], [2, BACK, 0, 1, 0.45, 1, P.shell, 0.006, 0.008]]);
+      clad(b, pod, 'chest', [[1, BACK, 0, 1, 0, 1, P.shell, 0.006, 0.008], [0, BACK, 0, 1, 0, 1, P.trim, 0.005, 0.004], [2, BACK, 0, 1, 0.45, 1, P.shell, 0.006, 0.008], [1, OUT, 0.05, 0.95, 0.05, 0.95, P.dark, 0.004]]);
       drum(b, [HINGE[0], HINGE[1], 0.186], [0, 0, 1], 0.03, 0.03, 'chest');
       cable(b, [[-0.06, 1.17, 0.13], [-0.09, 1.14, 0.12], [-0.1, 1.11, 0.095], [-0.085, 1.07, 0.085]], 0.0075, torsoSkin);
     });
@@ -434,7 +445,7 @@ function pack(b) {
 }
 
 function wing(b, side) {
-  const hook = accent(side, 0.95, 0.4, 0.05, 0, { of: 'lacquer', twist: 0.4 });
+  const hook = hooked(side, 1.1);
   b.apart(side === 'L' ? 4 : 5, () => {
     // The arm.
     b.add(hull([[1.312, ARM[0] - 0.01, HINGE[0], 0.186, 0.208, 0.006], [1.36, ARM[0] - 0.01, HINGE[0], 0.186, 0.208, 0.006]]), P.frame, 'wing0L');
@@ -446,23 +457,30 @@ function wing(b, side) {
     // Drawings on its back use the same u and v. On its front they run the other way.
     const back = (list, z) => (x, y, lift, out) => out.copy(to(z)(x, y, deep(list, x) + lift)), front = (list, z) => (x, y, lift, out) => out.copy(to(z)(-x, y, -deep(list, -x) - lift));
     const turned = (points) => points.map(([x, y]) => [-x, y]), Z = 0.224, sides = [back(rows, Z), front(rows, Z)];
-    b.add(blade(rows, to(Z), { edge: 0.19 }), P.shell, 'wing1L');
-    b.add(blade(tip, to(Z), { edge: 0.24 }), hook, 'wing1L');
+    const long = blade(rows, to(Z), { edge: 0.19 }), rest = blade(tip, to(Z), { edge: 0.24 });
+    b.add(long, P.shell, 'wing1L');
+    b.add(rest, hook, 'wing1L');
     b.add(blade([[0.36, 0.05, 0.092, 0.012], [0.4, 0.05, 0.092, 0.012]], to(Z)), P.frame, 'wing1L');
+    // Its leading edge is white from end to end.
+    for (const row of [0, 1, 2, 3]) for (const edge of [2, 3]) b.add(slab(on(long, row, edge), tile(on(long, row, edge).shape, 0.02, 0.98, 0, 1, 0.0012), { height: 0.004, bevel: 0.001 }), P.trim, 'wing1L');
     sides.forEach((place, i) => {
-      const put = (points, paint, height = 0.005, c = 0.006) => b.add(slab(place, i ? turned(cut(points, c)) : cut(points, c), { height }), paint, 'wing1L');
-      put([[-0.105, 0.052], [0.04, 0.049], [0.04, 0.12], [-0.105, 0.1]], P.trim, 0.005, 0.01);
-      put([[0.058, 0.074], [0.24, 0.074], [0.24, 0.112], [0.058, 0.122]], P.shell, 0.005, 0.008);
-      put([[0.262, 0.074], [0.36, 0.076], [0.36, 0.094], [0.262, 0.11]], P.deep, 0.004, 0.005);
+      const put = (points, paint, height = 0.005) => b.add(slab(place, i ? turned(points) : points, { height, bevel: Math.min(0.002, height / 2) }), paint, 'wing1L');
+      put([[-0.1, 0.046], [0.044, 0.045], [0.044, 0.069], [-0.085, 0.072]], P.void, 0.0022);
+      put([[0.056, 0.045], [0.246, 0.047], [0.246, 0.068], [0.056, 0.069]], P.void, 0.0022);
+      put([[0.254, 0.048], [0.352, 0.056], [0.346, 0.074], [0.254, 0.069]], P.void, 0.0022);
+      put([[-0.082, 0.078], [0.012, 0.076], [0.042, 0.119], [-0.082, 0.1]], P.shell, 0.006);
+      put([[0.022, 0.076], [0.044, 0.076], [0.044, 0.1]], P.dark, 0.004);
+      put([[0.06, 0.077], [0.112, 0.077], [0.142, 0.114], [0.06, 0.119]], P.dark, 0.004);
+      put([[0.126, 0.077], [0.242, 0.077], [0.242, 0.107], [0.152, 0.1135]], P.shell, 0.006);
+      put([[0.258, 0.078], [0.342, 0.081], [0.354, 0.093], [0.258, 0.105]], P.shell, 0.005);
       // A line of light along the blade.
-      put([[0.058, 0.048], [0.245, 0.048], [0.245, 0.066], [0.058, 0.066]], P.void, 0.0016, 0);
-      if (!i) for (const [u0, u1] of [[0.062, 0.146], [0.154, 0.24]]) put([[u0, 0.052], [u1, 0.052], [u1, 0.062], [u0, 0.062]], P.line, 0.0042, 0.002);
+      if (!i) for (const [u0, u1, v] of [[-0.066, 0.036, 0.057], [0.066, 0.15, 0.057], [0.16, 0.238, 0.057], [0.264, 0.336, 0.061]]) put([[u0 - 0.004, v - 0.0055], [u1 - 0.004, v - 0.0055], [u1 + 0.004, v + 0.0055], [u0 + 0.004, v + 0.0055]], P.line, 0.0046);
     });
     b.add(blade(short, to(0.222), { edge: 0.2 }), P.trim, 'wing2L');
     for (const [i, place] of [back(short, 0.222), front(short, 0.222)].entries()) {
-      const put = (points, paint, height = 0.004) => b.add(slab(place, i ? turned(cut(points, 0.005)) : cut(points, 0.005), { height }), paint, 'wing2L');
-      put([[0.058, -0.1], [0.14, -0.098], [0.14, -0.054], [0.058, -0.054]], P.grey);
-      put([[0.148, -0.097], [0.23, -0.094], [0.23, -0.054], [0.148, -0.054]], P.shell, 0.005);
+      const put = (points, paint, height = 0.004) => b.add(slab(place, i ? turned(points) : points, { height }), paint, 'wing2L');
+      put([[0.058, -0.1], [0.11, -0.099], [0.132, -0.054], [0.058, -0.054]], P.dark);
+      put([[0.12, -0.098], [0.232, -0.094], [0.232, -0.054], [0.142, -0.054]], P.shell, 0.005);
     }
 
     // The engine between them.
@@ -512,10 +530,10 @@ export default {
   crest(b) {
     b.both((side) => {
       const fan = (from, way, bend) => { const w = V(...way).normalize(), n = V(0.12, -0.42, 0.9), n1 = n.addScaledVector(w, -n.dot(w)).normalize(), across = V().crossVectors(n1, w); return (u, v, t) => V(...from).addScaledVector(w, u).addScaledVector(across, v).addScaledVector(n1, t).add(V(0, 0, bend * u * u)); };
-      const long = fan([-0.012, 1.752, -0.112], [-0.62, 0.76, 0.16], 1.1), low = fan([-0.014, 1.738, -0.118], [-0.93, 0.36, 0.1], 1.6);
-      b.add(blade([[-0.01, -0.022, 0.022, 0.016], [0.07, -0.026, 0.026, 0.016], [0.158, -0.02, 0.02, 0.012]], long), P.trim, 'head');
-      b.add(blade([[0.163, -0.0195, 0.0195, 0.012], [0.27, -0.004, 0.003, 0.003]], long), accent(side, 0.95, 0.4, 0.05), 'head');
-      b.add(blade([[-0.01, -0.014, 0.014, 0.013], [0.06, -0.016, 0.014, 0.012], [0.155, -0.002, 0.002, 0.003]], low), P.shell, 'head');
+      const long = fan([-0.012, 1.752, -0.114], [-0.7, 0.7, 0.1], 1.9), low = fan([-0.014, 1.734, -0.12], [-0.95, 0.24, 0.1], 2);
+      b.add(blade([[-0.02, -0.03, 0.02, 0.016], [0.05, -0.031, 0.021, 0.014], [0.168, -0.0165, 0.0135, 0.009]], long, { edge: 0.25 }), P.trim, 'head');
+      b.add(blade([[0.172, -0.0165, 0.0135, 0.009], [0.262, -0.0065, 0.0045, 0.005], [0.292, -0.002, 0, 0.002]], long, { edge: 0.25 }), hooked(side, 1.15), 'head');
+      b.add(blade([[-0.02, -0.02, 0.016, 0.013], [0.05, -0.02, 0.014, 0.011], [0.15, -0.002, 0.002, 0.003]], low, { edge: 0.25 }), P.shell, 'head');
     });
     const brow = hull([[1.712, -0.012, 0.012, -0.136, -0.09, 0.004], [1.742, -0.024, 0.024, -0.144, -0.08, 0.008], [1.776, -0.016, 0.016, -0.122, -0.07, 0.006]]);
     b.add(brow, P.frame, 'head');
