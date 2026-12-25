@@ -181,15 +181,18 @@ export class ChaseScene {
   }
 
   // Everything it takes for the first picture, while it is still covered. The graphics card gets it bit by bit, because a
-  // phone gives up on one that is asked for all of it at once.
+  // phone gives up on one that is asked for all of it at once. One that is quickly done with a bite gets a bigger one.
   async prepare() {
-    const gl = this.renderer.getContext();
     // Nobody else goes on with it meanwhile.
     this.waiting = true;
-    while (this.job) {
+    for (let bite = 1, left = 1; this.job;) {
       const { job } = this, { done, value } = job.next();
       if (this.job !== job) break;
-      if (done) this.job = null; else if (value?.then) await value; else if (value === FRAME) { gl.flush(); await new Promise((next) => setTimeout(next)); }
+      if (done) this.job = null; else if (value?.then) await value; else if (value === FRAME && --left < 1) {
+        const start = performance.now();
+        await this.dock.settled();
+        left = bite = performance.now() - start < 14 ? Math.min(64, bite * 2) : Math.max(1, bite >> 1);
+      }
     }
     this.waiting = false;
   }
