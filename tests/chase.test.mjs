@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Vector3 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 import { FLIGHT } from '../src/core/constants.js';
 import { rng } from '../src/core/noise.js';
 import { Pilot } from '../src/game/pilot.js';
@@ -9,6 +9,7 @@ import { chaseOf } from '../src/world/chase/index.js';
 import book from '../src/world/chase/legs.js';
 import { SEEDS, SQUALL, codeOf, draw, seedOf } from '../src/world/chase/plan.js';
 import { COURSE_LIST } from '../src/world/courses.js';
+import { showSigns } from '../src/world/waymarks/index.js';
 import { readBakes } from '../tools/bakes.mjs';
 
 const bakes = readBakes(), seeds = Array.from({ length: 10 }, (_, i) => (i * 2654435761 + 4321) % SEEDS), chases = seeds.map((seed) => chaseOf(seed, bakes));
@@ -130,4 +131,21 @@ test('a fall costs no more of your lead than it should, wherever the last ring w
     const left = run.s - run.wall;
     assert.ok(run.state === 'running' && left >= lead - 181 && left <= lead + 1, `${lead} m of lead became ${Math.round(left)}`);
   }
+});
+
+test('a stretch brings the signs that stand on it, and one that does not point your way is not there at all', () => {
+  const isSign = ([name]) => name.startsWith('way_'), chase = chases[0];
+  // Those of Stormcrown are made to measure and stay at home.
+  for (const id of book.maps) assert.equal(book.props[id].some(isSign), id !== 2, `map ${id}`);
+  for (const stretch of [...book.starts, ...book.legs]) for (const [, from, to] of chase.rowsOf(stretch).filter(isSign)) {
+    const s = (from + to) / 2;
+    assert.ok(s > stretch.a + 90 && s < stretch.b - 90, `${stretch.map}:${stretch.a}-${stretch.b} brings a sign from ${s}`);
+  }
+  const drawn = {}, part = { items: [drawn], light: null }, solid = {}, sign = { part, solid, matrix: new Matrix4(), s: 500 }, level = { sight: 420, hidden: () => false };
+  for (const [s, there] of [[0, false], [75, false], [100, true], [500, true], [535, true], [545, false], [300, true]]) {
+    showSigns(level, [sign], s);
+    assert.equal(part.off, !there);
+    assert.equal(solid.off, !there, 'what you cannot see, you cannot bump into');
+  }
+  assert.deepEqual(drawn.data, sign.matrix.elements);
 });
