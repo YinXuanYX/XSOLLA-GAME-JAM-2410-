@@ -118,20 +118,19 @@ export class UI {
     this.root = document.createElement('div');
     this.root.className = 'soar-ui';
     this.race = new RaceUI(this.#raceHost());
-    const host = { items: () => this.#items(), focus: (item) => this.#focus(item), keep: () => this.#keep(), emit: (action, data) => handlers.onProfile?.(action, data), sound: (name, data) => handlers.onSound?.(name, data) };
+    // `touch` is read anew every time, so it has to be in here from the start: Object.assign would only copy what it is now.
+    const ui = this, host = { get touch() { return ui.input === 'touch'; }, items: () => this.#items(), focus: (item) => this.#focus(item), keep: () => this.#keep(), emit: (action, data) => handlers.onProfile?.(action, data), sound: (name, data) => handlers.onSound?.(name, data) };
     this.profile = new Profile(host);
     this.shop = new Shop(host);
     this.board = new Board(host);
     this.ladder = new Ladder(host);
     this.guide = new Guide(host);
-    const ui = this;
     Object.assign(host, {
       here: () => this.race.here,
       race: (action, data) => handlers.onRace?.(action, data),
       close: () => this.#closeSheet(),
       note: (text) => this.knocks.note(text),
       listed: () => this.crew.listed,
-      get touch() { return ui.input === 'touch'; },
     });
     this.crew = new FriendList(host);
     this.knocks = new Knocks(host);
@@ -401,16 +400,16 @@ export class UI {
     this.#keep();
   }
 
-  // How many friends are here, and how many wait for an answer, on every button that leads to them.
+  // How many friends are online, and how many wait for an answer, on the buttons at the top that lead to them. Those that
+  // invite somebody are drawn by the lobby and by Ranked.
   #paintCrew() {
     const { online, waiting } = this.friends;
-    for (const button of this.root.querySelectorAll('.to-friends')) {
-      const badge = button.querySelector('.badge'), count = button.querySelector('.crew-online');
+    for (const button of this.root.querySelectorAll('.to-friends:has(.badge)')) {
+      const badge = button.querySelector('.badge');
       badge.hidden = !waiting;
       badge.textContent = waiting;
-      if (!count) continue;
-      count.textContent = online || '';
-      button.setAttribute('aria-label', `Friends${online ? `, ${online} here now` : ''}${waiting ? `, ${waiting} waiting for an answer` : ''}`);
+      button.querySelector('.crew-online').textContent = online || '';
+      button.setAttribute('aria-label', `Friends${online ? `, ${online} online` : ''}${waiting ? `, ${waiting} waiting for an answer` : ''}`);
     }
   }
 
@@ -512,7 +511,7 @@ export class UI {
       pauseLine: (text) => this.#pauseLine(text),
       // The place where friends could be brought to is another one, or the words on the button with its link are.
       moved: () => this.crew.moved(),
-      link: (text) => this.crew.link(text),
+      link: (text, done) => this.crew.link(text, done),
       menu: (view) => {
         if (this.#screen !== 'menu') { this.root.dataset.biome = ''; this.#go('menu'); }
         if (view === 'race') this.#showRace(); else this.#showTitle();
@@ -526,6 +525,7 @@ export class UI {
     this.screenVersion++;
     sheet.el.classList.add('on');
     this.root.classList.add('sheet-open');
+    this.root.classList.toggle('crew-open', sheet === this.crew);
     this.#setInert();
     this.#focus(sheet.first ?? this.#items()[0], true);
   }
@@ -536,7 +536,7 @@ export class UI {
     this.#sheet.el.classList.remove('on');
     this.#sheet = null;
     this.screenVersion++;
-    this.root.classList.remove('sheet-open');
+    this.root.classList.remove('sheet-open', 'crew-open');
     this.#setInert();
     if (!restore || !this.#opener) return;
     this.#setCurrent(this.#opener);

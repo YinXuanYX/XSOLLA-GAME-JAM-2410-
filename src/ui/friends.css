@@ -1,111 +1,269 @@
-/* The list of friends, the cards with what they want right now, and the marks beside other pilots. Tokens come from ui.css and
-   race.css, sheets from ui.css, their tabs and rows from account.css and ladder.css, crests and banners from ranked.css. */
+/* The friends: the drawer with the list, the cards with what they want right now, and the marks beside other pilots. Tokens
+   come from ui.css and race.css, crests and banners from ranked.css.
 
-/* Where somebody is, in one colour everywhere. */
-.soar-ui :is(.mate, .knock) { --place: rgb(255 255 255 / .8); }
-.soar-ui :is(.mate.is-online, .knock.is-asked, .knock.is-friend, .knock.is-answer, .knock.is-done) { --place: var(--ahead); }
-.soar-ui :is(.mate.is-lobby, .knock.is-room) { --place: #8fd2ff; }
-.soar-ui :is(.mate.is-party, .knock.is-party) { --place: var(--gold); }
-.soar-ui :is(.mate.is-racing, .knock.is-bad) { --place: var(--behind); }
+   Two rules hold everywhere. A place has one colour: green for online, sky for a custom lobby, gold for a party of Ranked,
+   coral for a race and grey for nobody there. And green on a button always means calling somebody over, while a button that
+   takes you somewhere has the colour of that place. */
 
-/* The small button of a friend. The one that takes you somewhere is in colour, the one that says no has no box. */
-.soar-ui .deed { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: .55em; min-width: 5.6rem; height: 2.25rem; padding: 0 1rem; isolation: isolate; font: italic 700 1.24rem/1 var(--face); white-space: nowrap; }
-.soar-ui .deed::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgb(255 255 255 / .2); transform: skewX(var(--slant)); transition: background .15s, box-shadow .12s; }
-.soar-ui .deed > span { display: inline-flex; align-items: center; gap: .4em; }
-.soar-ui .deed .mark { width: .8em; height: .8em; }
-.soar-ui .deed kbd { font-style: normal; font-size: .76em; background: none; }
-.soar-ui .deed:is([data-act="friend-join"], [data-act="friend-yes"], [data-act="friend-accept"], [data-act="knock-yes"]) { color: rgb(var(--night)); text-shadow: none; }
-.soar-ui .deed:is([data-act="friend-join"], [data-act="friend-yes"], [data-act="friend-accept"], [data-act="knock-yes"])::before { background: linear-gradient(100deg, var(--ahead), #c9ffef); }
-.soar-ui .deed.is-focus { color: rgb(var(--night)); text-shadow: none; }
-.soar-ui .deed.is-focus::before { background: #fff; box-shadow: 0 0 0 .14rem rgb(var(--ink) / .8), 0 0 0 .28rem #fff; }
-.soar-ui .deed.is-quiet { min-width: 0; padding: 0 .8rem; font-weight: 600; }
-.soar-ui .deed.is-quiet:not(.is-focus)::before { background: none; }
-.soar-ui .deed.is-done { color: var(--ahead); }
-.soar-ui .deed[aria-disabled] { cursor: default; }
-.soar-ui .deed[aria-disabled]:not(.is-focus)::before { background: none; }
-.soar-ui .deed[aria-disabled].is-focus { color: inherit; }
-.soar-ui .deed[aria-disabled].is-focus::before { background: rgb(255 255 255 / .12); }
+.soar-ui { --here: #47e38f; --sky: #62cfff; --coral: #ff9166; --gone: #969dbb; --crew-w: calc(41rem + var(--safe-r)); --crew-lean: 3rem; }
+.soar-ui :is(.mate, .knock, .crew-here) { --place: var(--here); }
+.soar-ui :is(.mate.is-lobby, .knock.is-room, .crew-here[data-kind="room"]) { --place: var(--sky); }
+.soar-ui :is(.mate.is-party, .knock.is-party, .crew-here[data-kind="party"]) { --place: var(--gold); }
+.soar-ui :is(.mate.is-racing, .knock.is-bad) { --place: var(--coral); }
+.soar-ui :is(.mate.is-offline, .mate.is-sent, .crew-here.is-shut) { --place: var(--gone); }
+.soar-ui .mate.is-found { --place: #b9c2e6; }
 
-/* How many wait for an answer, and how many friends are here. */
-.soar-ui .badge { position: relative; display: inline-grid; place-items: center; min-width: 1.35em; height: 1.35em; padding: 0 .35em; isolation: isolate; color: rgb(var(--night)); font: 700 .86em/1 var(--face); text-shadow: none; }
-.soar-ui .badge::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--gold); transform: skewX(var(--slant)); }
-.soar-ui .crew-online { color: var(--ahead); font: inherit; font-weight: 700; }
-.soar-ui .crew-online:empty { display: none; }
+/* ---- buttons ---- */
+
+.soar-ui .deed { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: .5em; min-width: 6.4rem; height: 2.45rem; padding: 0 1rem; isolation: isolate; font: italic 700 1.28rem/1 var(--face); white-space: nowrap; text-shadow: none; transition: color .12s; }
+.soar-ui .deed::before { content: ""; position: absolute; inset: 0; z-index: -1; transform: skewX(var(--slant)); transition: background .15s, box-shadow .12s, filter .15s; }
+.soar-ui .deed .mark { flex: none; width: .78em; height: .78em; }
+.soar-ui .deed :is(.mark-pages, .mark-chain, .mark-door) { width: .95em; height: .95em; stroke-width: 3; }
+.soar-ui .deed kbd { font-style: normal; font-size: .74em; background: none; }
+.soar-ui .deed:is(.is-call, .is-join) { color: #0b1f26; }
+.soar-ui .deed.is-call::before { background: linear-gradient(100deg, var(--here), #93f8bd); }
+.soar-ui .deed.is-join::before { background: linear-gradient(100deg, var(--place), color-mix(in srgb, var(--place) 58%, #fff)); }
+.soar-ui .deed.is-join.is-second { color: var(--place); }
+.soar-ui .deed.is-join.is-second::before { background: color-mix(in srgb, var(--place) 14%, transparent); box-shadow: inset 0 0 0 .11rem var(--place); }
+.soar-ui .deed.is-link::before { background: rgb(255 255 255 / .13); box-shadow: inset 0 0 0 .1rem rgb(255 255 255 / .5); }
+.soar-ui .deed.is-no { min-width: 0; padding: 0 .85rem; font-weight: 600; color: rgb(255 255 255 / .84); }
+.soar-ui .deed.is-no::before { background: rgb(255 255 255 / .1); }
+.soar-ui .deed.is-no.is-sure { color: #2a0d0a; }
+.soar-ui .deed.is-no.is-sure::before { background: linear-gradient(100deg, var(--coral), #ffc3a6); }
+/* No button any more but a word about how it stands. */
+.soar-ui .deed.is-said { font-weight: 600; color: rgb(255 255 255 / .82); cursor: default; }
+.soar-ui .deed.is-said::before { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .3); }
+.soar-ui .deed.is-said.is-done { color: var(--here); }
+.soar-ui .deed.is-said.is-done::before { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--here) 55%, transparent); }
+/* A button beside a field that has nothing to do yet. */
+.soar-ui .deed.is-idle { color: rgb(255 255 255 / .8); }
+.soar-ui .deed.is-idle::before { background: rgb(255 255 255 / .1); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .34); }
+.soar-ui .deed.is-focus::before { box-shadow: 0 0 0 .14rem rgb(var(--night)), 0 0 0 .3rem #fff; filter: brightness(1.1); }
+.soar-ui .deed:is(.is-link, .is-no:not(.is-sure), .is-idle).is-focus { color: #fff; }
+.soar-ui .deed:is(.is-link, .is-no:not(.is-sure), .is-idle).is-focus::before { background: rgb(255 255 255 / .26); }
+.soar-ui .deed:is(.is-said, .is-off).is-focus::before { background: rgb(255 255 255 / .12); }
+/* The tick takes the place of the sign for the moment after something was copied. */
+.soar-ui .mark-pages + .mark-tick, .soar-ui .mark-chain + .mark-tick, .soar-ui .is-copied > :is(.mark-pages, .mark-chain) { display: none; }
+.soar-ui .is-copied > .mark-tick { display: block; color: var(--here); }
+
+/* How many wait for an answer. Red, because it is the one thing up there that wants something. */
+.soar-ui .badge { position: relative; display: inline-grid; place-items: center; min-width: 1.5em; height: 1.5em; padding: 0 .4em; isolation: isolate; color: #fff; font: 700 .84em/1 var(--face); text-shadow: none; }
+.soar-ui .badge::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--red); box-shadow: 0 0 .9em rgb(255 59 78 / .85); transform: skewX(var(--slant)); animation: badge-call 2.4s ease-in-out infinite; }
+@keyframes badge-call { 50% { box-shadow: 0 0 .25em rgb(255 59 78 / .5); } }
+
+/* How many friends are online, with the light that every online friend has. */
+.soar-ui .crew-online { display: inline-flex; align-items: center; gap: .4em; color: var(--here); font: inherit; font-weight: 700; white-space: nowrap; }
+.soar-ui .crew-online::before, .soar-ui .is-lively .crew-now::before { content: ""; flex: none; width: .5em; height: .5em; border-radius: 50%; background: var(--here); box-shadow: 0 0 .55em var(--here); }
+.soar-ui .crew-online:is(:empty, [hidden]) { display: none; }
+.soar-ui .crew-online :is(b, i) { font: inherit; }
 .soar-ui .to-friends { gap: .5em; white-space: nowrap; }
 .soar-ui .to-friends .icon { flex: none; }
-.soar-ui .to-friends i:not(.badge) { font: inherit; }
 
-/* ---- the sheet ---- */
+/* The way to call friends over, the same in a lobby and in a party. Its dark end says how many could come right now. */
+.soar-ui .call-friends { height: 3.3rem; padding: 0 1.5rem; font-size: 1.62rem; }
+.soar-ui .call-friends.is-call::before { box-shadow: 0 0 1.6rem rgb(71 227 143 / .4); }
+.soar-ui .call-friends.is-call.is-focus::before { box-shadow: 0 0 0 .14rem rgb(var(--night)), 0 0 0 .3rem #fff, 0 0 2rem rgb(71 227 143 / .6); }
+.soar-ui .call-friends .crew-online { position: relative; align-self: stretch; margin: .3rem -1.1rem .3rem .25rem; padding: 0 .95rem; isolation: isolate; font: 700 .76em/1 var(--face); }
+.soar-ui .call-friends .crew-online::after { content: ""; position: absolute; inset: 0; z-index: -1; background: rgb(var(--night) / .92); transform: skewX(var(--slant)); }
+.soar-ui .call-friends i { font-style: inherit; }
+.soar-ui .call-friends.is-said :is(.mark-plus, .crew-online), .soar-ui .call-friends.is-call .mark-lock { display: none; }
+.soar-ui .deed .mark-lock { stroke-width: 3; }
 
-.soar-ui .crew .sheet-in { display: flex; flex-direction: column; height: min(41rem, 100dvh - var(--safe-t) - var(--safe-b) - 3rem); overflow: visible; }
-.soar-ui .crew .tabs { margin: 0; }
-.soar-ui .crew .tabs .link { gap: .45em; }
-.soar-ui .crew .row-done { flex: none; }
-.soar-ui .crew .crew-list { flex: 1 1 auto; padding-bottom: 1.6rem; -webkit-mask-image: linear-gradient(#000 calc(100% - 1.8rem), transparent); mask-image: linear-gradient(#000 calc(100% - 1.8rem), transparent); }
-.soar-ui .crew-list h3 i { margin-left: .5em; font-style: normal; opacity: .75; }
-.soar-ui .crew-list > p { text-wrap: balance; }
-.soar-ui .crew-list > .deed { margin: .1rem .3rem 1rem; }
-.soar-ui .crew-says { flex: none; padding: .3rem 0 .4rem; color: var(--behind); font: 600 1.18rem/1.2 var(--face); }
+/* ---- a pilot in the frame that says where they are ---- */
+
+.soar-ui .ring { width: 3rem; height: 3rem; isolation: isolate; }
+.soar-ui .ring::before { content: ""; position: absolute; inset: .15rem .1rem -.05rem; z-index: -1; background: linear-gradient(rgb(255 255 255 / .1), color-mix(in srgb, var(--place) 46%, transparent)); box-shadow: 0 0 0 .14rem var(--place), 0 0 1rem color-mix(in srgb, var(--place) 62%, transparent); transform: skewX(var(--slant)); }
+/* Its sign has a shape for every place, so that the colour is not all there is to go by. */
+.soar-ui .ring-at { position: absolute; right: -.55rem; bottom: -.45rem; display: grid; place-items: center; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: #17122f; }
+.soar-ui .ring-at::after { content: ""; width: .74rem; height: .74rem; border-radius: 50%; background: var(--place); }
+.soar-ui .ring-at.is-lobby::after { border-radius: .08rem; transform: skewX(var(--slant)); }
+.soar-ui .ring-at.is-party::after { border-radius: .08rem; transform: rotate(45deg) scale(.94); }
+.soar-ui .ring-at.is-racing::after { border-radius: 0; clip-path: polygon(0 0, 52% 0, 100% 50%, 52% 100%, 0 100%, 48% 50%); }
+.soar-ui .ring-at.is-offline::after { background: none; box-shadow: inset 0 0 0 .17rem var(--place); }
+
+.soar-ui .pips { display: inline-flex; gap: .24em; }
+.soar-ui .pips i { width: .42em; height: .95em; background: rgb(255 255 255 / .22); transform: skewX(var(--slant)); }
+.soar-ui .pips .on { background: var(--place, #fff); }
+
+/* The two lines of the hooks, crossed, wherever a place is free. */
+.soar-ui .hook-plus { width: 3.4rem; height: 3.4rem; overflow: visible; }
+.soar-ui .hook-plus path { fill: none; stroke-width: 5; }
+
+/* ---- the drawer ---- */
+
+.soar-ui .sheet.crew { inset: 0; width: auto; background: none; transform: none; }
+.soar-ui .crew-shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgb(var(--ink) / .3), rgb(var(--ink) / .56) 60%); }
+.soar-ui .crew-in { position: absolute; inset: 0 0 0 auto; z-index: 1; display: flex; flex-direction: column; width: min(100%, var(--crew-w)); padding: calc(var(--safe-t) + 1.9rem) calc(var(--safe-r) + 1.8rem) calc(var(--safe-b) + .8rem) calc(var(--crew-lean) + 1.5rem); isolation: isolate; transform: translateX(102%); transition: transform .36s var(--out); }
+.soar-ui .crew.on .crew-in { transform: none; }
+.soar-ui .crew-in::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(196deg, rgb(48 39 98 / .97), rgb(27 21 59 / .97) 38%, rgb(18 14 41 / .96)); clip-path: polygon(var(--crew-lean) 0, 100% 0, 100% 100%, 0 100%); }
+/* The light on its edge runs from the red of one hook to the blue of the other. */
+.soar-ui .crew-in::after { content: ""; position: absolute; inset: 0 auto 0 0; z-index: -1; width: calc(var(--crew-lean) + .3rem); background: linear-gradient(var(--red), #b45cd6 46%, var(--blue)); clip-path: polygon(var(--crew-lean) 0, calc(var(--crew-lean) + .24rem) 0, .24rem 100%, 0 100%); }
+@media (orientation: landscape) {
+  /* The screen behind it stays, cut along the same edge so that nothing of it shines through, and is dimmed by the shade. */
+  .soar-ui.sheet-open.crew-open .screen.on { opacity: 1; clip-path: polygon(0 0, calc(100% - var(--crew-w) + var(--crew-lean)) 0, calc(100% - var(--crew-w)) 100%, 0 100%); animation: crew-cut .36s var(--out); }
+  @keyframes crew-cut { from { clip-path: polygon(0 0, calc(100% + var(--crew-lean)) 0, 100% 100%, 0 100%); } }
+}
+
+.soar-ui .crew-head { flex: none; display: flex; align-items: baseline; gap: 1.1rem; }
+.soar-ui .crew .crew-head h2 { margin: 0; font-size: 3rem; line-height: .9; }
+.soar-ui .crew-now { display: flex; align-items: center; gap: .5em; font: 600 1.25rem/1 var(--face); color: rgb(255 255 255 / .86); white-space: nowrap; }
+.soar-ui .is-lively .crew-now { color: var(--here); }
+.soar-ui .is-waiting .crew-now { animation: race-blink .8s ease-in-out infinite alternate; }
+.soar-ui .crew-done { margin-left: auto; font-size: 1.3rem; }
+
+/* The three pages are plates of the same width, so that there is no doubt what can be turned to. */
+.soar-ui .crew-tabs { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: .35rem; margin: 1.1rem .35rem .9rem; }
+.soar-ui .crew-tabs button { position: relative; display: flex; align-items: center; justify-content: center; gap: .5em; height: 2.75rem; isolation: isolate; font: italic 700 1.4rem/1 var(--face); white-space: nowrap; color: rgb(255 255 255 / .86); }
+.soar-ui .crew-tabs button::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgb(255 255 255 / .1); box-shadow: inset 0 -.14rem rgb(255 255 255 / .3); transform: skewX(var(--slant)); transition: background .15s; }
+.soar-ui .crew-tabs .mark { width: .7em; height: .7em; }
+.soar-ui .crew-tabs .is-on { color: rgb(var(--night)); }
+.soar-ui .crew-tabs .is-on::before { background: #fff; box-shadow: none; }
+.soar-ui .crew-tabs .is-focus::before { box-shadow: 0 0 0 .14rem rgb(var(--night)), 0 0 0 .3rem #fff; }
+.soar-ui .crew-tabs .is-focus:not(.is-on)::before { background: rgb(255 255 255 / .22); }
+.soar-ui .is-guest .crew-tabs { display: none; }
+.soar-ui .is-guest .crew-head { margin-bottom: 1rem; }
+
+/* Where somebody is invited to. The one thing on this page that is not a row, in the colour of the place. */
+.soar-ui .crew-here { flex: none; position: relative; display: grid; grid-template: "title title seats" auto "line line line" auto "code do do" auto / auto minmax(0, 1fr) auto; align-items: center; gap: .5rem 1rem; margin: 0 .35rem .8rem; padding: 1rem 1.5rem 1.1rem 1.6rem; isolation: isolate; }
+.soar-ui .crew-here::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, color-mix(in srgb, var(--place) 40%, transparent), color-mix(in srgb, var(--place) 13%, transparent)), rgb(var(--night) / .3); clip-path: polygon(1rem 0, 100% 0, calc(100% - 1rem) 100%, 0 100%); }
+.soar-ui .crew-here::after { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--place); clip-path: polygon(1rem 0, 1.34rem 0, .34rem 100%, 0 100%); }
+.soar-ui .crew .here-title { grid-area: title; margin: 0; padding: 0; border: 0; color: #fff; font: italic 700 1.72rem/1 var(--face); text-transform: uppercase; }
+.soar-ui .here-seats { grid-area: seats; justify-self: end; display: flex; align-items: center; gap: .6rem; color: var(--place); font: 700 1.25rem/1 var(--face); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.soar-ui .here-seats .pips { font-size: 1.2rem; }
+.soar-ui .here-line { grid-area: line; font: 600 1.18rem/1.25 var(--face); color: rgb(255 255 255 / .92); text-wrap: pretty; }
+.soar-ui .here-code { grid-area: code; display: flex; align-items: baseline; gap: .7rem; white-space: nowrap; }
+.soar-ui .here-code small { font: 600 1.1rem/1 var(--face); color: rgb(255 255 255 / .82); }
+.soar-ui .crew-code { font: italic 700 2.1rem/1 var(--face); letter-spacing: .08em; -webkit-user-select: text; user-select: text; pointer-events: auto; }
+.soar-ui .here-do { grid-area: do; display: flex; justify-content: flex-end; gap: .6rem; }
+.soar-ui .crew-here :is(.here-title, .here-seats):empty { display: none; }
+/* Without a lobby, and somebody to ask, it is only a line about what Invite does. */
+.soar-ui .crew-here[data-kind="none"]:not(.is-bare) { display: block; padding: .55rem 1.5rem .6rem 1.6rem; }
+.soar-ui .crew-here[data-kind="none"]:not(.is-bare) > :not(.here-line) { display: none; }
+.soar-ui .crew-here[data-kind="none"].is-bare { grid-template: "title do" auto "line do" auto / minmax(0, 1fr) auto; --place: var(--sky); }
+.soar-ui .crew-here.is-shut::before { background: rgb(255 255 255 / .1); }
+/* With nobody to press Invite for, sending the link and adding somebody are what the page is there for, so they get large. */
+@media (min-width: 601px) and (min-height: 501px) {
+  .soar-ui .crew:not(.is-guest) .is-bare:not(.is-shut, [data-kind="none"]) { grid-template: "title title seats" auto "line line line" auto "code code code" auto "do do do" auto / auto minmax(0, 1fr) auto; row-gap: .75rem; padding-bottom: 1.3rem; }
+  .soar-ui .crew:not(.is-guest) .is-bare:not(.is-shut, [data-kind="none"]) .here-do { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .8rem; margin-top: .3rem; }
+  .soar-ui .crew:not(.is-guest) .is-bare:not(.is-shut, [data-kind="none"]) .deed { height: 3.5rem; font-size: 1.6rem; }
+}
+
+/* The own code, on plates large enough to read out loud. */
+.soar-ui .crew-add { flex: none; display: grid; gap: 1.2rem; margin: 0 .35rem; }
+.soar-ui .tag-card { position: relative; display: grid; grid-template: "name name" auto "tag copy" auto "why why" auto / 1fr auto; align-items: center; gap: .65rem 1rem; padding: 1.05rem 1.5rem 1.05rem 1.7rem; isolation: isolate; }
+.soar-ui .tag-card::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgb(255 255 255 / .17), rgb(255 255 255 / .07)); clip-path: polygon(1rem 0, 100% 0, calc(100% - 1rem) 100%, 0 100%); }
+.soar-ui .tag-card::after { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--gold); clip-path: polygon(1rem 0, 1.34rem 0, .34rem 100%, 0 100%); }
+.soar-ui .crew .tag-card h3 { grid-area: name; margin: 0; padding: 0; border: 0; color: #fff; font: italic 700 1.45rem/1 var(--face); }
+.soar-ui .my-tag { grid-area: tag; display: flex; gap: .42rem; -webkit-user-select: text; user-select: text; pointer-events: auto; }
+.soar-ui .my-tag i { position: relative; display: grid; place-items: center; width: 2.75rem; height: 3.35rem; isolation: isolate; font: italic 700 2.5rem/1 var(--face); color: var(--gold); }
+.soar-ui .my-tag i::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgb(var(--night) / .72); box-shadow: inset 0 -.18rem var(--gold); transform: skewX(var(--slant)); }
+.soar-ui .tag-card [data-act="friend-copy"] { grid-area: copy; height: 3.35rem; min-width: 9rem; font-size: 1.4rem; }
+.soar-ui .tag-card p { grid-area: why; font: 600 1.14rem/1.2 var(--face); color: rgb(255 255 255 / .88); }
+
+.soar-ui .add-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .9rem; margin-right: .4rem; }
+.soar-ui :is(.seek-mate, .crew-find) { isolation: isolate; }
+.soar-ui .crew .seek-mate .field-label { color: #fff; font-size: 1.2rem; opacity: .95; }
+.soar-ui :is(.seek-mate, .crew-find) input { display: block; width: 100%; height: 3.1rem; padding: 0 1rem 0 3.1rem; font: italic 700 1.7rem/1 var(--face); }
+.soar-ui .seek-mate input { margin-top: .55rem; }
+.soar-ui :is(.seek-mate, .crew-find) input::placeholder { color: rgb(255 255 255 / .72); font-weight: 600; opacity: 1; }
+.soar-ui :is(.seek-mate, .crew-find)::before { content: ""; position: absolute; left: .3rem; right: .3rem; bottom: 0; z-index: -1; height: 3.1rem; background: rgb(255 255 255 / .12); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .34), inset 0 -.18rem rgb(255 255 255 / .6); transform: skewX(var(--slant)); transition: background .15s, box-shadow .15s; }
+.soar-ui :is(.seek-mate, .crew-find).is-focus::before { background: rgb(255 255 255 / .2); box-shadow: inset 0 0 0 .1rem #fff, inset 0 -.24rem #fff; }
+.soar-ui :is(.seek-mate, .crew-find) .mark-lens { position: absolute; left: 1.35rem; bottom: 1rem; width: 1.15rem; height: 1.15rem; stroke-width: 3.4; opacity: .85; pointer-events: none; }
+.soar-ui .add-send { height: 3.1rem; min-width: 10.4rem; font-size: 1.4rem; }
+.soar-ui .add-send.is-off .mark { display: none; }
+
+.soar-ui .crew-find { flex: none; margin: 0 .35rem .2rem; }
+.soar-ui .crew-find input { height: 2.4rem; padding-left: 2.7rem; font-size: 1.3rem; }
+.soar-ui .crew-find::before { height: 2.4rem; }
+.soar-ui .crew-find .mark-lens { left: 1.2rem; bottom: .72rem; width: .98rem; height: .98rem; }
+.soar-ui .crew .crew-in > [hidden] { display: none; }
+
+.soar-ui .crew-says { flex: none; position: relative; margin: .2rem .9rem .5rem; padding: .5rem 1rem; isolation: isolate; color: #ffd9cb; font: 600 1.2rem/1.25 var(--face); }
+.soar-ui .crew-says::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgb(255 145 102 / .2); box-shadow: inset .24rem 0 var(--coral); transform: skewX(-6deg); }
+.soar-ui .crew-says.is-good { color: #d8ffe8; }
+.soar-ui .crew-says.is-good::before { background: rgb(71 227 143 / .18); box-shadow: inset .24rem 0 var(--here); }
 .soar-ui .crew-says:empty { display: none; }
+.soar-ui [data-tab="add"] .crew-says { margin: .9rem .9rem 0; }
 
-/* The lobby or the party that somebody can be brought into. */
-.soar-ui .crew-here { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 1.2rem; padding: .3rem 0 .4rem; }
-.soar-ui .crew-here p { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: .35rem .8rem; min-width: 0; }
-.soar-ui .crew-here b { font: italic 700 1.45rem/1 var(--face); white-space: nowrap; }
-.soar-ui .crew-code { font: italic 700 1.45rem/1 var(--face); letter-spacing: .08em; color: var(--ahead); }
-.soar-ui .crew-here :is(b, .crew-code):empty { display: none; }
-.soar-ui .crew-here small { grid-column: 1 / -1; font: 600 1.12rem/1.2 var(--face); opacity: .92; }
-.soar-ui .crew-here.is-open { position: relative; min-height: 4rem; margin: .5rem .4rem .2rem; padding: .5rem 1.1rem; isolation: isolate; }
-.soar-ui .crew-here.is-open::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgb(124 240 207 / .28), rgb(124 240 207 / .08)); box-shadow: inset .28rem 0 var(--ahead); transform: skewX(var(--slant)); }
-.soar-ui .crew-here .link { flex: none; font-size: 1.32rem; }
+/* ---- the rows ---- */
 
-/* My own code, large enough to read out loud, and the field for theirs. */
-.soar-ui .crew-add { flex: none; display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 1.1rem 1.2rem; padding: .7rem 0 .5rem; }
-.soar-ui .my-tag small { display: block; font: 600 1.12rem/1 var(--face); opacity: .85; }
-.soar-ui .my-tag b { display: block; margin-top: .45rem; font: italic 700 3.7rem/.9 var(--face); letter-spacing: .1em; color: var(--gold); -webkit-user-select: text; user-select: text; pointer-events: auto; }
-.soar-ui .crew-add .link { margin-bottom: .1rem; }
-.soar-ui .seek-mate { grid-column: 1 / -1; isolation: isolate; }
-.soar-ui .seek-mate input { display: block; width: 100%; height: 3rem; margin-top: .5rem; padding: 0 1.1rem; font: italic 700 1.75rem/1 var(--face); }
-.soar-ui .seek-mate::before { content: ""; position: absolute; left: .3rem; right: .3rem; bottom: 0; z-index: -1; height: 3rem; background: rgb(255 255 255 / .13); box-shadow: inset 0 -.18rem rgb(255 255 255 / .7); transform: skewX(var(--slant)); transition: background .15s, box-shadow .15s; }
-.soar-ui .seek-mate.is-focus::before { background: rgb(255 255 255 / .22); box-shadow: inset 0 -.24rem #fff; }
+.soar-ui .crew .crew-list { flex: 1 1 0; margin: 0 -1rem; padding: 0 1.35rem 1.8rem; -webkit-mask-image: linear-gradient(transparent, #000 .5rem calc(100% - 1.8rem), transparent); mask-image: linear-gradient(transparent, #000 .5rem calc(100% - 1.8rem), transparent); }
+.soar-ui .crew .crew-list h3:not(.crew-empty h3) { display: flex; align-items: center; gap: .55em; margin: .85rem 0 .5rem; padding: 0; border: 0; color: rgb(255 255 255 / .92); font: italic 700 1.36rem/1 var(--face); }
+.soar-ui .crew .crew-list h3:not(.crew-empty h3)::after { content: ""; flex: 1; height: 1px; background: rgb(255 255 255 / .2); }
+.soar-ui .crew-list h3 i { color: rgb(255 255 255 / .74); }
+.soar-ui .crew-list h3:is(.is-online, .is-asks) i { color: var(--here); }
+.soar-ui .crew-list h3.is-invites i { color: var(--sky); }
 
-/* ---- one pilot ---- */
-
-/* The rows share their columns, so the crests stand under each other beside one button and beside two. */
-.soar-ui .crew-list ol { --crest: 2.8rem; display: grid; grid-template-columns: minmax(0, 1fr) var(--crest) auto; column-gap: .9rem; }
-.soar-ui .crew .mate { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) var(--crest) auto; grid-template-columns: subgrid; align-items: center; column-gap: .9rem; height: auto; isolation: isolate; }
-.soar-ui .crew .mate + .mate { border-top: 1px solid rgb(255 255 255 / .12); }
-.soar-ui .mate-who { display: flex; align-items: center; gap: .95rem; height: 3.95rem; min-width: 0; text-align: left; }
-.soar-ui .crew .mate .helm { width: 2.9rem; height: 2.9rem; margin: 0; }
-.soar-ui .mate-text { display: grid; gap: .22rem; min-width: 0; }
-.soar-ui .crew .mate-name { width: auto; overflow: hidden; font: italic 700 1.62rem/1.18 var(--face); white-space: nowrap; text-overflow: ellipsis; opacity: 1; }
-.soar-ui .crew .mate-line { margin: 0; overflow: hidden; color: var(--place); font: 600 1.1rem/1.2 var(--face); white-space: nowrap; text-overflow: ellipsis; opacity: 1; }
-.soar-ui .crew .mate:is(.is-online, .is-lobby, .is-party, .is-racing) .mate-line::before { content: ""; display: inline-block; width: .34em; height: .72em; margin: 0 .55em 0 .1em; background: currentColor; transform: skewX(var(--slant)); }
+/* Left of the buttons stands the crest, or a second button in its place, so that a name keeps its room. */
+.soar-ui .crew-list ol { --crest: 2.7rem; --row: 4.1rem; display: grid; gap: .3rem; }
+.soar-ui [data-tab="add"] .crew-list ol { margin-top: .8rem; }
+.soar-ui .crew .mate { --lean: .86rem; display: grid; grid-template-columns: minmax(0, 1fr) var(--crest) auto; align-items: center; column-gap: .8rem; height: auto; padding: 0 1rem 0 1.45rem; isolation: isolate; font-size: 1.2rem; }
+.soar-ui .crew .mate::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, color-mix(in srgb, var(--place) 20%, transparent), rgb(255 255 255 / .055) 62%); clip-path: polygon(var(--lean) 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%); transition: background .15s; }
+.soar-ui .crew .mate::after { content: ""; position: absolute; inset: 0 auto 0 0; z-index: -1; width: 1.4rem; background: var(--place); clip-path: polygon(var(--lean) 0, calc(var(--lean) + .22rem) 0, .22rem 100%, 0 100%); }
+.soar-ui .crew .mate.is-open { --lean: .5rem; }
+.soar-ui .mate-who { display: flex; align-items: center; gap: 1.05rem; height: var(--row); min-width: 0; text-align: left; }
+/* All of the row opens the card, whatever is not a button of its own. */
+.soar-ui button.mate-who::after { content: ""; position: absolute; inset: 0 0 auto; height: var(--row); }
+.soar-ui .crew .mate .helm { width: 3rem; height: 3rem; margin: 0; }
+.soar-ui .mate-text { flex: 1; display: grid; grid-template-columns: minmax(0, max-content) auto minmax(0, 1fr); align-items: center; gap: .16rem .55rem; min-width: 0; }
+.soar-ui .crew .mate-name { width: auto; overflow: hidden; font: italic 700 1.66rem/1.18 var(--face); white-space: nowrap; text-overflow: ellipsis; opacity: 1; }
+.soar-ui .mate-text .mark-fold { width: .82rem; height: .82rem; margin-top: .15rem; opacity: .75; transition: transform .22s var(--out), opacity .15s; }
+.soar-ui .crew .mate-line { grid-column: 1 / -1; margin: 0; overflow: hidden; color: color-mix(in srgb, var(--place) 86%, #fff); font: 600 1.16rem/1.2 var(--face); white-space: nowrap; text-overflow: ellipsis; opacity: 1; }
 .soar-ui .crew .mate > .crest { width: var(--crest); }
-.soar-ui .mate-do { display: flex; justify-content: flex-end; gap: .5rem; min-width: 5.6rem; }
-.soar-ui .mate.is-offline .mate-who { height: 3.45rem; }
-.soar-ui .mate.is-offline .helm { filter: grayscale(.75); opacity: .7; }
-.soar-ui .mate.is-offline .mate-text { opacity: .82; }
+.soar-ui .crew .mate:has(> .mate-do > .is-second) > .crest { display: none; }
+.soar-ui .crew .mate:has(> .mate-do > .is-second) > .mate-who { grid-column: 1 / 3; }
+.soar-ui .mate-do { position: relative; z-index: 1; display: flex; align-items: center; justify-content: flex-end; gap: .55rem; pointer-events: none; }
+/* As wide as the longest word it can turn into, or the crest would jump when it does. */
+.soar-ui .mate-do .deed:not(.is-no) { min-width: 7rem; }
+.soar-ui .mate-do .deed.is-said { padding: 0 .65rem; }
+.soar-ui .mate:not(.is-offline) > .mate-do:empty { min-width: 7rem; }
+.soar-ui [data-tab="add"] .mate-do .deed { min-width: 8.6rem; }
 .soar-ui .mate.is-busy .mate-do { opacity: .5; }
-.soar-ui .crew .mate::before { content: ""; position: absolute; inset: .1rem -.75rem; z-index: -1; background: linear-gradient(90deg, rgb(255 255 255 / .2), rgb(255 255 255 / .05)); box-shadow: inset .28rem 0 #fff; opacity: 0; transform: skewX(var(--slant)); transition: opacity .12s; }
-.soar-ui .crew .mate:has(> .mate-who.is-focus)::before { opacity: 1; }
-.soar-ui .crew .mate.is-open::before { transform: skewX(-5deg); }
+.soar-ui .crew .mate:has(> .mate-who.is-focus)::before { background: linear-gradient(var(--place) 0 0) 0 0 / 100% .1rem no-repeat, linear-gradient(var(--place) 0 0) 0 100% / 100% .1rem no-repeat, linear-gradient(90deg, color-mix(in srgb, var(--place) 38%, transparent), rgb(255 255 255 / .16) 62%); }
+.soar-ui .crew .mate:not(.is-open):has(> .mate-who.is-focus)::after { width: 1.7rem; clip-path: polygon(var(--lean) 0, calc(var(--lean) + .48rem) 0, .48rem 100%, 0 100%); }
+.soar-ui .mate-who.is-focus .mark-fold { opacity: 1; }
+.soar-ui .is-open .mark-fold { transform: rotate(180deg); }
+/* Whoever is not there steps back. */
+.soar-ui ol:has(> .is-offline) { --row: 3.35rem; }
+.soar-ui .crew .mate.is-offline .helm { width: 2.45rem; height: 2.45rem; }
+.soar-ui .mate.is-offline .helm .face { filter: grayscale(.8) brightness(.86); }
+.soar-ui .mate.is-offline .ring::before { box-shadow: 0 0 0 .1rem color-mix(in srgb, var(--place) 70%, transparent); }
+.soar-ui .crew .mate.is-offline .mate-name { font-size: 1.48rem; color: rgb(255 255 255 / .84); }
+.soar-ui .mate.is-offline:not(.is-open) .crest { opacity: .72; }
 
-.soar-ui .mate-more { grid-column: 1 / -1; position: relative; padding: .1rem 0 1rem 3.85rem; animation: soar-fade .25s both; }
-.soar-ui .mate-more .deed { position: absolute; right: 0; bottom: .7rem; }
-.soar-ui .mate-more dl { display: grid; grid-template-columns: repeat(3, max-content); gap: .75rem 2rem; white-space: nowrap; }
-.soar-ui .mate-more dt { font: 600 1rem/1 var(--face); opacity: .82; }
-.soar-ui .mate-more dd { margin-top: .28rem; font: italic 700 1.28rem/1 var(--face); font-variant-numeric: tabular-nums; -webkit-user-select: text; user-select: text; }
+/* ---- the card of a friend ---- */
+
+.soar-ui .mate-more { grid-column: 1 / -1; position: relative; display: grid; grid-template: "flag ranks" auto "flag facts" auto "flag do" 1fr / 5.6rem minmax(0, 1fr); gap: .9rem 1.6rem; margin: .4rem 0 0 -.3rem; padding: .9rem 0 1.05rem; border-top: 1px solid rgb(255 255 255 / .2); animation: soar-fade .25s both; }
+.soar-ui .card-flag { grid-area: flag; height: 12rem; font-size: .36rem; }
+/* The banner in small. What is written on it stands beside it. */
+.soar-ui .card-flag :is(.flag-lines, .flag-halo, .flag-shine, .flag-level, .flag-rank) { display: none; }
+.soar-ui .card-flag .flag-low { padding-top: 5em; }
+.soar-ui .card-ranks { grid-area: ranks; display: flex; justify-content: space-between; gap: .9rem; white-space: nowrap; }
+.soar-ui .card-ranks > div { display: grid; grid-template-columns: auto auto; align-content: center; column-gap: .55rem; }
+.soar-ui .card-ranks .crest { grid-row: 1 / 3; width: 2.8rem; }
+.soar-ui :is(.card-ranks, .card-facts) dt { font: 600 1.05rem/1 var(--face); color: rgb(255 255 255 / .8); }
+.soar-ui :is(.card-ranks, .card-facts) dd { margin-top: .26rem; font: italic 700 1.34rem/1 var(--face); font-variant-numeric: tabular-nums; }
+.soar-ui .card-ranks .card-level { grid-template-columns: auto; }
+.soar-ui .card-ranks .card-level dd { color: var(--gold); font-size: 1.9rem; margin-top: .12rem; }
+.soar-ui .card-facts { grid-area: facts; display: flex; gap: 2.4rem; white-space: nowrap; }
+.soar-ui .card-facts .card-tag { color: var(--gold); letter-spacing: .08em; -webkit-user-select: text; user-select: text; pointer-events: auto; }
+.soar-ui .card-do { grid-area: do; align-self: end; display: flex; align-items: center; justify-content: space-between; gap: .8rem; }
 
 /* How long an invitation can still be taken up. */
-.soar-ui .mate-left { grid-column: 1 / -1; height: .22rem; margin: 0 0 .65rem; background: rgb(255 255 255 / .2); transform: skewX(-24deg); }
+.soar-ui .crew .mate.is-invite { padding-bottom: .65rem; }
+.soar-ui .mate-left { grid-column: 1 / -1; grid-row: 2; height: .26rem; margin-right: 3.2rem; background: rgb(255 255 255 / .18); transform: skewX(-24deg); }
 .soar-ui .mate-left i { display: block; height: 100%; background: var(--place); transform-origin: 0 50%; transition: transform 1s linear; }
+.soar-ui .mate-clock { grid-column: 3; grid-row: 2; justify-self: end; font: 600 1.12rem/1 var(--face); font-variant-numeric: tabular-nums; color: rgb(255 255 255 / .86); }
 
-/* The banner of whoever is unfolded hangs beside the list where there is room for it. */
-.soar-ui .crew-flag { position: absolute; right: calc(var(--edge-r) + 40.5rem); top: 50%; display: none; font-size: 1rem; transform: translateY(-46%); }
-.soar-ui .crew-flag .flag { opacity: 0; transform: translateY(-3rem); transition: opacity .15s, transform .15s; }
-.soar-ui .crew.on .crew-flag.on .flag { opacity: 1; transform: none; transition: opacity .2s, transform .5s cubic-bezier(.16, 1.12, .3, 1); }
-@media (min-aspect-ratio: 3/2) and (min-height: 501px) { .soar-ui .crew-flag { display: block; } }
+/* What stands where there are no rows. */
+.soar-ui .crew-empty { display: grid; justify-items: start; gap: .7rem; padding: 1.2rem .6rem; }
+.soar-ui .crew-empty .hook-plus { margin-bottom: .4rem; }
+.soar-ui .crew .crew-empty h3 { margin: 0; padding: 0; border: 0; color: #fff; font: italic 700 1.75rem/1.05 var(--face); }
+.soar-ui .crew-empty p { max-width: 26rem; font-size: 1.16rem; line-height: 1.4; color: rgb(255 255 255 / .9); text-wrap: pretty; }
+.soar-ui .crew-empty p:empty { display: none; }
+.soar-ui .crew-empty :is(.deed, .google) { margin-top: .4rem; }
+.soar-ui .crew-empty.is-hint p { font-size: 1.1rem; color: rgb(255 255 255 / .84); }
+.soar-ui .crew-empty.is-looking p { animation: race-blink .7s ease-in-out infinite alternate; }
 
 /* ---- the cards ---- */
 
@@ -114,108 +272,166 @@
 @media (min-aspect-ratio: 3/2) and (min-height: 501px) {
   .soar-ui:is([data-screen="results"], [data-screen="table"], [data-screen="verdict"]) .knocks { right: calc(50% - 13rem); top: calc(var(--safe-t) + 2.4rem); }
   .soar-ui.sheet-open .knocks { right: calc(var(--edge-r) + 41rem); top: calc(var(--safe-t) + 2.4rem); }
+  .soar-ui.crew-open .knocks { right: calc(var(--crew-w) + .6rem); }
   .soar-ui:is([data-screen="results"], [data-screen="table"], [data-screen="verdict"], .sheet-open) .knock.is-asking::after { display: none; }
 }
-.soar-ui .knock { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 1rem; max-width: 100%; padding: .7rem 1.5rem .7rem 1.4rem; isolation: isolate; pointer-events: auto; text-shadow: none; animation: knock-in .5s cubic-bezier(.14, 1.1, .3, 1) both; }
-.soar-ui .knock::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(100deg, rgb(var(--night) / .97), rgb(var(--night) / .9)); box-shadow: inset .3rem 0 var(--place), 0 .5rem 1.8rem rgb(var(--night) / .35); transform: skewX(var(--slant)); }
-.soar-ui .knock .helm { width: 2.2rem; height: 2.2rem; }
-.soar-ui .knock-text { font: 600 1.2rem/1.25 var(--face); }
-.soar-ui .knock-text b { font: italic 700 1.3rem/1.2 var(--face); }
+.soar-ui .knock { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 1.2rem; max-width: 100%; padding: .75rem 1.7rem .75rem 1.5rem; isolation: isolate; pointer-events: auto; text-shadow: none; animation: knock-in .5s cubic-bezier(.14, 1.1, .3, 1) both; }
+.soar-ui .knock:not(:has(> .ring)) { grid-template-columns: minmax(0, 1fr); }
+.soar-ui .knock::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(100deg, color-mix(in srgb, var(--place) 17%, rgb(var(--night))), rgb(var(--night)) 46%); box-shadow: inset .3rem 0 var(--place), 0 .5rem 1.8rem rgb(var(--night) / .45); opacity: .97; transform: skewX(var(--slant)); }
+.soar-ui .knock .helm { width: 2.5rem; height: 2.5rem; }
+.soar-ui .knock-text { font: 600 1.24rem/1.25 var(--face); }
+.soar-ui .knock-text b { font: italic 700 1.36rem/1.2 var(--face); }
 .soar-ui .knock.is-gone { animation: knock-out .26s cubic-bezier(.5, 0, .8, .4) both; }
 @keyframes knock-in { from { opacity: 0; transform: translateX(8rem); } 40% { opacity: 1; } }
 @keyframes knock-out { to { opacity: 0; transform: translateX(6rem); } }
 
-/* One that asks something. Two hooks pull it onto the screen. */
-.soar-ui .knock.is-asking { grid-template: "helm text" auto "helm do" auto "left left" auto / auto minmax(0, 1fr); gap: 0 1.1rem; width: 100%; padding: 1.15rem 1.8rem 1rem 1.5rem; }
-.soar-ui .knock.is-asking::after { content: ""; position: absolute; left: calc(100% + .25rem); top: 1.7rem; z-index: -2; width: 12rem; height: 3.4rem; background: linear-gradient(var(--red) .2rem, transparent 0 calc(100% - .2rem), var(--blue) 0); -webkit-mask-image: linear-gradient(90deg, #000 4rem, transparent); mask-image: linear-gradient(90deg, #000 4rem, transparent); }
-.soar-ui .knock.is-asking .helm { grid-area: helm; align-self: start; width: 4.6rem; height: 4.6rem; }
-.soar-ui .knock.is-asking .knock-text { grid-area: text; display: flex; flex-wrap: wrap; gap: 0 .45em; }
-.soar-ui .knock.is-asking .knock-text b { flex: none; width: 100%; padding-right: 3.6rem; overflow: hidden; font-size: 2.1rem; line-height: 1.12; white-space: nowrap; text-overflow: ellipsis; }
-.soar-ui .knock-text small { font: inherit; }
-.soar-ui .knock.is-asking .knock-text small { color: var(--place); white-space: nowrap; }
-.soar-ui .knock .crest { grid-area: text; align-self: start; justify-self: end; width: 3rem; margin-top: -.4rem; }
-.soar-ui .knock-do { grid-area: do; display: flex; gap: .6rem; margin-top: .75rem; }
-.soar-ui .knock-do .deed { height: 2.55rem; font-size: 1.42rem; }
-.soar-ui .knock-do .deed:first-child { min-width: 7.4rem; }
-.soar-ui .knock-left { grid-area: left; height: .2rem; margin-top: .85rem; background: rgb(255 255 255 / .2); transform: skewX(-24deg); }
+/* One that asks something. What kind of thing it is stands on top, in the colour of what a yes leads to. Two hooks pull it
+   onto the screen. */
+.soar-ui .knock.is-asking { grid-template: "tag clock" auto "helm text" auto "do do" auto "left left" auto / auto minmax(0, 1fr); gap: 0 1.4rem; width: 100%; padding: 0 2rem .95rem 2.1rem; }
+.soar-ui .knock.is-asking:not(.is-gone) ~ .is-asking kbd { display: none; }   /* the keys answer the one on top */
+.soar-ui .knock.is-asking::after { content: ""; position: absolute; left: calc(100% + .25rem); top: 3.2rem; z-index: -2; width: 12rem; height: 3.4rem; background: linear-gradient(var(--red) .2rem, transparent 0 calc(100% - .2rem), var(--blue) 0); -webkit-mask-image: linear-gradient(90deg, #000 4rem, transparent); mask-image: linear-gradient(90deg, #000 4rem, transparent); }
+.soar-ui .knock-tag { grid-area: tag; grid-column: 1 / -1; position: relative; justify-self: start; margin-left: 1.2rem; padding: .42rem 1.1rem .44rem 1rem; isolation: isolate; color: #101a2b; font: 700 1.02rem/1 var(--face); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+.soar-ui .knock-tag::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--place); box-shadow: 0 0 1.2rem color-mix(in srgb, var(--place) 50%, transparent); transform: skewX(var(--slant)); }
+.soar-ui .knock-clock { grid-area: clock; align-self: center; justify-self: end; font: 600 1.1rem/1 var(--face); font-variant-numeric: tabular-nums; color: rgb(255 255 255 / .8); }
+.soar-ui .knock.is-asking .helm { grid-area: helm; width: 4rem; height: 4rem; margin: .8rem 0 .15rem .35rem; }
+.soar-ui .knock.is-asking .ring::before { inset: .2rem .15rem -.05rem; }
+.soar-ui .knock.is-asking .ring-at { right: -.7rem; width: 1.5rem; height: 1.5rem; }
+.soar-ui .knock.is-asking .ring-at::after { width: .86rem; height: .86rem; }
+.soar-ui .knock.is-asking .knock-text { grid-area: text; display: grid; gap: .22rem; margin-top: .6rem; padding-right: 4rem; }
+.soar-ui .knock.is-asking .knock-text b { overflow: hidden; font-size: 2.15rem; line-height: 1.12; white-space: nowrap; text-overflow: ellipsis; }
+.soar-ui .knock.is-asking .knock-text span { color: color-mix(in srgb, var(--place) 86%, #fff); font-size: 1.28rem; line-height: 1.1; white-space: nowrap; }
+.soar-ui .knock .crest { grid-area: text; align-self: center; justify-self: end; width: 3.3rem; margin-top: .8rem; }
+.soar-ui .knock.is-asked .knock-text { padding-right: 0; }
+.soar-ui .knock-do { grid-area: do; display: grid; grid-template-columns: 1.45fr 1fr; gap: .7rem; margin: .85rem .3rem 0 -.1rem; }
+.soar-ui .knock-do .deed { height: 2.7rem; font-size: 1.5rem; }
+.soar-ui .knock-left { grid-area: left; height: .26rem; margin: .8rem .2rem 0 -.35rem; background: rgb(255 255 255 / .18); transform: skewX(-24deg); }
 .soar-ui .knock-left i { display: block; height: 100%; background: var(--place); transform-origin: 0 50%; }
 
 /* In flight it is one quiet line out of the way, and nothing that could be pressed. */
 .soar-ui .knocks:has(.is-passing) { top: calc(var(--safe-t) + 5rem); }
-.soar-ui .knock.is-passing { padding: .45rem 1.2rem .45rem 1rem; pointer-events: none; animation-name: soar-fade; }
-.soar-ui .knock.is-passing::before { background: rgb(var(--night) / .72); box-shadow: inset .22rem 0 var(--place); }
-.soar-ui .knock.is-passing .helm { width: 1.8rem; height: 1.8rem; }
-.soar-ui .knock.is-passing :is(.knock-text, .knock-text b) { font-size: 1.12rem; }
+.soar-ui .knock.is-passing { gap: 0 .95rem; padding: .5rem 1.3rem .5rem 1.1rem; pointer-events: none; animation-name: soar-fade; }
+.soar-ui .knock.is-passing::before { background: rgb(var(--night)); box-shadow: inset .24rem 0 var(--place); opacity: .8; }
+.soar-ui .knock.is-passing .helm { width: 2rem; height: 2rem; }
+.soar-ui .knock.is-passing .ring::before { box-shadow: 0 0 0 .11rem var(--place); }
+.soar-ui .knock.is-passing .ring-at { display: none; }
+.soar-ui .knock.is-passing :is(.knock-text, .knock-text b) { font-size: 1.16rem; }
+.soar-ui .knock-text small { display: block; margin-top: .1rem; color: color-mix(in srgb, var(--place) 86%, #fff); font: 600 1.02rem/1.15 var(--face); }
 
 /* ---- the marks beside other pilots ---- */
 
 .soar-ui .bond { position: relative; flex: none; display: inline-flex; align-items: center; gap: .4em; font: 600 1.05rem/1 var(--face); white-space: nowrap; }
 .soar-ui .bond .icon { width: 1.5em; height: 1.5em; }
-.soar-ui button.bond { opacity: .78; transition: opacity .12s, color .12s; }
+.soar-ui button.bond { opacity: .84; transition: opacity .12s, color .12s; }
 .soar-ui button.bond:is(.is-focus, :hover, .is-incoming) { opacity: 1; }
-.soar-ui button.bond:is(.is-focus, :hover) { color: var(--ahead); }
-.soar-ui button.bond.is-focus .icon { filter: drop-shadow(0 0 .35rem var(--ahead)); }
+.soar-ui button.bond:is(.is-focus, :hover) { color: var(--here); }
+.soar-ui button.bond.is-focus .icon { filter: drop-shadow(0 0 .35rem var(--here)); }
 .soar-ui .bond.is-incoming { color: var(--gold); }
-.soar-ui .bond.is-outgoing { opacity: .6; }
-.soar-ui .bond.is-friend { color: var(--ahead); }
+.soar-ui .bond.is-outgoing { opacity: .66; }
+.soar-ui .bond.is-friend { color: var(--here); }
 
 /* ---- touch ---- */
 
 .soar-ui[data-input="touch"] {
-  & .crew .sheet-in { display: grid; grid-template: "title done" auto "head head" auto "here here" auto "says says" auto "list list" minmax(0, 1fr) / minmax(0, 1fr) auto; height: auto; }
-  & .crew h2 { margin: .3rem 0 0; }
-  & .crew .row-done { grid-area: done; }
-  & .crew .tabs { gap: 0; margin-left: -.85rem; }
-  & .crew .tabs .link { padding: 0 .85rem; }
-  & :is(.crew-here, .crew-add) { grid-area: here; }
-  & .crew-says { grid-area: says; }
   & .deed { height: 44px; }
-  & .deed::before { inset: 4px 0; }
-  & .mate-who { height: max(3.95rem, 52px); }
-  & .mate.is-offline .mate-who { height: max(3.45rem, 46px); }
-  & .crew .mate:active:has(> .mate-who:active) { opacity: .7; }
-  & .seek-mate input { font-size: max(16px, 1.6rem); }
+  & .deed::before { inset: 3px 0; }
+  & .crew-tabs button { height: 44px; }
+  & .crew-done { min-width: 44px; margin-block: -.5rem; justify-content: flex-end; }
+  & .crew-list ol { --row: max(4.1rem, 56px); }
+  & .crew-list ol:has(> .is-offline) { --row: max(3.35rem, 48px); }
+  & .crew .mate:has(> button.mate-who:active)::before { background: rgb(255 255 255 / .2); }
+  /* Below 16px a phone zooms in on whoever types. */
+  & :is(.seek-mate, .crew-find) input { height: 46px; font-size: max(16px, 1.5rem); }
+  & :is(.seek-mate, .crew-find)::before { height: 46px; }
+  & :is(.seek-mate, .crew-find) .mark-lens { bottom: calc(23px - .55rem); }
+  & .crew-find input { font-size: max(16px, 1.3rem); }
+  & .crew-find .mark-lens { bottom: calc(23px - .49rem); }
+  & .add-send { height: 46px; }
+  & .add-send::before { inset: 0; }
+  & :is(.call-friends, .tag-card .deed, .flag-slot .deed)::before { inset: 0; }
   /* The corner on the right is full of buttons that a thumb looks for. */
-  & .knocks:has(.is-passing) { left: var(--edge-l); right: auto; top: calc(var(--safe-t) + 74px); justify-items: start; width: 15rem; }
-  & .knock.is-passing { max-width: 100%; }
+  & .knocks:has(.is-passing) { left: var(--edge-l); right: auto; top: calc(var(--safe-t) + 74px); justify-items: start; width: 25rem; }
+  & .knock.is-passing { padding-block: .3rem; }
   & .knock.is-passing .knock-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  & .knock.is-passing .knock-text small { display: none; }
+  & .knock.is-passing .knock-text small { display: inline; margin-left: .5em; }
   /* A finger is wider than the mark it means. */
-  & .crew .tabs .link { min-width: 44px; }
   & button.bond::after { content: ""; position: absolute; inset: calc((100% - 44px) / 2); }
   & button.bond { opacity: 1; }
 }
 
 /* ---- upright ---- */
 
+/* The drawer is all of the screen, and its light runs along the top. */
 @media (orientation: portrait) {
-  .soar-ui .knocks { left: max(var(--safe-l) + 1.2rem, 100vw - 34rem); right: calc(var(--safe-r) + 1.2rem); top: calc(var(--safe-t) + .7rem); width: auto; }
+  .soar-ui { --crew-w: 100vw; --crew-lean: 0rem; }
+  .soar-ui .crew-in { padding: calc(var(--safe-t) + 1.3rem) calc(var(--safe-r) + 1.4rem) calc(var(--safe-b) + .4rem) calc(var(--safe-l) + 1.4rem); }
+  .soar-ui .crew-in::before { clip-path: none; background: linear-gradient(180deg, rgb(48 39 98), rgb(27 21 59) 38%, rgb(18 14 41)); }
+  .soar-ui .crew-in::after { inset: 0 0 auto; width: auto; height: calc(var(--safe-t) + .3rem); background: linear-gradient(90deg, var(--red), #b45cd6 46%, var(--blue)); clip-path: inset(calc(100% - .3rem) 0 0); }
+
+  .soar-ui .knocks { left: max(var(--safe-l) + 1.2rem, 100vw - 30rem); right: calc(var(--safe-r) + 1.2rem); top: calc(var(--safe-t) + .7rem); width: auto; }
   .soar-ui[data-screen="menu"]:not(.sheet-open) .knocks { top: calc(var(--safe-t) + 4rem); }
-  .soar-ui[data-input="touch"] .knocks:has(.is-passing) { left: 1.2rem; top: 41%; }
-  .soar-ui .knock.is-asking { padding: 1rem 1.5rem .9rem 1.3rem; }
-  .soar-ui .knock::before { transform: skewX(-7deg); }
+  .soar-ui .knock::before { transform: skewX(-6deg); }
+  .soar-ui[data-input="touch"] .knocks:has(.is-passing) { left: 1.2rem; top: 41%; width: 18rem; }
+  .soar-ui[data-input="touch"] .knock.is-passing .knock-text small { display: block; margin-left: 0; }
 }
 @media (orientation: portrait) and (max-width: 600px) {
   /* The purse and the settings need the room of the word beside the icon. */
-  .soar-ui :is(.corner, .ranked-top) .to-friends > span, .soar-ui .room-code .to-friends span i, .soar-ui .menu:is([data-view="courses"], [data-view="profile"]) .to-settings > span, .soar-ui .menu[data-view="courses"] .to-shop, .soar-ui .ranked-top .pilot { display: none; }
+  .soar-ui :is(.corner, .ranked-top) .to-friends > span, .soar-ui .lobby-head .call-friends i, .soar-ui .menu:is([data-view="courses"], [data-view="profile"]) .to-settings > span, .soar-ui .menu[data-view="courses"] .to-shop, .soar-ui .ranked-top .pilot { display: none; }
   .soar-ui .ranked-top .to-friends { margin-left: auto; }
   .soar-ui .is-searching .ranked-top .to-friends { visibility: hidden; }
-  .soar-ui .crew-list ol { --crest: 2.3rem; }
-  .soar-ui .crew :is(.crew-list ol, .mate) { column-gap: .6rem; }
-  .soar-ui .crew .mate .helm { width: 2.5rem; height: 2.5rem; }
-  .soar-ui .mate-who { gap: .7rem; }
-  .soar-ui .crew .mate-name { font-size: 1.45rem; }
-  .soar-ui .crew .mate-line { font-size: 1.05rem; }
-  .soar-ui .deed { min-width: 5rem; padding: 0 .8rem; }
-  .soar-ui .mate-do { gap: .2rem; min-width: 5rem; }
-  .soar-ui .mate-more { padding-left: 3.2rem; }
-  .soar-ui .mate-more dl { column-gap: 1.3rem; }
-  /* Two buttons take the place of the crest. Those of an invitation stand under it. */
-  .soar-ui .crew .mate:has(.deed + .deed):not(:has(.mate-left)) > .crest { display: none; }
-  .soar-ui .crew .mate:has(.deed + .deed):not(:has(.mate-left)) > .mate-who { grid-column: 1 / 3; }
-  .soar-ui .crew .mate:has(.mate-left) { padding-bottom: .1rem; }
-  .soar-ui .crew .mate:has(.mate-left) > .mate-do { grid-area: 2 / 1 / 3 / 4; margin-top: -.3rem; }
-  .soar-ui .crew .mate:has(.mate-left) > .mate-left { margin-top: .35rem; }
+
+  .soar-ui .crew .crew-head h2 { font-size: 2.6rem; }
+  .soar-ui .crew-now { font-size: 1.15rem; }
+  .soar-ui .crew-tabs { gap: .2rem; margin: .9rem .25rem .8rem; }
+  .soar-ui .crew-tabs button { gap: .4em; font-size: 1.28rem; }
+
+  .soar-ui .crew-here { gap: .5rem .8rem; padding: .9rem 1.4rem 1rem 1.5rem; }
+  .soar-ui .crew .here-title { font-size: 1.5rem; }
+  .soar-ui .here-seats { font-size: 1.2rem; }
+  .soar-ui .here-seats .pips { display: none; }
+  .soar-ui .here-line { font-size: 1.1rem; }
+  .soar-ui .here-code { flex-direction: column; align-items: flex-start; gap: .1rem; }
+  .soar-ui .here-code small { font-size: .98rem; }
+  .soar-ui .here-code .crew-code { font-size: 1.95rem; }
+  /* With nobody to ask, the two ways out of that share a row of their own. */
+  .soar-ui .crew-here:is(.is-bare, [data-kind="none"].is-bare) { grid-template: "title title seats" auto "line line line" auto "code code code" auto "do do do" auto / auto minmax(0, 1fr) auto; }
+  .soar-ui .is-bare .here-code { flex-direction: row; align-items: baseline; gap: .6rem; }
+  .soar-ui .is-bare .here-do { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .soar-ui .is-bare .here-do .deed { padding: 0 .4rem; }
+
+  .soar-ui .tag-card { grid-template: "name copy" auto "tag tag" auto "why why" auto / 1fr auto; }
+  .soar-ui .crew .tag-card h3 { font-size: 1.35rem; }
+  .soar-ui .my-tag { justify-content: space-between; gap: 0; padding: 0 .4rem; }
+  .soar-ui .my-tag i { width: 3.1rem; }
+  .soar-ui .tag-card [data-act="friend-copy"] { height: 44px; min-width: 8rem; font-size: 1.25rem; }
+  .soar-ui .crew .seek-mate .field-label { white-space: nowrap; }
+  .soar-ui .add-line { gap: .5rem; }
+  .soar-ui .add-send { min-width: 9.4rem; padding: 0 .7rem; font-size: 1.25rem; }
+  .soar-ui :is(.seek-mate, .crew-find) input { padding-left: 2.7rem; }
+  .soar-ui :is(.seek-mate, .crew-find) .mark-lens { left: 1.15rem; }
+
+  .soar-ui .crew-list ol { --crest: 2.2rem; }
+  .soar-ui .crew .mate { column-gap: .55rem; padding: 0 .75rem 0 1.25rem; }
+  .soar-ui .mate-who { gap: .95rem; }
+  .soar-ui .crew .mate .helm { width: 2.7rem; height: 2.7rem; }
+  .soar-ui .crew .mate-name { font-size: 1.48rem; }
+  .soar-ui .crew .mate-line { font-size: 1.08rem; }
+  .soar-ui .mate-text { column-gap: .4rem; }
+  .soar-ui .mate-do { gap: .3rem; }
+  .soar-ui .crew .mate-do .deed { min-width: 5rem; padding: 0 .65rem; font-size: 1.2rem; }
+  .soar-ui .crew .mate-do .deed.is-no { min-width: 0; }
+  .soar-ui .crew[data-tab="add"] .mate-do .deed { min-width: 7.2rem; }
+  /* Any two buttons need the place of the crest. */
+  .soar-ui .crew .mate:has(> .mate-do > .deed + .deed) > .crest { display: none; }
+  .soar-ui .crew .mate:has(> .mate-do > .deed + .deed) > .mate-who { grid-column: 1 / 3; }
+
+  .soar-ui .mate-more { grid-template: "flag ranks" auto "flag facts" 1fr "do do" auto / 5rem minmax(0, 1fr); gap: .8rem 1.3rem; margin-left: 0; }
+  .soar-ui .card-flag { height: 10.8rem; font-size: .32rem; }
+  .soar-ui .card-ranks { display: grid; grid-template-columns: auto auto; gap: .7rem 1rem; }
+  .soar-ui .card-ranks .card-level { grid-column: 1 / -1; }
+  .soar-ui .card-ranks .crest { width: 2.3rem; }
+  .soar-ui .card-facts { gap: 1.6rem; }
+  .soar-ui :is(.card-ranks, .card-facts) dt { font-size: 1rem; }
+  .soar-ui :is(.card-ranks, .card-facts) dd { font-size: 1.22rem; }
 }
 
 /* ---- phone on its side ---- */
@@ -224,13 +440,58 @@
   /* The tabs of the profile and of the shop are on the line of the corner, so there it has to do without words. */
   .soar-ui .menu:is([data-view="profile"], [data-view="shop"]) .corner { gap: 1rem; }
   .soar-ui .menu:is([data-view="profile"], [data-view="shop"]) :is(.to-friends, .to-settings) > span { display: none; }
-  .soar-ui .crew .sheet-in { height: calc(100dvh - var(--safe-t) - var(--safe-b) - .8rem); }
-  .soar-ui .knocks { top: calc(var(--safe-t) + .6rem); width: 25rem; }
+
+  /* There is little height, so the pages and the way out share a line, and everything over the list is as low as it can be. */
+  .soar-ui { --crew-w: min(41rem + var(--safe-r), 100vw); --crew-lean: 1.6rem; }
+  .soar-ui .crew-in { display: grid; grid-template: "tabs head" auto "here here" auto "add add" auto "says says" auto "list list" minmax(0, 1fr) / minmax(0, 1fr) auto; column-gap: 1.2rem; padding: calc(var(--safe-t) + .5rem) calc(var(--safe-r) + 1.4rem) calc(var(--safe-b) + .2rem) calc(var(--crew-lean) + 1.2rem); }
+  .soar-ui .crew-head { grid-area: head; align-self: center; margin-bottom: .5rem; }
+  .soar-ui .crew .crew-done { margin-block: 0; }
+  .soar-ui .crew:not(.is-guest) .crew-head > :not(.crew-done), .soar-ui .crew .crew-find { display: none; }
+  .soar-ui .is-guest .crew-head { grid-column: 1 / -1; align-items: center; margin-bottom: .4rem; }
+  .soar-ui .crew .crew-head h2 { font-size: 2.2rem; }
+  .soar-ui .crew-tabs { grid-area: tabs; margin: 0 .35rem .5rem; }
+  .soar-ui .crew-tabs button { font-size: 1.28rem; }
+  .soar-ui .crew-here { grid-area: here; margin-bottom: .3rem; padding: .55rem 1.4rem .6rem 1.6rem; }
+  .soar-ui .crew .here-title { font-size: 1.4rem; }
+  .soar-ui .here-seats { font-size: 1.15rem; }
+  .soar-ui .here-line { font-size: 1.08rem; }
+  .soar-ui .here-code .crew-code { font-size: 1.7rem; }
+  .soar-ui .crew-here:not(.is-bare, [data-kind="none"]) { grid-template: "title seats do" auto "code code do" auto / auto minmax(0, 1fr) auto; row-gap: .2rem; }
+  .soar-ui .crew-here:not(.is-bare, [data-kind="none"]) .here-seats { justify-self: start; }
+  .soar-ui .crew-here:not(.is-bare, .is-shut, [data-kind="none"]) .here-line, .soar-ui .crew-here:not(.is-bare) .here-seats .pips { display: none; }
+  .soar-ui .crew-here.is-shut { grid-template: "title seats code" auto "line line code" auto / auto 1fr auto; }
+  .soar-ui .crew-here[data-kind="none"]:not(.is-bare) { padding: .35rem 1.4rem .4rem 1.6rem; }
+  .soar-ui .crew-add { grid-area: add; gap: .6rem; }
+  .soar-ui .tag-card { grid-template: "name tag copy" auto / 1fr auto auto; padding: .45rem 1.3rem .45rem 1.6rem; }
+  .soar-ui .crew .tag-card h3 { font-size: 1.25rem; }
+  .soar-ui .tag-card p { display: none; }
+  .soar-ui .my-tag { gap: .3rem; }
+  .soar-ui .my-tag i { width: 2.1rem; height: 2.7rem; font-size: 1.95rem; }
+  .soar-ui .tag-card [data-act="friend-copy"] { height: 44px; min-width: 8rem; font-size: 1.25rem; }
+  .soar-ui .crew .seek-mate .field-label { font-size: 1.08rem; }
+  .soar-ui .seek-mate input { margin-top: .3rem; }
+  .soar-ui .crew-says { grid-area: says; margin-block: .3rem; padding-block: .3rem; }
+  .soar-ui .crew .crew-list { grid-area: list; }
+  .soar-ui .crew .crew-list h3:not(.crew-empty h3) { margin: .45rem 0 .35rem; font-size: 1.22rem; }
+  .soar-ui .crew-empty { padding-block: .5rem; gap: .4rem; }
+  .soar-ui .crew-empty .hook-plus { display: none; }
+
+  /* Three cards have to fit above each other, so what can be done stands beside what they say. */
+  .soar-ui .knocks { top: calc(var(--safe-t) + .6rem); gap: .5rem; width: 34rem; }
   .soar-ui[data-screen="menu"]:not(.sheet-open) .knocks { top: calc(var(--safe-t) + 4.2rem); }
-  .soar-ui .crew-here.is-open { min-height: 0; margin-block: .2rem; padding-block: .3rem; }
-  .soar-ui[data-input="touch"] .crew-add { grid-template-columns: auto auto minmax(0, 1fr); padding: .2rem 0 .3rem; }
-  .soar-ui .crew-add .seek-mate { grid-column: auto; }
-  .soar-ui .my-tag b { font-size: 2.6rem; }
+  .soar-ui .knock.is-asking { grid-template: "tag tag clock" auto "helm text do" auto "left left left" auto / auto minmax(0, 1fr) auto; gap: 0 1rem; padding: 0 1.4rem .5rem 1.4rem; }
+  .soar-ui .knock-tag { grid-column: 1 / 3; margin-left: .3rem; padding: .28rem .9rem .3rem; font-size: .9rem; }
+  .soar-ui .knock-clock { font-size: 1rem; }
+  .soar-ui .knock.is-asking .helm { width: 2.8rem; height: 2.8rem; margin: .4rem 0 0 .3rem; }
+  .soar-ui .knock.is-asking .ring-at { right: -.55rem; width: 1.25rem; height: 1.25rem; }
+  .soar-ui .knock.is-asking .ring-at::after { width: .7rem; height: .7rem; }
+  .soar-ui .knock.is-asking .knock-text { gap: .1rem; margin-top: .25rem; padding-right: 0; }
+  .soar-ui .knock.is-asking .knock-text b { font-size: 1.55rem; }
+  .soar-ui .knock.is-asking .knock-text span { font-size: 1.1rem; }
+  .soar-ui .knock .crest { display: none; }
+  .soar-ui .knock-do { grid-template-columns: auto auto; align-self: center; gap: .4rem; margin: 0; }
+  .soar-ui .knock-do .deed { min-width: 5.4rem; padding: 0 .8rem; font-size: 1.25rem; }
+  .soar-ui .knock-left { margin: .3rem .2rem 0 -.2rem; }
 }
 /* On the smallest ones there is not even room for every sign. The title screen has them all. */
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 700px) {
@@ -240,16 +501,9 @@
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 600px) {
   .soar-ui .menu:is([data-view="profile"], [data-view="shop"]) .to-settings, .soar-ui .menu[data-view="courses"] .to-shop, .soar-ui .menu[data-view="title"] .to-settings > span { display: none; }
 }
-/* Three cards have to fit above each other, so what can be done stands beside what they say. */
 @media (orientation: landscape) and (max-height: 345px) {
-  .soar-ui .knocks { gap: .5rem; width: 29rem; }
-  .soar-ui .knock.is-asking { grid-template: "helm text do" auto "left left left" auto / auto minmax(0, 1fr) auto; gap: 0 .8rem; padding: .4rem 1.2rem .5rem 1rem; }
-  .soar-ui .knock.is-asking .helm { align-self: center; width: 3rem; height: 3rem; }
-  .soar-ui .knock.is-asking .knock-text { font-size: 1.1rem; }
-  .soar-ui .knock.is-asking .knock-text b { padding-right: 0; font-size: 1.6rem; }
-  .soar-ui .knock.is-asking .crest { display: none; }
-  .soar-ui .knock-do { align-self: center; gap: 0; margin-top: 0; }
-  .soar-ui .knock-do .deed { padding: 0 .8rem; font-size: 1.3rem; }
-  .soar-ui .knock-do .deed:first-child { min-width: 5rem; }
-  .soar-ui .knock-left { margin-top: .3rem; }
+  .soar-ui .knocks { gap: .3rem; }
+  .soar-ui .knock.is-asking { grid-template: "helm text clock do" auto "left left left left" auto / auto minmax(0, 1fr) auto auto; padding-top: .3rem; }
+  .soar-ui .knock-tag { display: none; }
+  .soar-ui .knock.is-asking :is(.helm, .knock-text) { margin-top: 0; }
 }

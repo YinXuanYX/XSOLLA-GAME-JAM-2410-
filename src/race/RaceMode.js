@@ -22,7 +22,7 @@ const NEWS_MS = 1600;      // between two messages about who passed whom
 const PLATES = 3;          // name plates at once, the nearest ones
 const RANK_EVERY = 1 / 15; // seconds between two looks at the order of the field, on Low
 const ORDINAL = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
-const GONE = { replaced: 'You joined from another tab.', closed: 'The room closed.', void: 'The map did not load, so nothing was counted.', idle: 'You were away for a while.' };
+const GONE = { replaced: 'You joined from another tab.', closed: 'The lobby closed.', void: 'The map did not load, so nothing was counted.', idle: 'You were away for a while.' };
 const CUES = { up: 'podium', placed: 'podium', level: 'relic', down: 'fall', paid: 'paid' };  // what the results sound like
 const GOLD = new THREE.Color(0xffc66b), WHITE = new THREE.Color(1, 0.96, 0.88);
 const _v = new THREE.Vector3(), _eye = new THREE.Vector3(), _q = new THREE.Quaternion(), _look = new THREE.Matrix4(), _up = new THREE.Vector3(0, 1, 0);
@@ -224,12 +224,13 @@ export class RaceMode {
     this.rank(code);
   }
 
-  // A friend is asked from a place where nobody can be brought to, so there will be a lobby for both.
-  #host(data) {
+  // A friend is asked from a place where nobody can be brought to, so there will be a lobby for both. Without `to` it is one
+  // to send the link of.
+  #host({ to = null }) {
     this.#menu();
     this.enter();
     this.link.send('create');
-    this.link.send('invite', data);
+    if (to !== null) this.link.send('invite', { to });
   }
 
   // Out of a course that is flown alone, and full screen where that takes a tap.
@@ -284,7 +285,7 @@ export class RaceMode {
         this.leaving = false;
         if (this.room && !m.room) {
           this.#out();
-          this.error = 'That room is gone. The connection was lost for too long.';
+          this.error = `That ${this.ranked ? 'race' : 'lobby'} is gone. The connection was lost for too long.`;
         }
         // Into the lobby of Ranked, or back to where we were in it. The server answers with the party.
         if (this.ranked) this.link.send('ranked', { mode: this.party?.mode ?? null, code: this.code ?? '' });

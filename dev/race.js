@@ -84,7 +84,7 @@ const REPLY = {
   open: () => ui.race.home(home),
   quick: () => setTimeout(() => go('lobby'), 500),
   create: () => { room.open = false; room.host = me; go('lobby'); },
-  join: ({ code }) => setTimeout(() => (code === 'KITE' ? go('lobby') : ui.race.home({ ...home, error: `There is no room ${code}` })), 400),
+  join: ({ code }) => setTimeout(() => (code === 'KITE' ? go('lobby') : ui.race.home({ ...home, error: 'No lobby has that code.' })), 400),
   profile: (p) => Object.assign(profile, p),
   vote: ({ map }) => { player(me).vote = map; send(); },
   ready: ({ on }) => { player(me).ready = on; send(); },
@@ -230,7 +230,7 @@ const open = {
   title: () => { ui.showMenu({ courses: Object.values(COURSES), records: {} }); ui.flying(COURSES[1]); },
   home: () => {
     open.title();
-    home = { ...home, link: params.get('link') || 'online', error: has('error') ? 'That room is full' : null, code: params.get('code') };
+    home = { ...home, link: params.get('link') || 'online', error: has('error') ? params.get('error') || 'That lobby is full.' : null, code: params.get('code') };
     document.querySelector('[data-act="race-open"]').click();
   },
   lobby: () => { vote(5, 5, 7, 5, 6, 1, 7, 5); if (has('level')) vote(5, 7, 5, 7, 6, null, 1); if (has('fresh')) vote(); go('lobby', into(6)); },

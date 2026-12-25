@@ -1,6 +1,6 @@
 // Plays the Profile screen, the shop, the list of friends, the leaderboard and the line under a run the way a person does and
 // checks what they would see. NO_HMR=1 npx vite --port 3133 --strictPort, then:
-// node dev/account.check.mjs [profile] [shop] [friends] [board] [results] [touch] [tidy] [real]
+// node dev/account.check.mjs [profile] [shop] [friends] [news] [board] [results] [touch] [tidy] [real]
 // No group means all but `real`. `tidy:portrait` checks one screen size, `tidy:portrait:shop` only what has "shop" in its name
 // there. One browser runs all of it, four pages at a time.
 // `real` needs the graphics card: two people fly First Light in the game itself and meet on its leaderboard. Only on the dev
@@ -68,6 +68,8 @@ class Player {
   text(selector) { return this.see((s) => { const n = document.querySelector(s); return n?.checkVisibility({ visibilityProperty: true }) ? n.innerText.replace(/\s+/g, ' ').trim() : null; }, selector); }
   texts(selector) { return this.see((s) => [...document.querySelectorAll(s)].filter((n) => n.checkVisibility({ visibilityProperty: true })).map((n) => n.innerText.replace(/\s+/g, ' ').trim()), selector); }
   shown(selector) { return this.see((s) => Boolean(document.querySelector(s)?.checkVisibility({ visibilityProperty: true, opacityProperty: true })), selector); }
+  // The same for what is still on its way in.
+  async comes(selector) { return Boolean(await this.until((s) => document.querySelector(s)?.checkVisibility({ visibilityProperty: true, opacityProperty: true }), 2000, selector)); }
   view() { return this.see(() => document.querySelector('.menu').dataset.view); }
   sheet() { return this.see(() => document.querySelector('.sheet.on')?.getAttribute('aria-label') ?? null); }
   focus() { return this.see(() => { const n = document.activeElement; return { act: n.dataset.act ?? n.name ?? n.className, wear: n.dataset.wear, board: n.dataset.board, tab: n.dataset.tab, id: n.dataset.id, marked: Boolean(n.closest('.is-focus')), shown: n.checkVisibility({ visibilityProperty: true }) }; }); }
@@ -109,10 +111,11 @@ class Player {
     return this.see(({ left = 0, right = 0, top = 0, bottom = 0 }, touch) => {
       const bad = [], leaves = [], root = document.querySelector('.soar-ui'), shown = (n) => n.checkVisibility({ visibilityProperty: true, opacityProperty: true });
       const scroller = (n) => { for (let p = n; p && p !== root; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1) return p; };
-      const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      // The list of friends slides in over a screen that stays in view beside it, and may cut off what is written there.
+      const beside = root.classList.contains('crew-open') ? '.screen' : null, walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       while (walk.nextNode()) {
         const text = walk.currentNode.textContent.trim(), node = walk.currentNode.parentElement;
-        if (!text || !shown(node) || node.closest('.veil, svg')) continue;
+        if (!text || !shown(node) || node.closest('.veil, svg') || (beside && node.closest(beside))) continue;
         const range = document.createRange();
         range.selectNodeContents(walk.currentNode);
         const list = scroller(node), box = list?.getBoundingClientRect(), mine = node.closest('.is-me'), own = mine ?? list?.querySelector('.is-me');
@@ -133,7 +136,7 @@ class Player {
         const x = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left), y = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
         if (x > 3 && y > Math.min(a.height, b.height) * 0.4) bad.push(`"${a.text}" covers "${b.text}"`);
       }));
-      const pressed = [...root.querySelectorAll('button, .field, .dresser a')].filter((b) => shown(b) && !b.closest('[inert], .is-gone') && b.getClientRects().length);
+      const pressed = [...root.querySelectorAll('button, .field, .dresser a')].filter((b) => shown(b) && !b.closest('[inert], .is-gone') && !(beside && b.closest(beside)) && b.getClientRects().length);
       if (touch) {
         for (const b of pressed) {
           // Small ones reach further than they look, with an empty ::after around them.
@@ -455,27 +458,31 @@ async function shop(p) {
 
 async function friends(p) {
   const paste = () => p.see(() => { window.copied = []; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text) => { window.copied.push(text); } } }); }), copied = () => p.see(() => window.copied);
-  const tab = () => p.see(() => document.querySelector('.crew').dataset.tab), names = () => p.texts('.mate-name'), sent = () => p.see(() => preview.crowd.sent.filter((m) => m.type !== 'ping')), races = (action) => p.reports(action, 'onRace');
+  const tab = () => p.see(() => document.querySelector('.crew').dataset.tab), names = () => p.texts('.mate-name'), titles = () => p.texts('.crew-list h3'), deeds = () => p.texts('.crew-list .deed'), tag = () => p.see(() => document.querySelector('.my-tag').textContent), sent = () => p.see(() => preview.crowd.sent.filter((m) => m.type !== 'ping')), races = (action) => p.reports(action, 'onRace');
   await p.open('screen=title&all&as=guest');
   await p.press('KeyF');
   check('F opens the list of friends', await p.sheet() === 'Friends');
-  await p.until(() => document.querySelector('.crew .google')?.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
-  check('a guest reads what it is for and has the Google button', /up to 30 friends/.test(await p.text('.crew-list')) && await p.shown('.crew .google') && (await p.focus()).act === 'sign-in', { text: await p.text('.crew-list'), ...await p.focus() });
+  check('a guest reads what it is for and has the Google button', await p.comes('.crew .google') && /up to 30 friends/.test(await p.text('.crew-list')) && (await p.focus()).act === 'sign-in', { text: await p.text('.crew-list'), ...await p.focus() });
+  check('and can invite with a link all the same', await p.comes('.here-make') && /They need no account/.test(await p.text('.crew-here')) && !(await p.shown('.crew-tabs')), await p.text('.crew-here'));
   await p.press('Enter');
-  check('which comes back to the list', (await p.calls('signIn'))[0] === 'friends');
+  check('the button comes back to the list', (await p.calls('signIn'))[0] === 'friends');
   await p.until(() => document.querySelectorAll('.mate').length);
   check('where the friends are then', (await names()).length === 8 || await tab() === 'asks', await names());
   await p.press('Escape');
   check('Esc closes it', await p.sheet() === null && await p.view() === 'title');
+  await p.open('screen=title&all&as=guest&crew=list');
+  await p.click('.here-make');
+  check('a guest opens a lobby from there', await p.sheet() === null && JSON.stringify(await races('host')) === '[{}]', await races('host'));
 
   await p.open('screen=title&all&as=in&friends=12&asks=2&asking=1&invites=1');
   await p.until(() => document.querySelector('.corner .badge')?.textContent);
-  check('the corner says how many are here and what waits', await p.text('.corner .badge') === '3' && Number(await p.text('.crew-online')) > 3, [await p.text('.corner .badge'), await p.text('.crew-online')]);
+  check('the corner says how many are online and what waits', await p.text('.corner .badge') === '3' && await p.text('.corner .crew-online') === '8', [await p.text('.corner .badge'), await p.text('.corner .crew-online')]);
   await p.click('.corner .to-friends');
-  check('with something waiting it opens there', await tab() === 'asks' && (await p.texts('.crew-list h3')).join() === 'Invitations1,They ask you2,You ask them1', await p.texts('.crew-list h3'));
+  check('with something waiting it opens there', await tab() === 'asks' && (await titles()).join() === 'Game invites 1,Friend requests 2,Sent requests 1', await titles());
+  check('and each kind has the answers players know', (await deeds()).join() === 'Decline,Join,Decline,Accept,Decline,Accept,Cancel', await deeds());
   for (const each of ['list', 'asks', 'add']) {
     await p.see((id) => { const n = document.querySelector(`.crew [data-tab="${id}"][role="tab"]`); n.click(); n.focus(); }, each);
-    const walk = await p.walk('.crew .sheet-in :is(button, input)', '.crew [role="tab"]');
+    const walk = await p.walk('.crew .crew-in :is(button, input)', '.crew [role="tab"]');
     check(`${each}: arrows reach everything`, walk.count >= { list: 20, asks: 10, add: 6 }[each] && !walk.missed.length && !walk.lost.length, walk);
   }
   await p.see(() => document.querySelector('.crew [data-tab="list"][role="tab"]').focus());
@@ -484,49 +491,94 @@ async function friends(p) {
   await p.press('ArrowLeft', 'ArrowLeft');
   const states = await p.see(() => [...document.querySelectorAll('.mate')].map((n) => n.className.match(/is-(\w+)/)[1]));
   check('whoever can be flown with comes first', states.join() === [...states].sort((a, b) => PLACES.indexOf(a) - PLACES.indexOf(b)).join() && states[0] === 'party', states);
+  check('who is online stands apart from who is not', (await titles()).join() === 'Online 8,Offline 4' && await p.text('.crew-now') === '8 of 12 online', [await titles(), await p.text('.crew-now')]);
+  const rows = await p.see(() => [...new Set([...document.querySelectorAll('.mate')].map((n) => `${n.querySelector('.mate-line').textContent.replace(/\d+[mhd] ago|\d+ \w{3}$/, 'a while')}: ${[...n.querySelectorAll('.deed')].map((b) => b.innerText.trim())}`))].sort());
+  check('each says where they are, and has the button for what can be done', rows.join() === ['Custom lobby \u00b7 2/8: Join', 'Custom lobby \u00b7 8/8: Invite', 'In race \u00b7 5/8: Invite', 'In race \u00b7 Ranked: Invite', 'Offline \u00b7 a while: ', 'Online: Invite', 'Ranked 3v3 \u00b7 1/3: Join', 'Ranked 3v3 \u00b7 2/3 \u00b7 Closed: Invite'].join(), rows);
+  check('and the line above says what an invitation does', /custom lobby opens for you both/.test(await p.text('.crew-here')), await p.text('.crew-here'));
   const top = (await names())[0];
   await p.click('.mate-who');
-  check('a row unfolds and says more', /Friend code/.test(await p.text('.mate-more')) && /Friends since/.test(await p.text('.mate-more')) && await p.shown('.crew-flag'), await p.text('.mate-more'));
+  check('a row unfolds and says more', /Friend code/.test(await p.text('.mate-more')) && /Friends since/.test(await p.text('.mate-more')) && await p.comes('.card-flag .flag') && await p.see(() => document.querySelector('.mate-who').getAttribute('aria-expanded')) === 'true', await p.text('.mate-more'));
+  await paste();
+  await p.click('[data-act="friend-tag"]');
+  await wait(50);
+  check('one press copies the code of a friend, and says so', (await copied()).join() === await p.text('.card-tag') && await p.text('[data-act="friend-tag"]') === 'Copied', [await copied(), await p.text('.card-do')]);
   await p.click('[data-act="friend-remove"]');
-  check('taking somebody off the list asks first', await p.text('[data-act="friend-remove"]') === 'Press again' && (await names())[0] === top && (await p.focus()).act === 'friend-remove', await p.focus());
+  check('taking somebody off the list asks first', await p.text('[data-act="friend-remove"]') === 'Confirm?' && (await names())[0] === top && (await p.focus()).act === 'friend-remove', await p.focus());
   await p.press('Enter');
   await wait(200);
-  check('the second press does it', !(await names()).includes(top) && await p.text('.crew .ladder-head small') === '11 of 30' && (await p.focus()).shown, await p.text('.crew .ladder-head small'));
+  check('the second press does it', !(await names()).includes(top) && await p.text('.crew-now') === '7 of 11 online' && (await p.focus()).shown, await p.text('.crew-now'));
+
+  await p.see(() => document.querySelector('[name="filter"]').focus());
+  await p.type('LY');
+  const some = await names();
+  check('letters leave only the friends who have them in their name', some.length > 0 && some.length < 11 && some.every((name) => /ly/i.test(name)), some);
+  await p.type('zz');
+  check('and it says when there is none', (await names()).length === 0 && await p.text('.find-text') === 'No friend called \u201cLYzz\u201d.', await p.text('.crew-list'));
+  await p.press('Escape');
+  check('Esc empties the field first', (await names()).length === 11 && await p.sheet() === 'Friends', await names());
 
   await p.click('.crew [data-tab="add"][role="tab"]');
-  check('Add has the own code and leads to the field', await p.text('.my-tag b') === 'K7M9PQ' && (await p.focus()).act === 'mate', await p.focus());
-  await paste();
+  check('Add friend has the own code and leads to the field', await tag() === 'K7M9PQ' && (await p.focus()).act === 'mate', [await tag(), await p.focus()]);
   await p.click('[data-act="friend-copy"]');
   await wait(50);
-  check('one press copies it, and says so', (await copied()).join() === 'K7M9PQ' && await p.text('[data-act="friend-copy"]') === 'Copied', [await copied(), await p.text('[data-act="friend-copy"]')]);
+  check('one press copies it, and says so', (await copied()).at(-1) === 'K7M9PQ' && await p.text('[data-act="friend-copy"]') === 'Copied', [await copied(), await p.text('[data-act="friend-copy"]')]);
   await p.see(() => document.querySelector('[name="mate"]').focus());
   await p.type('f1 qe y n');
   await p.press('Space');
   check('letters go into the field and nowhere else', await p.sheet() === 'Friends' && await p.see(() => document.querySelector('[name="mate"]').value) === 'f1 qe y n ' && (await sent()).length === 0, await p.see(() => document.querySelector('[name="mate"]').value));
-  await p.until(() => /Nobody here/.test(document.querySelector('.found-text')?.textContent ?? ''));
-  check('nobody of that name is told apart from still looking', await p.text('.found-text') === 'Nobody here is called \u201cf1 qe y n\u201d.', await p.text('.crew-list'));
+  await p.until(() => /No player/.test(document.querySelector('.found-text')?.textContent ?? ''));
+  check('nobody of that name is told apart from still looking', await p.text('.found-text') === 'No player found for \u201cf1 qe y n\u201d. Check the spelling, or ask for their friend code.', await p.text('.crew-list'));
   await p.see(() => document.querySelector('[name="mate"]').select());
   await p.type('ly');
   await p.until(() => document.querySelectorAll('.crew-list .mate').length);
-  const found = await p.see(() => [...document.querySelectorAll('.crew-list .deed')].map((n) => n.innerText.trim()));
-  check('two letters find pilots, each with what they are to us', found.length > 0 && found.every((t) => ['Add', 'Accept', 'Asked', 'Friends'].includes(t)), found);
+  const found = await deeds();
+  check('two letters find pilots, each with what they are to us', found.length > 0 && found.every((t) => ['Add friend', 'Accept', 'Pending', 'Friends'].includes(t)), found);
   await p.press('Enter');
   check('Enter goes to the first of them', (await p.focus()).act?.startsWith('friend-'), await p.focus());
-  const who = await p.see(() => { const n = [...document.querySelectorAll('.crew-list .deed')].find((b) => b.innerText.trim() === 'Add'); n?.focus(); return n?.closest('.mate').querySelector('.mate-name').textContent ?? null; });
+  const who = await p.see(() => { const n = [...document.querySelectorAll('.crew-list .deed')].find((b) => b.innerText.trim() === 'Add friend'); n?.focus(); return n?.closest('.mate').querySelector('.mate-name').textContent ?? null; });
   await p.press('Enter');
   await wait(200);
-  check('Add asks them, and says that it has', who === null || await p.see((name) => [...document.querySelectorAll('.crew-list .mate')].find((n) => n.querySelector('.mate-name').textContent === name)?.querySelector('.deed').innerText.trim(), who) === 'Asked', who);
+  check('Add friend asks them, and says that it has', who !== null && await p.see((name) => [...document.querySelectorAll('.crew-list .mate')].find((n) => n.querySelector('.mate-name').textContent === name)?.querySelector('.deed').innerText.trim(), who) === 'Pending' && await p.text('.crew-says') === `Friend request sent to ${who}`, [who, await p.text('.crew-says')]);
+
+  // The button beside the field sends a request to whoever has the code in it.
+  const { code, whose } = await p.see(() => { const known = Object.values(preview.crowd.lists).flat(), one = preview.crowd.strangers.find((s) => !known.some((k) => k.friendCode === s.friendCode)); return { code: one.friendCode, whose: one.name }; }), idle = () => p.see(() => document.querySelector('.add-send').classList.contains('is-idle'));
+  const fill = async (words) => { await p.see(() => { const n = document.querySelector('[name="mate"]'); n.focus(); n.select(); }); await (words ? p.type(words) : p.press('Backspace')); };
+  await fill('');
+  await p.click('.add-send');
+  check('with nothing in the field Send request says what goes there', /Type a friend code or a name first/.test(await p.text('.crew-says')) && await idle() && (await p.focus()).act === 'mate', await p.text('.crew-says'));
+  await fill(code.slice(0, 4));
+  await p.click('.add-send');
+  check('and with half a code how long one is', /A friend code has 6 characters/.test(await p.text('.crew-says')) && await idle(), await p.text('.crew-says'));
+  await fill('k7m-9pq');
+  check('the own code is known as such', await p.text('.add-send') === 'Your own code' && await p.see(() => document.querySelector('.add-send').getAttribute('aria-disabled')) === 'true', await p.text('.add-send'));
+  await fill(`${code.slice(0, 3).toLowerCase()} ${code.slice(3)}`);
+  check('a whole code lights the button up', await p.text('.add-send') === 'Send request' && !(await idle()), await p.text('.add-send'));
+  await p.click('.add-send');
+  await wait(150);
+  check('one press sends the request, and says to whom', await p.text('.crew-says') === `Friend request sent to ${whose}` && await p.text('.add-send') === 'Pending', [await p.text('.crew-says'), await p.text('.add-send'), whose]);
   await p.see(() => document.querySelector('[name="mate"]').focus());
   await p.press('Escape', 'Escape');
   check('Esc leaves the field first and the list then', await p.sheet() === null);
 
-  // Cards in the corner.
+  await p.open('screen=title&all&as=in&deaf&crew=list');
+  await wait(200);
+  check('without a line it says that it connects, and has everybody', await p.text('.crew-now') === 'Connecting\u2026' && (await names()).length === 8, await p.text('.crew-now'));
+  await p.open('screen=title&all&as=in&wait=never&crew=add');
+  await paste();
+  await p.click('[data-act="friend-copy"]');
+  await wait(50);
+  check('as long as the code is not here, nothing is copied', (await copied()).length === 0 && await p.text('[data-act="friend-copy"]') === 'Copy code', [await copied(), await p.text('.crew-list')]);
+}
+
+// Cards in the corner, and what the list says when something is missing.
+async function news(p) {
+  const tab = () => p.see(() => document.querySelector('.crew').dataset.tab), titles = () => p.texts('.crew-list h3'), sent = () => p.see(() => preview.crowd.sent.filter((m) => m.type !== 'ping')), races = (action) => p.reports(action, 'onRace');
   await p.open('screen=title&all&as=in');
   await wait(100);
   await p.see(() => preview.crowd.invite('party', 1));
   await wait(300);
-  const card = await p.text('.knock');
-  check('an invitation comes as a card and leaves the focus where it is', /invites you/.test(card) && /Ranked team 3v3, 1 of 3/.test(card) && await p.shown('.knock .crest') && (await p.focus()).act === 'courses', { card, ...await p.focus() });
+  const crest = await p.comes('.knock .crest'), card = await p.text('.knock');
+  check('an invitation comes as a card and leaves the focus where it is', /^Game invite (30|29|28)s /i.test(card) && /Ranked 3v3 party \u00b7 1\/3/.test(card) && /Y Join N Decline$/.test(card) && crest && await p.shown('.knock .ring-at.is-party') && (await p.focus()).act === 'courses', { card, ...await p.focus() });
   await p.press('KeyN');
   await wait(320);
   check('N declines it', !(await p.shown('.knock')) && (await sent()).at(-1)?.join === false && (await races('visit')).length === 0, await sent());
@@ -537,36 +589,32 @@ async function friends(p) {
   check('Y takes them there', (await sent()).at(-1)?.join === true && (await races('visit'))[0]?.kind === 'room' && (await races('visit'))[0]?.code === 'PUMA', await races('visit'));
   await p.see(() => preview.crowd.asks());
   await wait(100);
-  check('somebody who asks to be friends has a card as well', /would like to be friends/.test(await p.text('.knock')), await p.text('.knock'));
+  check('somebody who asks to be friends has a card as well', /^Friend request /i.test(await p.text('.knock')) && /wants to be your friend Y Accept N Ignore$/.test(await p.text('.knock')), await p.text('.knock'));
   await p.press('KeyY');
   await wait(400);
   check('Y accepts, and a line says so', /is your friend now/.test((await p.texts('.knock:not(.is-gone)')).join()), await p.texts('.knock'));
   await p.see(() => { preview.ui.showGame(preview.COURSES[0]); preview.crowd.invite('room', 2); });
   await wait(300);
-  check('in flight an invitation is one quiet line without buttons', await p.shown('.knock.is-passing') && !(await p.shown('.knock button')), await p.text('.knock'));
+  check('in flight an invitation is one quiet line without buttons, and says where it waits', /invited you Press F after the race$/.test(await p.text('.knock.is-passing')) && !(await p.shown('.knock button')), await p.text('.knock'));
   await p.press('KeyY');
   check('and no key answers it there', (await sent()).filter((m) => m.type === 'answer').length === 2, await sent());
   await p.see(() => preview.open.results());
   await wait(300);
   check('after the run it has its card', await p.shown('.knock.is-asking') && await p.shown('.knock [data-act="knock-yes"]'), await p.text('.knock'));
 
-  await p.open('screen=title&all&as=in&deaf&crew=list');
-  await wait(200);
-  check('without a line it says that it connects, and has everybody', await p.text('.crew .ladder-head small') === 'Connecting' && (await names()).length === 8, await p.text('.crew .ladder-head small'));
-  await p.open('screen=title&all&as=in&wait=never&crew=add');
-  await paste();
-  await p.click('[data-act="friend-copy"]');
-  await wait(50);
-  check('as long as the code is not here, nothing is copied', (await copied()).length === 0 && await p.text('[data-act="friend-copy"]') === 'Copy code', [await copied(), await p.text('.crew-list')]);
   await p.open('screen=title&all&as=in&crew=asks&refuse=full');
   await p.until(() => document.querySelector('[data-act="friend-accept"]'));
   await p.click('[data-act="friend-accept"]');
   await wait(200);
-  check('what the server refuses is said, and nothing changes', /30/.test(await p.text('.crew-says')) && (await p.texts('.crew-list h3')).includes('They ask you2'), await p.text('.crew-says'));
+  check('what the server refuses is said, and nothing changes', /30/.test(await p.text('.crew-says')) && (await titles()).includes('Friend requests 2'), await p.text('.crew-says'));
   await p.open('screen=title&all&as=in&friends=0&asks=0&asking=0');
   await p.press('KeyF');
-  await p.until(() => document.querySelector('.my-tag b')?.textContent.trim());
+  await p.until(() => document.querySelector('.my-tag i')?.textContent);
   check('without any friends it opens where they are found', await tab() === 'add' && (await p.focus()).act === 'mate', { tab: await tab(), ...await p.focus() });
+  await p.click('.crew [data-tab="list"][role="tab"]');
+  check('and the empty list leads to a lobby with a link, or to the first friend', await p.comes('.here-make') && /Your friends list is empty/.test(await p.text('.crew-list')) && await p.text('.crew-list .deed') === 'Add a friend', await p.text('.crew-in'));
+  await p.click('.crew-list .deed');
+  check('which is one press away', await tab() === 'add' && (await p.focus()).act === 'mate', { tab: await tab(), ...await p.focus() });
 }
 
 async function board(p) {
@@ -604,7 +652,7 @@ async function board(p) {
   const adds = await p.see(() => ({ act: document.activeElement.dataset.act, says: document.activeElement.ariaLabel }));
   await p.press('Enter');
   await wait(200);
-  check('Tab leads to the first pilot who can be asked, and Enter asks them', adds.act === 'friend-add' && /^Ask .+ to be friends$/.test(adds.says) && await p.see(() => document.querySelector('.board-list .bond').className) === 'bond is-outgoing', { adds, now: await p.see(() => document.querySelector('.board-list .bond').outerHTML.slice(0, 120)) });
+  check('Tab leads to the first pilot who can be asked, and Enter asks them', adds.act === 'friend-add' && /^Add .+ as a friend$/.test(adds.says) && await p.see(() => document.querySelector('.board-list .bond').className) === 'bond is-outgoing', { adds, now: await p.see(() => document.querySelector('.board-list .bond').outerHTML.slice(0, 120)) });
   await p.press('Escape');
   check('Esc comes back to the card', await p.sheet() === null && await p.view() === 'courses' && (await p.focus()).id === '2', await p.focus());
   await p.click('.to-board');
@@ -724,12 +772,12 @@ async function touch(p) {
     const { trail, tint, reach } = (await p.me()).look;
     check(`and those of the trail on ${where}`, trail === 'bubbles' && tint === 'rainbow' && reach === 'short', { trail, tint, reach });
     await p.tap('.tabs [data-tab="runs"]');
-    const last = await p.see(() => { const { id, name } = preview.courses.at(-1); return { id, name }; });
+    const { first, last } = await p.see(() => { const [first, last] = [0, -1].map((n) => { const { id, name } = preview.courses.at(n); return { id, name }; }); return { first, last }; });
     await p.tap(`.run[data-board="${last.id}"]`);
     await wait(400);
     check(`the last map can be reached and opened on ${where}`, await p.sheet() === 'Leaderboard' && await p.text('.board-map b') === last.name, await p.text('.board-map b'));
     await p.tap('[data-step="1"]');
-    check(`the arrows of the board take a finger on ${where}, and after the last map comes the first`, await p.text('.board-map b') === await p.see(() => preview.courses[0].name), await p.text('.board-map b'));
+    check(`the board wraps from the last map to the first on ${where}`, await p.text('.board-map b') === first.name, await p.text('.board-map b'));
     await p.tap('.board [data-act="close"]');
     await p.tap('.profile .back');
     check(`and the way back on ${where}`, await p.view() === 'title');
@@ -757,7 +805,7 @@ async function touch(p) {
     await wait(150);
     await p.tap('.crew [data-tab="list"][role="tab"]');
     await wait(100);
-    check(`somebody who has asked is a friend after one tap on ${where}`, await p.text('.crew .ladder-head small') === '9 of 30', await p.text('.crew .ladder-head small'));
+    check(`somebody who has asked is a friend after one tap on ${where}`, / of 9 online$/.test(await p.text('.crew-now') ?? await p.see(() => document.querySelector('.crew-now').textContent)), await p.see(() => document.querySelector('.crew-now').textContent));
     await p.tap('.crew [data-act="close"]');
     await p.see(() => preview.crowd.invite('room', 0));
     await wait(300);
@@ -855,7 +903,7 @@ async function game(p) {
   check('and says that it did not work', /did not work/.test(await other.text('.keep')), await other.text('.keep'));
 }
 
-const jobs = [], groups = args.length ? args : ['profile', 'shop', 'friends', 'board', 'results', 'touch', 'tidy'], known = { profile, shop, friends, board, results, touch, real: game };
+const jobs = [], groups = args.length ? args : ['profile', 'shop', 'friends', 'news', 'board', 'results', 'touch', 'tidy'], known = { profile, shop, friends, news, board, results, touch, real: game };
 for (const name of groups) {
   const [group, size, only] = name.split(':');
   if (group === 'tidy') jobs.push(...(size ? [size] : Object.keys(SIZES)).map((where) => [`tidy:${where}`, (p) => tidy(p, where, only)]));

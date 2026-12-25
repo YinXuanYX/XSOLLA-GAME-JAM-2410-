@@ -23,8 +23,20 @@ export function squadNext({ party, me, now = 0 }) {
   const racing = members.filter((m) => m.id !== me && m.racing), late = members.filter((m) => m.id !== me && !m.ready && !m.racing);
   const text = racing.length ? `${racing[0].name} is still racing` : away ? `${away.name} has lost the connection` : late.length > 1 ? `Waiting for ${plural(late.length, 'pilot')}` : late.length ? `Waiting for ${late[0].name}` : '';
   if (mine?.ready) return { act: 'stop', on: true, label: 'Ready', text };
-  if (members.length === 1) return { act: 'ready', on: false, label: 'Find match', text: party.mode === 'team' ? 'You can search alone, or bring up to two friends' : '' };
+  if (members.length === 1) return { act: 'ready', on: false, label: 'Find match', text: party.mode === 'team' ? 'Invite up to two friends, or search alone' : '' };
   return { act: 'ready', on: false, label: party.leader === me ? 'Find match' : 'Ready up', text: text || 'Everybody is waiting for you' };
+}
+
+// Who can come into the party, and what says so: `call` stands on the buttons that invite, `door` and `line` beside the switch.
+// The leader can invite into a closed party as well, because an invitation opens it for whoever has one.
+export function partyDoor(party, me) {
+  const { open = true, leader = null, members = [] } = party ?? {}, leads = leader === me, full = members.length >= SQUAD, shut = !open && !leads;
+  return {
+    may: Boolean(party) && !full && !shut, full, shut,
+    call: full ? 'Party full' : shut ? 'Party closed' : 'Invite friends',
+    door: open ? 'Open party' : 'Closed party',
+    line: open ? 'Anyone with the code can join' : leads ? 'Only friends you invite can join' : 'Only the leader can invite',
+  };
 }
 
 // What stands on the gate. `act` is 'google' for the sign-in button, 'retry' or null.

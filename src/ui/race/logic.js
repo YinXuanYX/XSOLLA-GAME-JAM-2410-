@@ -87,7 +87,7 @@ export function lobbyNext(room, me) {
   const button = leads ? { act: 'start', label: 'Start race', on: false } : { act: 'ready', label: mine?.ready ? 'Ready' : 'Ready up', on: Boolean(mine?.ready) };
   const text = () => {
     if (room.endsAt !== null) return 'Race starts in';
-    if (leads && people.length < 2) return room.bots === 'off' ? 'Share the code, or start alone' : 'Share the code, or start against bots';
+    if (leads && people.length < 2) return room.bots === 'off' ? 'Invite friends, or start alone' : 'Invite friends, or start against bots';
     if (leads) return late.length > 1 ? `Waiting for ${late.length} players` : late.length ? `Waiting for ${late[0].name}` : 'Everyone is ready';
     if (!mine?.ready) return 'Vote, then ready up';
     return `${room.players.find((p) => p.id === room.host)?.name ?? 'The host'} starts the race`;
@@ -107,8 +107,9 @@ export class Lines {
   }
 }
 
-// Everyone in the order the list shows them, people before bots, and how many seats are left over.
+// Everyone in the order the list shows them, people before bots. `calls` says whether a friend could still come: a bot gives up
+// its seat for one. The button that asks them stands on the first free seat, so `free` are the open ones that are left beside it.
 export function seating({ players }) {
-  const people = players.filter((p) => !p.bot);
-  return { rows: [...people, ...players.filter((p) => p.bot)], people: people.length, free: Math.max(0, SEATS - players.length) };
+  const people = players.filter((p) => !p.bot), calls = people.length < SEATS;
+  return { rows: [...people, ...players.filter((p) => p.bot)], people: people.length, calls, free: Math.max(0, SEATS - players.length - calls) };
 }

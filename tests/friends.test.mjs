@@ -296,8 +296,8 @@ test('an invitation of ours is followed from the press to the answer', async () 
   assert.equal(state(), 'no');
   await d.pass(INVITE.refused + 1);
   assert.equal(state(), null);
-  friends.hear({ type: 'invite-no', to: 'Ben', why: 'soon', text: 'You have just asked them.', until: there() + 5000 });
-  assert.deepEqual([state(), d.news.at(-1)], ['sent', { kind: 'no', text: 'You have just asked them.' }]);
+  friends.hear({ type: 'invite-no', to: 'Ben', why: 'soon', text: 'You have just invited them.', until: there() + 5000 });
+  assert.deepEqual([state(), d.news.at(-1)], ['sent', { kind: 'no', text: 'You have just invited them.' }]);
   friends.calling('Ben');
   friends.hear({ type: 'invite-no', to: 'Ben', why: 'full', text: 'There is no free place.' });
   assert.equal(state(), null);

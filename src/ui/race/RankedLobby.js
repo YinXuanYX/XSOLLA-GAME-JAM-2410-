@@ -1,22 +1,24 @@
 import { CODE_LENGTH, EMOTES, cleanCode } from '../../net/protocol.js';
-import { PLACEMENTS, TOP, climb, levelAt, rankName } from '../../net/ranked.js';
+import { PLACEMENTS, SQUAD, TOP, climb, levelAt, rankName } from '../../net/ranked.js';
 import { calm, onChange } from '../Hud.js';
 import { crewIcon, googleButton, keycap, slidersIcon } from '../art.js';
 import { markBond } from '../bond.js';
+import { callHtml, copies, hookPlus, lock, onlineHtml, paintOnline, pips, plus } from '../crew-art.js';
 import { face } from '../face.js';
 import { escapeHtml, formatTime } from '../format.js';
 import { crest, rankTone } from '../ranked-art.js';
 import { Flag } from './Flag.js';
 import { mapPicture } from './art.js';
 import { ordinal, plural } from './logic.js';
-import { gatePitch, searchLine, squadNext, squadOrder, waitedText } from './ranked-logic.js';
+import { gatePitch, partyDoor, searchLine, squadNext, squadOrder, waitedText } from './ranked-logic.js';
 
 const MODES = [['solo', 'Solo'], ['team', 'Team 3v3']];
 const RACES = 5;          // of your own on the right wing
 
-const pin = '<svg class="slot-plus" viewBox="0 0 64 64" aria-hidden="true"><path class="plus-red" d="M8 32H56"/><path class="plus-blue" d="M32 8V56"/><circle class="plus-red" cx="8" cy="32" r="4"/><circle class="plus-red" cx="56" cy="32" r="4"/><circle class="plus-blue" cx="32" cy="8" r="4"/><circle class="plus-blue" cx="32" cy="56" r="4"/></svg>';
+// The outline of a banner that a friend could hang there. All of it is one button, or a locked door for whoever may not invite.
 const slotHtml = `<button class="flag-slot" data-act="friends" data-tab="list"><svg class="slot-line" viewBox="0 0 134 290" aria-hidden="true"><path d="M9 1H125L133 9V246L67 289 1 246V9z"/></svg>
-  ${pin}<b>Invite</b><small></small></button>`;
+  <span class="slot-open">${hookPlus()}<b class="deed is-call">${plus()}<span>Invite<i> friend</i></span></b>${onlineHtml}</span>
+  <span class="slot-shut">${lock()}<b>Party closed</b><small>Only the leader can invite</small></span></button>`;
 
 // The lobby of Ranked, and the gate in front of it for whoever has no account.
 // On the left how you stand, on the right your last races or your party, and between them the banners.
@@ -28,6 +30,8 @@ export class RankedLobby {
   #me = null;
   #recent = null;
   #worn = null;            // which crest is on the left wing
+  #online = 0;             // how many friends are
+  #slots = [];             // the places that nobody has taken, by where they hang
 
   constructor(emit) {
     this.#emit = emit;
@@ -55,9 +59,11 @@ export class RankedLobby {
       <div class="stand"></div>
       <section class="wing wing-races" aria-label="Your last races"><h3>Your last races</h3><ol class="races"></ol><button class="link" data-act="ranked-races"><span>All of them</span></button></section>
       <section class="wing wing-party" aria-label="Your party">
-        <button class="door-switch" role="switch" data-act="ranked-door"><b></b><i class="switch"><i></i></i><small></small></button>
-        <p class="party-code"><small>Party code</small><b></b></p><div class="party-ways"><button class="link" data-act="friends" data-tab="list"><span>Invite friends</span></button><button class="link" data-act="ranked-invite"><span></span></button></div></section>
-      <label class="field code party-join"><span class="field-label">Join a friend</span>
+        <h3>Your party</h3><p class="party-size"></p>
+        ${callHtml()}
+        <p class="party-code"><small>Party code</small><b></b></p><button class="deed is-link" data-act="ranked-invite">${copies('link')}<span></span></button>
+        <button class="door-switch" role="switch" data-act="ranked-door"><b></b><i class="switch"><i></i></i><small></small></button></section>
+      <label class="field code party-join"><span class="field-label">Have a party code?</span>
         <input type="text" name="party" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="Party code of a friend, four letters">
         <span class="code-boxes" aria-hidden="true">${'<i></i>'.repeat(CODE_LENGTH)}</span></label>
       <button class="link party-leave" data-act="ranked-leave"><span>Leave party</span></button>
@@ -81,6 +87,8 @@ export class RankedLobby {
       bar: onChange((permille) => { $('.seek-bar i').style.transform = `scaleX(${permille / 1000})`; }),
       face: html('.pilot .helm'), name: text('.pilot b'), level: text('.pilot small'), rank: text('.wing-rank'), elo: html('.wing-elo'), next: text('.wing-next'), record: html('.record'),
       code: text('.party-code b'), invite: text('.wing-party [data-act="ranked-invite"] span'),
+      size: onChange((count) => { $('.party-size').innerHTML = `${pips(count, SQUAD)}<span>${count}/${SQUAD}</span>`; }),
+      call: onChange((words) => { $('.call-friends > span').innerHTML = words === 'Invite friends' ? 'Invite<i> friends</i>' : words; }),
       races: html('.races'), gateLine: text('.gate-line'), gateAct: html('.gate-act'), gateFlag: html('.gate-flag'),
     };
     this.$code.addEventListener('input', () => { this.#type(this.$code.value); if (this.$code.value.length === CODE_LENGTH) this.join(); });
@@ -114,6 +122,19 @@ export class RankedLobby {
 
   // ---- the lobby ----
 
+  // What the button with the link says. For a moment after a press it is `done`.
+  link(text, done = false) {
+    this.set.invite(text);
+    this.$('[data-act="ranked-invite"]').classList.toggle('is-copied', done);
+  }
+
+  // How many friends could be asked right now.
+  crew(online) {
+    this.#online = online;
+    paintOnline(this.$('.call-friends .crew-online'), online);
+    for (const slot of this.#slots) if (slot) paintOnline(slot.querySelector('.crew-online'), online);
+  }
+
   // party: as the server sends it, or null until it has. me: my id. who: { name, color, look }, for as long as there is no party.
   // recent: my last races, or null while nobody knows. error: something that did not work, or null. courses: by id.
   // bond(id): what a member is to us, see ../bond.js.
@@ -139,7 +160,7 @@ export class RankedLobby {
     this.set.level(`Level ${levelAt(mine.xp).level}`);
     this.#stand(members, mode, lead, mine, bond);
     this.#standing(mine[mode]);
-    this.#door(party, leads);
+    this.#door(party, mine.id, leads);
     this.#races(mode, (party?.maps ?? []).map((id) => courses[id]));
     this.error = error;
     this.tick(this.now ?? 0);
@@ -201,17 +222,14 @@ export class RankedLobby {
   }
 
   #slot(i) {
-    this.slots ??= [];
-    if (!this.slots[i]) {
+    if (!this.#slots[i]) {
       const holder = document.createElement('div');
       holder.innerHTML = slotHtml;
-      this.slots[i] = holder.firstElementChild;
+      this.#slots[i] = holder.firstElementChild;
+      paintOnline(this.#slots[i].querySelector('.crew-online'), this.#online);
     }
-    const { open = true, leader = null } = this.#party ?? {}, may = open || leader === this.#me?.id;
-    this.slots[i].disabled = !may;
-    this.slots[i].querySelector('b').textContent = may ? 'Invite' : 'Closed';
-    this.slots[i].lastElementChild.textContent = may ? 'A friend' : 'Only the leader can invite';
-    return this.slots[i];
+    this.#slots[i].disabled = partyDoor(this.#party, this.#me?.id).shut;
+    return this.#slots[i];
   }
 
   // The banner of somebody who is no friend yet has a button for that.
@@ -257,12 +275,20 @@ export class RankedLobby {
     this.set.record([['Races', games], [win, wins], ['Podiums', podiums], ['In a row', run]].map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join(''));
   }
 
-  #door(party, leads) {
-    const open = Boolean(party?.open), door = this.$('.door-switch');
-    door.setAttribute('aria-checked', open);
+  // The party on the right wing. What cannot be done says why in its place, and a link to a locked door is not offered.
+  #door(party, me, leads) {
+    const { may, shut, call, door: name, line } = partyDoor(party, me), door = this.$('.door-switch'), button = this.$('.call-friends');
+    this.$('.wing-party').classList.toggle('is-shut', shut);
+    door.setAttribute('aria-checked', Boolean(party?.open));
     door.disabled = !leads || !party;
-    door.querySelector('b').textContent = open ? 'Open party' : 'Closed party';
-    door.querySelector('small').textContent = open ? 'Whoever has the code can join' : 'Nobody can join';
+    door.querySelector('b').textContent = name;
+    door.querySelector('small').textContent = line;
+    button.disabled = !may;
+    button.classList.toggle('is-call', may);
+    button.classList.toggle('is-said', !may);
+    this.$('[data-act="ranked-invite"]').hidden = !may;
+    this.set.call(call);
+    this.set.size(party?.members.length ?? 1);
     this.set.code(party?.code ?? '');
   }
 

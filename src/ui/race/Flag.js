@@ -5,7 +5,7 @@ import { escapeHtml } from '../format.js';
 import { crest, rankTone } from '../ranked-art.js';
 import { crown, tick } from './art.js';
 
-const STATES = { ready: `${tick()}Ready`, waiting: 'Not ready', racing: 'In a race', away: 'Away' };
+const STATES = { ready: `${tick()}Ready`, waiting: 'Not ready', racing: 'In race', away: 'Away' };
 
 // The metalwork on the edge of a banner, the more of it the rarer the banner is. The right half, in a box of 310 by 660 like
 // the flag itself, 20 to the em. `currentColor` is the metal in the light, and the shape in front of it the jewel.

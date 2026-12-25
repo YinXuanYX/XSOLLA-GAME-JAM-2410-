@@ -22,8 +22,8 @@ export const LIMITS = {
   behind: 32 * 1024, stuck: 1024 * 1024,    // unsent bytes at which motion is skipped, and at which we hang up
 };
 const ERRORS = {
-  'no-room': 'No room has that code.',
-  full: 'That room is full.',
+  'no-room': 'No lobby has that code.',
+  full: 'That lobby is full.',
   version: 'There is a new version. Reload the page.',
   busy: 'The race server is full. Try again in a minute.',
   often: 'Too many joins in a row. Wait a few seconds.',

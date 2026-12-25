@@ -5,7 +5,7 @@ Goal: up to eight people race the same map at the same time, in a browser, withi
 ## What a player does
 
 1. **Custom lobby** on the title screen, or key 3. Type a name, pick a colour.
-2. **Create** makes a private lobby with a four-letter code and a link. **Join** takes a code. **Quick join** goes to whoever is online. Opening a link goes straight into the lobby. [Friends](FRIENDS.md) need neither: **Invite friends** asks them, and one press brings them in.
+2. **Create** makes a private lobby with a four-letter code and a link. **Join** takes a code. **Quick join** goes to whoever is online. Opening a link goes straight into the lobby. [Friends](FRIENDS.md) need neither: **Invite friends**, or a click on a free seat, shows who is online, and one press each brings them in.
 3. In the lobby everyone votes for a map. The most votes win. A tie is drawn by lot, and everyone watches the draw. One line says what the lobby waits for, and one button (R) helps it along: **Start race** for the host of a private lobby, **Ready up** for everybody else.
 4. The map loads behind a title card, then 3, 2, 1, go.
 5. Race. After the first racer is home the others have 30 seconds.
@@ -288,7 +288,7 @@ ui.showPause({ race: true })             // Resume, Settings, Edit controls, Lea
 - `ui.showGame(course)` still shows the normal HUD. The race HUD sits on top of it. `data-race` on `.soar-ui` is set from `start` to `close`.
 - Map pictures are `maps/<id>.webp`, 640 by 360, in `public/maps`. A card without one still looks finished.
 - Touch gets one more control, `item`, shown only in a race. `onPress('item')`. The key is C. Emotes are keys 1 to 6. On touch the Restart button becomes the emote button in a race and opens a tray, which also has the chat, so `onPress('restart')` never fires there. While watching, only Pause and emotes are left.
-- `node dev/race.check.mjs` plays every screen in a browser. Name groups to run only those: `keys`, `chat`, `touch`, `hud`, `ranked`, `tidy`, or one size such as `tidy:portrait`, so that several can run at once. `dev/race.html` shows each screen on its own, with a fake chat: `&chat=0..8` lines, `&talk` to open it.
+- `node dev/race.check.mjs` plays every screen in a browser. Name groups to run only those: `keys`, `chat`, `invite`, `touch`, `hud`, `ranked`, `tidy`, or one size such as `tidy:portrait`, so that several can run at once. `dev/race.html` shows each screen on its own, with a fake chat: `&chat=0..8` lines, `&talk` to open it.
 
 ### `src/audio/AudioEngine.js` additions
 

@@ -19,7 +19,7 @@ export class Home {
       <div class="scrim race-home-scrim"></div>
       <section class="find" aria-label="Custom lobby">
         <h2>Custom lobby</h2>
-        <p class="find-line">Race up to eight people. Bots fill the empty seats.</p>
+        <div class="find-line"><p>Race up to eight people. Bots fill the empty seats.</p><p class="find-error" role="alert"></p></div>
         <div class="doors">
           <button class="door door-create" data-act="race-create"><b>Create</b><span>Get a code to share with friends.</span></button>
           <div class="door door-join"><b>Join with a code</b>
@@ -30,7 +30,6 @@ export class Home {
           </div>
           <button class="door door-quick" data-act="race-quick"><b>Quick join</b><span>No code? Race whoever is online.</span></button>
         </div>
-        <p class="find-error" role="alert"></p>
       </section>
       <section class="you" aria-label="You">
         <label class="field name"><span class="field-label">Your name</span>

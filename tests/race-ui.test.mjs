@@ -122,8 +122,8 @@ const next = (over, me) => { const { text, label, act } = lobbyNext(room(over), 
 
 test('the lobby has one button, and says what it waits for', () => {
   const bot = seat(240, 'Gust', { bot: true, ready: true });
-  assert.deepEqual(next({ players: [seat(1, 'Mika'), bot] }, 1), ['Share the code, or start against bots', 'Start race', 'start']);
-  assert.deepEqual(next({ players: [seat(1, 'Mika')], bots: 'off' }, 1), ['Share the code, or start alone', 'Start race', 'start']);
+  assert.deepEqual(next({ players: [seat(1, 'Mika'), bot] }, 1), ['Invite friends, or start against bots', 'Start race', 'start']);
+  assert.deepEqual(next({ players: [seat(1, 'Mika')], bots: 'off' }, 1), ['Invite friends, or start alone', 'Start race', 'start']);
   assert.deepEqual(next({ players: gang() }, 1), ['Waiting for 2 players', 'Start race', 'start']);
   assert.deepEqual(next({ players: gang(0, 1, 0) }, 1), ['Waiting for Pip', 'Start race', 'start']);
   assert.deepEqual(next({ players: gang(0, 1, 1) }, 1), ['Everyone is ready', 'Start race', 'start']);
@@ -139,9 +139,18 @@ test('nobody waits for someone who lost the connection', () => {
   assert.equal(lobbyNext(room({ players }), 1).text, 'Everyone is ready');
 });
 
-test('people sit above bots, and the rest of the seats are open', () => {
-  const { rows, people, free } = seating({ players: [seat(1, 'A'), seat(240, 'Bot', { bot: true }), seat(2, 'B')] });
-  assert.deepEqual([rows.map((p) => p.id), people, free], [[1, 2, 240], 2, 5]);
+test('people sit above bots, one free seat calls a friend, and the rest of them are open', () => {
+  const { rows, people, calls, free } = seating({ players: [seat(1, 'A'), seat(240, 'Bot', { bot: true }), seat(2, 'B')] });
+  assert.deepEqual([rows.map((p) => p.id), people, calls, free], [[1, 2, 240], 2, true, 4]);
+});
+
+test('a friend can be called as long as one of the seats is not taken by a person', () => {
+  const people = (n) => Array.from({ length: n }, (_, i) => seat(i + 1, `P${i}`)), bots = (n) => Array.from({ length: n }, (_, i) => seat(240 + i, `B${i}`, { bot: true }));
+  const calls = (...players) => { const { calls, free } = seating({ players }); return [calls, free]; };
+  assert.deepEqual(calls(...people(1)), [true, 6]);
+  assert.deepEqual(calls(...people(7)), [true, 0], 'the last free seat is the button');
+  assert.deepEqual(calls(...people(1), ...bots(7)), [true, 0], 'a bot gives up its seat');
+  assert.deepEqual(calls(...people(8)), [false, 0], 'eight people are all there can be');
 });
 
 test('the cup story names the one to beat and how long is left', () => {
