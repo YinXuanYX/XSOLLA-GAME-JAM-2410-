@@ -11,9 +11,10 @@ const [SX, , SZ] = SHOULDER;
 const below = (x, high, low) => 1 - smooth(x, low, high);   // 0 above `high`, 1 under `low`
 
 // A mage in a robe cut from the night sky, with gold to hold it together. In a race the sky takes the racer's colour.
-const base = { shell: 0x1c1148, suit: 0x262c5e, trim: 0x7a4cc4, boots: 0x2c1c5a, metal: 0xecb44c, visor: 0xd8f6ff, core: 0x35c6e8 };
+// Its base is lighter than the sky, because everything else that is shell gets as much brighter as it is than the base.
+const base = { shell: 0x4c33a6, suit: 0x262c5e, trim: 0x7a4cc4, boots: 0x2c1c5a, metal: 0xecb44c, visor: 0xd8f6ff, core: 0x35c6e8 };
 const P = {
-  sky: [PART.shell, base.shell, 0.7, 0, 0, 'cosmos'],
+  sky: [PART.shell, 0x1c1148, 0.7, 0, 0, 'cosmos'],
   pleat: [PART.shell, 0x3b2594, 0.85, 0, 0, 'cloth'],
   velvet: [PART.suit, base.suit, 0.85, 0, 0, 'cloth'],
   lining: [PART.trim, base.trim, 0.6, 0, 0, { of: 'cloth', twist: 0.6 }],
@@ -46,7 +47,7 @@ const moon = (r, shade, way = 1, n = 8) => [...Array.from({ length: n + 1 }, (_,
 // ---- the robe ----
 
 // The rings hang in each other like a compass on a ship: a yoke holds the outer one, and that one holds the inner one.
-const AT = [0, 1.135, 0.335];
+const AT = [0, 1.14, 0.36];
 const rig = { wing0L: ['spine', ...AT], wing1L: ['wing0L', ...AT], rotor0: ['wing0L', ...AT], rotor1: ['wing1L', ...AT] };
 // The tails are longer than those of a coat, so their joints lie further apart.
 const WAIST = 1.045, ROWS = [1.03, 0.76, 0.5], CHAINS = [0.5, 1.5];
@@ -96,7 +97,7 @@ function tail(b, { on, folds, hem, skin, top = WAIST, deep = 0.034, lining = P.l
     const spot = sewn(place, (i + CROWN / 2) / n, 0.15);
     b.add(spark(spot, rays(4, 0.027, 0.0075, 0.018)), P.thread, skin);
   }
-  b.add(flip(strip(place, [0, 1], [0, 1], [-0.004], folds * 3, nv - 2)), lining, skin);
+  b.add(flip(strip(place, [0, 1], [0, 1], [-0.004], folds * 5, nv - 2)), lining, skin);
   b.add(border(place, edge, foot, folds * 5, nv), P.thread, skin);
 }
 
@@ -123,10 +124,10 @@ function skirts(b) {
     b.add(strip(flap, [0, 1], [0, 1], [0], 4, 6), P.velvet, flapSkin);
     b.add(flip(strip(flap, [0, 1], [0, 1], [-0.004], 4, 5)), P.dim, flapSkin);
     b.add(border(flap, 0.014, 0.02, 6, 6), P.thread, flapSkin);
-    b.add(spark(sewn(flap, 0.5, 0.3), rays(8, 0.05, 0.009, 0.024).map(([x, y]) => [x * 0.62, y])), P.thread, flapSkin);
+    b.add(spark(sewn(flap, 0.5, 0.3), rays(8, 0.056, 0.014, 0.03).map(([x, y]) => [x * 0.62, y])), P.thread, flapSkin);
     // A stole down the middle of the back with the moon on it, from new to full and back.
-    const wide = (h) => 0.054 + 0.03 * (WAIST - h) / 0.7, low = (x) => 0.36 - 0.06 * (1 - Math.abs(2 * x - 1));
-    const on = (x, h, out) => { robe(0, h, 0.002 + 0.014 * below(h, 1.01, 0.94) + 0.02 * (WAIST - h), out); out.x = x; return out; }, place = drape((x, y, out) => { const h = low(x) + (WAIST - low(x)) * y; return on((1 - 2 * x) * wide(h), h, out); });
+    const high = 1.022, wide = (h) => 0.054 + 0.03 * (high - h) / 0.7, low = (x) => 0.36 - 0.06 * (1 - Math.abs(2 * x - 1));
+    const on = (x, h, out) => { robe(0, h, 0.018 + 0.024 * (high - h), out); out.x = x; return out; }, place = drape((x, y, out) => { const h = low(x) + (high - low(x)) * y; return on((1 - 2 * x) * wide(h), h, out); });
     b.add(strip(place, [0, 1], [0, 1], [0], 4, 10), P.velvet, stoleSkin);
     b.add(flip(strip(place, [0, 1], [0, 1], [-0.004], 4, 10)), P.lining, stoleSkin);
     b.add(border(place, 0.018, 0.026, 6, 10), P.thread, stoleSkin);
@@ -140,7 +141,7 @@ function skirts(b) {
 
 // ---- the body ----
 
-const GIRDLE = new Loft([[0.98, 0.182, 0.144, 0.15, 0, 0.002, 2.2], [1.03, 0.168, 0.13, 0.135, 0, 0.002, 2.2], [1.08, 0.152, 0.118, 0.121, 0, 0.002, 2.2]]);
+const GIRDLE = new Loft([[0.98, 0.186, 0.148, 0.156, 0, 0.002, 2.2], [1.03, 0.174, 0.135, 0.143, 0, 0.002, 2.2], [1.08, 0.158, 0.123, 0.128, 0, 0.002, 2.2]]);
 const YOKE = new Loft([
   [1.12, 0.15, 0.114, 0.112, 0, 0, 2.3],
   [1.2, 0.162, 0.128, 0.126, 0, 0, 2.35],
@@ -158,8 +159,9 @@ function body(b) {
 
   // A sash, and over it the girdle with a compass for a buckle.
   b.add(new Loft([[1.045, 0.16, 0.125, 0.127, 0, 0.001, 2.25], [1.09, 0.151, 0.118, 0.117, 0, 0, 2.2], [1.13, 0.153, 0.119, 0.117, 0, 0, 2.2], [1.14, 0.143, 0.108, 0.107, 0, 0, 2.2]], { relief: (a, k) => 0.0045 * Math.sin(k * 210 + Math.sin(a * 2 + 0.6) * 1.9) }).mesh(28, 11), P.lining, torsoSkin);
-  b.add(strap(GIRDLE, [[-PI, 1.034], [-PI / 2, 1.034], [0, 1.024], [PI / 2, 1.034], [PI, 1.034]], 0.052, 0.009, 36), P.leather, 'hips');
-  for (const y of [-0.024, 0.024]) b.add(bead(round(GIRDLE), [[-PI, 1.034 + y], [-PI / 2, 1.034 + y], [0, 1.024 + y], [PI / 2, 1.034 + y], [PI, 1.034 + y]], 0.006, { lift: 0.008, steps: 40, sides: 6 }), P.gold, 'hips');
+  const belt = (n, y = 0) => Array.from({ length: n }, (_, i) => { const a = (i / 20) * PI * 2 - PI; return [a, 1.034 - 0.01 * smooth(Math.cos(a), 0, 1) + y]; });
+  b.add(strap(GIRDLE, belt(21), 0.052, 0.009, 36), P.leather, 'hips');
+  for (const y of [-0.024, 0.024]) b.add(bead(round(GIRDLE), belt(20, y), 0.0055, { closed: true, lift: 0.007, steps: 40 }), P.gold, 'hips');
   const buckle = onto(GIRDLE, 0, 1.026);
   b.add(panel(buckle, ellipse(0.046, 0.046, 24), { height: 0.016, bevel: 0.004, inner: 1, step: 1 }), P.velvet, 'hips');
   b.add(trim(buckle, ellipse(0.05, 0.05, 24), { width: 0.009, height: 0.024, step: 1 }), P.gold, 'hips');
@@ -194,7 +196,7 @@ function mantle(b) {
   const nape = onto(YOKE, PI, 1.27), shield = rounded(mirrored([[0, 0.12], [0.036, 0.115], [0.054, 0.03], [0.044, -0.03], [0, -0.1]]), 0.01);
   b.add(panel(nape, shield, { height: 0.016, bevel: 0.005 }), P.scroll, 'chest');
   b.add(trim(nape, shield, { width: 0.0075, height: 0.022 }), P.gold, 'chest');
-  b.add(spark((x, y, lift, out) => nape(x, y + 0.012, lift + 0.0165, out), rays(8, 0.07, 0.012, 0.032).map(([x, y]) => [x * 0.62, y]), 0.01), P.thread, 'chest');
+  b.add(spark((x, y, lift, out) => nape(x, y + 0.012, lift + 0.0165, out), rays(8, 0.072, 0.016, 0.036).map(([x, y]) => [x * 0.62, y]), 0.01), P.thread, 'chest');
 }
 
 /** What a stargazer carries: phials of starlight on the left and an astrolabe on the right, before the thighs. */
@@ -222,8 +224,8 @@ const GAUNTLET = new Loft([
   [0.9, 0.034, 0.034, 0.034, SX, SZ], [0.95, 0.042, 0.043, 0.043, SX, SZ], [1.05, 0.05, 0.05, 0.052, SX, SZ], [1.12, 0.052, 0.051, 0.054, SX, SZ], [1.2, 0.05, 0.05, 0.052, SX, SZ],
 ]);
 const BELL = new Loft([
-  [1.0, 0.108, 0.094, 0.13, SX, SZ + 0.012],
-  [1.08, 0.092, 0.084, 0.106, SX, SZ + 0.006],
+  [1.0, 0.1, 0.092, 0.124, SX, SZ + 0.01],
+  [1.08, 0.088, 0.083, 0.102, SX, SZ + 0.005],
   [1.16, 0.076, 0.074, 0.082, SX, SZ],
   [1.26, 0.068, 0.07, 0.072, SX, SZ],
   [1.38, 0.068, 0.07, 0.071, SX, SZ],
@@ -330,8 +332,8 @@ function hood(b) {
   b.add(flip(strip(cloth, [0, 1], [0, 0.76], [-0.008], 24, 8)), P.void, skin);
   b.both(() => { b.add(strap(HOOD, Array.from({ length: 11 }, (_, i) => { const k = 1.548 + (i / 10) * 0.246; return [-Math.max(0, gap(k)) - 0.03, k]; }), 0.018, 0.008, 22), P.gold, 'head'); });
   // A band from the brow over the crown to the nape, and a cap on the peak.
-  for (const [a, ks] of [[0, [1.795, 1.81, 1.83, 1.85, 1.868]], [PI, [1.55, 1.6, 1.66, 1.72, 1.77, 1.81, 1.845, 1.866]]]) b.add(strap(HOOD, ks.map((k) => [a, k]), 0.022, 0.006, 26), P.gold, seam);
-  b.add(stand(lathe([[0.034, -0.004], [0.036, 0], [0.03, 0.01], [0.02, 0.028], [0.0004, 0.064]], 12), [0, 1.868, 0.112], [0, 0.42, 1]), P.gold, 'head');
+  for (const [a, ks] of [[0, [1.795, 1.81, 1.83, 1.85, 1.868]], [PI, [1.55, 1.6, 1.66, 1.72, 1.77, 1.81, 1.845, 1.866, 1.88]]]) b.add(strap(HOOD, ks.map((k) => [a, k]), 0.022, 0.006, 26), P.gold, seam);
+  b.add(stand(lathe([[0.0004, -0.006], [0.029, -0.006], [0.032, 0], [0.027, 0.01], [0.018, 0.028], [0.0004, 0.064]], 12), [0, 1.866, 0.114], [0, 0.42, 1]), P.gold, 'head');
   // Nobody is in there. Two stars look out, and a few more hang where a face would be.
   b.add(new Loft([[1.52, 0.08, 0.05, 0.09], [1.6, 0.105, 0.05, 0.12], [1.7, 0.108, 0.06, 0.12], [1.78, 0.08, 0.06, 0.09], [1.8, 0.01, 0.01, 0.01]]).mesh(16, 8), P.void, 'head');
   b.both(() => { b.add(face(prism(rays(4, 0.0125, 0.0055, 0.034).map(([x, y]) => [x, y + Math.max(0, x) * 0.1]), 0.006, { bevel: 0.002 }), [-0.038, 1.676, -0.08], [-0.12, 0, -1]), P.eye, 'head'); });
@@ -361,7 +363,7 @@ function rings(b) {
     planet(b, 0.4, INNER, 0.021, P.orb, 'rotor1');
     for (const y of [1, -1]) b.add(tube([[0, AT[1] + y * (INNER - 0.002), AT[2]], [0, AT[1] + y * (OUTER + 0.002), AT[2]]], 0.006, { sides: 6, steps: 2 }), P.gold, 'wing0L');
     b.both(() => {
-      b.add(tube([[-0.02, 1.145, 0.13], [-0.08, 1.12, 0.165], [-0.165, 1.085, 0.215], [-0.225, 1.09, 0.28], [-OUTER - 0.012, AT[1], AT[2]]], (t) => [0.0105 - 0.003 * t, 0.0105 - 0.003 * t], { sides: 6, steps: 12 }), P.gold, 'spine');
+      b.add(tube([[-0.02, 1.145, 0.13], [-0.08, 1.12, 0.165], [-0.16, 1.085, 0.225], [-0.222, 1.09, 0.3], [-OUTER - 0.012, AT[1], AT[2]]], (t) => [0.0105 - 0.003 * t, 0.0105 - 0.003 * t], { sides: 6, steps: 12 }), P.gold, 'spine');
       b.add(stand(lathe([[0, -0.016], [0.013, -0.013], [0.016, 0], [0.013, 0.013], [0, 0.016]], 10), [-OUTER - 0.012, AT[1], AT[2]], [1, 0, 0]), P.gold, 'spine');
     });
     b.add(stand(prism(ellipse(0.034, 0.034, 20), 0.018, { bevel: 0.004 }), [0, 1.145, 0.132], [0, 1, 0]), P.gold, 'spine');
@@ -371,15 +373,15 @@ function rings(b) {
 export default {
   base,
   skins: {
-    astral: { wash: 0.85, fx: [0xa24dff, 0x35e6dc] },
-    'astral-aurora': { shell: [0x06343c], suit: [0x17414c], trim: [0x93d6bd], boots: [0x1b4d56], metal: [0xccd8e2, 0.85], visor: [0xd2ffe8], core: [0x74ffc0], wash: 0.85, fx: [0x16dc82, 0x9ce8ff] },
-    'astral-solar': { shell: [0x2e0508], suit: [0x33141a], trim: [0xd4651c], boots: [0x431016], metal: [0xf8d284, 0.9], visor: [0xfff0c4], core: [0xffae42], wash: 0.85, fx: [0xe01c30, 0xffa02e] },
+    astral: { wash: 1, fx: [0xa24dff, 0x35e6dc] },
+    'astral-aurora': { shell: [0x176b79], suit: [0x17414c], trim: [0x93d6bd], boots: [0x1b4d56], metal: [0xccd8e2, 0.85], visor: [0xd2ffe8], core: [0x74ffc0], wash: 1, fx: [0x16dc82, 0x9ce8ff] },
+    'astral-solar': { shell: [0x711820], suit: [0x33141a], trim: [0xd4651c], boots: [0x431016], metal: [0xf8d284, 0.9], visor: [0xfff0c4], core: [0xffae42], wash: 1, fx: [0xe01c30, 0xffa02e] },
   },
   fit: { size: 1.27, shift: [0, 0.01, 0.006] },
   rig,
   moves: {
     // In a fall the robe flies up toward them, so they lean away from it.
-    wings: { fold: [[0.12, 0, 0], [0.1, 0.55, 0], [0, 0, 0]], sweep: [[0.2, 0, 0], [0, 0.55, 0], [0, 0, 0]], open: [[-0.3, 0, 0], [0.1, 0.9, 0], [0, 0, 0]], beat: [0, 0, 0] },
+    wings: { fold: [[0.12, 0, 0], [0.1, 0.55, 0], [0, 0, 0]], sweep: [[0.06, 0, 0], [0, 0.55, 0], [0, 0, 0]], open: [[-0.3, 0, 0], [0.1, 0.9, 0], [0, 0, 0]], beat: [0, 0, 0] },
     rotors: [{ axis: 'z', idle: 0.25, fast: 1.6 }, { axis: 'z', idle: -0.4, fast: -2.6 }],
     tails: { lift: 0.16, gain: 0.58 },
   },
@@ -399,6 +401,7 @@ export default {
     const mid = [0, 1.7, 0.05], way = new THREE.Vector3(0, -0.3, 1).normalize(), up = new THREE.Vector3(0, 1, 0.3).normalize();
     const arc = (r, from = -1.95, to = 1.95, n = 26) => [...Array.from({ length: n + 1 }, (_, i) => { const a = from + ((to - from) * i) / n; return [Math.sin(-a) * (r + 0.009), Math.cos(a) * (r + 0.009)]; }), ...Array.from({ length: n + 1 }, (_, i) => { const a = to - ((to - from) * i) / n; return [Math.sin(-a) * (r - 0.009), Math.cos(a) * (r - 0.009)]; })];
     b.add(face(prism(arc(0.182), 0.012, { bevel: 0.003 }), mid, way.toArray()), P.thread, 'head');
+    b.both(() => { b.add(tube([[-0.122, 1.7, 0.05], [-0.178, 1.7, 0.05]], 0.0055, { sides: 6, steps: 2 }), P.gold, 'head'); });
     for (let i = -6; i <= 6; i++) {
       // Each ray is ground to an edge along its middle, before and behind.
       const a = i * 0.3, long = i % 2 ? 0.06 : 0.145 - Math.abs(i) * 0.007, wide = i % 2 ? 0.013 : 0.017, edge = [[0, long * 0.8], [-wide, -long * 0.2], [wide, -long * 0.2]], at = [mid[0] + Math.sin(a) * (0.186 + long * 0.2), mid[1] + Math.cos(a) * (0.186 + long * 0.2) * up.y, mid[2] + Math.cos(a) * (0.186 + long * 0.2) * up.z];

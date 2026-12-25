@@ -34,7 +34,7 @@ const dyed = (side, fab = 'cord') => [SIDE[side], CLOTH[side], 0.7, 0, 0, fab];
 // Fur is russet at the skin, warm white above it and pale at the ends. t runs from the skin to the ends, shade darkens it.
 const RUSSET = new THREE.Color(base.suit), CREAM = new THREE.Color(base.trim), PALE = new THREE.Color(base.boots), _c = new THREE.Color(), _v = vec();
 const furry = (t, shade = 1) => (t < 0.58 ? _c.copy(RUSSET).lerp(CREAM, smooth(t, 0.2, 0.62)) : _c.copy(CREAM).lerp(PALE, smooth(t, 0.66, 0.9))).multiplyScalar(shade);
-const furred = (t, root) => (t < 0.35 ? root : t < 0.78 ? PART.trim : PART.boots);
+const furred = (t, root) => (t < 0.35 ? root : t < 0.45 ? PART.suit : t < 0.78 ? PART.trim : PART.boots);
 const fur = (at, shade = () => 1, root = PART.suit) => [(v) => furred(at(v), root), (v) => furry(at(v), shade(v)), 0.8, 0, 0, 'fur'];
 
 /** A lock of fur through four points, flat toward `out` and thickest before its middle. */
@@ -81,7 +81,7 @@ function tail(b, { curve, fat, chains }, seed, burning) {
       b.add(lockOf(pts, pts[1].clone().sub(off(from + reach * 0.33, 0, 0)), wide * (0.9 + 0.25 * roll()), { steps }), fur(at, (v) => lerp(0.72, 1.06, smooth((at(v) - from) / reach, 0, 0.75)), PART.shell), skin);
     }
   }
-  if (!burning) return;
+  if (!burning) return b.add(lockOf([0.84, 0.93, 1.0, 1.07].map((t) => off(t, 0, 0)), normals[N], fat * 0.36, { steps: 4, thick: 0.9 }), fur(at, () => 1, PART.shell), skin);
   // Foxfire: a drop of flame that is hottest where it sits on the fur, with two tongues at its sides.
   const from = off(0.95, 0, 0), up = tangents[N], length = 0.16, far = (v) => clamp(_v.copy(v).sub(from).dot(up) / length, 0, 1), hot = new THREE.Color(0xd6f8ff), blue = new THREE.Color(P.fire[1]);
   const curve1 = (list) => list.map(([s, x]) => from.clone().addScaledVector(up, s * length).addScaledVector(normals[N], x).toArray());
@@ -212,8 +212,8 @@ const TOE = new Loft([
 ], { axis: 'z' });
 
 function leg(b, side) {
-  const [, red, ...silk] = P.silk, bright = new THREE.Color(red);
-  b.add(TROUSER.mesh(28, 13), [PART.shell, (v) => _c.copy(bright).multiplyScalar(lerp(1, lerp(0.42, 1.1, pleat(Math.atan2(v.x - HIP[0] + 0.012, 0.002 - v.z))), smooth(v.y, 0.43, 0.54) * (1 - smooth(v.y, 0.85, 0.95)))), ...silk], legSkin);
+  const fold = (v) => lerp(1, lerp(0.4, 1.1, pleat(Math.atan2(v.x - HIP[0] + 0.012, 0.002 - v.z))), smooth(v.y, 0.43, 0.54) * (1 - smooth(v.y, 0.85, 0.95))), silk = new THREE.Color(P.silk[1]);
+  b.add(TROUSER.mesh(28, 13), [PART.shell, (v) => _c.copy(silk).multiplyScalar(fold(v)), ...P.silk.slice(2)], legSkin);
   scrolls(b, onto(TROUSER, -PI / 2 - 0.5, 0.505), [[-0.05, 0, 0.032, 1], [0.03, -0.01, 0.025, -1], [-0.008, 0.046, 0.021, 1], [-0.094, -0.012, 0.018, 1]], legSkin, 0.003);
   b.add(WRAPS.mesh(12, 22), P.ink, bootSkin);
   b.add(moulding(round(SHAFT), [-PI, PI], [[0.085, 0.002], [0.084, 0.011], [0.112, 0.01], [0.113, 0.002]], 14, true), P.brocade, bootSkin);
@@ -316,23 +316,27 @@ const mask = (x, y, lift, out) => {
 };
 
 function head(b) {
-  b.add(HELMET.mesh(18, 9, { offset: 0.002 }), fur(() => 0.24), 'head');
   const blush = new THREE.Color(P.paint[1]), night = new THREE.Color(P.void[1]), rim = rounded(mirrored([[0, 0.1], [0.046, 0.108, 0.02], [0.106, 0.09, 0.02], [0.133, 0.038], [0.118, -0.018], [0.074, -0.066], [0.03, -0.103, 0.02], [0, -0.11, 0.02]]), 0.035, 3);
-  b.add(panel(mask, rim, { height: 0.006, bevel: 0.003, sink: 0.012, inner: 10, step: 0.014, spine: [[0, -0.06], [0, 0.06]] }), [PART.boots, (v) => { const x = Math.abs(v.x), y = v.y - 1.65, line = 0.02 + (x - 0.03) * 0.62; return _c.set(P.glaze[1]).lerp(blush, 0.7 * smooth(x, 0.016, 0.04) * (1 - smooth(Math.abs(y - line), 0.006, 0.026))).lerp(night, 0.85 * smooth(x, 0.018, 0.032) * (1 - smooth(x, 0.07, 0.09)) * (1 - smooth(Math.abs(y + 0.024 - x * 0.68), 0.003, 0.012))); }, ...P.glaze.slice(2)], 'head');
-  b.add(trim(mask, rim, { width: 0.006, height: 0.0105, sink: 0.012 }), P.gold, 'head');
+  // On Low the first of the points in one spot is all that stays, so the face goes on before the mask below it.
   const mark = (shape, paint, lift = 0.006, more) => b.add(panel(mask, shape, { height: lift, bevel: 0.001, sink: -0.004, inner: 1, step: 0.011, ...more }), paint, 'head');
   b.both(() => {
     // Narrow eyes in a dark almond, with a flame of red over each.
-    mark(blob([[-0.017, -0.012], [-0.03, 0.001], [-0.052, 0.019], [-0.09, 0.038], [-0.072, 0.012], [-0.044, -0.006]], 3), P.void, 0.0072);
     mark(blob([[-0.025, -0.0075], [-0.034, -0.0005], [-0.053, 0.0135], [-0.077, 0.0275], [-0.066, 0.0115], [-0.044, -0.0015]], 3), P.eye, 0.0086);
+    mark(blob([[-0.017, -0.012], [-0.03, 0.001], [-0.052, 0.019], [-0.09, 0.038], [-0.072, 0.012], [-0.044, -0.006]], 3), P.void, 0.0072);
     mark(blob([[-0.012, 0.004], [-0.022, 0.021], [-0.046, 0.04], [-0.076, 0.053], [-0.103, 0.074], [-0.094, 0.047], [-0.062, 0.029], [-0.032, 0.012]], 3), P.paint, 0.0072);
+  });
+  mark(blob([[0, 0.098], [0.0095, 0.077], [0.0065, 0.061], [0, 0.052], [-0.0065, 0.061], [-0.0095, 0.077]], 3), P.paint, 0.0072);
+  b.add(face(prism(rounded([[0.0105, 0.004], [-0.0105, 0.004], [0, -0.0095]], 0.004), 0.012, { bevel: 0.004 }), mask(0, -0.038, 0.004, vec()).toArray(), [0, 0.18, -1]), P.void, 'head');
+
+  b.add(panel(mask, rim, { height: 0.006, bevel: 0.003, sink: 0.012, inner: 10, step: 0.014, spine: [[0, -0.06], [0, 0.06]] }), [PART.boots, (v) => { const x = Math.abs(v.x), y = v.y - 1.65, line = 0.02 + (x - 0.03) * 0.62; return _c.set(P.glaze[1]).lerp(blush, 0.7 * smooth(x, 0.016, 0.04) * (1 - smooth(Math.abs(y - line), 0.006, 0.026))).lerp(night, 0.85 * smooth(x, 0.018, 0.032) * (1 - smooth(x, 0.07, 0.09)) * (1 - smooth(Math.abs(y + 0.024 - x * 0.68), 0.003, 0.012))); }, ...P.glaze.slice(2)], 'head');
+  b.add(trim(mask, rim, { width: 0.006, height: 0.0105, sink: 0.012 }), P.gold, 'head');
+  b.add(HELMET.mesh(18, 9, { offset: 0.002 }), fur(() => 0.24), 'head');
+  b.both(() => {
     // Whiskers, and a petal on each side of the one on the brow.
     for (const [x, y, l, turn] of [[-0.06, -0.022, 0.05, -0.1], [-0.055, -0.038, 0.044, 0.18], [-0.046, -0.053, 0.034, 0.46]]) mark([[0, 0.001], [0.35, 0.0052], [1, 0], [0.35, -0.004]].map(([s, h]) => [x - Math.cos(turn) * l * s, y - Math.sin(turn) * l * s + h]), P.paint, 0.0072);
     mark(blob([[-0.01, 0.06], [-0.017, 0.073], [-0.03, 0.088], [-0.0255, 0.069]], 3), P.paint, 0.0072);
     b.add(bead(mask, [[0, -0.056], [-0.01, -0.063], [-0.024, -0.062], [-0.04, -0.05]], 0.0022, { lift: 0.0055, sides: 4, steps: 8 }), P.void, 'head');
   });
-  mark(blob([[0, 0.098], [0.0095, 0.077], [0.0065, 0.061], [0, 0.052], [-0.0065, 0.061], [-0.0095, 0.077]], 3), P.paint, 0.0072);
-  b.add(face(prism(rounded([[0.0105, 0.004], [-0.0105, 0.004], [0, -0.0095]], 0.004), 0.012, { bevel: 0.004 }), mask(0, -0.038, 0.004, vec()).toArray(), [0, 0.18, -1]), P.void, 'head');
 
   // A mane, from the brow back over the crown, and down to the scarf.
   const roll = dice(11), skull = (x, up1, z, lift) => { const l = Math.hypot(x, up1, z), r = [0.108, 0.136, z < 0 ? 0.124 : 0.137]; return vec((x / l) * (r[0] + lift), 1.679 + (up1 / l) * (r[1] + lift), (z / l) * (r[2] + lift)); };
@@ -368,7 +372,7 @@ export default {
   skins: {
     kitsune: { wash: 0.85, fx: [0x19a8ff, 0xb6f2ff] },
     'kitsune-night': { shell: [0x3d1f80], suit: [0x241c4a], trim: [0x2a3352], boots: [0xc3cbd8], metal: [0xc3ccda], visor: [0xb06bff], core: [0xa45cff], wash: 0.8, fx: [0x7a2bff, 0xe0c4ff] },
-    'kitsune-sakura': { shell: [0xd6cfd4], suit: [0xd0506f], trim: [0xf6b9b4], boots: [0xe4d8cc], metal: [0xe0a68e], visor: [0xff7fb4], core: [0xff86b8], wash: 0.8, fx: [0xff4f9a, 0xffe0ee] },
+    'kitsune-sakura': { shell: [0xdac9d2], suit: [0xd0506f], trim: [0xf6b9b4], boots: [0xe4d8cc], metal: [0xe0a68e], visor: [0xff7fb4], core: [0xff86b8], wash: 0.8, fx: [0xff4f9a, 0xffe0ee] },
   },
   // The two chains of the coat tails lie in the second and the fourth tail.
   rig: Object.fromEntries([[1, 0], [3, 1]].flatMap(([k, c]) => [0.03, 0.34, 0.66].map((t, r) => [`tail${c}${r}L`, [r ? `tail${c}${r - 1}L` : 'hips', ...along(k, t)]]))),

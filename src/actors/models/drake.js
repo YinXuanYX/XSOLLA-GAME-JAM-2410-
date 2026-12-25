@@ -46,13 +46,14 @@ const blade = (b, at, way, bend, long, r, skin) => { const w = V(...way).normali
 // The pattern called `scales` draws one tile of a roof after the other. A real scale is cut to the outline of such a tile and
 // shows exactly one of them, so it gets its ridge, its worn rim and a tone of its own from the shader.
 const FORM = 2.4 - 1.35 * HIDE.twist, FINE = [0.05, 1, 1.3, 1.55, 1.72, 1.72], ROUGH = [0.05, 1, 1.42, 1.72, 1.72], ACROSS = [-1, -1, 0, 1, 1];
-const half = (d) => (d <= 1 ? 1 : Math.max(0, 1 - (d - 1) / 0.72) ** (1 / FORM));
+// Its point stays a hair wide. Without any width it would have no normal, and be black in the rough copies for Low.
+const half = (d) => (d <= 1 ? 1 : Math.max(0.0005, 1 - (d - 1) / 0.72) ** (1 / FORM));
 let count = 0;
 /** A scale that points down a drawing: `w` wide, `h` from one row to the next. tip: how far its point stands off. */
 function scale(place, w, h, { tip = 0.011, thick = 0.005, fine = true } = {}) {
   const downs = fine ? FINE : ROUGH, n = downs.length - 1, id = count++ % 89, part = flip(grid(4, n, (u, v, out) => {
     const i = Math.round(u * 4), j = Math.round(v * n), d = downs[j], under = i % 4 === 0 || j === n;
-    return place(ACROSS[i] * half(d) * w * 0.5, (0.86 - d) * h, 0.0015 + tip * (d / 1.72) ** 1.3 + (i === 2 ? w * 0.07 : 0) - (under ? thick : 0), out);
+    return place(ACROSS[i] * half(d) * w * 0.5, (0.86 - d) * h, 0.0015 + tip * (d / 1.72) ** 1.3 + (i === 2 ? w * 0.07 : 0) - (under ? thick * (j === n ? 1.2 : 1) : 0), out);
   }));
   for (let k = 0; k < part.uv.length; k += 2) { const d = downs[Math.round(part.uv[k + 1] * n)]; part.uv[k] = id + 0.5 + ACROSS[Math.round(part.uv[k] * 4)] * half(d) * 0.495; part.uv[k + 1] = -Math.max(1.002, d); }
   part.span = [0.03, 0.022];
@@ -184,15 +185,15 @@ const BODY = new Loft([
 ]);
 
 function body(b) {
-  b.add(BODY.mesh(26, 14, { capStart: true }), P.hide, torsoSkin);
   // Plates down the belly, each over the next. Between the upper ones the fire inside shines through.
   const on = round(BODY), wide = (y) => 0.4 + 0.24 * smooth(y, 1.12, 1.32) - 0.12 * smooth(y, 1.36, 1.43) + 0.1 * smooth(y, 1.08, 1.0) - 0.2 * smooth(y, 0.99, 0.94);
   const heat = (v) => Math.exp(-(((v.y - 1.33) / 0.075) ** 2)) * Math.exp(-((v.x / 0.06) ** 2));
-  b.add(strip(on, [-0.36, 0.36], [1.16, 1.43], [0.006], 10, 14), [PART.core, (v) => shaded(base.core, 0.05 + 0.95 * heat(v)), 0.6, 0, (v) => 3.4 * heat(v)], torsoSkin);
   for (let i = 0; i < 11; i++) {
-    const y = 1.428 - i * 0.041, w = wide(y), hot = i < 6 ? 0.007 : 0, place = (x, k, lift, out) => on(x * w, k - 0.014 * (1 - x * x), (lift + 0.005) * (1 - Math.abs(x) ** 6) - 0.003, out);
-    b.add(moulding(place, [-1, 1], [[y - 0.041 + hot, 0], [y - 0.041 + hot, 0.0135], [y - 0.036 + hot, 0.0175], [y - 0.018, 0.0145], [y, 0.006]], 12), P.belly, torsoSkin);
+    const y = 1.428 - i * 0.041, w = wide(y), hot = i < 6 ? 0.007 : 0, place = (x, k, lift, out) => on(x * w, k - 0.014 * (1 - x * x), lift * (1 - 0.9 * Math.abs(x) ** 6) + 0.0012, out);
+    b.add(flip(moulding(place, [-1, 1], [[y, 0.006], [y - 0.018, 0.0145], [y - 0.036 + hot, 0.0175], [y - 0.041 + hot, 0.0135], [y - 0.041 + hot, 0]], 12)), P.belly, torsoSkin);
   }
+  b.add(strip(on, [-0.27, 0.27], [1.235, 1.415], [0.006], 8, 10), [PART.core, (v) => shaded(base.core, 0.05 + 0.95 * heat(v)), 0.6, 0, (v) => 3.4 * heat(v)], torsoSkin);
+  b.add(BODY.mesh(26, 14, { capStart: true }), P.hide, torsoSkin);
   // Big scales on the back, with the spine down the middle.
   const back = onto(BODY, PI, 1.2);
   coat(b, back, [1.0 - 1.2, 1.42 - 1.2], (y) => { const w = y > 0.16 ? 0.13 : 0.18 - 0.05 * smooth(y, 0, -0.1); return [-w, w]; }, 0.068, 0.052, (r, k) => (Math.abs(k) < 0.6 ? P.deep : Math.abs(k) < 1.6 ? P.hide : P.pale), torsoSkin, { tip: 0.013, fine: false });
@@ -258,7 +259,7 @@ const GREAVE = new Loft([
 function leg(b) {
   b.add(THIGH.mesh(16, 6, { k1: 0.56 }), P.leather, legSkin);
   b.add(THIGH.mesh(11, 8, { a0: -0.7, a1: PI - 0.4, k0: 0.55 }), P.leather, legSkin);
-  b.add(GREAVE.mesh(18, 8), P.leather, bootSkin);
+  b.add(GREAVE.mesh(18, 8), P.deep, bootSkin);
   // Hide over the back of it, laced to the leather, and big scales down its outside.
   b.add(THIGH.mesh(14, 12, { a0: -PI - 0.5, a1: -0.62, k0: 0.53, k1: 0.98, offset: 0.005 }), P.hide, legSkin);
   for (const a of [-0.62, -PI - 0.5]) b.add(bead(round(THIGH), [0.985, 0.9, 0.8, 0.7, 0.6, 0.53].map((k) => [a, k]), 0.0065, { lift: 0.004, sides: 5, steps: 12 }), P.strap, legSkin);
@@ -328,7 +329,7 @@ function arm(b, side) {
   b.add(strap(SLEEVE, [[-PI, 1.2], [-PI / 2, 1.19], [0, 1.2], [PI / 2, 1.205], [PI, 1.2]], 0.024, 0.005, 20, 0.006), P.strap, armSkin);
   // The shoulder: rows of scales that hang over the arm, with three spikes on top.
   const pad = onto(PAULDRON, -PI / 2, 1.4);
-  b.add(PAULDRON.mesh(16, 5, { k0: 1.335, offset: -0.004 }), P.leather, 'padL');
+  b.add(PAULDRON.mesh(16, 5, { k0: 1.335, offset: -0.004 }), P.deep, 'padL');
   b.add(flip(PAULDRON.mesh(16, 3, { k0: 1.335, k1: 1.44, offset: -0.007 })), P.leather, 'padL');
   coat(b, pad, [1.325 - 1.4, 1.49 - 1.4], () => [-0.18, 0.18], 0.066, 0.046, (r) => (r === 3 ? dyed(side) : r % 2 ? P.deep : P.hide), 'padL', { tip: 0.022 });
   const cap = onto(PAULDRON, -1.72, 1.462), top = rounded([[0.075, -0.02], [0.082, 0.022], [0.03, 0.04], [-0.03, 0.04], [-0.082, 0.022], [-0.075, -0.02], [-0.034, -0.036], [0, -0.052], [0.034, -0.036]], 0.01);
@@ -384,6 +385,8 @@ const JAW = new Loft([
 ]);
 
 function helmet(b) {
+  // Burning eyes in the dark of its mouth.
+  b.both(() => b.add(panel(onto(HELMET, -0.36, 1.632), [[0.035, -0.013], [0.007, 0.006], [-0.026, 0.015], [-0.036, 0.009], [-0.014, -0.007], [0.013, -0.0155]], { height: 0.005, bevel: 0.002, inner: 1, step: 0.006 }), P.eye, 'head'));
   b.add(HELMET.mesh(24, 7, { k1: 1.7 }), P.dark, 'head');
   b.add(turned(SKULL.mesh(28, 18, { k1: 0.13 })), P.hide, 'head');
   const over = (x, y, lift, out) => SKULL.point(-x / 0.1, -y, lift, out);
@@ -393,14 +396,11 @@ function helmet(b) {
   spike(b, [[0, 1.735, -0.232], [0, 1.774, -0.23], [0, 1.812, -0.2]], 0.021, 'head', { sides: 7, steps: 7 });
   // Scales over the back of the head. Those on the neck give way to the back when the head tips over in a dive.
   const nape = (v) => { const w = smooth(v.y, 1.665, 1.56) * smooth(v.z, 0, 0.12) * 0.5; return ['head', 1 - w, 'neck', w * 0.6, 'chest', w * 0.4]; };
-  for (const [lift, turn] of [[-0.004, (p) => p], [-0.008, flip]]) b.add(turn(strip(round(CROWN), [1.5, PI * 2 - 1.5], [1.55, 1.7], [lift], 18, 3)), P.leather, nape);
+  for (const [lift, turn] of [[-0.004, (p) => p], [-0.008, flip]]) b.add(turn(strip(round(CROWN), [1.5, PI * 2 - 1.5], [1.55, 1.7], [lift], 18, 3)), P.deep, nape);
   coat(b, onto(CROWN, PI, 1.69), [1.58 - 1.69, 1.795 - 1.69], (y) => { const w = 0.2 - 0.12 * smooth(y, 0.03, 0.1); return [-w, w]; }, 0.058, 0.043, (r, k) => (Math.abs(k) < 0.6 ? P.deep : Math.abs(k) > 2.4 ? P.pale : P.hide), nape, { tip: 0.014 });
   for (const [a, z, y, long] of [[0, 0.02, 0, 0.05], [0, 0.07, 0, 0.066], [PI, 0, 1.772, 0.074], [PI, 0, 1.718, 0.07], [PI, 0, 1.66, 0.056]]) { const [loft, k] = y ? [CROWN, y] : [SKULL, z], p = loft.point(a, k, 0.006, V()), n = loft.normal(a, k, V()); blade(b, p, [0, n.y, n.z + (y ? 0 : 0.7)], [0, y ? -0.3 : 0.1, y ? 0.1 : 0.3], long, 0.027, nape); }
 
   b.both((side) => {
-    // Burning eyes in the dark of its mouth.
-    const eye = onto(HELMET, -0.36, 1.633), slit = [[0.032, -0.011], [0.006, 0.005], [-0.024, 0.0125], [-0.032, 0.007], [-0.012, -0.006], [0.012, -0.0125]];
-    b.add(panel(eye, slit, { height: 0.005, bevel: 0.002, inner: 1, step: 0.006 }), P.eye, 'head');
     // The lip, and the teeth of the upper jaw.
     const lip = (z, lift = 0) => SKULL.point(-PI / 2 - 0.12, z, lift, V());
     b.add(tube([-0.274, -0.245, -0.2, -0.16, -0.115, -0.07, -0.03, 0.01].map((z) => lip(z).toArray()), (t) => [0.0065, 0.0085], { sides: 6, steps: 18 }), P.bronze, 'head');
@@ -430,6 +430,8 @@ function helmet(b) {
   });
 }
 
+// The order matters on Low: of all points within four centimetres only the first one is left. So what has to be seen there
+// comes first, like the eyes and the belly, and smooth hide comes before the rows of scales on it.
 export default {
   base,
   skins: {
