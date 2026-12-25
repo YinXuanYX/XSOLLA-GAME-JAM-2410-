@@ -51,7 +51,7 @@
 /* ---- key rebinding rows in Settings -> Controls ---- */
 
 .soar-ui .sheet-rows .row-bind {
-  grid-template-columns: 1fr 7.2rem 7.2rem;
+  grid-template-columns: 1fr minmax(5rem, 7.2rem) minmax(5rem, 7.2rem);
   gap: .55rem;
   cursor: default;
 }
@@ -95,7 +95,12 @@
   font: 600 1rem/1.3 "Barlow Condensed", sans-serif;
 }
 .soar-ui .binds-note:empty { min-height: 0; margin: 0; }
-.soar-ui .row-reset-binds { margin-top: .35rem; border-top: 1px solid rgb(255 255 255 / .16); }
+.soar-ui .sheet-rows .row-reset-binds {
+  grid-template-columns: 1fr auto;
+  padding-right: .3rem;
+  margin-top: .35rem;
+  border-top: 1px solid rgb(255 255 255 / .16);
+}
 .soar-ui .row-reset-binds i { width: .65rem; height: .65rem; border: solid #fff; border-width: .14rem .14rem 0 0; transform: rotate(45deg); opacity: .75; }
 
 /* ---- non-standard controller notice ---- */
