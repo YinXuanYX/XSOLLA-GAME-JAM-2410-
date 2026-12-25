@@ -49,9 +49,9 @@ export function shine(lights, time, eye) {
   }
 }
 export const far = (level) => farRocks(level.course.distant);
-// The whole place as phones draw it. `cones` are the vents.
-export const plainly = (level, falls, cones) => made('caldera lite', () => {
-  const m = new THREE.Matrix4(), vents = level.pads.filter((p) => p.kind === 'vent').map((p, i) => ({ kind: 'cinderRock', geometry: cones.geometry, matrix: cones.getMatrixAt(i, m) ?? m.clone(), s: p.s }));
+// The whole place as phones draw it. `conesOf` gives the vents.
+export const plainly = (level, falls, conesOf) => made('caldera lite', () => {
+  const m = new THREE.Matrix4(), cones = conesOf(), vents = level.pads.filter((p) => p.kind === 'vent').map((p, i) => ({ kind: 'cinderRock', geometry: cones.geometry, matrix: cones.getMatrixAt(i, m) ?? m.clone(), s: p.s }));
   const pieces = level.placements.flatMap(({ prefab, matrix, item }) => { const s = level.track.project(item.sphere.center, 0, 0, level.track.length); return prefab.lite.map((part) => ({ ...part, matrix, s })); });
   const back = [...plainCrater().map((part) => ({ ...part, matrix: new THREE.Matrix4(), s: null })), ...far(level).map(({ prefab, matrix }) => ({ kind: 'cinderRock', geometry: coarsen(prefab.lite[0].geometry, 9), matrix, s: null }))];
   return litBands([...pieces, ...vents, ...back], torches(falls));
@@ -132,7 +132,7 @@ export class Decor {
   // Only the version a preset needs is ever built.
   #rocks(light) {
     const { level, vents } = this;
-    if (light && !this.lite) this.root.add((this.lite = new Lite(plainly(level, this.falls, vents.cones))).root);
+    if (light && !this.lite) this.root.add((this.lite = new Lite(plainly(level, this.falls, () => vents.cones))).root);
     if (!light && !this.crater) this.root.add((this.crater = new Crater(far(level))).root);
     if (this.lite) this.lite.root.visible = light;
     if (this.crater) this.crater.root.visible = !light;

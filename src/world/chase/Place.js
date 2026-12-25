@@ -19,9 +19,14 @@ import { SIGHTS } from './sights.js';
 const FOG = new THREE.FogExp2(0xffffff, 0.001), LAYERS = ['scene', 'under', 'fx'];
 
 const maps = new Map();
-// A map with everything on it, for those that draw themselves from that.
-function whole(id, bakes) {
-  if (!maps.has(id)) maps.set(id, new Level(COURSES[id], bakes[id], { waymarks: false }));
+// A map with everything on it, for those that draw themselves from that. Putting it up takes many small steps once.
+function* whole(id, bakes) {
+  if (!maps.has(id)) {
+    const level = new Level(COURSES[id], bakes[id], { props: false });
+    yield;
+    yield* level.furnishing();
+    maps.set(id, level);
+  }
   return maps.get(id);
 }
 
@@ -69,22 +74,25 @@ export class Place {
     }
   }
 
-  get own() { return whole(this.stretch.map, this.level.bakes); }
-
   add(part) {
     for (const name of LAYERS) if (part[name]) this.layers[name].add(part[name]);
     this.parts.push(part);
     return part;
   }
 
-  // Of what `pack` made, everything within `reach` of the leg, as a list of [kind, matrix elements] again.
-  near({ kinds, which, at }, reach) {
+  // Its whole map, for those that draw themselves from that: `yield*` this.
+  whole() { return whole(this.stretch.map, this.level.bakes); }
+
+  // Of what `pack` made, everything within `reach` of the leg, as a list of [kind, matrix elements] again. In small steps.
+  *near({ kinds, which, at }, reach) {
     this.spots ??= Array.from({ length: Math.ceil((this.stretch.b - this.stretch.a) / 90) + 1 }, (_, i) => this.track.at(this.stretch.a + i * 90).clone());
     const out = [], { spots } = this, most = reach * reach;
     for (let i = 0, k = 0; i < which.length; i++, k += 16) {
       const x = at[k + 12], z = at[k + 14];
-      for (const p of spots) if ((p.x - x) ** 2 + (p.z - z) ** 2 < most) { out.push([kinds[which[i]], Array.from(at.subarray(k, k + 16))]); break; }
+      for (const p of spots) if ((p.x - x) ** 2 + (p.z - z) ** 2 < most) { out.push([kinds[which[i]], at.subarray(k, k + 16)]); break; }
+      if (i % 6000 === 5999) yield;
     }
+    yield;
     return out;
   }
 

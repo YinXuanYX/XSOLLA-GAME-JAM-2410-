@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { made } from '../../../core/made.js';
 import { ATMOS } from '../../../render/atmosphere.js';
 import { detailTexture } from '../../../render/textures.js';
 import { rng } from '../../../core/noise.js';
@@ -156,7 +157,19 @@ function starField(count) {
   return g;
 }
 
+// How a preset paints the nebula: dots along each side, layers of noise, and whether it keeps the light itself.
+const finesse = (q) => ({ wide: q.flat ? 512 : q.light ? 768 : q.lod < Infinity ? 768 : q.detail ? 1536 : 1024, octaves: q.light ? 5 : q.detail ? 8 : 7, half: !q.light });
+const brush = ({ octaves, half }, uniforms) => new THREE.ShaderMaterial({
+  uniforms, side: THREE.BackSide, depthTest: false, depthWrite: false,
+  // Eight bits hold the square root. The bigger presets keep the light itself.
+  defines: { OCTAVES: octaves, ...(half ? { 'ENCODE(c)': '(c)' } : { WHOLE: 1, 'ENCODE(c)': `sqrt(clamp((c) / ${LIMIT.toFixed(2)}, 0.0, 1.0))` }) },
+  vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: NEBULA,
+});
+
 export class Heavens {
+  // The shaders it paints with, for whoever wants those ready ahead.
+  static brushes(q) { return [brush(finesse(q), { ...ATMOS, tNebula: { value: null }, tDetail: { value: null }, uUnproject: { value: new THREE.Matrix4() } })]; }
+
   constructor() {
     this.uniforms = { ...ATMOS, tNebula: { value: null }, tDetail: { value: detailTexture() }, uUnproject: { value: new THREE.Matrix4() } };
     this.dome = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: FULL_SCREEN, fragmentShader: DOME, defines: {}, depthTest: true, depthWrite: true, fog: false }));
@@ -165,7 +178,7 @@ export class Heavens {
     this.dome.renderOrder = 890;
     this.lines = { value: 720 };
     this.count = 5600;
-    this.stars = new THREE.Points(starField(this.count), new THREE.ShaderMaterial({
+    this.stars = new THREE.Points(made('cosmos stars', () => starField(this.count)), new THREE.ShaderMaterial({
       uniforms: { ...ATMOS, uLines: this.lines },
       vertexShader: /* glsl */ `attribute vec4 aLook; uniform vec3 uClock; uniform float uLines; varying vec3 vC; varying float vSharp;
         void main() {
@@ -183,20 +196,9 @@ export class Heavens {
 
   setQuality(q) {
     const { defines } = this.dome.material, light = Boolean(q.light);
-    this.wide = q.flat ? 512 : light ? 768 : q.lod < Infinity ? 768 : q.detail ? 1536 : 1024;
-    this.octaves = light ? 5 : q.detail ? 8 : 7;
+    Object.assign(this, finesse(q));
     this.stars.geometry.setDrawRange(0, q.flat ? 900 : light ? 2200 : this.count);
     if (Boolean(defines.LIGHT) !== light) { if (light) defines.LIGHT = 1; else delete defines.LIGHT; this.dome.material.needsUpdate = true; }
-    this.half = !light;
-  }
-
-  brush() {
-    return new THREE.ShaderMaterial({
-      uniforms: this.uniforms, side: THREE.BackSide, depthTest: false, depthWrite: false,
-      // Eight bits hold the square root. The bigger presets keep the light itself.
-      defines: { OCTAVES: this.octaves, ...(this.half ? { 'ENCODE(c)': '(c)' } : { WHOLE: 1, 'ENCODE(c)': `sqrt(clamp((c) / ${LIMIT.toFixed(2)}, 0.0, 1.0))` }) },
-      vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: NEBULA,
-    });
   }
 
   // Paints the nebula when the size changes. It needs a renderer, so it waits for the first frame.
@@ -210,7 +212,7 @@ export class Heavens {
     this.baked = key;
     this.target?.dispose();
     this.target = new THREE.WebGLCubeRenderTarget(this.wide, { type: this.half ? THREE.HalfFloatType : THREE.UnsignedByteType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-    const scene = new THREE.Scene(), ball = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), this.brush());
+    const scene = new THREE.Scene(), ball = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), brush(this, this.uniforms));
     scene.add(ball);
     yield [ball.material];
     const eye = new THREE.CubeCamera(0.1, 50, this.target);

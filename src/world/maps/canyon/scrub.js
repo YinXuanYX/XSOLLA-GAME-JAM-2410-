@@ -77,9 +77,9 @@ export class Pack {
     const chunks = new Map(), totals = {};
     for (const [name, e] of stones) {
       const key = `${Math.floor(e[12] / CHUNK)},${Math.floor(e[14] / CHUNK)}`, c = chunks.get(key) ?? { box: new THREE.Box3(), kinds: {} };
-      chunks.set(key, c); c.box.expandByPoint(new THREE.Vector3(e[12], e[13], e[14])); (c.kinds[name] ??= []).push(...e); totals[name] = (totals[name] ?? 0) + 1;
+      chunks.set(key, c); c.box.expandByPoint(new THREE.Vector3(e[12], e[13], e[14])); (c.kinds[name] ??= []).push(e); totals[name] = (totals[name] ?? 0) + 1;
     }
-    this.chunks = [...chunks.values()].map((c) => { const sphere = c.box.getBoundingSphere(new THREE.Sphere()); sphere.radius += 4; return { sphere, seen: false, kinds: this.names.map((n) => Float32Array.from(c.kinds[n] ?? [])) }; });
+    this.chunks = [...chunks.values()].map((c) => { const sphere = c.box.getBoundingSphere(new THREE.Sphere()); sphere.radius += 4; return { sphere, seen: false, kinds: this.names.map((n) => { const list = c.kinds[n] ?? [], data = new Float32Array(list.length * 16); list.forEach((e, i) => data.set(e, i * 16)); return data; }) }; });
     this.meshes = this.names.map((name) => { const mesh = new THREE.InstancedMesh(shapes[name](), surface(kind, true), totals[name] ?? 1); mesh.frustumCulled = mesh.matrixAutoUpdate = false; mesh.receiveShadow = mesh.castShadow = true; mesh.count = 0; this.root.add(mesh); return mesh; });
   }
 

@@ -218,7 +218,7 @@ export class Lite {
     mesh.frustumCulled = parent === this.root;
     mesh.renderOrder = order;
     if (bands) this.bands.push({ mesh, bands });
-    geometry.computeBoundingSphere();
+    if (!geometry.boundingSphere) geometry.computeBoundingSphere();
     parent.add(mesh);
     this.owned.push(geometry);
     return mesh;

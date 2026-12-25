@@ -3,7 +3,7 @@ import maker from 'virtual:map-worker';
 import baked from './bakes.js';
 
 // What every map is painted with. The page has it from the start, so the worker need not work it out again.
-const SHARED = ['detail', 'slopes', 'clouds', 'plants'];
+const SHARED = ['detail', 'slopes', 'clouds', 'plants', 'leaves', 'needles'];
 const here = new Set();
 // Low draws other shapes than the rest.
 const keyOf = (id, quality, chase = false) => `${chase ? 'chase ' : ''}${id} ${quality.light}`;

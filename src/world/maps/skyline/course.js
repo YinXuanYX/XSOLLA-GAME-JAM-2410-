@@ -1,3 +1,4 @@
+import { made } from '../../../core/made.js';
 import { registerPrefab } from '../../prefabs.js';
 import { Track } from '../../track.js';
 import { beat } from '../beat.js';
@@ -21,8 +22,8 @@ for (const name of Object.keys(PIECES)) registerPrefab(`sk_${name}`, () => ({ me
 const air = (s, side) => (s > 1020 && s < 1510 && side > 0 ? 40 : s > 1610 && s < 1815 ? 76 : s > 575 && s < 700 ? (side > 0 ? 58 : 38) : s > 3010 && s < 3150 && side > 0 ? 40 : s > 1960 && s < 2420 ? 34 : 26);
 const needle = track.place(642, 27, 0).toArray();
 // Laying out the city takes long, so it waits until somebody goes there. Every page and every worker loads this file.
-let city = null, props = null;
-export const cityPlan = () => (city ??= layout(track, air, [...rooms(track), [needle[0], needle[2], 0, 26, 26]]));
+let props = null;
+export const cityPlan = () => made('city plan', () => layout(track, air, [...rooms(track), [needle[0], needle[2], 0, 26, 26]]));
 
 // Rings in the Cut throw along the alley, because the course itself bends away round the block.
 const cut = [ALLEY[1][0] - ALLEY[0][0], ALLEY[1][2] - ALLEY[0][2]], CUT = [cut[0] / Math.hypot(...cut), 0, cut[1] / Math.hypot(...cut)];

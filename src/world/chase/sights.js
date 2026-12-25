@@ -11,7 +11,7 @@ import { Vents } from '../maps/caldera/breath.js';
 import { basin, far as farPeaks, plainly, pour, shine, torches } from '../maps/caldera/decor.js';
 import { LAVA, bakeSteps, brushes } from '../maps/caldera/lava.js';
 import { Lite as LiteCaldera } from '../maps/caldera/lite.js';
-import { EmberSky } from '../maps/caldera/sky.js';
+import { EmberSky, puffs } from '../maps/caldera/sky.js';
 import { Crater, VENT } from '../maps/caldera/wall.js';
 import { Lite as LiteCandy } from '../maps/candy/lite.js';
 import { Sky as CandySky } from '../maps/candy/sky.js';
@@ -65,25 +65,26 @@ export const BRUSHES = {
   clock: clockBrushes, home: homeBrushes,
   ember: (q) => [...Object.values(brushes(Boolean(q.light))), ...(q.light ? Object.values(new EmberSky(VENT, HOLE).brushes()) : [])].map(({ material }) => material),
   tide: () => CloudDome.brushes(),
-  gorge: (q) => [...CloudDome.brushes(SKYLINE), ...(q.light ? [River.brush({ ...ATMOS, uFronts: { value: new Vector4(-1e6, -1e6, -1e6, -1e6) }, uDepth: { value: 0 }, tChart: { value: null } })] : [])],
-  cosmos: (q) => { const sky = new Heavens(); sky.setQuality(q); return [sky.brush()]; },
+  gorge: (q) => [...CloudDome.brushes(SKYLINE), ...(q.light ? [River.brush({ ...ATMOS, uFronts: { value: new Vector4() }, uDepth: { value: 0 }, tChart: { value: null } })] : [])],
+  cosmos: (q) => Heavens.brushes(q),
   candy: (q) => { const sky = new CandySky(); sky.setQuality(q); return sky.brushes; },
 };
 
 export const SIGHTS = {
   clock, home,
   *ember(place, q) {
-    const { own } = place;
+    const own = yield* place.whole();
     yield;
     const falls = pour(own);
     falls.setQuality(q);
     place.add({ scene: falls.mesh, dispose: () => falls.dispose() });
     yield;
     const lake = basin(own, falls), sky = new EmberSky(VENT, HOLE), lights = torches(falls);
+    if (q.light) puffs();
     lake.setQuality(q);
     sky.setQuality(q);
     yield;
-    const land = q.light ? new LiteCaldera(plainly(own, falls, new Vents(own).cones)) : new Crater(farPeaks(own));
+    const land = q.light ? new LiteCaldera(plainly(own, falls, () => new Vents(own).cones)) : new Crater(farPeaks(own));
     yield;
     place.range = q.light ? null : WIDE;
     let undo = null;
@@ -108,7 +109,7 @@ export const SIGHTS = {
   },
 
   *tide(place, q) {
-    const { own } = place;
+    const own = yield* place.whole();
     yield;
     const chart = made('bay chart', () => drawChart(own));
     place.floor = 0;
@@ -131,7 +132,7 @@ export const SIGHTS = {
     const water = new Water(chartTexture(chart, lit)), horizon = new Horizon();
     water.setQuality(q);
     yield;
-    const jungle = new Jungle([...place.near(made('chase bay plants', () => pack(plants())), 620), ...place.near(made('chase bay far plants', () => pack(sow(horizon.planted))), 620)]);
+    const close = yield* place.near(made('chase bay plants', () => pack(plants())), 620), distant = yield* place.near(made('chase bay far plants', () => pack(sow(horizon.planted))), 620), jungle = new Jungle(close.concat(distant));
     jungle.setQuality(q);
     yield;
     place.add({ scene: new Group().add(floor, horizon.root), under: water.mesh, update: ({ eye, pipeline }) => water.update(eye, pipeline, sky.texture, spray), dispose() { for (const mesh of floor.children) mesh.geometry.dispose(); water.dispose(); horizon.dispose(); } });
@@ -139,7 +140,7 @@ export const SIGHTS = {
   },
 
   *gorge(place, q) {
-    const { own } = place;
+    const own = yield* place.whole();
     yield;
     lightLand(own.placements);
     yield;
@@ -155,7 +156,7 @@ export const SIGHTS = {
       place.add({ scene: land.root, dispose: () => land.dispose() });
       yield;
       for (const [list, shapes, kind] of [[made('chase canyon plants light', () => pack(sorted(sowCanyon().plants))), PLANTS, 'enamel'], [made('chase canyon stones light', () => pack(sorted(sowCanyon().stones, 'rock'))), ROCK, 'sandstone']]) {
-        const cover = new Pack(place.near(list, 300), shapes, kind, (p) => ({ reach: kind === 'enamel' ? (p.flat ? 170 : 230) : 110, share: p.flat ? 0.10 : 0.22 }));
+        const cover = new Pack(yield* place.near(list, 300), shapes, kind, (p) => ({ reach: kind === 'enamel' ? (p.flat ? 170 : 230) : 110, share: p.flat ? 0.10 : 0.22 }));
         cover.setQuality(q);
         place.add({ scene: cover.root, update: ({ eye }) => cover.update(eye), dispose: () => cover.dispose() });
         yield;
@@ -165,17 +166,17 @@ export const SIGHTS = {
     const mesa = new Mesh(mesaTop(), surface('sandstone')), lake = new Mesh(new PlaneGeometry(7600, 4200, 12, 8).rotateX(-Math.PI / 2).translate(-400, -0.7, 2350), surface('lake')), far = farButtes();
     place.add({ scene: new Group().add(mesa, lake, ...far), dispose() { lake.geometry.dispose(); for (const mesh of far) mesh.dispose(); } });
     yield;
-    const stones = made('chase canyon stones', () => pack(sowCanyon().stones)), plants = made('chase canyon plants', () => pack(sowCanyon().plants)), scree = new Pack(place.near(stones, 380), ROCKS, 'sandstone', (p) => ({ reach: p.grass < 1 ? 190 : 300, share: 1 }));
+    const stones = made('chase canyon stones', () => pack(sowCanyon().stones)), plants = made('chase canyon plants', () => pack(sowCanyon().plants)), scree = new Pack(yield* place.near(stones, 380), ROCKS, 'sandstone', (p) => ({ reach: p.grass < 1 ? 190 : 300, share: 1 }));
     scree.setQuality(q);
     place.add({ scene: scree.root, update: ({ eye }) => scree.update(eye), dispose: () => scree.dispose() });
     yield;
-    const jungle = new Jungle(place.near(plants, 620), { tone: TONE, dress, rooms: false });
+    const jungle = new Jungle(yield* place.near(plants, 620), { tone: TONE, dress, rooms: false });
     jungle.setQuality(q);
     place.add({ scene: jungle.root, update: ({ eye, shadow }) => jungle.update(eye, shadow), dispose: () => jungle.dispose() });
   },
 
   *cosmos(place, q) {
-    const { own } = place;
+    const own = yield* place.whole();
     yield;
     const heavens = new Heavens();
     heavens.setQuality(q);
@@ -204,7 +205,7 @@ export const SIGHTS = {
     place.add({ scene: sky.root, paint: (renderer) => sky.strokes(renderer, q.light ? 32 : 8), update: ({ dt, time, run, eye, pipeline }) => sky.update(dt, time, run, eye, pipeline), dispose: () => sky.dispose() });
     yield;
     if (q.light) {
-      const map = new LiteCandy(place.own);
+      const map = new LiteCandy(yield* place.whole());
       map.setQuality(q);
       place.add({ scene: map.root, fx: map.fx, update: ({ eye }) => map.update(eye), dispose: () => map.dispose() });
       return;
@@ -215,7 +216,7 @@ export const SIGHTS = {
   },
 
   *neon(place, q) {
-    const { own } = place;
+    const own = yield* place.whole();
     yield;
     const stock = stockOf(own);
     yield;
@@ -225,7 +226,7 @@ export const SIGHTS = {
   },
 
   *atlantis(place, q) {
-    const { own } = place;
+    const own = yield* place.whole();
     yield;
     const city = new City(own);
     yield;

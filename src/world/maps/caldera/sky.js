@@ -158,6 +158,8 @@ function smallVolume(n = 32) {
   return map;
 }
 
+export const puffs = () => made('caldera puffs', smallVolume);
+
 // Drawn over the stock sky at the same depth, so it only ever fills what nothing else covers.
 export class EmberSky {
   constructor(vent, hole) {
@@ -206,7 +208,7 @@ export class EmberSky {
   // The same in `fine` strips for whoever plays on meanwhile.
   *strokes(renderer, brush, fine = 1) {
     if (this.pictures.tPanorama.value) return;
-    const eye = this.uniforms.uEye.value.clone(), { uVent, uEye, uSteps, tVolume } = this.uniforms, puffs = made('caldera puffs', smallVolume);
+    const eye = this.uniforms.uEye.value.clone(), { uVent, uEye, uSteps, tVolume } = this.uniforms, volume = puffs();
     this.maps = [];
     for (const [w, h, way] of [[1024, 256, 'PANORAMA'], [384, 384, 'PORTRAIT']]) {
       const map = target(w, h);
@@ -216,7 +218,7 @@ export class EmberSky {
       for (let i = 0; i < fine; i++) {
         const before = renderer.getRenderTarget();
         eye.copy(uEye.value);
-        tVolume.value = puffs;
+        tVolume.value = volume;
         uSteps.value = 60;
         uEye.value.set(uVent.value.x, uVent.value.y + 260, uVent.value.z + 2600);
         map.scissor.set(0, (i * h) / fine, w, h / fine);
@@ -228,7 +230,7 @@ export class EmberSky {
       }
       map.scissorTest = false;
     }
-    puffs.dispose();
+    volume.dispose();
     this.pictures.tPanorama.value = this.maps[0].texture;
     this.pictures.tPortrait.value = this.maps[1].texture;
   }

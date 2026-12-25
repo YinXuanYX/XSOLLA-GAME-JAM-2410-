@@ -162,7 +162,7 @@ export class Jungle {
     this.chunks = [...chunks.values()].map((c) => {
       const sphere = c.bounds.getBoundingSphere(new THREE.Sphere());
       sphere.radius += 9;
-      return { sphere, mode: -1, kinds: [...c.kinds].map(([name, list]) => ({ at: PLANT_NAMES.indexOf(name), count: list.length, data: Float32Array.from(list.flat()) })) };
+      return { sphere, mode: -1, kinds: [...c.kinds].map(([name, list]) => { const data = new Float32Array(list.length * 16); list.forEach((e, i) => data.set(e, i * 16)); return { at: PLANT_NAMES.indexOf(name), count: list.length, data }; }) };
     });
     this.full = material(sheet, tone);
     this.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: sheet, alphaTest: 0.4, side: THREE.DoubleSide });

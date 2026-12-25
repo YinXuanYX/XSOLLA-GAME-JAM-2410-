@@ -8,7 +8,7 @@ import { buildTower } from './towers.js';
 import { Glows, LightVolume, worldLamps } from './glows.js';
 import { Air, Ceiling, NightDome, SmogSheet } from './air.js';
 import { Street } from './street.js';
-import { Life, netting } from './life.js';
+import { Life, netsOf, netting } from './life.js';
 import { LiteCity, liteMaterial, litStretches, skyline } from './lite.js';
 import { Rides } from './rides.js';
 import { made } from '../../../core/made.js';
@@ -23,8 +23,6 @@ const vp = new THREE.Matrix4(), frustum = new THREE.Frustum(), _v = new THREE.Ve
 // A lamp on a building that sleeps burns lower: [x, y, z, size, slot, power, blink].
 const dim = (l, inst, k = 1) => (l[6] ? l : [l[0], l[1], l[2], l[3] * k, l[4], l[5] * Math.min(1, inst[1]), 0]);
 
-// One building as the big city draws it, close by or from afar.
-const kitOf = (name, track, near) => made(`city ${name}${near ? '' : ' far'}`, () => { const kit = PIECES[name] ? buildPiece(name, track, true) : buildTower(name, true, near); return { geometry: kit.geometry(), lamps: kit.lamps, nets: kit.nets }; });
 // The same shape for one more stock, which adds a list of its own to it.
 function shell(geometry) {
   const g = new THREE.BufferGeometry();
@@ -37,13 +35,13 @@ function shell(geometry) {
 
 // Every copy of one building. Two meshes, close and distant, repacked only when what you see changes.
 class Stock {
-  constructor(kits, items, root, shadows) {
+  constructor(shapes, items, root, shadows) {
     this.items = items;
     this.state = new Uint8Array(items.length);
     this.far = new Float32Array(items.length);
     this.order = new Uint16Array(items.length).map((_, i) => i);
-    this.meshes = kits.map((kit) => {
-      const geometry = shell(kit.geometry), mesh = new THREE.InstancedMesh(geometry, cityMaterial(), items.length);
+    this.meshes = shapes.map((shape) => {
+      const geometry = shell(shape), mesh = new THREE.InstancedMesh(geometry, cityMaterial(), items.length);
       mesh.inst = new THREE.InstancedBufferAttribute(new Float32Array(items.length * 4), 4).setUsage(THREE.DynamicDrawUsage);
       geometry.setAttribute('aInst', mesh.inst);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -98,22 +96,27 @@ export class FullCity {
   constructor(level, stock) {
     this.root = new THREE.Group();
     this.fx = new THREE.Group();
-    this.stocks = [];
-    const lamps = [], nets = [];
-    for (const [name, items] of stock) {
-      const kits = (PIECES[name] ? [true] : [true, false]).map((near) => kitOf(name, level.track, near));
-      this.stocks.push(new Stock(kits, items, this.root, /launch|hollow|plaza|crown/.test(name)));
-      for (const { matrix, near, inst } of items) for (const l of kits[near ? 0 : 1].lamps) lamps.push([matrix, dim(l, inst), inst[2]]);
-      if (kits[0].nets.length) for (const { matrix } of items) nets.push([matrix, kits[0].nets]);
-    }
-    const { world, volume } = made('city light', () => { const world = worldLamps(lamps); return { world, volume: new LightVolume(world, level.track.at(level.track.length / 2)).uniforms() }; });
+    // A building, close by or from afar. It is only put together when its shape or the light of the whole city is missing.
+    const cuts = new Map(), called = (name, near) => `city ${name}${near ? '' : ' far'}`, sizes = (name) => (PIECES[name] ? [true] : [true, false]);
+    const cut = (name, near) => { const key = called(name, near); if (!cuts.has(key)) cuts.set(key, PIECES[name] ? buildPiece(name, level.track, true) : buildTower(name, true, near)); return cuts.get(key); };
+    this.stocks = [...stock].map(([name, items]) => new Stock(sizes(name).map((near) => made(called(name, near), () => cut(name, near).geometry())), items, this.root, /launch|hollow|plaza|crown/.test(name)));
+    const { world, volume, net } = made('city light', () => {
+      const lamps = [], nets = [];
+      for (const [name, items] of stock) {
+        const kits = sizes(name).map((near) => cut(name, near));
+        for (const { matrix, near, inst } of items) for (const l of kits[near ? 0 : 1].lamps) lamps.push([matrix, dim(l, inst), inst[2]]);
+        if (kits[0].nets.length) for (const { matrix } of items) nets.push([matrix, kits[0].nets]);
+      }
+      const world = worldLamps(lamps);
+      return { world, volume: new LightVolume(world, level.track.at(level.track.length / 2)).uniforms(), net: netsOf(nets) };
+    });
     setLightVolume(volume);
     this.glows = new Glows(world);
     this.air = new Air(volume);
     this.ceiling = new Ceiling();
     this.street = new Street(level.track, false);
     this.root.add(this.ceiling.mesh, this.street.mesh);
-    this.nets = netting(nets);
+    this.nets = netting(net);
     this.fx.add(this.air.mesh, this.glows.mesh, ...(this.nets ? [this.nets] : []));
   }
 
@@ -158,16 +161,16 @@ function paintCity(level, stock) {
     }
   }
   const volume = new LightVolume(worldLamps(lamps), track.at(track.length / 2), 12);
-  return { stretches: litStretches(parts, volume.at), halos: worldLamps(halos), nets };
+  return { stretches: litStretches(parts, volume.at), halos: worldLamps(halos), net: netsOf(nets) };
 }
 
 // The same plan painted for phones.
 export class PhoneCity {
   constructor(level, stock) {
     this.fx = new THREE.Group();
-    const { stretches, halos, nets } = made('phone city', () => paintCity(level, stock)), { track } = level;
+    const { stretches, halos, net } = made('phone city', () => paintCity(level, stock)), { track } = level;
     this.glows = new Glows(halos);
-    this.nets = netting(nets);
+    this.nets = netting(net);
     this.fx.add(this.glows.mesh, ...(this.nets ? [this.nets] : []));
     this.city = new LiteCity(stretches);
     this.parts = [new Street(track, true), new SmogSheet(), new NightDome()];
