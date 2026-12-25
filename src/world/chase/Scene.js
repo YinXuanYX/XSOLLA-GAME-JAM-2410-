@@ -5,7 +5,6 @@ import { clamp, smoothstep } from '../../core/noise.js';
 import { ahead } from '../ahead.js';
 import { COURSES } from '../courses.js';
 import { PLAYER_UNIFORM } from '../foliage.js';
-import { liteMaterial as sweets } from '../maps/candy/lite.js';
 import { LiteStorm } from './lite.js';
 import { Place, complete, moodAt } from './Place.js';
 import { BRUSHES } from './sights.js';
@@ -27,7 +26,11 @@ const gloom = (m) => ({ ...m, sunPower: m.sunPower * 0.42, hemiPower: m.hemiPowe
 const outside = (mood, { cos, sin, shift }) => { const [x, y, z] = mood.sunDir; return { ...mood, sunDir: v3(x * cos + z * sin, y, z * cos - x * sin), cloudLift: mood.cloudLift + shift[1], fogBase: mood.fogBase + shift[1] }; };
 const moodOf = (stretch, s = (stretch.a + stretch.b) / 2) => outside(complete(moodAt(stretch.map, s)), stretch);
 
+// A phone builds one shader after the other and stands still meanwhile, so it does that before you start.
+const PHONE = globalThis.matchMedia?.('(hover: none) and (pointer: coarse)').matches;
+
 // Where things go onto the graphics card before anybody sees them: a scene as light as any other, in a picture of a few dots.
+// There is one for all chases, because what it has built stays.
 class Dock {
   constructor(renderer) {
     this.renderer = renderer;
@@ -39,7 +42,18 @@ class Dock {
     this.scene.add(sun, new THREE.HemisphereLight());
     this.target = target(8, 8, { depthBuffer: true });
     this.eye = new THREE.PerspectiveCamera();
-    this.known = new Set();
+    this.known = new WeakMap();
+    this.shelf = new Map();
+    this.last = Promise.resolve();
+  }
+
+  // The brushes for `what`, built once and kept, so they are ready whenever that is painted again. Resolves when they are.
+  keep(what, make) {
+    if (!this.shelf.has(what)) {
+      const materials = make(), one = async () => { for (const m of materials) { this.dab(m); await this.settled(); } };
+      this.shelf.set(what, { materials, done: PHONE ? (this.last = this.last.then(one)) : this.brushes(materials) });
+    }
+    return this.shelf.get(what).done;
   }
 
   // Something with the same shape and paint that draws nothing.
@@ -52,7 +66,10 @@ class Dock {
 
   // Builds shaders without waiting for them. Resolves when they are done.
   compile(meshes, environment = null) {
-    const { renderer, scene, eye, known } = this, was = renderer.getRenderTarget(), fresh = meshes.filter((m) => { const key = `${m.material.uuid}${m.isInstancedMesh}${Boolean(m.instanceColor)}`; return !known.has(key) && known.add(key); });
+    const { renderer, scene, eye, known } = this, was = renderer.getRenderTarget(), fresh = meshes.filter((m) => {
+      const { material } = m, key = `${m.isInstancedMesh}${Boolean(m.instanceColor)}`, ways = renderer.properties.get(material).programs && known.get(material);
+      return ways ? !ways.has(key) && ways.add(key) : known.set(material, new Set([key]));
+    });
     if (!fresh.length) return null;
     scene.environment = environment;
     renderer.setRenderTarget(this.target);
@@ -62,8 +79,9 @@ class Dock {
   }
 
   // Shaders are built by the graphics driver. This looks in on it now and then. What has been thrown away meanwhile is done.
+  // The slowest take many seconds on an old laptop. Using one too soon would stop the page until it is there.
   #done(sets) {
-    const { properties } = this.renderer, until = performance.now() + 5000;
+    const { properties } = this.renderer, until = performance.now() + 60000;
     return new Promise((resolve) => {
       const look = () => (performance.now() > until || sets.every((set) => [...set].every((m) => properties.get(m).currentProgram?.isReady() ?? true)) ? resolve() : setTimeout(look, 12));
       look();
@@ -111,8 +129,19 @@ class Dock {
     });
   }
 
-  dispose() { this.target.dispose(); }
 }
+let dock = null;
+const dockOf = (renderer) => (dock ??= new Dock(renderer));
+const brushesOf = (map, q) => [`${COURSES[map].biome} ${q.light} ${q.detail}`, () => BRUSHES[COURSES[map].biome]?.(q) ?? []], stormOf = (q) => [`storm ${q.light}`, () => (q.light ? LiteStorm : Storm).brushes()];
+
+// Starts on all that takes long before `stretch` can be shown first: its shapes, which the worker makes, and at the same
+// time the shaders. Resolves when the chase can be opened. A phone must be `covered` for shaders, or the cover would stick.
+export function foresee(renderer, q, stretch, covered = null) {
+  const dock = dockOf(renderer), brew = () => { for (const [what, make] of [stormOf(q), brushesOf(stretch.map, q)]) dock.keep(what, make); };
+  if (PHONE) covered?.then(brew); else brew();
+  return ahead(stretch.map, q, true);
+}
+
 // Nothing at all, with corners packed the way the maps for phones pack theirs: a driver may finish a shader for each way.
 const DOT = new THREE.BufferGeometry();
 for (const [name, array, size] of [['position', new Float32Array(9), 3], ['normal', new Int8Array(12), 4], ['uv', new Float32Array(6), 2], ['color', new Uint8Array(12), 4]]) DOT.setAttribute(name, new THREE.BufferAttribute(array, size, array.BYTES_PER_ELEMENT === 1));
@@ -129,7 +158,7 @@ export class ChaseScene {
     this.sun = atmosphere.sun.clone();
     this.sun.target = new THREE.Object3D();
     this.hemi = atmosphere.hemi.clone();
-    this.dock = new Dock(this.renderer);
+    this.dock = dockOf(this.renderer);
     // What the parts of a map ask of a run and of the picture, as things are where that map is.
     this.run = { s: 0, time: 0, state: 'ready', whirl: null, strain: () => -1, flight: { position: new THREE.Vector3(), velocity: new THREE.Vector3() } };
     this.pipeline = null;
@@ -152,15 +181,18 @@ export class ChaseScene {
   }
 
   // Everything it takes for the first picture, while it is still covered. The graphics card gets it bit by bit, because a
-  // phone gives up on one that is asked for all of it at once.
+  // phone gives up on one that is asked for all of it at once. One that is quickly done with a bite gets a bigger one.
   async prepare() {
-    const gl = this.renderer.getContext();
     // Nobody else goes on with it meanwhile.
     this.waiting = true;
-    while (this.job) {
+    for (let bite = 1, left = 1; this.job;) {
       const { job } = this, { done, value } = job.next();
       if (this.job !== job) break;
-      if (done) this.job = null; else if (value?.then) await value; else if (value === FRAME) { gl.flush(); await new Promise((next) => setTimeout(next)); }
+      if (done) this.job = null; else if (value?.then) await value; else if (value === FRAME && --left < 1) {
+        const start = performance.now();
+        await this.dock.settled();
+        left = bite = performance.now() - start < 14 ? Math.min(64, bite * 2) : Math.max(1, bite >> 1);
+      }
     }
     this.waiting = false;
   }
@@ -177,22 +209,20 @@ export class ChaseScene {
   // One place, from nothing until it can be shown. Yields a promise when it has to wait, and FRAME when a frame has had
   // enough.
   *#build(i) {
-    const { lite } = this;
-    if (lite && !lite.maps) {
-      for (const step of lite.paint(this.renderer)) { if (step) yield this.dock.brushes(step); yield FRAME; }
-      // The slowest shaders of all, for the maps on the way. Kept, they are ready when those want them.
-      const met = [...new Set(this.level.stretches.slice(0, 10).map((s) => COURSES[s.map].biome))];
-      for (const material of this.kept = [sweets(), ...met.flatMap((biome) => BRUSHES[biome]?.(this.q) ?? [])]) { this.dock.dab(material); yield this.dock.settled(); }
-    }
-    const place = new Place(this.level, i), { dock, renderer } = this;
+    const place = new Place(this.level, i), { dock, renderer, lite, q } = this, { map } = place.stretch;
     this.places.set(i, place);
-    yield ahead(place.stretch.map, this.q, true);
+    // Shaders are built while the worker is busy.
+    const storm = dock.keep(...stormOf(q)), brushes = dock.keep(...brushesOf(map, q));
+    if (PHONE) for (const id of this.level.book.maps) dock.keep(...brushesOf(id, q));
+    yield ahead(map, q, true);
     yield* place.raise(this.q);
     yield FRAME;
     place.doing = 'mirror';
     place.env = this.atmosphere.environmentOf(place.mood);
     const env = place.env?.texture ?? null;
     yield FRAME;
+    yield Promise.all([storm, brushes, PHONE ? dock.last : null]);
+    if (lite && !lite.maps) for (const step of lite.paint(renderer)) { if (step) yield dock.brushes(step); yield FRAME; }
     // It paints its skies and the like in its own weather, not in that of where you are now.
     place.doing = 'paint';
     for (const part of place.parts) if (part.paint) for (let paint = part.paint(renderer), step; !(step = this.atmosphere.under(place.mood, () => paint.next())).done;) { if (step.value) { yield dock.brushes(step.value); yield dock.settled(); } yield FRAME; }
@@ -220,8 +250,15 @@ export class ChaseScene {
 
   #close(i) { this.places.get(i)?.dispose(); this.places.delete(i); }
 
+  // Lets go of a place that is still being built when nobody is on the way to it any more.
+  #drop(leg) {
+    const [i, last] = [...this.places].at(-1) ?? [];
+    if (this.job && !last?.ready && (i < leg || i > leg + 2)) { this.job = null; this.waiting = false; this.#close(i); }
+  }
+
   #enter(leg) {
     const { places, sun, hemi, atmosphere } = this;
+    this.#drop(leg);
     if (!places.get(leg)?.ready) {
       // It is needed now, finished or not.
       if (!this.job || !places.has(leg)) { for (const [i, p] of [...places]) if (!p.ready) this.#close(i); this.job = this.#build(leg); }
@@ -238,9 +275,9 @@ export class ChaseScene {
   }
 
   // Whether you have to wait in the mist, because this device is not done with the place behind it. Nothing moves meanwhile,
-  // the storm neither.
+  // the storm neither. A slow device takes you ten metres further with every picture, so it has to stop you in time.
   hold(run) {
-    const { level, places } = this, leg = level.legAt(run.s), next = leg + 1, wait = run.state === 'running' && next < level.stretches.length && !places.get(next)?.ready && run.s > level.stretches[leg].to - 4;
+    const { level, places } = this, leg = level.legAt(run.s), next = leg + 1, wait = run.state === 'running' && next < level.stretches.length && !places.get(next)?.ready && run.s > level.stretches[leg].to - 14;
     if (!wait) this.held = 0;
     else if (!this.held) this.held = performance.now();
     return wait && performance.now() - this.held < 12000;
@@ -262,9 +299,9 @@ export class ChaseScene {
     const { level, places, storm, eye, sun, hemi, atmosphere } = this, { s } = run, leg = level.legAt(s), { stretches } = level;
     if (leg !== this.leg) this.#enter(leg);
     const { here } = this, { from, to } = stretches[leg], deep = Math.abs(level.squallAt(s)), { back } = here;
-    // The next place, and the one after it while you still have plenty of time.
+    // The next place, and the one after it while you still have plenty of time. The first one stays for whoever starts over.
     if (!this.job && s - from > SQUALL.half + 30) {
-      for (const i of [...places.keys()]) if (i < leg) this.#close(i);
+      for (const i of [...places.keys()]) if (i && (i < leg || i > leg + 2)) this.#close(i);
       const next = [leg + 1, leg + 2].find((i) => i < stretches.length && !places.has(i));
       if (next) this.job = this.#build(next);
     }
@@ -368,9 +405,7 @@ export class ChaseScene {
     for (const i of [...this.places.keys()]) this.#close(i);
     if (this.pipeline) Object.getPrototypeOf(this.pipeline).elsewhere = null;
     this.sun.shadow.map?.dispose();
-    this.dock.dispose();
     this.lite?.dispose();
-    for (const material of this.kept ?? []) material.dispose();
     this.storm.dispose();
   }
 }

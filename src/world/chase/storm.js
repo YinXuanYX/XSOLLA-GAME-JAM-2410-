@@ -259,6 +259,9 @@ const LOOKS = {
 };
 
 export class Storm {
+  // The shaders it is drawn with, for whoever wants them ready ahead.
+  static brushes() { return [new Pass(MARCH), new Pass(RESOLVE), new Pass(LAY)].map(({ material }) => material); }
+
   constructor() {
     this.bolts = Array.from({ length: FLASHES }, () => new THREE.Vector4(0, 0, 0, 0));
     this.shared = { uInvViewProj: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() } };
