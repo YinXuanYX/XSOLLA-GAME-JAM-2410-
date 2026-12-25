@@ -8,12 +8,12 @@ import { FOOT, HELMET, SLEEVE, armSkin, bootSkin, hand, launcher, legSkin, scarf
 const PI = Math.PI;
 const smooth = THREE.MathUtils.smoothstep, { lerp, clamp } = THREE.MathUtils;
 const [SX, , SZ] = SHOULDER, HX = HIP[0];
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), _v = V(), _c = new THREE.Color();
 
 // A knight in the hide of a dragon, or the other way round. The hide is the shell, so in a race it takes the racer's colour.
 const base = { shell: 0x1a7843, suit: 0x33271f, trim: 0x7a5226, boots: 0xc9b27e, metal: 0xc07f3c, visor: 0xffa21f, core: 0xff7a1c };
 const HIDE = { of: 'scales', twist: 0.45 };
-const tint = (hex, k) => new THREE.Color(hex).multiplyScalar(k);
+const tint = (hex, k) => new THREE.Color(hex).multiplyScalar(k), shaded = (hex, k) => _c.set(hex).multiplyScalar(k);   // the second is for paint that is asked point by point
 const P = {
   hide: [PART.shell, base.shell, 0.36, 0.25, 0, HIDE],
   deep: [PART.shell, tint(base.shell, 0.6), 0.36, 0.25, 0, HIDE],
@@ -33,10 +33,10 @@ const dyed = (side, k = 0.95) => [SIDE[side], tint(CLOTH[side], k), 0.36, 0.2, 0
 
 /** A horn, claw, tooth or spine, darker toward its root or its tip. shade: how dark at both ends. Teeth are dyed with the metal, so they stay pale where horn is black. */
 function spike(b, points, r, skin, { shade = [0.5, 1.1], tooth = false, fab = BONE, ...options } = {}) {
-  const c = new THREE.Color(base.boots), out = new THREE.Color(), [from, to] = [points[0], points.at(-1)].map((p) => (p.isVector3 ? p : V(...p))), long = from.distanceTo(to), part = horn(points, r, { sides: 6, steps: 6, ...options });
+  const [from, to] = [points[0], points.at(-1)].map((p) => (p.isVector3 ? p : V(...p))), long = from.distanceTo(to), part = horn(points, r, { sides: 6, steps: 6, ...options });
   // The rings of a horn are drawn for small ones. On a big one they would look like the stripes of a zebra.
   if (fab === 'horn') part.span = part.span.map((s) => s / 2.2);
-  b.add(part, [tooth ? PART.metal : PART.boots, (v) => out.copy(c).multiplyScalar(lerp(shade[0], shade[1], Math.min(1, v.distanceTo(from) / long) ** 0.8)), 0.42, 0, 0, fab], skin);
+  b.add(part, [tooth ? PART.metal : PART.boots, (v) => shaded(base.boots, lerp(shade[0], shade[1], Math.min(1, v.distanceTo(from) / long) ** 0.8)), 0.42, 0, 0, fab], skin);
 }
 /** One that is tall and thin like the blade of a knife, for the ridge down the back. It leans over by `bend`. */
 const blade = (b, at, way, bend, long, r, skin) => { const w = V(...way).normalize(), o = at.isVector3 ? at : V(...at); spike(b, [o.clone().addScaledVector(w, -r * 0.5), o.clone().addScaledVector(w, long * 0.45), o.clone().addScaledVector(w, long).addScaledVector(V(...bend), long)], r, skin, { steps: 4, flatten: 0.5, tip: 0.0015, power: 0.9, up: V(0, 1, 0.02), shade: [0.32, 1] }); };
@@ -49,10 +49,10 @@ const FORM = 2.4 - 1.35 * HIDE.twist, FINE = [0.05, 1, 1.3, 1.55, 1.72, 1.72], R
 const half = (d) => (d <= 1 ? 1 : Math.max(0, 1 - (d - 1) / 0.72) ** (1 / FORM));
 let count = 0;
 /** A scale that points down a drawing: `w` wide, `h` from one row to the next. tip: how far its point stands off. */
-function scale(place, w, h, { tip = 0.011, thick = 0.005, foot = 0.0015, fine = true } = {}) {
+function scale(place, w, h, { tip = 0.011, thick = 0.005, fine = true } = {}) {
   const downs = fine ? FINE : ROUGH, n = downs.length - 1, id = count++ % 89, part = flip(grid(4, n, (u, v, out) => {
     const i = Math.round(u * 4), j = Math.round(v * n), d = downs[j], under = i % 4 === 0 || j === n;
-    return place(ACROSS[i] * half(d) * w * 0.5, (0.86 - d) * h, foot + tip * (d / 1.72) ** 1.3 + (i === 2 ? w * 0.07 : 0) - (under ? thick : 0), out);
+    return place(ACROSS[i] * half(d) * w * 0.5, (0.86 - d) * h, 0.0015 + tip * (d / 1.72) ** 1.3 + (i === 2 ? w * 0.07 : 0) - (under ? thick : 0), out);
   }));
   for (let k = 0; k < part.uv.length; k += 2) { const d = downs[Math.round(part.uv[k + 1] * n)]; part.uv[k] = id + 0.5 + ACROSS[Math.round(part.uv[k] * 4)] * half(d) * 0.495; part.uv[k + 1] = -Math.max(1.002, d); }
   part.span = [0.03, 0.022];
@@ -69,9 +69,9 @@ function coat(b, place, [y0, y1], reach, w, h, paint, skin, options) {
 const turned = (part) => { for (let i = 1; i < part.uv.length; i += 2) part.uv[i] = 1 - part.uv[i]; return part; };
 
 /** Skin between two curves: a(t, out) and c(t, out) start together, and its free edge is cut in by `bite`. */
-function web(a, c, { nu = 7, nv = 7, bite = 0.2, sag = V(), thick = 0.004 } = {}) {
+function web(a, c, { nu = 7, nv = 7, bite = 0.2, sag = V() } = {}) {
   const p = V(), q = V(), at = (u, v, out) => { const t = v * (1 - bite * Math.sin(PI * u) ** 0.8), s = Math.sin(PI * u) * t; a(t, p); c(t, q); return out.lerpVectors(p, q, u).addScaledVector(sag, s); };
-  return { ...sheet(nu, nv, at, thick), hem: tube(Array.from({ length: 9 }, (_, i) => at(i / 8, 1, V()).toArray()), thick * 0.95, { sides: 5, steps: 10 }) };
+  return { ...sheet(nu, nv, at, 0.004), hem: tube(Array.from({ length: 9 }, (_, i) => at(i / 8, 1, V()).toArray()), 0.0038, { sides: 5, steps: 10 }) };
 }
 /** Weights by where a point lies in its own grid, not in the world. What comes after the grid are the two caps of a tube. */
 function each(nu, nv, fn) { let i = 0; const cols = nu + 1, all = cols * (nv + 1); return () => { const k = i++; return k < all ? fn((k % cols) / nu, Math.floor(k / cols) / nv) : fn(0, k < all + cols ? 0 : 1); }; }
@@ -89,7 +89,7 @@ const FINGERS = [[-0.02, 0.74, 1], [-0.48, 0.68, 0.84], [-0.98, 0.57, 0.63], [-1
 const finger = ([a, long]) => (t, out) => { const bent = a + 0.14 - 0.24 * t; return spread(WRIST[0] + Math.cos(bent) * long * t, WRIST[1] + Math.sin(bent) * long * t, 0.02 * Math.sin(PI * t), out); };
 
 // Dark along the arm, and lighter to its edge, where the light comes through.
-const membrane = (side) => { const c = new THREE.Color(side ? CLOTH[side] : base.trim), out = new THREE.Color(), from = V(...joint(WRIST)); return [side ? SIDE[side] : PART.trim, (v) => out.copy(c).multiplyScalar(side ? 0.42 + 0.68 * smooth(v.distanceTo(from), 0.08, 0.5) : 0.5 + 0.75 * smooth(v.distanceTo(from), 0.06, 0.46)), 0.6, 0, 0, 'membrane']; };
+const membrane = (side) => { const from = V(...joint(WRIST)), [part, hex, low, high] = side ? [SIDE[side], CLOTH[side], 0.42, 1.1] : [PART.trim, base.trim, 0.5, 1.25]; return [part, (v) => shaded(hex, lerp(low, high, smooth(v.distanceTo(from), 0.07, 0.48))), 0.6, 0, 0, 'membrane']; };
 
 function wing(b, side) {
   const E = V(...joint(ELBOW)), W = V(...joint(WRIST)), O = V(...joint([0, 0]));
@@ -151,10 +151,8 @@ function tailSkin(v) {
 }
 const fat = (t) => 0.072 * (1 - t) ** 0.8 + 0.011;
 
-const GREEN = new THREE.Color(base.shell), shade = new THREE.Color();
-
 function tail(b) {
-  b.add(turned(tube(LINE.filter((_, i) => i % 8 === 0).map((p) => p.toArray()), (t) => [fat(t), fat(t) * 1.04], { sides: 12, steps: 34 })), [PART.shell, (v) => shade.copy(GREEN).multiplyScalar(0.62 + 0.62 * smooth(1.0 - v.y, 0.05, 0.9)), 0.36, 0.25, 0, HIDE], tailSkin);
+  b.add(turned(tube(LINE.filter((_, i) => i % 8 === 0).map((p) => p.toArray()), (t) => [fat(t), fat(t) * 1.04], { sides: 12, steps: 34 })), [PART.shell, (v) => shaded(base.shell, 0.62 + 0.62 * smooth(1.0 - v.y, 0.05, 0.9)), 0.36, 0.25, 0, HIDE], tailSkin);
   const last = () => ['tail12L', 0.5, 'tail12R', 0.5], p = V(), way = V();
   for (let i = 0; i < 9; i++) {
     const t = 0.11 + i * 0.096;
@@ -164,7 +162,7 @@ function tail(b) {
   }
   // The barb, flat like the head of an arrow.
   const end = LINE[80], on = end.clone().sub(LINE[74]).normalize(), up = V(0, 1, 0).addScaledVector(on, -on.y).normalize();
-  const barb = mirrored([[0, 0.19], [0.02, 0.105], [0.046, 0.035], [0.086, -0.052], [0.04, -0.016], [0.014, 0], [0, -0.03]]), pale = [PART.boots, (v) => shade.set(base.boots).multiplyScalar(lerp(0.32, 0.75, smooth(v.distanceTo(end), 0.0, 0.15))), 0.42, 0, 0, BONE];
+  const barb = mirrored([[0, 0.19], [0.02, 0.105], [0.046, 0.035], [0.086, -0.052], [0.04, -0.016], [0.014, 0], [0, -0.03]]), pale = [PART.boots, (v) => shaded(base.boots, lerp(0.32, 0.75, smooth(v.distanceTo(end), 0.0, 0.15))), 0.42, 0, 0, BONE];
   for (const [size, deep] of [[1, 0.012], [0.5, 0.034]]) b.add(face(prism(barb.map(([x, y]) => [x * size, y * size]), deep, { bevel: 0.0065 }), end.toArray(), up.toArray(), on.toArray()), pale, last);
   b.add(stand(lathe([[0.012, -0.012], [0.02, -0.012], [0.023, 0], [0.02, 0.012], [0.012, 0.012]], 12), LINE[77].toArray(), on.toArray()), P.bronze, last);
 }
@@ -190,10 +188,10 @@ function body(b) {
   // Plates down the belly, each over the next. Between the upper ones the fire inside shines through.
   const on = round(BODY), wide = (y) => 0.4 + 0.24 * smooth(y, 1.12, 1.32) - 0.12 * smooth(y, 1.36, 1.43) + 0.1 * smooth(y, 1.08, 1.0) - 0.2 * smooth(y, 0.99, 0.94);
   const heat = (v) => Math.exp(-(((v.y - 1.33) / 0.075) ** 2)) * Math.exp(-((v.x / 0.06) ** 2));
-  b.add(strip(on, [-0.36, 0.36], [1.16, 1.43], [0.006], 10, 14), [PART.core, (v) => new THREE.Color(base.core).multiplyScalar(0.05 + 0.95 * heat(v)), 0.6, 0, (v) => 3.4 * heat(v)], torsoSkin);
-  for (let i = 0; i < 12; i++) {
+  b.add(strip(on, [-0.36, 0.36], [1.16, 1.43], [0.006], 10, 14), [PART.core, (v) => shaded(base.core, 0.05 + 0.95 * heat(v)), 0.6, 0, (v) => 3.4 * heat(v)], torsoSkin);
+  for (let i = 0; i < 11; i++) {
     const y = 1.428 - i * 0.041, w = wide(y), hot = i < 6 ? 0.007 : 0, place = (x, k, lift, out) => on(x * w, k - 0.014 * (1 - x * x), (lift + 0.005) * (1 - Math.abs(x) ** 6) - 0.003, out);
-    b.add(moulding(place, [-1, 1], [[y - 0.041 + hot, 0], [y - 0.041 + hot, 0.0135], [y - 0.036 + hot, 0.0175], [y - 0.018, 0.0145], [y, 0.006]], 14), P.belly, torsoSkin);
+    b.add(moulding(place, [-1, 1], [[y - 0.041 + hot, 0], [y - 0.041 + hot, 0.0135], [y - 0.036 + hot, 0.0175], [y - 0.018, 0.0145], [y, 0.006]], 12), P.belly, torsoSkin);
   }
   // Big scales on the back, with the spine down the middle.
   const back = onto(BODY, PI, 1.2);
@@ -224,7 +222,7 @@ function body(b) {
   // A tabard of old wing skin in front. It gives way to both thighs.
   const hang = (v) => { const w = smooth(v.y, 1.0, 0.8) * 0.4; return ['hips', 1 - 2 * w, 'thighL', w, 'thighR', w]; };
   const lie = (u, v, out) => { const x = (2 * u - 1) * (0.06 + 0.026 * v), y = 1.0 - v * (0.27 + 0.03 * Math.cos(x * 40) + 0.022 * Math.cos(u * 37) * Math.min(1, 4 * u * (1 - u) + 0.3)); return out.set(-x, y, -0.13 + 1.2 * x * x - 0.02 * Math.sin((1 - y) * 9) - 0.007 * v * Math.sin(x * 78)); };
-  const cloth = sheet(10, 7, lie, 0.004), skin = [PART.trim, (v) => shade.set(base.trim).multiplyScalar(1.2 - 1.3 * (v.y - 0.7)), 0.65, 0, 0, 'membrane'], hem = (points) => tube(points.map(([u, v]) => lie(u, v, V()).toArray()), 0.0045, { sides: 5, steps: 14 });
+  const cloth = sheet(10, 7, lie, 0.004), skin = [PART.trim, (v) => shaded(base.trim, 1.2 - 1.3 * (v.y - 0.7)), 0.65, 0, 0, 'membrane'], hem = (points) => tube(points.map(([u, v]) => lie(u, v, V()).toArray()), 0.0045, { sides: 5, steps: 14 });
   for (const part of [cloth.front, cloth.back]) b.add(part, skin, hang);
   for (const u of [0, 1]) b.add(hem([[u, 0], [u, 0.35], [u, 0.7], [u, 1]]), P.strap, hang);
   b.add(hem(Array.from({ length: 11 }, (_, i) => [i / 10, 1])), P.strap, hang);
@@ -277,11 +275,9 @@ function leg(b) {
   b.add(panel(knee, shape, { height: 0.016, bevel: 0.006, dome: 0.014, inner: 3 }), P.armour, legSkin);
   b.add(trim(knee, shape, { width: 0.007, height: 0.021 }), P.bronze, legSkin);
   spike(b, [[HX, 0.532, -0.075], [HX, 0.54, -0.112], [HX, 0.562, -0.14]], 0.018, legSkin);
-  // Bands round the calf, and a long plate on the shin.
-  for (let i = 0; i < 5; i++) {
-    const y = 0.41 - i * 0.06, place = (x, k, lift, out) => GREAVE.point(PI + x * 2.25, k - 0.034 * (1 - Math.abs(x) ** 1.3), (lift + 0.005 * (1 - Math.abs(x))) * (1 - Math.abs(x) ** 6) + 0.001, out);
-    b.add(moulding(place, [-1, 1], [[y - 0.062, 0], [y - 0.062, 0.013], [y - 0.054, 0.0175], [y - 0.024, 0.011], [y, 0.004]], 16), [PART.shell, tint(base.shell, 0.62 + 0.13 * i), 0.32, 0.2, 0, { of: 'lacquer', twist: 0.25 }], bootSkin);
-  }
+  // Great scutes down the calf, and a long plate on the shin.
+  const calf = onto(GREAVE, PI, 0.27);
+  for (let i = 0; i < 5; i++) for (const x of i % 2 ? [-0.143, -0.048, 0.048, 0.143] : [-0.098, 0, 0.098]) b.add(scale(shifted(calf, x, 0.112 - i * 0.056), 0.106 - 0.003 * i, 0.058, { tip: 0.017, thick: 0.007 }), [PART.shell, tint(base.shell, (x ? 0.8 : 0.6) + 0.07 * i), 0.34, 0.25, 0, HIDE], bootSkin);
   b.add(strap(GREAVE, [[-PI, 0.424], [-PI / 2, 0.424], [0, 0.424], [PI / 2, 0.424], [PI, 0.424]], 0.018, 0.008, 22), P.bronze, bootSkin);
   b.add(strap(GREAVE, [[-PI, 0.112], [-PI / 2, 0.112], [0, 0.112], [PI / 2, 0.112], [PI, 0.112]], 0.022, 0.007, 20, 0.004), P.strap, bootSkin);
   const shin = onto(GREAVE, 0, 0.27), long = rounded(mirrored([[0, 0.15], [0.034, 0.118], [0.04, 0.04], [0.026, -0.1], [0, -0.135]]), 0.01);
@@ -289,7 +285,7 @@ function leg(b) {
   // Three claw marks, inlaid in green.
   for (const x of [-0.013, 0, 0.013]) b.add(bead(shin, [[x * 1.2, 0.1 - Math.abs(x) * 1.6], [x, 0.045], [x * 0.7, -0.03 + Math.abs(x)]], (t) => [0.005 * Math.sin(PI * (0.08 + 0.86 * t)), 0.005 * Math.sin(PI * (0.08 + 0.86 * t))], { lift: 0.0245, sides: 5, steps: 7 }), P.plate, 'shinL');
   b.add(trim(shin, long, { width: 0.007, height: 0.023, step: 0.02 }), P.bronze, 'shinL');
-  for (const [y, long] of [[0.352, 0.05], [0.232, 0.058]]) blade(b, GREAVE.point(PI, y, 0.012, V()), [0, 0.3, 1], [0, 0.4, 0], long, 0.022, 'shinL');
+  for (const [y, long] of [[0.33, 0.052], [0.215, 0.06]]) blade(b, GREAVE.point(PI, y, 0.016, V()), [0, 0.3, 1], [0, 0.4, 0], long, 0.022, 'shinL');
 }
 
 function foot(b) {
@@ -297,9 +293,9 @@ function foot(b) {
   // A ball in the ankle, or it opens when the toes point.
   b.add(place(block(0.046, 0.05, 0.05, 1, 12, 7), [HX, 0.102, 0.004]), P.leather, 'footL');
   for (const [x, turn, long] of [[-0.036, 0.24, 0.94], [0, 0, 1.06], [0.033, -0.2, 0.92]]) {
-    const w = (l, y, s = 0) => [HX + x * (1 + l * 2) - Math.sin(turn) * l * long + s, y, -0.115 - Math.cos(turn) * l * long];
+    const w = (l, y) => [HX + x * (1 + l * 2) - Math.sin(turn) * l * long, y, -0.115 - Math.cos(turn) * l * long];
     b.add(turned(tube([w(-0.03, 0.05), w(0.02, 0.052), w(0.055, 0.044), w(0.082, 0.03)], (t) => { const q = 0.0235 - 0.004 * t; return [q, q]; }, { sides: 9, steps: 6 })), P.hide, 'footL');
-    spike(b, [w(0.064, 0.036), w(0.108, 0.043), w(0.142, 0.027), w(0.162, 0.004)], 0.0195, 'footL', { sides: 7, steps: 8, shade: [1.1, 0.35] });
+    spike(b, [w(0.064, 0.036), w(0.108, 0.043), w(0.142, 0.027), w(0.162, 0.004)], 0.0195, 'footL', { sides: 7, steps: 6, shade: [1.1, 0.35] });
   }
   // Pads under the paw, which is what somebody flying behind sees of it.
   const under = (x, y, lift, out) => out.set(HX + x, 0.004 - lift, -y);
@@ -334,11 +330,11 @@ function arm(b, side) {
   const pad = onto(PAULDRON, -PI / 2, 1.4);
   b.add(PAULDRON.mesh(16, 5, { k0: 1.335, offset: -0.004 }), P.leather, 'padL');
   b.add(flip(PAULDRON.mesh(16, 3, { k0: 1.335, k1: 1.44, offset: -0.007 })), P.leather, 'padL');
-  coat(b, pad, [1.325 - 1.4, 1.49 - 1.4], (y) => [-0.19, 0.19], 0.066, 0.046, (r) => (r === 3 ? dyed(side) : r % 2 ? P.deep : P.hide), 'padL', { tip: 0.022 });
+  coat(b, pad, [1.325 - 1.4, 1.49 - 1.4], () => [-0.18, 0.18], 0.066, 0.046, (r) => (r === 3 ? dyed(side) : r % 2 ? P.deep : P.hide), 'padL', { tip: 0.022 });
   const cap = onto(PAULDRON, -1.72, 1.462), top = rounded([[0.075, -0.02], [0.082, 0.022], [0.03, 0.04], [-0.03, 0.04], [-0.082, 0.022], [-0.075, -0.02], [-0.034, -0.036], [0, -0.052], [0.034, -0.036]], 0.01);
   b.add(panel(cap, top, { height: 0.022, bevel: 0.005, dome: 0.004, inner: 2, step: 0.02 }), P.armour, 'padL');
   b.add(trim(cap, top, { width: 0.007, height: 0.027, step: 0.016 }), P.bronze, 'padL');
-  for (const [a, y, long, r] of [[-1.0, 1.462, 0.075, 0.02], [-1.75, 1.468, 0.105, 0.025], [-2.45, 1.455, 0.08, 0.02]]) { const p = PAULDRON.point(a, y, 0.018, V()), n = PAULDRON.normal(a, y, V()); spike(b, [p.clone().addScaledVector(n, -0.01), p.clone().addScaledVector(n, long * 0.5), p.clone().addScaledVector(n, long).add(V(0, long * 0.25, long * 0.35))], r, 'padL', { sides: 8, steps: 8 }); }
+  for (const [a, y, long, r] of [[-1.0, 1.462, 0.075, 0.02], [-1.75, 1.468, 0.105, 0.025], [-2.45, 1.455, 0.08, 0.02]]) { const p = PAULDRON.point(a, y, 0.018, V()), n = PAULDRON.normal(a, y, V()); spike(b, [p.clone().addScaledVector(n, -0.01), p.clone().addScaledVector(n, long * 0.5), p.clone().addScaledVector(n, long).add(V(0, long * 0.25, long * 0.35))], r, 'padL', { sides: 7, steps: 6 }); }
   // The gauntlet.
   b.add(BRACER.mesh(16, 6), dyed(side, 0.6), 'foreL');
   const guard = onto(BRACER, -PI / 2, 1.02);
@@ -389,7 +385,7 @@ const JAW = new Loft([
 
 function helmet(b) {
   b.add(HELMET.mesh(24, 7, { k1: 1.7 }), P.dark, 'head');
-  b.add(turned(SKULL.mesh(30, 20, { k1: 0.13 })), P.hide, 'head');
+  b.add(turned(SKULL.mesh(28, 18, { k1: 0.13 })), P.hide, 'head');
   const over = (x, y, lift, out) => SKULL.point(-x / 0.1, -y, lift, out);
   // A smooth beak with a horn on it, then scutes up to the crown.
   b.add(SKULL.mesh(22, 6, { k1: -0.226, offset: 0.005 }), P.plate, 'head');
@@ -414,13 +410,13 @@ function helmet(b) {
     b.add(moulding(brow, [0, 1], [[0.3, 0], [0.12, 0.012], [-0.02, 0.026], [-0.02, 0.026], [-0.1, 0.022], [-0.1, 0.022], [-0.08, -0.002]], 18), P.plate, 'head');
     b.add(bead(brow, [[0.02, -0.06], [0.25, -0.06], [0.5, -0.06], [0.75, -0.06], [0.96, -0.06]], 0.0042, { lift: 0.026, sides: 5, steps: 16 }), P.bronze, 'head');
     for (const [t, long, r] of [[0.6, 0.036, 0.011], [0.78, 0.05, 0.0135], [0.95, 0.07, 0.016]]) { const p = brow(t, -0.02, 0.012, V()); spike(b, [p, p.clone().add(V(-0.45 * long, 0.42 * long, 0.35 * long)), p.clone().add(V(-0.62 * long, 0.85 * long, 0.95 * long))], r, 'head'); }
-    b.add(panel(shifted((x, y, lift, out) => SKULL.point(-1.13 + y / 0.1, -0.098 + x, lift, out), 0, 0, 0.1), ellipse(0.032, 0.014, 16), { height: 0.002, bevel: 0.001, sink: 0.004, inner: 1 }), P.dark, 'head');
-    // Nostrils.
-    const nose = (x, y, lift, out) => SKULL.point(-0.95 + y / 0.04, -0.252 + x, lift + 0.005, out), hole = ellipse(0.0105, 0.0075, 12);
-    b.add(panel(nose, hole, { height: 0.001, bevel: 0.0005, sink: 0.002, inner: 1 }), P.dark, 'head');
-    b.add(bead(nose, hole, 0.0042, { closed: true, sides: 5, steps: 12 }), P.plate, 'head');
+    b.add(panel((x, y, lift, out) => SKULL.point(-1.13 + y / 0.1, -0.098 + x, lift, out), ellipse(0.032, 0.014, 16), { height: 0.002, bevel: 0.001, sink: 0.004, inner: 1 }), P.dark, 'head');
+    // Nostrils: a slit under a flared rim.
+    const nose = (x, y, lift, out) => SKULL.point(-0.95 + (y + x * 0.35) / 0.04, -0.25 + x, lift + 0.005, out);
+    b.add(panel(nose, ellipse(0.0125, 0.0058, 12), { height: 0.0012, bevel: 0.0005, sink: 0.002, inner: 1 }), P.dark, 'head');
+    b.add(bead(nose, [[-0.013, 0.001], [-0.007, 0.0072], [0.003, 0.0088], [0.013, 0.006], [0.02, -0.001]], (t) => { const q = 0.0012 + 0.0046 * Math.sin(PI * Math.min(1, 0.08 + t)) ** 0.8; return [q, q]; }, { lift: 0.0005, sides: 6, steps: 10 }), P.plate, 'head');
     // Fins behind the cheeks, in the colour of the hook.
-    const hinge = V(-0.115, 1.66, 0.03), rays = [[0.95, 0.15], [0.42, 0.165], [-0.1, 0.145], [-0.62, 0.105]].map(([a, long]) => (t, out) => out.set(-Math.cos(a) * 0.72, Math.sin(a) * 0.9, 0.62).normalize().multiplyScalar(long * t).add(hinge).add(_v.set(0, 0, 0.03 * t * t))), skin = [SIDE[side], (v) => _c.set(CLOTH[side]).multiplyScalar(0.45 + 0.65 * smooth(v.distanceTo(hinge), 0.03, 0.12)), 0.6, 0, 0, 'membrane'];
+    const hinge = V(-0.115, 1.66, 0.03), rays = [[0.95, 0.15], [0.42, 0.165], [-0.1, 0.145], [-0.62, 0.105]].map(([a, long]) => (t, out) => out.set(-Math.cos(a) * 0.72, Math.sin(a) * 0.9, 0.62).normalize().multiplyScalar(long * t).add(hinge).add(_v.set(0, 0, 0.03 * t * t))), skin = [SIDE[side], (v) => shaded(CLOTH[side], 0.45 + 0.65 * smooth(v.distanceTo(hinge), 0.03, 0.12)), 0.6, 0, 0, 'membrane'];
     rays.forEach((ray, i) => { spike(b, [0, 0.4, 0.75, 1.12].map((t) => ray(t, V())), 0.0088, 'head', { sides: 5 }); if (!i) return; const { front, back, hem } = web(rays[i - 1], ray, { nu: 4, nv: 4, bite: 0.24 }); for (const part of [front, back, hem]) b.add(part, skin, 'head'); });
     b.add(stand(dome(0.027, 0.015, 14, 3), [-0.122, 1.657, 0.012], [-1, 0, 0]), P.bronze, 'head');
   });
@@ -433,14 +429,13 @@ function helmet(b) {
     for (const [a, long] of [[-0.27, 0.034], [-0.5, 0.02], [-0.72, 0.018], [-0.94, 0.016]]) { const p = jaw(a, 0.012, 0.004, V()); spike(b, [p, V(p.x * 1.01, p.y + long * 0.55, p.z), V(p.x * 0.99, p.y + long, p.z + 0.004)], long * 0.25 + 0.001, 'head', { sides: 5, steps: 4, tooth: true, shade: [0.5, 1] }); }
   });
 }
-const _v = V(), _c = new THREE.Color();
 
 export default {
   base,
   skins: {
     drake: { wash: 0.8 },
     'drake-ruby': { shell: [0xa30d1d], suit: [0x1d1a1b], trim: [0x3a1a1e], boots: [0x4a4040, 0.8], metal: [0xd6a548, 0.9], visor: [0xff4312], core: [0xff4a16], wash: 0.8 },
-    'drake-ivory': { shell: [0xbdb0b0, 1.5, -0.25], suit: [0x2c3644], trim: [0x486a94], boots: [0x55687c, 0.9], metal: [0xb8c4d0, 0.9], visor: [0x5fe8ff], core: [0x35c4ff], wash: 0.75 },
+    'drake-ivory': { shell: [0xbdb0b0, 1.5, -0.25], suit: [0x2c3644], trim: [0x4b535f], boots: [0x55687c, 0.9], metal: [0xb8c4d0, 0.9], visor: [0x5fe8ff], core: [0x35c4ff], wash: 0.75 },
   },
   fit: { size: 1.16, shift: [0, 0.01, 0.01] },
   rig: { ...BONES, ...tailRig },
@@ -450,6 +445,7 @@ export default {
   },
 
   build(b) {
+    count = 0;   // or a body made again would have other tones
     body(b);
     scarfWrap(b, { wide: 0.004 });
     b.both((side) => { leg(b); foot(b); arm(b, side); });
@@ -462,7 +458,7 @@ export default {
   crest(b) {
     b.both(() => {
       const long = [[-0.06, 1.78, -0.005], [-0.1, 1.845, 0.04], [-0.152, 1.9, 0.125], [-0.19, 1.95, 0.222], [-0.192, 2.03, 0.312]], short = [[-0.1, 1.745, 0.028], [-0.146, 1.775, 0.088], [-0.178, 1.8, 0.168], [-0.188, 1.852, 0.226]];
-      spike(b, long, 0.039, 'head', { ridges: 9, sides: 9, steps: 24, fab: 'horn', shade: [0.35, 1.2] });
+      spike(b, long, 0.039, 'head', { ridges: 9, sides: 8, steps: 24, fab: 'horn', shade: [0.35, 1.2] });
       spike(b, short, 0.023, 'head', { ridges: 6, sides: 8, steps: 14, fab: 'horn', shade: [0.35, 1.2] });
       for (const [[from, to], r] of [[long, 0.04], [short, 0.0245]]) b.add(stand(lathe([[r * 0.8, -0.006], [r * 1.02, -0.006], [r * 1.1, 0], [r * 1.02, 0.007], [r * 0.8, 0.007]], 16), V(...from).lerp(V(...to), 0.28), V(...to).sub(V(...from))), P.bronze, 'head');
     });
