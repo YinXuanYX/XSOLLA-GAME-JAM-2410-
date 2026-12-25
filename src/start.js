@@ -3,6 +3,7 @@
 import cards from 'virtual:course-cards';
 import { Account } from './game/account.js';
 import { moveIn } from './game/moved.js';
+import { Pad } from './game/pad.js';
 import { Profile } from './game/profile.js';
 import { Save } from './game/save.js';
 import { UI } from './ui/UI.js';
@@ -34,6 +35,49 @@ export const account = new Account({ save, profile, courses, mouse: () => ui.inp
 ui.join({ profile, save, account, courses });
 // Records change here, in another tab or on another device.
 save.listen((what) => { if (what === 'records' && ui.root.dataset.screen === 'menu') ui.showRecords(save.records); });
+
+// ---- the device in use: mouse and keyboard, touch, or a controller ----
+
+function use(device) {
+  if (device === ui.input) return;
+  game?.onDevice(device);
+  ui.setInput(device);
+}
+addEventListener('pointerdown', (e) => use(e.pointerType === 'mouse' ? 'mouse' : 'touch'), true);
+addEventListener('keydown', (e) => { if (ui.input === 'pad' && !pad.owns(e)) use('mouse'); }, true);
+// A mouse that only gets a nudge from the desk is not in use.
+const NUDGE = 10;
+let restX = null, restY = 0;
+addEventListener('mousemove', (e) => {
+  if (restX === null || ui.input !== 'pad') { restX = e.clientX; restY = e.clientY; }
+  else if (Math.hypot(e.clientX - restX, e.clientY - restY) >= NUDGE || Math.hypot(e.movementX, e.movementY) >= NUDGE) use('mouse');
+});
+navigator.keyboard?.getLayoutMap?.().then((map) => ui.setLayoutMap(map)).catch(() => {});
+
+export const pad = new Pad({
+  onWake: (style) => {
+    ui.setPad({ connected: pad.connected, standard: pad.hasStandard, style, nonStandard: pad.nonStandard });
+    use('pad');
+  },
+  onConnect: (info) => ui.setPad(info),
+  onDisconnect: ({ wasActive }) => { if (wasActive) game?.onUnplug(); },
+  onPress: (action) => game?.onPress(action),
+  onEmote: (index) => game?.onEmote(index),
+  onWatch: (step) => game?.onWatch(step),
+});
+pad.attach();
+// Asked before the game draws a frame, and from the first menu on.
+const mode = { flying: false, finishing: false, solo: true, race: false, watching: false, paused: false, sheetOpen: false, activeInput: 'mouse', screenVersion: 0, readVersion: () => ui.screenVersion };
+let before = performance.now();
+requestAnimationFrame(function ask(now) {
+  requestAnimationFrame(ask);
+  const dt = Math.min(0.1, Math.max(0, now - before) / 1000);
+  before = now;
+  if (!pad.connected) return;
+  Object.assign(mode, { sheetOpen: ui.sheetOpen, activeInput: ui.input, screenVersion: ui.screenVersion });
+  game?.onPad(mode);
+  pad.poll(dt, mode);
+});
 
 // The game takes over. It gives its handlers first and calls the answer once it can be asked for something.
 export const take = (handlers) => () => {

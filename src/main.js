@@ -26,7 +26,9 @@ import { sideColor } from './world/markers.js';
 import baked from './world/bakes.js';
 import { Run } from './game/run.js';
 import { Pilot, eyeFor } from './game/pilot.js';
-import { assist } from './game/assist.js';
+import { aimSlow, assist, turningToward } from './game/assist.js';
+import { compileBinds, mouseCode, normaliseBinds } from './game/binds.js';
+import { LOOK_SPEED_X, LOOK_SPEED_Y } from './game/pad.js';
 import { ChaseCamera, Director, fovFor } from './game/camera.js';
 import { Effects } from './game/effects.js';
 import { Ghost, Recorder, medalFor, nextMedal, slotOf } from './game/save.js';
@@ -37,7 +39,7 @@ import { Trails, strength } from './actors/Trails.js';
 import { AudioEngine } from './audio/AudioEngine.js';
 import { RaceMode } from './race/RaceMode.js';
 import { Racer } from './race/Racer.js';
-import { account, courses, handheld, profile, save, take, uncover, ui } from './start.js';
+import { account, courses, handheld, pad, profile, save, take, uncover, ui } from './start.js';
 
 const params = new URLSearchParams(location.search);
 const GOLD = new THREE.Color(COLORS.GOLD), WHITE = new THREE.Color(1, 0.96, 0.88), EMBER = new THREE.Color(1, 0.38, 0.07), ICING = new THREE.Color(1, 0.42, 0.66);
@@ -81,7 +83,8 @@ avatar.object3D.traverse((o) => { if (o.isSkinnedMesh && !o.customDepthMaterial)
 
 const state = { mode: 'menu', up: false, picked: null, level: null, view: null, run: null, pilot: null, ghost: null, time: 0, clock: new FixedClock(), slow: 1, burst: 0, veiled: false, hint: null, biome: null, thunder: 6, frozen: false, lockedAt: 0, lookedAt: 0 };
 const keys = new Set();
-const mouse = { left: false, right: false, burst: false, item: false };
+const mouse = { burst: false, item: false };
+let binds = normaliseBinds(save.settings.binds), bindMap = compileBinds(binds);
 const calm = { time: 0, goal: null };
 const drawn = new THREE.Vector3(), ghostP = new THREE.Vector3(), ghostV = new THREE.Vector3(), _v = new THREE.Vector3();
 const input = { yaw: 0, pitch: 0, moveX: 0, moveZ: 0, left: false, right: false, burst: false, item: false, eye: new THREE.Vector3(), aim: new THREE.Vector3() };
@@ -109,6 +112,25 @@ const begin = take({
   onRace: (action, data) => race.act(action, data),
   // The dressing room is on the start platform of the map behind the menus.
   onProfile: (action, data) => world.then(() => wardrobe[action](data)),
+  // The player goes on with another device.
+  onDevice: (device) => {
+    keys.clear();
+    dropInput();
+    state.letGo = device !== 'mouse' && Boolean(document.pointerLockElement);
+    if (state.letGo) document.exitPointerLock();
+  },
+  // What a controller needs to know: whether its sticks fly or go through a menu.
+  onPad: (mode) => {
+    mode.flying = state.mode === 'playing' && !state.overlay;
+    mode.finishing = state.mode === 'finishing';
+    mode.solo = !race.active;
+    mode.race = race.active;
+    mode.watching = ui.root.classList.contains('is-watching');
+    mode.paused = state.mode === 'paused' || state.overlay;
+  },
+  onUnplug: () => { if (state.mode === 'playing' && !state.overlay && !state.pilot && !race.active) pause(); },
+  onEmote: (index) => { if (race.active && !state.overlay) race.act('emote', { index }); },
+  onWatch: (step) => { if (race.active && !state.overlay) race.act('watch', { step }); },
 });
 const wardrobe = new Wardrobe({ state, avatar, trail: trails.own, effects, camera, drawn, room: () => ui.profile.box, calm: matchMedia('(prefers-reduced-motion: reduce)') });
 // Settings change here, in another tab or on another device.
@@ -116,7 +138,6 @@ save.listen((what) => { if (what === 'settings') applySettings(); });
 profile.listen(() => { if (state.mode === 'menu') suitUp(); });
 
 const PRESS = { burst: () => { mouse.burst = true; }, item: () => { mouse.item = true; }, restart, gate: () => state.run.reset(), pause };
-const KEYS = { Space: 'burst', KeyR: 'restart', KeyF: 'gate', Escape: 'pause', KeyP: 'pause', KeyC: 'item' };
 function press(action) {
   if (race.active) {
     // A race never stops and never starts over, so Restart takes you to the last gate.
@@ -167,6 +188,8 @@ function applySettings() {
     if (document.fullscreenElement) turnScreen();
   }
   fps.hidden = !s.fps;
+  binds = normaliseBinds(s.binds);
+  bindMap = compileBinds(binds);
   ui.settings.load(s);
 }
 
@@ -445,7 +468,7 @@ async function fillScreen() {
 
 function takeOver() {
   if (ui.input === 'touch') fillScreen();
-  else lockPointer();
+  else if (ui.input === 'mouse') lockPointer();
 }
 
 function lockPointer() {
@@ -515,8 +538,10 @@ function resume() {
 }
 
 function dropInput() {
-  mouse.left = mouse.right = mouse.item = false;
+  for (const code of keys) if (code.startsWith('Mouse')) keys.delete(code);
+  mouse.item = false;
   ui.touch.release();
+  pad.resetState();
 }
 
 function cover(on) {
@@ -530,12 +555,12 @@ function readInput() {
   chaseEye();
   input.yaw = chase.yaw;
   input.pitch = chase.pitch;
-  const has = (...codes) => codes.some((c) => keys.has(c));
-  const thumbs = ui.touch.state;
-  input.moveX = clamp((has('KeyD', 'ArrowRight') ? 1 : 0) - (has('KeyA', 'ArrowLeft') ? 1 : 0) + thumbs.moveX, -1, 1);
-  input.moveZ = clamp((has('KeyW', 'ArrowUp') ? 1 : 0) - (has('KeyS', 'ArrowDown') ? 1 : 0) + thumbs.moveZ, -1, 1);
-  input.left = mouse.left || thumbs.left || has('KeyQ');
-  input.right = mouse.right || thumbs.right || has('KeyE');
+  const down = (id) => { const s = binds[id]; return Boolean((s[0] && keys.has(s[0])) || (s[1] && keys.has(s[1]))); };
+  const thumbs = ui.touch.state, gp = pad.state;
+  input.moveX = clamp((down('steerRight') ? 1 : 0) - (down('steerLeft') ? 1 : 0) + thumbs.moveX + gp.moveX, -1, 1);
+  input.moveZ = clamp((down('forward') ? 1 : 0) - (down('back') ? 1 : 0) + thumbs.moveZ + gp.moveZ, -1, 1);
+  input.left = down('left') || thumbs.left || gp.left;
+  input.right = down('right') || thumbs.right || gp.right;
   input.burst = mouse.burst;
   input.item = mouse.item;
   if (chase.over > 0.5) input.moveX *= -1;   // right on the screen is left in a world on its head
@@ -569,6 +594,7 @@ function react(e) {
   const { run, view, level } = state, p = run.flight.position, live = state.mode === 'playing', v = run.flight.velocity;
   const buzz = BUZZ[e.sync ? 'sync' : e.type];
   if (buzz && live && ui.input === 'touch' && save.settings.haptics) navigator.vibrate?.(buzz);
+  if (live && !state.overlay && ui.input === 'pad' && save.settings.padVibration) pad.rumble(e.type === 'hook' && e.sync ? 'sync' : e.type);
   switch (e.type) {
     case 'fire': if (live) audio.hookFire(e.side); break;
     case 'hook': {
@@ -852,6 +878,17 @@ function frame(dt) {
   if (state.mode === 'playing' && ui.input === 'touch' && !state.pilot && state.run.state !== 'dead' && !state.overlay) {
     chaseEye();
     assist(chase, state.run, input.eye, dt, race.assist(save.settings.touchAssist), calm);
+  } else if (state.mode === 'playing' && ui.input === 'pad' && !state.pilot && state.run.state !== 'dead' && !state.overlay) {
+    chaseEye();
+    const strength = race.assist(save.settings.padAssist), gp = pad.state;
+    if (gp.lookMag > 0) {
+      const slow = aimSlow(chase, state.run, input.eye, strength), yaw0 = chase.yaw, pitch0 = chase.pitch;
+      state.lookedAt = state.time;
+      chase.look(gp.lookX * LOOK_SPEED_X * slow, gp.lookY * LOOK_SPEED_Y * slow, dt * save.settings.padSensitivity);
+      if (!turningToward(chase, state.run, input.eye, chase.yaw - yaw0, chase.pitch - pitch0)) calm.time = 0;
+      chaseEye();
+    }
+    assist(chase, state.run, input.eye, dt, strength, calm);
   }
   if (state.mode === 'playing' && !state.pilot && !state.overlay) lookAlong(dt);
   const flown = race.before(dt);
@@ -1005,51 +1042,51 @@ addEventListener('resize', () => {
   // Resizing clears the canvas, so a frame limit must not skip the next draw.
   state.deadline = 0;
 });
-addEventListener('pointerdown', (e) => {
-  const device = e.pointerType === 'mouse' ? 'mouse' : 'touch';
-  if (device === ui.input) return;
-  dropInput();
-  ui.setInput(device);
-  if (device === 'touch' && document.pointerLockElement) document.exitPointerLock();
-}, true);
 addEventListener('contextmenu', (e) => e.preventDefault());
 // Chrome can report one huge jump as it grabs the pointer, which would spin the view at the start.
 addEventListener('mousemove', (e) => {
   // A race starts on the signal, not on a click, so it can be flown before the pointer is caught.
-  if (!(document.pointerLockElement || race.flying) || state.overlay || state.mode !== 'playing' || performance.now() - state.lockedAt < 120) return;
+  if (ui.input !== 'mouse' || !(document.pointerLockElement || race.flying) || state.overlay || state.mode !== 'playing' || performance.now() - state.lockedAt < 120) return;
   if (Math.abs(e.movementX) > 500 || Math.abs(e.movementY) > 500) return;
   state.lookedAt = state.time;
   chase.look(e.movementX, e.movementY);
 });
+// Both buttons on the side of a mouse do the same, until one of them gets a job of its own.
+const buttonOf = ({ button }) => (button === 4 && !bindMap.has('Mouse4') ? 'Mouse3' : mouseCode(button));
 addEventListener('mousedown', (e) => {
   audio.unlock();
-  if (state.mode !== 'playing' || state.pilot || ui.input === 'touch') return;
+  if (state.mode !== 'playing' || state.pilot || ui.input !== 'mouse') return;
   if (state.overlay) return;
   if (!document.pointerLockElement) {
     lockPointer();
     if (!race.flying) return;
   }
-  if (e.button === 0) mouse.left = true;
-  if (e.button === 2) mouse.right = true;
-  if (e.button === 1) mouse.burst = true;
-  if (e.button > 2) mouse.item = true;
+  // Or the browser goes back a page with them.
+  if (e.button > 2) e.preventDefault();
+  const code = buttonOf(e);
+  if (!code) return;
+  keys.add(code);
+  const act = bindMap.get(code);
+  if (act && PRESS[act]) press(act);
 });
 addEventListener('mouseup', (e) => {
-  if (e.button === 0) mouse.left = false;
-  if (e.button === 2) mouse.right = false;
+  if (e.button > 2 && state.mode === 'playing') e.preventDefault();
+  keys.delete(buttonOf(e));
 });
 addEventListener('keydown', (e) => {
-  if (e.defaultPrevented) return;
+  if (pad.owns(e) || e.defaultPrevented) return;
   audio.unlock();
-  if (state.mode === 'finishing') return press(KEYS[e.code]);
+  const act = e.code === 'Escape' ? 'pause' : bindMap.get(e.code);
+  if (state.mode === 'finishing') return press(act);
   if (state.mode !== 'playing') return;
-  if (['Space', 'ArrowUp', 'ArrowDown', 'Tab'].includes(e.code)) e.preventDefault();
+  // The browser keeps its own shortcuts, like Ctrl and R.
+  if (['Space', 'ArrowUp', 'ArrowDown', 'Tab'].includes(e.code) || (act && !e.ctrlKey && !e.metaKey && !e.altKey)) e.preventDefault();
   if (e.repeat) return;
   if (state.overlay) return;
   keys.add(e.code);
   const digit = race.active && /^Digit([1-6])$/.exec(e.code)?.[1];
   if (digit) race.act('emote', { index: digit - 1 });
-  press(KEYS[e.code]);
+  if (act && PRESS[act]) press(act);
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); dropInput(); });
@@ -1178,7 +1215,7 @@ const race = new RaceMode({
   compile: settle,
 });
 
-window.game = { race, bench, frame, wardrobe, strike, lightning, state, play, menu, restart, seek, view, chase, pipeline, atmosphere, renderer, scene, camera, audio, ui, save, profile, account, avatar, trails, THREE };
+window.game = { race, bench, frame, wardrobe, strike, lightning, state, play, menu, restart, seek, view, chase, pipeline, atmosphere, renderer, scene, camera, audio, ui, save, profile, account, avatar, trails, pad, THREE };
 
 function measureBoot() {
   const gl = renderer.getContext(), pixel = new Uint8Array(4), times = [];

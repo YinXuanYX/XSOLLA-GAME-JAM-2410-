@@ -3,7 +3,8 @@ import { Owned, same } from './owned.js';
 
 export const DEFAULT_SETTINGS = { sensitivity: 1, master: 0.8, music: 0.7, sfx: 0.9, fov: 68, invertY: false, shake: 1, steady: false, quality: 'auto', fps: false, frameLimit: 'off',
   hudSize: 1, crosshair: 'arcs', speedUnit: 'ms', liveGap: 'best',
-  touchSensitivity: 1, touchOpacity: 0.7, touchAssist: 0.5, haptics: true, orientation: 'landscape', touchLayout: null };
+  touchSensitivity: 1, touchOpacity: 0.7, touchAssist: 0.5, haptics: true, orientation: 'landscape', touchLayout: null,
+  padSensitivity: 1, padAssist: 0.5, padVibration: true, binds: null };
 const PARDON = 7 * 86400e3; // a refused run may be offered again after this long, in case the referee was wrong
 
 const within = (min, max) => (v) => (Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : undefined);

@@ -1,0 +1,137 @@
+/* Controller prompts, non-standard notice, and key rebinding rows. */
+
+.soar-ui:not([data-pad="on"]):not([data-input="pad"]) [data-pad-setting] { display: none; }
+.soar-ui:not([data-pad-style="ps"]) .p-ps { display: none; }
+.soar-ui[data-pad-style="ps"] .p-xbox { display: none; }
+
+/* Profile.js marks its Q/E turn prompt with data-on="mouse"; keep its outer spans visible for pad so LB/RB show. */
+.soar-ui[data-input="pad"] .room-turn > .keys[data-on="mouse"] { display: flex; }
+.soar-ui[data-input="pad"] .room-turn > span[data-on="mouse"]:not(.keys) { display: inline; }
+
+/* ---- controller button icons ---- */
+
+.soar-ui .p-icon {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+  width: 1.55em;
+  height: 1.55em;
+  overflow: visible;
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.soar-ui .p-icon.p-wide { width: 1.88em; height: 1.46em; }
+.soar-ui .p-body { fill: rgb(var(--ink) / .54); stroke: rgb(255 255 255 / .9); stroke-width: 5.5; }
+.soar-ui .p-ring { stroke: rgb(255 255 255 / .4); stroke-width: 3.5; }
+.soar-ui .p-shade { stroke: rgb(var(--ink) / .65); stroke-width: 11.5; }
+.soar-ui .p-line { stroke: #fff; stroke-width: 6.5; }
+.soar-ui .p-lit { fill: #fff; }
+.soar-ui .p-lt .p-body { fill: color-mix(in srgb, var(--red) 72%, rgb(var(--ink))); stroke: var(--red); }
+.soar-ui .p-rt .p-body { fill: color-mix(in srgb, var(--blue) 72%, rgb(var(--ink))); stroke: var(--blue); }
+
+.soar-ui .link .p-icon, .soar-ui .go .p-icon { font-size: .85em; }
+.soar-ui .slab .p-icon { font-size: .56em; }
+.soar-ui .slab .p-body { fill: rgb(var(--night) / .88); stroke: rgb(var(--night)); }
+.soar-ui .slab.is-on .p-icon { display: none; }
+.soar-ui .hint .p-icon { font-size: 1.15em; margin: 0 .12em; }
+.soar-ui .hint .p-body { fill: rgb(var(--ink) / .74); }
+.soar-ui .hint .p-lt .p-body { fill: color-mix(in srgb, var(--red) 80%, rgb(var(--ink))); }
+.soar-ui .hint .p-rt .p-body { fill: color-mix(in srgb, var(--blue) 80%, rgb(var(--ink))); }
+.soar-ui .legend .p-icon { font-size: 1.15em; }
+.soar-ui .row-done .p-icon { font-size: 1.05rem; }
+.soar-ui .room-turn .p-icon { font-size: 1.05em; }
+
+.soar-ui .held .held-key { position: absolute; right: calc(100% + 1rem); display: flex; align-items: center; }
+.soar-ui .held:not(.is-full) .held-key { opacity: .55; }
+.soar-ui .held .held-key kbd { position: static; }
+.soar-ui .held .held-key .p-icon { font-size: 1.45rem; }
+.soar-ui .held .held-key .mouse { width: 1.25rem; height: 1.7rem; }
+
+/* ---- key rebinding rows in Settings -> Controls ---- */
+
+.soar-ui .sheet-rows .row-bind {
+  grid-template-columns: 1fr minmax(5rem, 7.2rem) minmax(5rem, 7.2rem);
+  gap: .55rem;
+  cursor: default;
+}
+.soar-ui .row-bind:has(.bind-slot.is-focus) { color: #fff; }
+.soar-ui .row-bind:has(.bind-slot.is-focus)::before { transform: skewX(-12deg); }
+.soar-ui .bind-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 1.85rem;
+  padding: 0 .5rem;
+  border: 1px solid rgb(255 255 255 / .28);
+  border-radius: .28rem;
+  background: rgb(255 255 255 / .06);
+  color: #fff;
+  font: 600 .98rem/1 "Barlow Condensed", sans-serif;
+  text-align: center;
+  white-space: nowrap;
+  transition: background .14s, border-color .14s, color .14s;
+}
+.soar-ui .bind-slot:hover, .soar-ui .bind-slot.is-focus {
+  background: rgb(255 255 255 / .2);
+  border-color: #fff;
+}
+.soar-ui .bind-slot.is-empty { color: rgb(255 255 255 / .42); }
+.soar-ui .bind-slot.is-listening {
+  background: rgb(255 198 107 / .22);
+  border-color: var(--gold);
+  color: var(--gold);
+}
+.soar-ui .bind-slot.is-moved { animation: pad-moved .9s var(--out); }
+@keyframes pad-moved {
+  0% { background: rgb(255 198 107 / .55); border-color: var(--gold); }
+  100% { background: rgb(255 255 255 / .06); border-color: rgb(255 255 255 / .28); }
+}
+.soar-ui .bind-slot .mouse { width: .95em; height: 1.3em; }
+.soar-ui .binds-note {
+  margin: .2rem 0 .35rem;
+  min-height: 1.3em;
+  color: var(--gold);
+  font: 600 1rem/1.3 "Barlow Condensed", sans-serif;
+}
+.soar-ui .binds-note:empty { min-height: 0; margin: 0; }
+.soar-ui .sheet-rows .row-reset-binds {
+  grid-template-columns: 1fr auto;
+  padding-right: .3rem;
+  margin-top: .35rem;
+  border-top: 1px solid rgb(255 255 255 / .16);
+}
+.soar-ui .row-reset-binds i { width: .65rem; height: .65rem; border: solid #fff; border-width: .14rem .14rem 0 0; transform: rotate(45deg); opacity: .75; }
+
+/* ---- non-standard controller notice ---- */
+
+.soar-ui .pad-warn {
+  margin: .35rem 0 .4rem;
+  padding: .45rem .7rem;
+  border-left: .24rem solid var(--gold);
+  background: rgb(255 198 107 / .12);
+  color: #fff;
+  font-size: .95rem;
+  line-height: 1.35;
+}
+.soar-ui .pad-warn:empty { display: none; }
+
+.soar-ui .pad-notice {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--safe-t) + 1rem);
+  z-index: 5;
+  transform: translateX(-50%);
+  max-width: min(32rem, 90vw);
+  padding: .65rem 1rem;
+  border-left: .28rem solid var(--gold);
+  background: rgb(var(--ink) / .94);
+  color: #fff;
+  font-size: .98rem;
+  line-height: 1.35;
+  text-shadow: none;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.soar-ui .pad-notice[hidden] { display: none; }
+.soar-ui .pad-notice b { display: inline-block; margin-left: .7rem; color: var(--gold); font: 600 1rem/1 "Barlow Condensed", sans-serif; }

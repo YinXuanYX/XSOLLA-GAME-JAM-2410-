@@ -355,7 +355,7 @@ export class Hud {
   }
 
   hint(html) {
-    if (html) this.$hint.innerHTML = `<p>${html.replace(/<kbd>(.*?)<\/kbd>/gi, (_, label) => keycap(label))}</p>`;
+    if (html) this.$hint.innerHTML = `<p>${html.replace(/<kbd>(.*?)<\/kbd>/gi, (_, label) => keycap(label, true))}</p>`;
     this.$hint.classList.toggle('on', Boolean(html));
   }
 }

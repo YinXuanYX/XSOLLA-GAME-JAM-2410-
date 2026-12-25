@@ -1,7 +1,7 @@
 import { ITEMS, PHASES, RANDOM_MAP } from '../../net/protocol.js';
 import { TEAMS } from '../../net/ranked.js';
 import { calm, onChange } from '../Hud.js';
-import { keycap } from '../art.js';
+import { bindKeycap, keycap } from '../art.js';
 import { escapeHtml } from '../format.js';
 import { teamMark } from '../ranked-art.js';
 import { chip, mapPicture, tick } from './art.js';
@@ -13,7 +13,7 @@ const TIPS = [
   ['Hook a rival', 'Point at a racer ahead and hook them. You reel in and sling past.'],
   ['Perfect start', 'Hook right on GO for a flying start.'],
   ['Slipstream', 'Fly behind someone. Their wake fills your Flow.'],
-  ['Relics', `Fly through one to get an item, then <span data-on="mouse">press ${keycap('C')}</span><span data-on="touch">tap the item button</span> to use it.`, 'items'],
+  ['Relics', () => `Fly through one to get an item, then <span data-on="mouse pad">press <span data-bind-tip="item">${bindKeycap('item')}</span></span><span data-on="touch">tap the item button</span> to use it.`, 'items'],
   ['Ward', `${ITEMS.ward.line}. Keep one for the last stretch.`, 'items'],
   ['Falling behind', 'The further back you are, the better your relics.', 'items'],
 ];
@@ -67,6 +67,11 @@ export class Stage {
 
   get items() { return [this.$('.stage-leave')]; }
 
+  refreshKeys() {
+    const slot = this.$('[data-bind-tip="item"]');
+    if (slot) slot.innerHTML = bindKeycap('item');
+  }
+
   render(room, { me, courses }) {
     const course = courses[room.map], drawing = room.phase === 'draw', key = `${room.code} ${room.round} ${room.map}`, tied = drawing && room.tied?.length > 1 ? room.tied : null;
     const fresh = key !== this.#key;
@@ -79,7 +84,7 @@ export class Stage {
       this.$('.cup-ticks').innerHTML = room.ranked ? '' : cupTicks(room.cup);
       const tips = room.ranked ? (room.ranked.mode === 'team' ? TEAM_TIPS : RANKED_TIPS) : TIPS.filter(([, , needs]) => !needs || room.allows[needs]), [title, line] = tips[(Math.max(1, room.round) - 1) % tips.length];
       this.$('.tip b').textContent = title;
-      this.$('.tip p').innerHTML = line;
+      this.$('.tip p').innerHTML = typeof line === 'function' ? line() : line;
       this.$('.stage-line').textContent = course?.tagline ?? '';
     }
     if (tied && !this.#spin) this.#wind(room, courses);

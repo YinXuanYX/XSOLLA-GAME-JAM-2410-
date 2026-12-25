@@ -1,3 +1,5 @@
+import { HINT_ACTIONS, defaultBinds, keyLabel, primaryCode } from '../game/binds.js';
+import { onPad } from './pad-art.js';
 import { touchIcon } from './touch-art.js';
 
 // The logotype: the bars of S and A are the hook lines themselves.
@@ -110,15 +112,57 @@ const mouse = (side) => `
 
 const onTouch = (id) => `<span class="touch-key" data-on="touch">${touchIcon(id)}</span>`;
 
-// The key for a mouse player and the button for a touch player. CSS shows the one in use.
-export function keycap(label) {
-  const name = label.trim();
+let currentBinds = defaultBinds();
+let currentLayout = null;
+
+export function setKeyDisplay(binds, layoutMap = currentLayout) {
+  if (binds) currentBinds = binds;
+  if (layoutMap !== undefined) currentLayout = layoutMap;
+}
+
+const PAD_LABEL = {
+  lmb: 'lt', rmb: 'rt', space: 'a', f: 'y', c: 'x',
+  enter: 'a', esc: 'b', r: 'x', l: 'y', q: 'lb', e: 'rb',
+  '\u2190': 'dpad-left', '\u2192': 'dpad-right',
+};
+const TOUCH_ACTION = { left: 'left', right: 'right', burst: 'burst', gate: 'gate' };
+const PAD_ACTION = { left: 'lt', right: 'rt', burst: 'a', gate: 'y', item: 'x', restart: 'view', pause: 'menu' };
+
+export function codeCap(code) {
+  if (!code) return '<kbd data-on="mouse">\u2014</kbd>';
+  if (code === 'Mouse0') return mouse('left');
+  if (code === 'Mouse2') return mouse('right');
+  const text = keyLabel(code, currentLayout);
+  return `<kbd data-on="mouse"${text.length > 2 ? ' class="wide"' : ''}>${text}</kbd>`;
+}
+
+export function slotMarkup(code) {
+  if (!code) return '\u2014';
+  if (code === 'Mouse0') return mouse('left');
+  if (code === 'Mouse2') return mouse('right');
+  return keyLabel(code, currentLayout);
+}
+
+export function bindKeycap(actionId) {
+  const code = primaryCode(currentBinds, actionId);
+  const touch = TOUCH_ACTION[actionId] ? onTouch(TOUCH_ACTION[actionId]) : '';
+  const pad = PAD_ACTION[actionId] ? onPad(PAD_ACTION[actionId]) : '';
+  return codeCap(code) + touch + pad;
+}
+
+// The key for a mouse player, the button for a touch or controller player. CSS shows the one in use.
+// When `fromHint` is true, LMB/RMB/Space/F translate through the player's rebound keys.
+export function keycap(label, fromHint = false) {
+  const name = label.trim(), low = name.toLowerCase();
+  if (fromHint && HINT_ACTIONS[low]) return bindKeycap(HINT_ACTIONS[low]);
   const button = /^(lmb|rmb|(left|right)[ -]?(click|mouse|button).*)$/i.exec(name);
   if (button) {
     const side = /^(r|right)/i.test(name) ? 'right' : 'left';
-    return mouse(side) + onTouch(side);
+    return mouse(side) + onTouch(side) + onPad(side === 'left' ? 'lt' : 'rt');
   }
-  return `<kbd data-on="mouse"${name.length > 2 ? ' class="wide"' : ''}>${name}</kbd>${/^space$/i.test(name) ? onTouch('burst') : /^f$/i.test(name) ? onTouch('gate') : ''}`;
+  const touch = /^space$/i.test(name) ? onTouch('burst') : /^f$/i.test(name) ? onTouch('gate') : '';
+  const pad = PAD_LABEL[low] ? onPad(PAD_LABEL[low]) : '';
+  return `<kbd data-on="mouse"${name.length > 2 ? ' class="wide"' : ''}>${name}</kbd>${touch}${pad}`;
 }
 
 export const slidersIcon = () => `
