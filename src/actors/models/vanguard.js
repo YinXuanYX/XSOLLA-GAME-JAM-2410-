@@ -19,6 +19,7 @@ const P = {
   trim: [PART.trim, base.trim, 0.48, 0, 0, { of: 'lacquer', twist: 0.7 }],
   grey: [PART.trim, 0x7c828c, 0.5, 0, 0, { of: 'lacquer', twist: 0.6 }],
   frame: [PART.suit, base.suit, 0.42, 0.55, 0, 'metal'],
+  slat: [PART.suit, 0x2e333e, 0.55, 0.25],
   dark: [PART.suit, 0x1f232c, 0.55, 0.1, 0, 'panels'],
   rubber: [PART.boots, base.boots, 0.8, 0],
   steel: [PART.metal, base.metal, 0.28, 0.95, 0, 'metal'],
@@ -138,7 +139,7 @@ function clad(b, part, skin, list) {
 }
 
 /** Slats over a dark hole with four corners, in a frame of its own. */
-function grille(b, place, shape, n, skin, { slat = P.frame, rim = P.frame, high = 0.008, wide = 0.0045, lean = 0.72 } = {}) {
+function grille(b, place, shape, n, skin, { slat = P.slat, rim = P.frame, high = 0.008, wide = 0.0045, lean = 0.72 } = {}) {
   b.add(slab(place, shape, { height: 0.002, bevel: 0.0005 }), P.void, skin);
   if (rim) b.add(frame(place, shape, wide, high), rim, skin);
   const part = sharp(), at = (u, v, lift) => place(...mix(mix(shape[3], shape[2], u), mix(shape[0], shape[1], u), v), lift, V());
@@ -221,7 +222,7 @@ function torso(b) {
     const scoop = hull([[1.25, -0.146, -0.052, -0.128, -0.09, 0.004], [1.272, -0.168, -0.042, -0.18, -0.09, 0.006], [1.342, -0.168, -0.05, -0.2, -0.09, 0.008], [1.374, -0.158, -0.054, -0.168, -0.09, 0.008]], { at: (v) => { const far = Math.max(0, -0.05 - v.x); v.z += 0.62 * far * smooth(v.z, -0.09, -0.13); v.y += 0.16 * far; } });
     b.add(scoop, P.shell, 'chest');
     const mouth = on(scoop, 1, FRONT), [tl, tr, br, bl] = tile(mouth.shape, 0, 1, 0, 1, 0.007);
-    grille(b, mouth, [tl, tr, br, mix(bl, br, 0.3)], 4, 'chest', { high: 0.012, wide: 0.003, slat: P.dark, lean: 0.5 });
+    grille(b, mouth, [tl, tr, br, mix(bl, br, 0.3)], 4, 'chest', { high: 0.012, wide: 0.003, lean: 0.5 });
     clad(b, scoop, 'chest', [[0, FRONT, 0, 1, 0, 1, P.trim, 0.005, 0.004], [1, OUT, 0.02, 0.98, 0, 1, P.dark, 0.004]]);
     clad(b, chest, 'chest', [[0, OUT, 0.3, 1, 0, 1, P.trim, 0.005, 0.012], [1, OUT, 0, 1, 0, 0.92, P.shell, 0.005, 0.014], [2, FRONT, 0.68, 1, 0, 1, P.shell, 0.006, 0.008]]);
     holes(b, ribs, 0, OUT, [0.1, 0.9, 0.1, 0.9], 3, 'chest');
@@ -445,6 +446,8 @@ function pack(b) {
     b.add(slab(back, tile(back.shape, 0.3, 0.7, 0, 1), { height: 0.002 }), P.void, 'chest');
     b.add(slab(back, rect(0.013, 0.112), { height: 0.006, bevel: 0.0015 }), P.line, 'chest');
     clad(b, box, 'chest', [[1, BACK, 0, 0.28, 0, 1, P.trim, 0.009, 0.004, 0.002], [1, BACK, 0.72, 1, 0, 1, P.trim, 0.009, 0.004, 0.002], [2, BACK, 0, 1, 0.06, 0.9, P.shell, 0.007, 0]]);
+    const lid = on(box, 2, BACK);
+    b.add(slab(lid, [[0.024, -0.014], [0, 0.006], [-0.024, -0.014], [-0.024, -0.024], [0, -0.004], [0.024, -0.024]], { height: 0.0095 }), P.dark, 'chest');
     for (const y of [-0.034, 0.0, 0.034]) b.add(slab(back, rect(0.032, 0.006, 0, y), { height: 0.008, bevel: 0.0015 }), P.frame, 'chest');
     holes(b, box, 0, BACK, [0.05, 0.95, 0.1, 1], 4, 'chest');
     b.both(() => {
@@ -518,7 +521,7 @@ export default {
   skins: {
     vanguard: { wash: 0.9, fx: [0x1fb4ff, 0xc8f7ff] },
     'vanguard-arctic': { shell: [0xd4d8dc], suit: [0x1c2c4c], trim: [0x7fb4dc], boots: [0x141c2e], metal: [0xaab8c8], visor: [0xff7a1c], core: [0xff8420], wash: 0.85, fx: [0xff7a1a, 0xffe0a8] },
-    'vanguard-stealth': { shell: [0x3a2c58, 1.3], suit: [0x16151c], trim: [0x6b6382, 1.15], boots: [0x111116], metal: [0x5d5a6a], visor: [0xff2f4d], core: [0xff2744], wash: 0.8, fx: [0xff1f3d, 0xffb0a8] },
+    'vanguard-stealth': { shell: [0x30264a, 1.35], suit: [0x15141b], trim: [0x6a6285, 1.2], boots: [0x111116], metal: [0x5d5a6a], visor: [0xff1c30, 1, 0, 0.75], core: [0xff2038], wash: 0.8, fx: [0xff1f3d, 0xffb0a8] },
   },
   fit: { size: 0.9, shift: [0, 0.0, 0] },
   rig: { wing0L: ['chest', ...HINGE], wing1L: ['wing0L', ...ARM], wing2L: ['wing1L', ...FLAP], jetL: ['wing1L', ...JET] },
@@ -546,10 +549,10 @@ export default {
   crest(b) {
     b.both((side) => {
       const fan = (from, way, bend) => { const w = V(...way).normalize(), n = V(0.12, -0.42, 0.9), n1 = n.addScaledVector(w, -n.dot(w)).normalize(), across = V().crossVectors(n1, w); return (u, v, t) => V(...from).addScaledVector(w, u).addScaledVector(across, v).addScaledVector(n1, t).add(V(0, 0, bend * u * u)); };
-      const long = fan([-0.012, 1.752, -0.114], [-0.7, 0.7, 0.1], 1.9), low = fan([-0.014, 1.734, -0.12], [-0.95, 0.24, 0.1], 2);
+      const long = fan([-0.012, 1.752, -0.114], [-0.7, 0.7, 0.1], 1.9), low = fan([-0.016, 1.732, -0.12], [-0.9, 0.42, 0.1], 2.4);
       b.add(blade([[-0.02, -0.03, 0.02, 0.016], [0.05, -0.031, 0.021, 0.014], [0.142, -0.0205, 0.0155, 0.0105]], long, { edge: 0.25 }), P.trim, 'head');
       b.add(blade([[0.143, -0.0205, 0.0155, 0.0105], [0.18, -0.016, 0.012, 0.009], [0.262, -0.0065, 0.0045, 0.005], [0.292, -0.002, 0, 0.002]], long, { edge: 0.25 }), hooked(side, 1.15), 'head');
-      b.add(blade([[-0.02, -0.02, 0.016, 0.013], [0.04, -0.02, 0.014, 0.011], [0.118, -0.003, 0.002, 0.003]], low, { edge: 0.25 }), P.shell, 'head');
+      b.add(blade([[-0.01, -0.013, 0.011, 0.012], [0.05, -0.013, 0.009, 0.01], [0.142, -0.002, 0.002, 0.003]], low, { edge: 0.25 }), P.trim, 'head');
     });
     const brow = hull([[1.712, -0.012, 0.012, -0.136, -0.09, 0.004], [1.742, -0.024, 0.024, -0.144, -0.08, 0.008], [1.776, -0.016, 0.016, -0.122, -0.07, 0.006]]);
     b.add(brow, P.frame, 'head');
