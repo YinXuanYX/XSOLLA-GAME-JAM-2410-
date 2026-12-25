@@ -51,8 +51,7 @@ const STONE_LIGHT_VERT = /* glsl */ `
   ${LIGHT_AIR_GLSL}
   uniform vec3 uFogParams, uRange;
   attribute vec3 aMineral;
-  varying vec3 vNeon, vMineral, vAir;
-  varying vec2 vTex;
+  varying vec3 vNeon, vMineral, vAir, vRock, vFace;
   varying float vPlane, vEdge, vTide, vKeep;
   void main() {
     vec3 p = position, n = normalize(normal), ray = p - cameraPosition;
@@ -63,7 +62,8 @@ const STONE_LIGHT_VERT = /* glsl */ `
     vec3 neon = mix(vec3(0.018,0.69,1.0), vec3(0.55,0.095,1.0), hue);
     vNeon = mix(neon, vec3(0.07,1.0,0.68), smoothstep(2180.0,2360.0,-p.z));
     vPlane = aMineral.x > 0.5 ? dot(n, vec3(-0.54,0.68,0.49)) * 0.46 + 0.56 : 0.6 + 0.4 * dot(n, vec3(0.34,0.77,0.53));
-    vTex = aMineral.x > 0.5 ? vec2((p.x + p.z) * 0.06, aMineral.y * 0.62) : vec2(p.x + p.z * 0.64, p.y + p.z * 0.38 - p.x * 0.23) * 0.018;
+    vRock = aMineral.x > 0.5 ? vec3((p.x + p.z) * 0.06, aMineral.y * 0.62, 0.0) : p / 57.0;
+    vFace = abs(n);
     float k = uFogParams.y, a = exp(-max(cameraPosition.y - uFogParams.z, -20.0) * k), t = ray.y * k;
     float airK = clamp(a * (abs(t) > 0.001 ? (1.0 - exp(-t)) / t : 1.0), 0.05, 6.0);
     float f = 1.0 - (1.0 - smoothstep(uRange.x, uRange.y, dist)) * exp(-uFogParams.x * dist * airK * smoothstep(0.0, 90.0, dist));
@@ -78,23 +78,23 @@ const STONE_LIGHT_VERT = /* glsl */ `
 
 const STONE_LIGHT_FRAG = /* glsl */ `
   uniform sampler2D tRock;
-  varying vec3 vNeon, vMineral, vAir;
-  varying vec2 vTex;
+  varying vec3 vNeon, vMineral, vAir, vRock, vFace;
   varying float vPlane, vEdge, vTide, vKeep;
   void main() {
-    vec3 colour;
+    vec3 colour, q = vRock, qx = dFdx(q), qy = dFdy(q);
     if (vMineral.x > 0.5) {
       float h = vMineral.y;
       #ifdef FLAT
         float band = 0.5;
       #else
-        float band = texture2D(tRock, vTex).a;
+        float band = textureGrad(tRock, q.xy, qx.xy, qy.xy).a;
       #endif
       float glow = h * h * (1.0 + 1.25 * vPlane + vTide * 0.45);
       colour = vNeon * (glow + 0.36 * vEdge + 0.17 * vPlane) * (0.65 + 0.7 * band);
       colour += vec3(0.5,0.9,1.0) * (vEdge * 0.56 + smoothstep(0.76,1.0,h));
     } else {
-      vec4 rock = texture2D(tRock, vTex);
+      // Only from the side the wall faces most, where the full shader blends all three.
+      vec4 rock = vFace.x > max(vFace.y, vFace.z) ? textureGrad(tRock, q.zy, qx.zy, qy.zy) : vFace.y > vFace.z ? textureGrad(tRock, q.xz, qx.xz, qy.xz) : textureGrad(tRock, q.xy, qx.xy, qy.xy);
       float layer = rock.r * 0.78 + rock.a * 0.34 + 0.16 * vMineral.y + rock.b * 0.12;
       float vein = (1.0 - smoothstep(0.0,0.11,rock.g)) * smoothstep(0.68,0.93,layer);
       float colony = smoothstep(0.77,0.95,layer);

@@ -288,8 +288,7 @@ ${LIGHT_AIR_GLSL}
 uniform vec3 uFogParams, uRange;
 attribute float aFinish;
 varying vec3 vLocal, vLight, vBase;
-varying vec4 vAir;
-varying vec2 vGrain;
+varying vec4 vAir, vGrain;
 varying float vKind;
 void main(){
   mat4 m = modelMatrix * instanceMatrix;
@@ -313,11 +312,6 @@ void main(){
   vec3 light = vec3(.17,.35,.48) * (.57 + .43 * N.y) + vec3(.81,1.27,1.38) * sun;
   light *= .48 + .52 * depth;
   light += pit * vec3(1.,.20,.046) * (.52 - .44 * N.y);
-  #ifndef FLAT
-    vec2 u = (wp.xz + wp.y * vec2(.55, -.31)) * .33;
-    float c = sin(u.x + uClock.x) + cos(u.y - uClock.x * .64);
-    light += vec3(.26,.87,.94) * (sun + .24) / (1. + 32. * c * c);
-  #endif
   float k = uFogParams.y, a = exp(-max(cameraPosition.y - uFogParams.z, -20.) * k), t = ray.y * k;
   float airK = clamp(a * (abs(t) > .001 ? (1. - exp(-t)) / t : 1.), .05, 6.);
   float f = 1. - (1. - smoothstep(uRange.x, uRange.y, dist)) * exp(-uFogParams.x * dist * airK * smoothstep(0., 90., dist));
@@ -341,7 +335,7 @@ void main(){
   }
   vBase = albedo * light + glow + metal * sh * (albedo + vec3(.32,.51,.64));
   vLight = light;
-  vGrain = (wp.xz + wp.y * vec2(.51, -.72)) * .033;
+  vGrain = vec4((wp.xz + wp.y * vec2(.55, -.31)) * .033, dot(albedo, vec3(.13,.44,.47)), sun + .24);
   vLocal = position;
   vKind = aFinish;
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.);
@@ -352,8 +346,7 @@ uniform sampler2D tGrain;
 uniform vec3 uClock;
 uniform float cheer;
 varying vec3 vLocal, vLight, vBase;
-varying vec4 vAir;
-varying vec2 vGrain;
+varying vec4 vAir, vGrain;
 varying float vKind;
 float hash(vec2 p){
   vec3 a = fract(p.xyx * vec3(.143, .117, .257));
@@ -361,19 +354,29 @@ float hash(vec2 p){
   return fract((a.x + a.y) * a.z);
 }
 void main(){
+  #ifdef FLAT
+    vec3 light = vLight;
+  #else
+    // The net of light that the waves throw on everything.
+    float t = uClock.x;
+    vec2 u = vGrain.xy * 10.;
+    u += .75 * sin(u.yx * .59 - t * .73);
+    float c = sin(u.x + t) + cos(u.y - t * .64) + .66 * sin(u.x + u.y + t * .82);
+    vec3 net = vec3(.26,.87,.94) * vGrain.w / (1. + 62. * c * c), light = vLight + net;
+  #endif
   if (vKind < 5.5 || vKind > 9.5) {
     #ifdef FLAT
       vec3 col = vBase;
       if (vKind > 9.5) {
-        vec4 g = texture2D(tGrain, vGrain);
+        vec4 g = texture2D(tGrain, vGrain.xy);
         col = vec3(.076,.28,.31) * (.37 + g.r) * vLight + vec3(.013,.18,.22) * smoothstep(.49,.8,g.r);
       }
       gl_FragColor = vec4(col * vAir.a + vAir.rgb, 1.);
     #else
-      vec4 g = texture2D(tGrain, vGrain);
+      vec4 g = texture2D(tGrain, vGrain.xy);
       vec3 col = vKind > 9.5
-        ? (vec3(.076,.28,.31) * (.37 + g.r) * vLight + vec3(.013,.18,.22) * smoothstep(.49,.8,g.r))
-        : vBase * (vKind > 3.5 ? 1. : .59 + .47 * g.b + .37 * g.r);
+        ? (vec3(.076,.28,.31) * (.37 + g.r) * light + vec3(.013,.18,.22) * smoothstep(.49,.8,g.r))
+        : (vBase + net * vGrain.z) * (vKind > 3.5 ? 1. : .59 + .47 * g.b + .37 * g.r);
       gl_FragColor = vec4(col * vAir.a + vAir.rgb, 1.);
     #endif
     return;
@@ -412,7 +415,7 @@ void main(){
     emblem = min(emblem,max(abs(y),x-3.));
     glow = hot * (.04 + .48 * (1.-smoothstep(.27,.57,emblem)));
   }
-  vec3 col = albedo * vLight + glow;
+  vec3 col = albedo * light + glow;
   gl_FragColor = vec4(col * vAir.a + vAir.rgb, 1.);
 }`;
 
@@ -611,10 +614,10 @@ export class City {
       if (!light && b.cull) {
         b.matrices.forEach((m, i) => b.mesh.setMatrixAt(i, m));
         b.mesh.count = b.matrices.length;
-        b.mesh.visible = true;
-        b.mesh.renderOrder = 0;
         b.mesh.instanceMatrix.needsUpdate = true;
       }
+      // Low hides the sea floor under the caves.
+      if (!light) { b.mesh.visible = true; b.mesh.renderOrder = 0; }
     }
   }
 
