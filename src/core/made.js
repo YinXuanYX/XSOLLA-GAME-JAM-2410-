@@ -81,7 +81,8 @@ function raise(value, seen) {
 }
 
 // Packs things for `postMessage(things, buffers)`: the ones in `only`, or all but the ones in `skip`. The buffers go along,
-// so what was sent is forgotten here. `stuck` hears of what cannot travel.
+// so what was sent is forgotten here. Those in `only` can also be sent without their buffers, as copies, so they stay.
+// `stuck` hears of what cannot travel.
 export function packed({ only = null, skip = [], stuck = () => {} } = {}) {
   const seen = new Map(), buffers = new Set(), kept = new Set(), held = new Set(), things = [];
   for (const name of [...store.keys()]) {
@@ -97,7 +98,7 @@ export function packed({ only = null, skip = [], stuck = () => {} } = {}) {
       for (const key of seen.keys()) if (i++ >= before) seen.delete(key);
     }
   }
-  if (only) return { things, buffers: [] };   // copies, both sides keep them
+  if (only) return { things, buffers: [...buffers] };
   for (const [name] of things) store.delete(name);
   return { things, buffers: [...buffers].filter((b) => b instanceof ArrayBuffer && !kept.has(b)) };
 }

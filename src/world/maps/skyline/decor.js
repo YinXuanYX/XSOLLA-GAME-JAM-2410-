@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ATMOS } from '../../../render/atmosphere.js';
 import { rng } from '../../../core/noise.js';
 import { cityMaterial, setLightVolume } from './facade.js';
-import { CITY } from './course.js';
+import { cityPlan } from './course.js';
 import { PIECES, buildPiece } from './pieces.js';
 import { buildTower } from './towers.js';
 import { Glows, LightVolume, worldLamps } from './glows.js';
@@ -172,7 +172,7 @@ export class PhoneCity {
     this.city = new LiteCity(stretches);
     this.parts = [new Street(track, true), new SmogSheet(), new NightDome()];
     this.root = this.city.root;
-    this.far = new THREE.Mesh(made('far city', () => skyline([...CITY.near, ...CITY.far], temper)), liteMaterial());
+    this.far = new THREE.Mesh(made('far city', () => { const { near, far } = cityPlan(); return skyline([...near, ...far], temper); }), liteMaterial());
     this.far.frustumCulled = false;
     this.far.renderOrder = 720;
     this.root.add(this.far, ...this.parts.map((p) => p.mesh));
@@ -194,16 +194,16 @@ export class PhoneCity {
 
 // How awake a building is: [seed, window light, accent, share of windows that are dark]. Every stretch of the
 // course has one bright landmark, and the towers beside it are quiet.
-const STRETCH = 230, heroes = new Set();
-for (let k = 0; k * STRETCH < 3400; k++) {
-  const row = CITY.near.filter((t) => !t.off && Math.floor(t.s / STRETCH) === k), first = ['screen', 'pagoda', 'octo', 'glass', 'drum'].map((n) => row.find((t) => t.name.startsWith(n))).find(Boolean);
-  if (first) heroes.add(first);
-}
-const tempers = new Map();
+const STRETCH = 230, tempers = new Map();
+let heroes = null;
+const heroesOf = () => (heroes ??= new Set(Array.from({ length: Math.ceil(3400 / STRETCH) }, (_, k) => {
+  const row = cityPlan().near.filter((t) => !t.off && Math.floor(t.s / STRETCH) === k);
+  return ['screen', 'pagoda', 'octo', 'glass', 'drum'].map((n) => row.find((t) => t.name.startsWith(n))).find(Boolean);
+})));
 function temper(t) {
   if (!tempers.has(t)) {
     const r = rng(Math.round(Math.abs(t.x * 7 + t.z * 13))), seed = r(), accent = r(), quiet = r() < (t.off ? 0.7 : 0.52);
-    tempers.set(t, heroes.has(t) ? [seed, 1.7, accent, 0] : t.name.startsWith('frame') ? [seed, 1, accent, 0.4] : quiet ? [seed, r.range(0.16, 0.34), accent, r.range(0.4, 0.6)] : [seed, r.range(0.75, 1.15), accent, r.range(0.1, 0.35)]);
+    tempers.set(t, heroesOf().has(t) ? [seed, 1.7, accent, 0] : t.name.startsWith('frame') ? [seed, 1, accent, 0.4] : quiet ? [seed, r.range(0.16, 0.34), accent, r.range(0.4, 0.6)] : [seed, r.range(0.75, 1.15), accent, r.range(0.1, 0.35)]);
   }
   return tempers.get(t);
 }
@@ -215,9 +215,9 @@ export function stockOf(level) {
     if (!stock.has(name)) stock.set(name, []);
     stock.get(name).push({ matrix, near, s, off, flat: new THREE.Vector3().setFromMatrixPosition(matrix).setY(20), inst });
   };
-  const own = level.placements.length - CITY.near.length;
-  level.placements.forEach((p, i) => { const name = p.name.slice(3), t = CITY.near[i - own]; add(name, p.matrix, true, PIECES[name] ? null : level.course.props[i][1], 0, t ? temper(t) : undefined); });
-  for (const t of CITY.far) add(t.name, new THREE.Matrix4().compose(new THREE.Vector3(t.x, t.y, t.z), new THREE.Quaternion().setFromAxisAngle(_y, t.yaw), new THREE.Vector3().setScalar(t.scale)), false, t.s, t.off, temper(t));
+  const own = level.placements.length - cityPlan().near.length;
+  level.placements.forEach((p, i) => { const name = p.name.slice(3), t = cityPlan().near[i - own]; add(name, p.matrix, true, PIECES[name] ? null : level.course.props[i][1], 0, t ? temper(t) : undefined); });
+  for (const t of cityPlan().far) add(t.name, new THREE.Matrix4().compose(new THREE.Vector3(t.x, t.y, t.z), new THREE.Quaternion().setFromAxisAngle(_y, t.yaw), new THREE.Vector3().setScalar(t.scale)), false, t.s, t.off, temper(t));
   return stock;
 }
 

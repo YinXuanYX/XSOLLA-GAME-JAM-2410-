@@ -12,6 +12,7 @@ import { sweetOf } from '../maps/candy/decor.js';
 import { shapeOf } from '../maps/cosmos/decor.js';
 import { LOOKS } from '../maps/looks.js';
 import { prefab } from '../prefabs.js';
+import { showSigns } from '../waymarks/index.js';
 import { native } from './plan.js';
 import { SIGHTS } from './sights.js';
 
@@ -43,7 +44,6 @@ const HOUR = 20;   // metres to the next step of a day
 
 // What the shape of a piece looks like, for maps that keep that apart from what you bump into.
 function lookOf(name, light) {
-  if (name.startsWith('way_clock')) return null;   // clock.js puts them up only where they point the way
   const p = prefab(name);
   if (p.meshes.length || light) return p.meshes.length ? p : null;
   return name.startsWith('cd_') ? sweetOf(name.slice(3)) : name.startsWith('cs_') ? shapeOf(name.slice(3)) : null;
@@ -90,26 +90,28 @@ export class Place {
 
   // Builds it in small steps. The worker runs through them at once, so that here they have little left to do.
   *raise(q) {
-    const { level, stretch, biome } = this, pieces = [], ships = [];
+    const { level, stretch, course, biome } = this, pieces = [], signs = [], ships = [];
     this.doing = 'solids';
-    level.raise(this.index);
-    yield;
+    yield* level.raising(this.index);
+    const solids = level.raised.get(this.index) ?? [];
+    let k = 0;
     this.doing = 'pieces';
-    for (const [name, from, to, x, y, z, yaw, tilt, scale, pitch] of level.rowsOf(stretch)) {
-      const look = lookOf(name, q.light);
+    for (const [name, from, to, x, y, z, yaw, tilt, scale, pitch, far] of level.rowsOf(stretch)) {
+      const solid = far ? undefined : solids[k++], look = lookOf(name, q.light);
       if (!look) continue;
       const matrix = matrixOf(_a.set(x, y, z), yaw, tilt, scale, pitch);
       if (look.build) { ships.push([look, matrix]); continue; }
       if (!look.name) look.name = name;
       const ball = look.geometry?.boundingSphere ?? look.meshes[0].geometry.boundingSphere;
-      pieces.push({ prefab: look, matrix, scale, item: { sphere: ball.clone().applyMatrix4(matrix) }, s: (from + to) / 2 });
+      // The range of a sign is written the wrong way round, see tools/legs.mjs.
+      (from > to ? signs : pieces).push({ prefab: look, matrix, scale, item: { sphere: ball.clone().applyMatrix4(matrix) }, solid, s: (from + to) / 2 });
       yield;
     }
-    if (pieces.length) {
-      const batches = new SceneryBatches({ placements: pieces, waymarks: [], track: this.track, course: { props: pieces.map((p) => [null, p.s]) } }, PALETTES[biome], { slow: true });
+    if (pieces.length + signs.length) {
+      const seen = { sight: course.sight ?? Infinity, hidden: () => false }, batches = new SceneryBatches({ placements: pieces, waymarks: signs, track: this.track, course: { props: pieces.map((p) => [null, p.s]) } }, PALETTES[biome], { slow: true });
       this.doing = 'batches';
       yield* batches.filling;
-      this.add({ scene: batches.root, meshes: () => batches.used(this.q), update: ({ eye, shadow, q: now }) => batches.update(eye, shadow, now, now.lod < Infinity ? now.distance : 2600, now.trees), dispose: () => batches.dispose() });
+      this.add({ scene: batches.root, meshes: () => batches.used(this.q), update: ({ run, eye, shadow, q: now }) => { showSigns(seen, signs, run.s); batches.update(eye, shadow, now, now.lod < Infinity ? now.distance : 2600, now.trees); }, dispose: () => batches.dispose() });
     }
     for (const [look, matrix] of ships) {
       const ship = look.build();
@@ -159,7 +161,7 @@ const _a = new THREE.Vector3();
 // to make something else stays with it: long lists take longer to send than they are worth.
 export function rehearse(id, book, bakes, q) {
   const { length } = native(id, bakes).track, stretch = { map: id, a: 0, b: length, turn: 0, cos: 1, sin: 0, shift: [0, 0, 0] };
-  const solids = new Solids(), rows = book.props[id], level = { stretches: [stretch], bakes, book, rowsOf: () => rows, raise: () => rows.forEach(([name]) => solids.add(prefab(name), _still)) };
+  const solids = new Solids(), rows = book.props[id], level = { stretches: [stretch], bakes, book, rowsOf: () => rows, raised: new Map(), *raising() { for (const [name] of rows) solids.add(prefab(name), _still); } };
   for (const step of new Place(level, 0).raise(q)) void step;
   forget((name) => name === 'canyon plants');
 }

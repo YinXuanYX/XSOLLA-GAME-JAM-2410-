@@ -1,12 +1,6 @@
-import { Group, Matrix4, Vector3 } from 'three';
-import { PALETTES } from '../../render/surfaces.js';
-import { SceneryBatches } from '../batches.js';
+import { Group } from 'three';
 import { COURSES } from '../courses.js';
-import { matrixOf } from '../level.js';
-import { prefab } from '../prefabs.js';
 import { Ribbon } from '../ribbon.js';
-import { grownAt } from '../waymarks/index.js';
-import spots from '../waymarks/spots.js';
 import { Sight, stretch } from '../maps/hourfall/build.js';
 import { Decor } from '../maps/hourfall/decor.js';
 import { heat } from '../maps/hourfall/heavens.js';
@@ -40,38 +34,6 @@ function band({ level, stretch: { a, b, open = a + SQUALL.half, shut = b - SQUAL
   return ribbon;
 }
 
-// The signs of a stretch. Hourfall crosses over itself, so like at home one only shows, and is only solid, where it points
-// the way you are going.
-function* signs(place, q) {
-  const { level, index, stretch, track } = place, { sight } = COURSES[12], solid = level.rowsOf(stretch).filter((row) => !row[10]), items = level.raise(index) ?? [], up = [];
-  for (const [i, [name, , , x, y, z, yaw, tilt, scale]] of solid.entries()) {
-    const spot = name.startsWith('way_clock') && spots[12].find(([, a, b, c]) => Math.hypot(a - x, b - y, c - z) < 0.5);
-    if (!spot || spot[0] < stretch.a - 40 || spot[0] > stretch.b + sight) continue;
-    const look = prefab(name), matrix = matrixOf(new Vector3(x, y, z), yaw, tilt, scale);
-    up.push({ prefab: look, matrix, scale, s: spot[0], solid: items[i], item: { sphere: look.geometry.boundingSphere.clone().applyMatrix4(matrix) } });
-  }
-  yield;
-  const batches = new SceneryBatches({ placements: [], waymarks: up, track, course: { props: [] } }, PALETTES.clock, { slow: true }), grown = new Matrix4(), size = new Vector3();
-  yield* batches.filling;
-  place.add({
-    scene: batches.root, meshes: () => batches.used(q),
-    update({ run, eye, shadow, q: now }) {
-      for (const sign of up) {
-        const { part, matrix, solid } = sign, share = grownAt({ sight, hidden: () => false }, sign, run.s);
-        if (share === part.grown) continue;
-        part.grown = share;
-        part.off = !share;
-        if (solid) solid.off = !share;
-        const data = share < 1 ? grown.copy(matrix).scale(size.setScalar(share)).elements.slice() : matrix.elements;
-        for (const drawn of [...part.items, part.light]) if (drawn) drawn.data = data;
-      }
-      batches.update(eye, shadow, now, now.lod < Infinity ? now.distance : 2600, now.trees);
-    },
-    dispose() { batches.dispose(); for (const { geometry } of batches.batches.values()) geometry.dispose(); },
-  });
-  yield;
-}
-
 // The brushes for phones, which build a shader when it is first used and stand still meanwhile.
 export function clockBrushes() {
   const { ball, corona } = new Sun(1, [0, 0, 0]), { root } = sand(1);
@@ -98,7 +60,6 @@ export function* clock(place, q) {
     },
     dispose: () => decor.dispose(),
   });
-  yield* signs(place, q);
   const ribbon = band(place, q);
   if (ribbon) place.add({ fx: ribbon.mesh, update: ({ dt, run }) => ribbon.fly(dt, run), dispose() { ribbon.mesh.geometry.dispose(); ribbon.mesh.material.dispose(); } });
 }
