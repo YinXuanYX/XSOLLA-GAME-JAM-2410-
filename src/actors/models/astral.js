@@ -21,14 +21,14 @@ const P = {
   leather: [PART.boots, base.boots, 0.5, 0, 0, 'leather'],
   gold: [PART.metal, base.metal, 0.28, 0.78, 0.08, 'metal'],
   scroll: [PART.metal, 0xb98434, 0.34, 0.75, 0.08, { of: 'filigree', twist: 0.5 }],
-  thread: [PART.metal, 0xf2bb52, 0.42, 0.4, 0.2, 'metal'],   // spun gold on cloth, which stays bright in the shade
+  thread: [PART.metal, 0xe6a844, 0.38, 0.55, 0.15, 'metal'],   // spun gold on cloth, which stays bright in the shade
   orb: [PART.trim, 0x9a62e8, 0.3, 0, 0, 'lacquer'],
   void: [PART.boots, 0x050608, 0.95, 0],
   eye: [PART.visor, base.visor, 0.4, 0, 3.6],
   star: [PART.core, 0x8fe4ff, 0.3, 0, 0.75],
 };
 // A cut stone is deep at its rim and light in the middle.
-const stone = (x, y, r) => { const c = new THREE.Color(), rim = new THREE.Color(0x0a4f9c), heart = new THREE.Color(0x86f2ff); return [PART.core, (v) => c.copy(heart).lerp(rim, smooth(Math.hypot(v.x - x, v.y - y) / r, 0.25, 0.95)), 0.12, 0, 0.32, 'glass']; };
+const stone = (x, y, r) => { const c = new THREE.Color(), rim = new THREE.Color(0x0a4f9c), heart = new THREE.Color(0x3fd0f4); return [PART.core, (v) => c.copy(heart).lerp(rim, smooth(Math.hypot(v.x - x, v.y - y) / r, 0.25, 0.95)), 0.12, 0, 0.32, 'glass']; };
 const enamel = (side, scale = 0.8) => accent(side, scale, 0.34, 0.1, 0, 'lacquer');
 const silk = (side, scale = 0.8) => [SIDE[side], new THREE.Color(CLOTH[side]).multiplyScalar(scale), 0.62, 0, 0, { of: 'cloth', twist: 0.6 }];
 
@@ -46,7 +46,7 @@ const moon = (r, shade, way = 1, n = 8) => [...Array.from({ length: n + 1 }, (_,
 // ---- the robe ----
 
 // The rings hang in each other like a compass on a ship: a yoke holds the outer one, and that one holds the inner one.
-const AT = [0, 1.15, 0.36];
+const AT = [0, 1.135, 0.335];
 const rig = { wing0L: ['spine', ...AT], wing1L: ['wing0L', ...AT], rotor0: ['wing0L', ...AT], rotor1: ['wing1L', ...AT] };
 // The tails are longer than those of a coat, so their joints lie further apart.
 const WAIST = 1.045, ROWS = [1.03, 0.76, 0.5], CHAINS = [0.5, 1.5];
@@ -113,7 +113,7 @@ function border(place, edge, foot, nu, nv, rise = 0.006) {
 function skirts(b) {
   b.apart(3, () => {
     b.both((side) => {
-      tail(b, { on: (x, y, more, out) => robe(0.98 + 1.2 * x, y, more - 0.006 + 0.022 * smooth(x, 0.6, 1), out), folds: 3, hem: (x) => 0.17 + 0.22 * x * x, skin: robeSkin, lining: silk(side) });
+      tail(b, { on: (x, y, more, out) => robe(0.98 + 1.2 * x, y, more - 0.006 + 0.022 * smooth(x, 0.6, 1) * below(y, 1.0, 0.8), out), folds: 3, hem: (x) => 0.17 + 0.22 * x * x, skin: robeSkin, lining: silk(side) });
       tail(b, { on: (x, y, more, out) => robe(0.03 + 1.05 * x, y, more + 0.004, out), folds: 3, hem: (x) => 0.27 - 0.14 * x ** 1.4, skin: robeSkin });
       tail(b, { on: apron, top: 1.03, folds: 3, hem: (x) => 0.37 + 0.08 * x, skin: apronSkin, deep: 0.016, lining: P.dim });
     });
@@ -126,7 +126,7 @@ function skirts(b) {
     b.add(spark(sewn(flap, 0.5, 0.3), rays(8, 0.05, 0.009, 0.024).map(([x, y]) => [x * 0.62, y])), P.thread, flapSkin);
     // A stole down the middle of the back with the moon on it, from new to full and back.
     const wide = (h) => 0.054 + 0.03 * (WAIST - h) / 0.7, low = (x) => 0.36 - 0.06 * (1 - Math.abs(2 * x - 1));
-    const on = (x, h, out) => { robe(0, h, 0.016 + 0.02 * (WAIST - h), out); out.x = x; return out; }, place = drape((x, y, out) => { const h = low(x) + (WAIST - low(x)) * y; return on((1 - 2 * x) * wide(h), h, out); });
+    const on = (x, h, out) => { robe(0, h, 0.002 + 0.014 * below(h, 1.01, 0.94) + 0.02 * (WAIST - h), out); out.x = x; return out; }, place = drape((x, y, out) => { const h = low(x) + (WAIST - low(x)) * y; return on((1 - 2 * x) * wide(h), h, out); });
     b.add(strip(place, [0, 1], [0, 1], [0], 4, 10), P.velvet, stoleSkin);
     b.add(flip(strip(place, [0, 1], [0, 1], [-0.004], 4, 10)), P.lining, stoleSkin);
     b.add(border(place, 0.018, 0.026, 6, 10), P.thread, stoleSkin);
@@ -350,7 +350,7 @@ function orbit(b, r, wide, thick, marks, spin, hold) {
 }
 const planet = (b, a, r, size, paint, spin) => b.add(map(lathe(Array.from({ length: 9 }, (_, i) => { const t = (i / 8 - 0.5) * PI; return [Math.max(0.0002, Math.cos(t) * size), Math.sin(t) * size]; }), 14), (v) => v.add(_a.set(AT[0] + Math.cos(a) * r, AT[1] + Math.sin(a) * r, AT[2]))), paint, spin);
 
-const OUTER = 0.25, INNER = 0.185;
+const OUTER = 0.226, INNER = 0.166;
 function rings(b) {
   b.apart(4, () => {
     orbit(b, OUTER, 0.022, 0.01, 24, 'rotor0', 'wing0L');
@@ -361,7 +361,7 @@ function rings(b) {
     planet(b, 0.4, INNER, 0.021, P.orb, 'rotor1');
     for (const y of [1, -1]) b.add(tube([[0, AT[1] + y * (INNER - 0.002), AT[2]], [0, AT[1] + y * (OUTER + 0.002), AT[2]]], 0.006, { sides: 6, steps: 2 }), P.gold, 'wing0L');
     b.both(() => {
-      b.add(tube([[-0.02, 1.145, 0.13], [-0.09, 1.12, 0.17], [-0.18, 1.09, 0.23], [-0.245, 1.1, 0.3], [-OUTER - 0.012, AT[1], AT[2]]], (t) => [0.0105 - 0.003 * t, 0.0105 - 0.003 * t], { sides: 6, steps: 12 }), P.gold, 'spine');
+      b.add(tube([[-0.02, 1.145, 0.13], [-0.08, 1.12, 0.165], [-0.165, 1.085, 0.215], [-0.225, 1.09, 0.28], [-OUTER - 0.012, AT[1], AT[2]]], (t) => [0.0105 - 0.003 * t, 0.0105 - 0.003 * t], { sides: 6, steps: 12 }), P.gold, 'spine');
       b.add(stand(lathe([[0, -0.016], [0.013, -0.013], [0.016, 0], [0.013, 0.013], [0, 0.016]], 10), [-OUTER - 0.012, AT[1], AT[2]], [1, 0, 0]), P.gold, 'spine');
     });
     b.add(stand(prism(ellipse(0.034, 0.034, 20), 0.018, { bevel: 0.004 }), [0, 1.145, 0.132], [0, 1, 0]), P.gold, 'spine');
@@ -401,7 +401,7 @@ export default {
     b.add(face(prism(arc(0.182), 0.012, { bevel: 0.003 }), mid, way.toArray()), P.thread, 'head');
     for (let i = -6; i <= 6; i++) {
       // Each ray is ground to an edge along its middle, before and behind.
-      const a = i * 0.3, long = i % 2 ? 0.06 : 0.145 - Math.abs(i) * 0.007, wide = i % 2 ? 0.013 : 0.017, edge = [[0, long * 0.8], [-wide, long * 0.08], [0, -long * 0.2], [wide, long * 0.08]], at = [mid[0] + Math.sin(a) * (0.188 + long * 0.2), mid[1] + Math.cos(a) * (0.188 + long * 0.2) * up.y, mid[2] + Math.cos(a) * (0.188 + long * 0.2) * up.z];
+      const a = i * 0.3, long = i % 2 ? 0.06 : 0.145 - Math.abs(i) * 0.007, wide = i % 2 ? 0.013 : 0.017, edge = [[0, long * 0.8], [-wide, -long * 0.2], [wide, -long * 0.2]], at = [mid[0] + Math.sin(a) * (0.186 + long * 0.2), mid[1] + Math.cos(a) * (0.186 + long * 0.2) * up.y, mid[2] + Math.cos(a) * (0.186 + long * 0.2) * up.z];
       for (const side of [1, -1]) b.add(spark(onFlat(at, way.clone().multiplyScalar(side).toArray(), [Math.sin(a), Math.cos(a) * up.y, Math.cos(a) * up.z]), edge, 0.009), P.thread, 'head');
     }
   },
