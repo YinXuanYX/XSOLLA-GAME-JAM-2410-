@@ -20,4 +20,5 @@ import vanguard from './vanguard.js';
 //   fit        where the other crests sit on its head: { size, shift, about }, see bodies.js
 //   rig        bones that only it has, or has elsewhere: { name: [parent, x, y, z] }. The right side follows from the left
 //   moves      how those bones move, see moves.js
+//   bumps      balls that the scarf slides over, for what stands off the back: [bone, x, y, z from that bone, radius]
 export const MODELS = { courier, shogun, orbit, vanguard, molten, astral, drake, kitsune, clockwork, patches };

@@ -153,7 +153,6 @@ export class Avatar {
     }));
     // Per-frame motion summary, filled by simulate().
     this.m = { flat: 0, speed: 0, drop: 0, rise: 0, fast: 0, hooked: 0, crouch: 0, forwardAccel: 0, rightAccel: 0 };
-    this.bumpers = new Float32Array(BUMPERS.length * 4);
     this.anchors = [new THREE.Vector3(), new THREE.Vector3()];
     this.wrists = [new THREE.Vector3(), new THREE.Vector3()];
     this.right = new THREE.Vector3(1, 0, 0);
@@ -251,6 +250,8 @@ export class Avatar {
   #fit() {
     const outfit = outfitOf(this.look.skin);
     this.model = MODELS[outfit];
+    this.bumps = [...BUMPERS, ...(this.model.bumps ?? [])];
+    this.bumpers = new Float32Array(this.bumps.length * 4);
     this.stance = STANCES[outfit] ?? POSES.stand;
     this.hovers = HOVERS.has(outfit);
     rigUp(this.bones, this.skeleton, this.model.rig);
@@ -660,8 +661,8 @@ export class Avatar {
       if (!i) this.anchors[i].x = -SCARF_ROOT.x;
       this.anchors[i].applyMatrix4(this.bones.chest.matrixWorld).sub(position);
     }
-    for (let i = 0; i < BUMPERS.length; i++) {
-      const b = BUMPERS[i];
+    for (let i = 0; i < this.bumps.length; i++) {
+      const b = this.bumps[i];
       _v.set(b[1], b[2], b[3]).applyMatrix4(this.bones[b[0]].matrixWorld).sub(position);
       _v.toArray(this.bumpers, i * 4);
       this.bumpers[i * 4 + 3] = b[4];

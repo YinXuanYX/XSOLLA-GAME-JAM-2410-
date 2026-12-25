@@ -60,7 +60,8 @@ for (const { id, name, skins } of wanted) test(`${name}: a sound body`, () => {
 for (const { id, name, skins } of wanted) test(`${name}: left is left, and a race can be told apart from behind`, () => {
   const { position, aPart } = bodyOf({ skin: skins[0].id, crest: 'none' }).attributes, count = { left: 0, right: 0 };
   for (let i = 0; i < aPart.count; i++) {
-    const part = PARTS[aPart.array[i]], x = position.array[i * 3];
+    const part = PARTS[aPart.array[i]], [x, y, z] = position.array.subarray(i * 3, i * 3 + 3);
+    if (y > 1.42 && y < 1.6 && Math.hypot(x, z) < 0.23) continue;   // the scarf goes all the way round the neck
     if (part === 'left') { count.left++; assert.ok(x < 0.16, 'red strays to the right'); }
     if (part === 'right') { count.right++; assert.ok(x > -0.16, 'blue strays to the left'); }
   }

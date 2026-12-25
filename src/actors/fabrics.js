@@ -292,7 +292,8 @@ export const FABRIC_GLSL = /* glsl */ `
       s.glow += s.color * (0.35 + 1.15 * run * run) + run * run * run * 0.25;`)}
     ${when('flame', `
       float lick = along(q, vec2(1.0, 0.35), -uTick * 0.9).r, burn = clamp((1.0 - q.y) * 1.25 + (lick - 0.5) * 0.9, 0.0, 1.0);
-      s.glow += (mix(uFx[0], uFx[1], burn * burn) * burn * 2.4 + burn * burn * burn * 1.6) * burn;
+      // It thins out by its shape. A flame that got darker would look like soot.
+      s.glow += mix(uFx[0], uFx[1], burn * burn) * (0.65 + 1.75 * burn * burn) + burn * burn * burn * burn * 1.2;
       s.color *= 0.0;`)}
     ${when('membrane', `
       s.color *= (0.70 + 0.55 * broad.r) * (1.0 + 0.32 * mark.x + 0.14 * mark.y);
