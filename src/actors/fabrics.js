@@ -50,7 +50,7 @@ export const PLAIN_FABRIC_GLSL = /* glsl */ `
 export const needs = (ids) => Object.fromEntries([...ids].map((id) => [`HAS_${NAMES[id].toUpperCase()}`, '']));
 
 // Two readings of the noise serve every pattern. How coarse they are, for each material: metres to tiles, twice.
-const COARSE = { leather: [27, 4], strap: [27, 4], metal: [3.4, 9], lacquer: [3.4, 9], lava: [1.15, 4.3], plush: [5.2, 13], porcelain: [1.05, 0.7], membrane: [1.5, 4], fur: [2.6, 11] };
+const COARSE = { leather: [27, 4], strap: [27, 4], metal: [3.4, 9], lacquer: [3.4, 9], lava: [1.15, 4.3], plush: [6.5, 27], porcelain: [1.05, 0.7], membrane: [1.5, 4], fur: [2.6, 11] };
 const coarse = Object.entries(COARSE).map(([name, [a, b]]) => `kind == ${FABS[name].id} ? vec2(${a.toFixed(2)}, ${b.toFixed(2)}) : `).join('');
 
 const only = (names, glsl) => `#if ${names.split(' ').map((name) => `defined(HAS_${name.toUpperCase()})`).join(' || ')}\n${glsl}\n#endif\n`;
@@ -134,8 +134,10 @@ export const FABRIC_GLSL = /* glsl */ `
       mark = vec4(t.g + (u.r - 0.5) * 0.22, u.b, t.r, u.g);
       h = smoothstep(0.02, 0.45, mark.x) * 0.012 + u.b * 0.0035 + smoothstep(0.0, 0.3, u.g) * 0.0022;`)}
     ${when('plush', `
-      mark = vec4(t.b, u.r, t.r, 0.0);
-      h = t.b * 0.011 + u.r * 0.006;`)}
+      // Short hair, brushed every way at once.
+      vec4 hair = grain(p + (t.rgb - 0.5) * 0.05, 8.0);
+      mark = vec4(hair.a, u.b, t.r, 0.0);
+      h = hair.a * 0.0042 + u.b * 0.0011 + t.r * 0.0050;`)}
     ${when('fur', `
       mark = vec4(along(q, vec2(0.16, 0.075), 0.0).a, along(q, vec2(0.55, 0.12), 0.3).a, 0.0, 0.0);
       h = mark.x * 0.014 + mark.y * 0.005;`)}
@@ -257,8 +259,8 @@ export const FABRIC_GLSL = /* glsl */ `
       s.color = mix(s.color, s.color * 1.25 + 0.04, smoothstep(0.55, 0.85, mark.x));
       s.sheen = 1.0;`)}
     ${when('plush', `
-      s.color *= (0.50 + 0.52 * mark.x + 0.22 * mark.y) * (0.9 + 0.2 * mark.z);
-      s.sheen = 1.25;`)}
+      s.color *= (0.62 + 0.46 * mark.x + 0.14 * mark.y) * (0.84 + 0.30 * mark.z);
+      s.sheen = 1.0;`)}
     ${when('filigree', `
       vec3 inlay = mix(uFx[1], s.color * 1.9 + 0.05, step(0.4, twist));
       s.rough = clamp(s.rough * (0.75 + 0.55 * broad.r) + dirt * 0.3, 0.1, 1.0);

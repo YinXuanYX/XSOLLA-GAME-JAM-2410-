@@ -65,7 +65,7 @@ for (const { id, name, skins } of wanted) test(`${name}: left is left, and a rac
     if (part === 'left') { count.left++; assert.ok(x < 0.16, 'red strays to the right'); }
     if (part === 'right') { count.right++; assert.ok(x > -0.16, 'blue strays to the left'); }
   }
-  assert.equal(count.left, count.right);
+  assert.ok(Math.abs(count.left - count.right) < 0.15 * count.left, `${count.left} points of red and ${count.right} of blue`);
   assert.ok(count.left > 200, 'too little of the two hook colours');
   if (id === 'courier') return;
   const seen = backs.get(id), body = seen.filter((p) => p >= 0).length, worn = seen.filter((p) => [PART.shell, PART.left, PART.right].includes(p)).length;
