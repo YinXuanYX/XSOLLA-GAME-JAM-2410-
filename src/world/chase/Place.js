@@ -38,6 +38,7 @@ const HOUR = 20;   // metres to the next step of a day
 
 // What the shape of a piece looks like, for maps that keep that apart from what you bump into.
 function lookOf(name, light) {
+  if (name.startsWith('way_clock')) return null;   // clock.js puts them up only where they point the way
   const p = prefab(name);
   if (p.meshes.length || light) return p.meshes.length ? p : null;
   return name.startsWith('cd_') ? sweetOf(name.slice(3)) : name.startsWith('cs_') ? shapeOf(name.slice(3)) : null;
