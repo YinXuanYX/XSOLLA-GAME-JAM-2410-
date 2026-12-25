@@ -181,7 +181,7 @@ export class Level {
   }
 
   // How things are at distance `s`. The same all the way, except in a chase, which goes through many maps.
-  deathAt() { return this.deathY; }
+  lost(s, p) { return p.y < this.deathY; }
   gravityAt() { return this.course.gravity ?? 1; }
   paceAt() { return 1; }
   // Whether what hangs at one distance is out of sight from another. Beyond a leap lies another place, which you only get

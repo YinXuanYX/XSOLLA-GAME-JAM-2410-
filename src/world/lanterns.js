@@ -266,10 +266,12 @@ function core() {
   return g;
 }
 
+const ROOM = 64;   // on a course without an end they take turns. No more than a dozen are ever in sight there
+
 export class Lanterns {
   constructor(level) {
     this.level = level;
-    const n = level.lanterns.length;
+    const n = this.room = level.endless ? ROOM : level.lanterns.length;
     this.group = new THREE.Group();
     this.full = setting(false);
     this.simple = setting(true);
@@ -295,9 +297,17 @@ export class Lanterns {
     this.lead = new Float32Array(n);
     this.turn = new Float32Array(n).fill(NaN);
     this.spin = Float32Array.from({ length: n }, (_, i) => i);
+    this.whose = [];
   }
 
-  flare(lantern) { this.heat[lantern.index] = 1; }
+  // Where a lantern keeps its numbers. One that comes after another starts afresh.
+  #seat(l) {
+    const k = l.index % this.room;
+    if (this.whose[k] !== l) { this.whose[k] = l; this.heat[k] = this.grip[k] = this.lead[k] = 0; this.turn[k] = NaN; }
+    return k;
+  }
+
+  flare(lantern) { this.heat[this.#seat(lantern)] = 1; }
 
   setQuality(q) {
     const { material } = this.cores;
@@ -319,7 +329,7 @@ export class Lanterns {
       const ahead = swing ? Math.max(l.s - run.s, Math.min(20, l.until - run.s)) : l.s - run.s;
       if (Math.abs(ahead) > level.sight || level.hidden(l.s, run.s) || (swing && !held && run.s > l.to)) continue;
       if (Math.abs(ahead) > reachLimit && l.home.distanceToSquared(camera.position) > 380 ** 2) continue;
-      const i = count++, k = l.index, p = swing ? level.lampOf(l, you, _p) : run.zip?.lantern === l ? run.flight.hooks[run.zip.side].anchor : level.lanternAt(l, run.clock);
+      const i = count++, k = this.#seat(l), p = swing ? level.lampOf(l, you, _p) : run.zip?.lantern === l ? run.flight.hooks[run.zip.side].anchor : level.lanternAt(l, run.clock);
       const used = run.clock - (run.used.get(l) ?? -99) < 1.4;
       if (!next && !used && ahead > 6 && !l.low) next = l;
       const isNext = next === l, distance = p.distanceTo(camera.position);
