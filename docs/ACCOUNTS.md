@@ -123,9 +123,9 @@ What is on the page meets what is on the server each time the page opens, right 
 | Styles of the profile and the leaderboard | `src/ui/account.css` |
 
 - `ui.join({ profile, save, account, courses, friends })` hands the screens the owners from the table at the top. They listen, and draw only what changed.
-- The wardrobe has six parts on **Your look** (skin, crest, scarf, vapour, banner and colour) and the boot trail controls on **Trail**. Each opens on what is worn. Things from the shop that are not theirs have a price on them and lead there.
+- The wardrobe has an outfit and paint picker on **Skin**, five parts on **Details** (crest, scarf, vapour, banner and colour) and the boot trail controls on **Trail**. Each opens on what is worn. Things from the shop that are not theirs have a price on them and lead there.
 - `onProfile(action, data)` tells the game about the dressing room: `enter`, `leave`, `turn` with pixels dragged, `face` with the part that is looked at, `show` with one that was changed, and `fly` with whether the Trail tab is open. From the shop also `try`, a look to see on the courier without wearing it, and `cheer`.
-- The dressing room is the start platform of the map behind the menu. The flight waits meanwhile, with its own run, and goes on afterwards. The grass around the courier is cut short for as long as they stand there, see `PLAYER_UNIFORM`. The courier stands in the middle of `.showcase-room`, wherever the styles put that box, and is as big as it allows. `tests/wardrobe.test.mjs` checks for every map that nothing stands in the way of the camera.
+- Profile and Shop share a floating stage above the clouds, drawn by `src/game/room.js`. The camera frames the outfit in `.showcase-room`. The map pauses until the player leaves.
 - On the Trail tab the courier flies on the spot, a little to the side, and the air streams past. See [TRAILS.md](TRAILS.md).
 - `ui.visit(place)` goes to a place by its name in the address: `profile`, `shop`, `friends` or `board-3`. `main.js` does that for `?open=` and then cleans the address. `ranked` and `lobby` are places of the race, so `race.rank()` and `race.resume()` go there.
 - The leaderboard keeps the last answer for each map. News replaces it, a lost line does not.

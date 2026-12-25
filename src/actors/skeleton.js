@@ -45,22 +45,37 @@ const DEFS = [
   ...sided('R'),
 ];
 
-export const BONE_INDEX = Object.fromEntries(DEFS.map((d, i) => [d[0], i]));
+// Only some outfits have these, and each says where: a wing of three joints on each side, things that spin, and jets that
+// grow and shrink.
+const EXTRA = ['wing0', 'wing1', 'wing2', 'jet'].flatMap((name) => [`${name}L`, `${name}R`]).concat('rotor0', 'rotor1', 'rotor2');
+const REST = Object.fromEntries(DEFS.map(([name, ...at]) => [name, at]));
+const NAMES = [...DEFS.map(([name]) => name), ...EXTRA];
+
+export const BONE_INDEX = Object.fromEntries(NAMES.map((name, i) => [name, i]));
 
 /** Bones keyed by name, positioned so the pelvis sits at the origin of the rig. */
 export function createSkeleton() {
-  const bones = {};
-  const rest = {};
-  const list = DEFS.map(([name, parent, x, y, z]) => {
-    const bone = new THREE.Bone();
-    bone.name = name;
-    rest[name] = [x, y, z];
-    const p = parent ? rest[parent] : [0, 0, 0];
-    bone.position.set(x - p[0], y - p[1], z - p[2]);
-    if (parent) bones[parent].add(bone);
-    bones[name] = bone;
-    return bone;
+  const list = NAMES.map((name) => Object.assign(new THREE.Bone(), { name })), bones = Object.fromEntries(list.map((bone) => [bone.name, bone]));
+  const skeleton = new THREE.Skeleton(list, list.map(() => new THREE.Matrix4()));
+  rigUp(bones, skeleton);
+  return { bones, skeleton };
+}
+
+/** Puts every bone where an outfit has it at rest. rig: { name: [parent, x, y, z] }, for what differs from the plain body. */
+export function rigUp(bones, skeleton, rig = {}) {
+  const other = (name) => name.replace(/L$/, 'R'), rest = { ...REST };
+  for (const [name, [parent, x, y, z]] of Object.entries(rig)) {
+    rest[name] = [parent, x, y, z];
+    if (name.endsWith('L')) rest[other(name)] = [other(parent), -x, y, z];
+  }
+  NAMES.forEach((name, i) => {
+    const bone = bones[name], [parent, x, y, z] = rest[name] ?? [];
+    bone.rotation.set(0, 0, 0);
+    bone.scale.set(1, 1, 1);
+    // What this outfit does not have hangs nowhere, so nobody works out where it is.
+    if (!rest[name]) { bone.removeFromParent(); bone.matrixWorld.identity(); skeleton.boneInverses[i].identity(); return; }
+    skeleton.boneInverses[i].makeTranslation(-x, -y, -z);
+    if (parent) { const [, px, py, pz] = rest[parent]; bone.position.set(x - px, y - py, z - pz); if (bone.parent !== bones[parent]) bones[parent].add(bone); }
+    else bone.position.set(x, y, z);
   });
-  bones.hips.updateMatrixWorld(true);
-  return { bones, skeleton: new THREE.Skeleton(list) };
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { BANNERS, DEFAULT_BANNER, RARITIES } from '../src/net/banners.js';
-import { CRESTS, SCARVES, SKINS, VAPOURS, cleanLook, vapourOf } from '../src/net/looks.js';
+import { CRESTS, OUTFITS, SCARVES, SKINS, VAPOURS, cleanLook, vapourOf } from '../src/net/looks.js';
 import { FIELD } from '../src/net/ranked.js';
 import { BEST, COIN, DAILY, GOODS, KINDS, MEDAL_PAY, OFFERS, RACE, SETS, WELCOME, billFor, dayEnds, dayOf, dressed, goodOf, has, isFree, isThing, medalsUpTo, offersOn, priceOn, racePay, rankedPay, setOf } from '../src/net/shop.js';
 import { bannerArt, bannerTones } from '../src/ui/banners.js';
@@ -22,7 +22,7 @@ test('what everybody could wear before there was a shop is still everybody\'s', 
   assert.deepEqual(SKINS.slice(0, 8).map((s) => s.id), ['courier', 'midnight', 'cinder', 'frost', 'ranger', 'blossom', 'gilded', 'phantom']);
   assert.deepEqual(CRESTS.slice(0, 7).map((s) => s.id), ['wings', 'horns', 'plume', 'fin', 'halo', 'ears', 'none']);
   assert.deepEqual(SCARVES.slice(0, 6).map((s) => s.id), ['bands', 'plain', 'stripes', 'checks', 'dots', 'flame']);
-  for (const [kind, list, free] of [['skin', SKINS, 8], ['crest', CRESTS, 7], ['scarf', SCARVES, 6], ['vapour', VAPOURS, 1]]) {
+  for (const [kind, list, free] of [['skin', OUTFITS[0].skins, 8], ...OUTFITS.slice(1).map(({ skins }) => ['skin', skins, 3]), ['crest', CRESTS, 7], ['scarf', SCARVES, 6], ['vapour', VAPOURS, 1]]) {
     assert.deepEqual(list.map(({ id }) => isFree(kind, id)), list.map((_, i) => i < free), kind);
     assert.ok(list.slice(0, free).every((g) => g.price === undefined));
   }

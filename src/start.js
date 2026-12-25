@@ -22,7 +22,7 @@ let game = null;
 const line = [];
 const ask = (name) => (...args) => {
   if (game) return game[name](...args);
-  if (!['onStart', 'onRace', 'onProfile'].includes(name)) return;
+  if (!['onStart', 'onRace', 'onProfile'].includes(name) || args[0] === 'fit') return;
   line.push([name, args]);
   if (name !== 'onStart') return;
   ui.veil(true);

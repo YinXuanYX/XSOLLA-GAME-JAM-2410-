@@ -33,7 +33,7 @@ function paint(name) {
 }
 
 const NAMES = has('long') ? ['WWWWWWWWWWWWWW', 'Maximilian Wmm', 'Kite Conductor', 'Mmmmmmmmmmmmmm', 'J\u00f6rg-\u00c5ke 1234', 'Wanderlust Wow'] : ['Mika', 'Swift Heron', 'Juno', 'Kestrel', 'Marlo', 'Tansy'];
-const look = (i, duo = true) => ({ skin: SKINS[(i * 3 + 1) % 8].id, crest: CRESTS[(i * 2 + 1) % 7].id, scarf: SCARVES[i % 6].id, duo });
+const look = (i, duo = true) => ({ skin: SKINS[(i * 11 + 8) % SKINS.length].id, crest: CRESTS[(i * 2 + 1) % 7].id, scarf: SCARVES[i % 6].id, duo });
 const rated = (elo, over = {}) => { const placed = has('fresh') ? 0 : number('placed', PLACEMENTS), rank = placed < PLACEMENTS ? null : rankAt(elo) + (has('held') ? 1 : 0); return { ...fresh(), elo, rank, held: has('held'), placed, peak: elo + 36, games: has('fresh') ? 0 : 14, wins: has('fresh') ? 0 : 3, podiums: has('fresh') ? 0 : 8, streak: has('fresh') ? 0 : 3, ...over }; };
 const cloth = (i) => BANNERS[has('banners') ? (number('banners', 0) + i) % BANNERS.length : 0].id;
 const elo = number('elo', 1168), began = performance.now();

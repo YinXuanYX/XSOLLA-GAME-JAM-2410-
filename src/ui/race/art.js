@@ -148,7 +148,7 @@ function place(biome) {
   return drawn.get(biome);
 }
 
-const FILES = import.meta.env?.BASE_URL ?? './';
+export const FILES = import.meta.env?.BASE_URL ?? './';
 export const mapPicture = (course) => `<span class="pic" data-biome="${escapeHtml(course?.biome ?? 'dawn')}">${place(course?.biome)}${course ? `<img alt="" decoding="async" src="${FILES}maps/${Number(course.id)}.webp">` : ''}</span>`;
 export const randomPicture = () => `<span class="pic" data-biome="random">${place('random')}</span>`;
 

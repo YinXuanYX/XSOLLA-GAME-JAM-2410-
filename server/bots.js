@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import { clamp, lerp } from '../src/core/noise.js';
 import { Pilot } from '../src/game/pilot.js';
 import { Racer } from '../src/race/Racer.js';
-import { CRESTS, SCARVES, SKINS, TRAILS } from '../src/net/looks.js';
+import { CRESTS, OUTFITS, SCARVES, TRAILS } from '../src/net/looks.js';
 import { FLAG } from '../src/net/protocol.js';
 
 export const BOT_NAMES = [
@@ -10,10 +10,17 @@ export const BOT_NAMES = [
   'Hopper', 'Maple', 'Zuzu', 'Dash', 'Pepper', 'Quill', 'Bramble', 'Tully', 'Odette', 'Gizmo', 'Swift', 'Clover',
 ];
 
-// `pick` takes one of a list. Bots wear what everybody has, so whatever comes from the shop is on somebody who bought it.
-// Their trails are in their own colour, all but None, which no rival can have.
-const [skins, crests, scarves] = [SKINS, CRESTS, SCARVES].map((list) => list.filter(({ price }) => !price));
-export const dressBot = (pick) => ({ skin: pick(skins).id, crest: pick(crests).id, scarf: pick(scarves).id, trail: pick(TRAILS.slice(0, -1)).id, tint: 'own', reach: 'medium' });
+// `pick` takes one of a list. Every outfit is as likely as the next, however many colours it has, and most wear the crest that
+// was made for it. Their trails are in their own colour, all but None, which no rival can have.
+// Only players wear shop items. 24 is a multiple of both eight Courier paints and three per other outfit.
+const free = (list) => list.filter(({ price }) => !price);
+const crests = free(CRESTS), scarves = free(SCARVES);
+const EVENLY = OUTFITS.flatMap(({ skins }) => {
+  const paints = free(skins);
+  return Array.from({ length: 24 }, (_, i) => paints[i % paints.length]);
+});
+const MOSTLY = [...Array(crests.length).fill(crests[0]), ...crests];
+export const dressBot = (pick) => ({ skin: pick(EVENLY).id, crest: pick(MOSTLY).id, scarf: pick(scarves).id, trail: pick(TRAILS.slice(0, -1)).id, tint: 'own', reach: 'medium' });
 
 // Ranges run from the slowest bot in a field to the fastest.
 // effort: how hard it flies when nobody is near, `top`: the most it ever gives. hands: Pilot skill.

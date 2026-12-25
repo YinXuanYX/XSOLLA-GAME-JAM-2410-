@@ -33,8 +33,12 @@ import { ChaseCamera, Director, fovFor } from './game/camera.js';
 import { Effects } from './game/effects.js';
 import { Ghost, Recorder, medalFor, nextMedal, slotOf } from './game/save.js';
 import { Guide, review } from './game/pace.js';
+import { Room } from './game/room.js';
 import { Wardrobe } from './game/wardrobe.js';
 import { Avatar } from './actors/Avatar.js';
+import { NOBODY, bodyOf } from './actors/bodies.js';
+import { createBodyMaterial } from './actors/materials.js';
+import { sew } from './actors/tailor.js';
 import { Trails, strength } from './actors/Trails.js';
 import { AudioEngine } from './audio/AudioEngine.js';
 import { RaceMode } from './race/RaceMode.js';
@@ -95,6 +99,7 @@ for (const { id, medals } of courses) COURSES[id].medals = medals;
 let arrive;
 const world = new Promise((done) => { arrive = done; });
 
+let presentation = 0;
 const begin = take({
   onStart: (id) => play(id),
   onRestart: () => restart(),
@@ -110,8 +115,19 @@ const begin = take({
   },
   onPress: (action) => press(action),
   onRace: (action, data) => race.act(action, data),
-  // The dressing room is on the start platform of the map behind the menus.
-  onProfile: (action, data) => world.then(() => wardrobe[action](data)),
+  // The dressing room opens as soon as there is a world to come back to. What somebody may put on is made before that.
+  onProfile: async (action, data) => {
+    if (action === 'fit') return fit(data);
+    // A delayed spin must not turn the camera back after a different choice, drag or exit.
+    const request = ++presentation;
+    if (!state.up) await world;
+    if (action === 'show' && dressed) {
+      const pending = dressed;
+      await pending;
+      if (request !== presentation || pending !== dressed) return;
+    }
+    wardrobe[action](data);
+  },
   onSound: (name, data) => { audio.unlock(); audio[name](data); },
   // The player goes on with another device.
   onDevice: (device) => {
@@ -133,7 +149,17 @@ const begin = take({
   onEmote: (index) => { if (race.active && !state.overlay) race.act('emote', { index }); },
   onWatch: (step) => { if (race.active && !state.overlay) race.act('watch', { step }); },
 });
-const wardrobe = new Wardrobe({ state, avatar, trail: trails.own, effects, camera, drawn, room: () => ui.box, calm: matchMedia('(prefers-reduced-motion: reduce)'), suit: suitUp });
+const stand = new Room();
+scene.add(stand.root);
+const wardrobe = new Wardrobe({
+  state, avatar, trail: trails.own, effects, camera, drawn, atmosphere, pipeline, stage: stand, suit: suitUp, box: () => ui.box, calm: matchMedia('(prefers-reduced-motion: reduce)'),
+  outside() {
+    const { shadow, radius } = pipeline.quality;
+    atmosphere.setShadowQuality(shadow, radius);
+    pipeline.setCourse(state.level.track);
+    setBiome(state.biome);
+  },
+});
 // Settings change here, in another tab or on another device.
 save.listen((what) => { if (what === 'settings') applySettings(); });
 profile.listen(() => { if (state.mode === 'menu') suitUp(); });
@@ -174,6 +200,7 @@ function applySettings() {
     ghostAvatar.setQuality(q);
     audio.setBudget(q.light ? (q.flat ? 2 : 1) : 0);
     for (const node of [avatar.body, avatar.scarf.mesh, effects.root]) node.traverse((mesh) => setLightMaterial(mesh, q));
+    stand.setQuality(q);
     state.view?.setQuality(q);
     pipeline.setQuality(q);
     atmosphere.setShadowQuality(q.shadow, q.radius);
@@ -296,6 +323,28 @@ function caughtUp() {
     const look = () => { if (gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.UNSIGNALED) return setTimeout(look, 16); gl.deleteSync(sync); done(); };
     look();
   });
+}
+
+// A worker makes somebody's body and the graphics card its shader, so nothing stands still when it is put on. `soon` goes
+// before the others. On Low one shader serves every outfit, and rivals are drawn together there, see Crowd.
+const trials = new Map();
+async function fit(look, { soon = false, rival = false } = {}) {
+  const { light } = pipeline.quality;
+  await Promise.all([sew(look, soon), light && rival && sew({ ...look, crest: 'none' }, soon)]);
+  if (light) return;
+  // Paints and crests share programs. Hovering again or receiving another lobby update can reuse the same compile.
+  const { kinds } = bodyOf(look).userData, key = [renderer.shadowMap.enabled, !!scene.environment, ...kinds].join();
+  if (!trials.has(key)) {
+    const mesh = new THREE.SkinnedMesh(NOBODY, createBodyMaterial()), before = renderer.getRenderTarget();
+    mesh.material.userData.suit(kinds);
+    renderer.setRenderTarget(pipeline.a);
+    try {
+      trials.set(key, { mesh, ready: built(mesh, camera, scene).then(caughtUp) });
+    } finally {
+      renderer.setRenderTarget(before);
+    }
+  }
+  return trials.get(key).ready;
 }
 
 // Readies everything the map will show while it is still covered: first the shaders, with the world standing
@@ -495,8 +544,15 @@ function lockPointer() {
   p?.catch?.(() => renderer.domElement.requestPointerLock()?.catch?.(() => {}));
 }
 
-// A crest worn for the first time takes up to 50 ms to build, so a look from another device waits for the next start.
-function suitUp() { for (const each of [avatar, ghostAvatar]) each.wear(wardrobe.trying ?? profile.look, profile.color); }
+// Puts on what the profile says, at once or as soon as the body for it is there. Then `dressed` resolves.
+// A look from another device waits for the next start.
+let dressed = null;
+function suitUp() {
+  const look = wardrobe.trying ?? profile.look, color = profile.color;
+  if (avatar.fits(look)) { dressed = null; return wear(look, color); }
+  const mine = dressed = fit(look, { soon: true }).then(() => { if (mine === dressed) wear(look, color); });
+}
+function wear(look, color) { for (const each of [avatar, ghostAvatar]) each.wear(look, color); }
 
 // Puts the current run on its start line with a clean picture.
 function stage() {
@@ -897,8 +953,21 @@ function lookAlong(dt) {
 const avatarState = { position: drawn, velocity: null, yaw: 0, pitch: 0, hooks: null, grounded: false, flow: 0, burst: 0 };
 const ghostState = { position: ghostP, velocity: ghostV, yaw: 0, pitch: 0, hooks: { left: { active: false, anchor: new THREE.Vector3() }, right: { active: false, anchor: new THREE.Vector3() } }, grounded: false, flow: 0, burst: 0 };
 
+// There is nothing of the map in the dressing room, so it stands still meanwhile.
+function dressingRoom(dt) {
+  wardrobe.update(dt);
+  atmosphere.update(dt, state.time, camera, drawn);
+  trails.update();
+  race.idle();
+  pipeline.rush = pipeline.breach = 0;
+  pipeline.vignette = 0.5;
+  pipeline.render(state.time);
+  audio.update(dt, { state: 'menu', speed: 12, flow: 0, altitude: drawn.y - SEA_Y });
+}
+
 function frame(dt) {
   state.time += dt;
+  if (wardrobe.open) return dressingRoom(dt);
   if (state.mode === 'playing' && ui.input === 'touch' && !state.pilot && state.run.state !== 'dead' && !state.overlay) {
     chaseEye();
     assist(chase, state.run, input.eye, dt, race.assist(save.settings.touchAssist), calm);
@@ -917,11 +986,10 @@ function frame(dt) {
   if (state.mode === 'playing' && !state.pilot && !state.overlay) lookAlong(dt);
   const flown = race.before(dt);
   if (state.mode !== 'paused') {
-    if (wardrobe.open) wardrobe.update(dt);
-    else if (flown && !(state.level.endless && state.mode === 'playing' && state.view.decor.hold(state.run))) simulate(dt);
+    if (flown && !(state.level.endless && state.mode === 'playing' && state.view.decor.hold(state.run))) simulate(dt);
     for (const e of state.run.drain()) react(e);
   }
-  const { level, view } = state, run = wardrobe.run ?? state.run;
+  const { level, view, run } = state;
   const live = state.mode === 'playing' || state.mode === 'finishing' || state.mode === 'results';
   const step = state.mode === 'paused' ? 0 : dt * state.slow;
   const { flight } = run;
@@ -931,7 +999,7 @@ function frame(dt) {
   chase.up = level.upAt(run.s);
 
   if (state.mode === 'menu') {
-    if (!wardrobe.open) director.update(dt, drawn, flight.velocity, level, run.s, state.time);
+    director.update(dt, drawn, flight.velocity, level, run.s, state.time);
     if (run.state === 'finished' && (state.menuDone -= dt) < 0) attract();
   } else if (state.mode !== 'paused') {
     if (state.pilot) {
@@ -949,8 +1017,8 @@ function frame(dt) {
   state.burst = Math.max(0, state.burst - step * 1.8);
   Object.assign(avatarState, { velocity: flight.velocity, yaw: chase.yaw, pitch: chase.pitch, hooks: flight.hooks, grounded: flight.grounded, flow: run.flow, burst: state.burst, over: state.mode === 'menu' ? Number(flight.up < 0) : chase.tipped });
   if (state.mode === 'menu') { avatarState.yaw = state.pilot.yaw; avatarState.pitch = state.pilot.pitch; }
-  if (step > 0 && avatar.object3D.visible && !wardrobe.open && !(race.active && state.mode === 'results')) avatar.update(step, avatarState);
-  if (!wardrobe.open) leaveTrail(step);
+  if (step > 0 && avatar.object3D.visible && !(race.active && state.mode === 'results')) avatar.update(step, avatarState);
+  leaveTrail(step);
   race.camera(dt);
   if (state.ghost && live) {
     const on = state.ghost.sample(run.time, ghostP, ghostV) && ghostP.distanceTo(drawn) > 5;
@@ -960,8 +1028,8 @@ function frame(dt) {
   if (run.rapid > 0 && step > 0) {
     effects.spray(_v.copy(drawn).setY(drawn.y - 1), WHITE, { count: Math.ceil(step * 240), speed: 7, size: 0.11, life: 0.28, carry: _dir.copy(flight.velocity).multiplyScalar(0.74) });
   }
-  if (!wardrobe.open) effects.update(step, { muzzle: (side, out) => avatar.getMuzzle(side, out), hooks: flight.hooks, velocity: state.mode === 'menu' ? _zero : flight.velocity });
-  PLAYER_UNIFORM.value.set([drawn.x, drawn.y - 1, drawn.z, Number(wardrobe.open)]);
+  effects.update(step, { muzzle: (side, out) => avatar.getMuzzle(side, out), hooks: flight.hooks, velocity: state.mode === 'menu' ? _zero : flight.velocity });
+  PLAYER_UNIFORM.value.set([drawn.x, drawn.y - 1, drawn.z, 0]);
   atmosphere.update(dt, state.time, camera, _v.copy(camera.position).addScaledVector(camera.getWorldDirection(_dir).setY(0).normalize(), atmosphere.shadowRadius * 0.62).setY(drawn.y - 8));
   view.guiding = state.mode === 'playing' && !state.overlay && (!race.active || race.flying);
   view.update(step, state.time, run, camera, pipeline);
@@ -1221,7 +1289,8 @@ function bench(id = 1, from = 200, n = 90) {
 
 const race = new RaceMode({
   profile, account, friends, state, ui, audio, chase, effects, trails, avatar, camera, scene, pipeline, drawn, load, stage, takeOver,
-  ready: (id) => world.then(() => ready(id)),
+  // The first world comes before the bodies of the others, or a phone would have to make it beside them.
+  ready: (id) => world.then(() => ready(id)), fit: (look, how) => world.then(() => fit(look, how)),
   // `?auto=0.8` lets a bot fly the local racer too. The race tests use it.
   run(run) {
     state.run = run;
@@ -1283,11 +1352,15 @@ const rate = new Promise((done) => {
   setTimeout(() => done(60), 900);
 });
 // The worker makes the first map too, so that the menus stay awake meanwhile. It is the one the player has picked by then.
-// No picture is up yet that shaders could hold up.
+// No picture is up yet that shaders could hold up. Another worker makes their body.
 const startCourse = COURSES[Number(params.get('course'))]?.id ?? 1, first = () => state.picked ?? startCourse;
+sew(profile.look);
 let id;
 do await ready(id = first(), Promise.resolve()); while (id !== first());
 load(id);
+// They may have changed since.
+await sew(profile.look, true);
+wear(profile.look, profile.color);
 await settle();
 const bootMs = !remembered && state.adaptive ? measureBoot() : 15;
 const initial = startingPreset(gpu, bootMs, remembered, handheld);

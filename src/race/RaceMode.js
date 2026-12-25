@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp, smoothstep } from '../core/noise.js';
 import { Link } from '../net/Link.js';
+import { cleanLook } from '../net/looks.js';
 import { BOLT_REACH, COUNT_FROM, EMOTES, FLAG, LAST_CALL_MS, PHASES, TICK_HZ, cleanCode } from '../net/protocol.js';
 import { teamScore } from '../net/ranked.js';
 import { COURSES } from '../world/courses.js';
@@ -11,6 +12,7 @@ import { Rivals, colorOf } from './Rivals.js';
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const SEND_MS = 1000 / TICK_HZ;
+const FIT_MS = 6000;       // how long a race waits for the bodies in it
 const TELL_MS = 2000;       // until we say again that we are home, if the server has not said so by then
 const ROLL_MS = 750;       // how long the item slot spins at least
 const BOLT_MS = 420;       // time a bolt takes to land, enough to raise a ward
@@ -362,6 +364,7 @@ export class RaceMode {
     invite.search = `?room=${room.code}`;
     if (!before && !room.ranked) this.#address(room.open ? null : room.code);
     for (const r of this.rivals?.list ?? []) if (!room.players.some((p) => p.id === r.id)) this.rivals.drop(r.id);
+    this.#fit(room);
     this.game.ui.race.room(room, { me: this.id, now: () => this.link.now(), courses: COURSES, invite: invite.href });
     if (before?.phase !== room.phase || before.round !== room.round) this.#phase(room, before);
     if (this.turned) this.#sign();
@@ -396,7 +399,8 @@ export class RaceMode {
     if (this.building === room.round) return;
     this.building = room.round;
     // Let the title card reach the screen before the map takes the thread.
-    await Promise.all([game.ready(room.map), new Promise((r) => setTimeout(r, 120))]);
+    const bodies = Promise.race([this.#fit(room), new Promise((r) => setTimeout(r, FIT_MS))]);
+    await Promise.all([game.ready(room.map), bodies, new Promise((r) => setTimeout(r, 120))]);
     if (this.room?.round !== room.round) return;
     game.audio.unlock();
     game.load(room.map);
@@ -447,6 +451,12 @@ export class RaceMode {
     if (this.room.phase === 'results') this.#podium();
   }
 
+  // Everybody's body is made while they still wait for each other. The game makes what is missing when the race loads.
+  #fit(room) {
+    const others = room.players.filter((p) => p.id !== this.id).map((p) => this.game.fit(cleanLook(p.look), { rival: true }));
+    return Promise.all(others);
+  }
+
   // Built on the first race. A solo player never pays for it.
   #scene() {
     if (this.rivals) return;
@@ -478,6 +488,7 @@ export class RaceMode {
     this.itemFx?.reset();
     if (this.podium) this.podium.root.visible = false;
     game.avatar.setTeam(null);
+    game.avatar.closeUp(false);
     game.audio.setMood('menu');
     game.attract();
   }
@@ -871,6 +882,7 @@ export class RaceMode {
     game.effects.reset();
     game.release();
     this.rivals.stage();
+    game.avatar.closeUp(true);
     this.stand = room.results.map(({ id, place }) => {
       const mine = id === this.id, rival = this.rivals.byId.get(id), body = mine ? game.avatar : rival?.body.avatar;
       if (!body) return null;

@@ -214,7 +214,10 @@ const open = {
     menu();
     document.querySelector('[data-act="profile"]').click();
     if (params.has('tab')) document.querySelector(`[data-tab="${params.get('tab')}"]`).click();
-    if (params.has('part')) document.querySelector(`.part[data-id="${params.get('part')}"]`).click();
+    if (params.has('part') && params.get('part') !== 'skin') {
+      document.querySelector('.tabs [data-tab="look"]').click();
+      document.querySelector(`.part[data-id="${params.get('part')}"]`).click();
+    }
     if (params.has('sure')) document.querySelector('[data-act="me-erase"]').click();
   },
   shop: () => {

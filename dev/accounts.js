@@ -20,8 +20,8 @@ export const AS = {
 };
 const NAMES = ['Kestrel', 'Mango Fox', 'Swift Heron', 'Rowdy Otter', 'Lynx', 'Tiny Comet', 'Quiet Gecko', 'Salty Pilot', 'Brave Kite', 'Stormy Falcon', 'Sleepy Mango', 'Lucky Lynx'];
 const LONG = ['WWWWWWWWWWWWWW', 'Maximilian Wmm', 'Jörg-Åke 1234', 'Mmmmmmmmmmmmmm'];
-const BEST = { 1: [36.42, 'gold'], '2b': [63.08, 'silver'], '4b': [5230, 'author'], 5: [51.9, 'gold'], 6: [55.11, 'silver'], 8: [62.77, 'bronze'], 9: [49.31, 'gold'], 10: [58.02, 'silver'] };
-const lookOf = (i) => ({ skin: SKINS[(i * 3 + 7) % 8].id, crest: CRESTS[(i * 2 + 4) % 7].id, scarf: SCARVES[i % 6].id, duo: i % 3 === 0 });
+const BEST = { 1: [36.42, 'gold'], '2b': [63.08, 'silver'], '4c': [5230, 'author'], 5: [51.9, 'gold'], 6: [55.11, 'silver'], 8: [62.77, 'bronze'], 9: [49.31, 'gold'], 10: [58.02, 'silver'] };
+const lookOf = (i) => ({ skin: SKINS[(i * 11 + 7) % SKINS.length].id, crest: CRESTS[(i * 2 + 4) % 7].id, scarf: SCARVES[i % 6].id, duo: i % 3 === 0 });
 const box = (first) => { const kept = new Map(Object.entries(first)); return { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) }; };
 
 class Pretend {
