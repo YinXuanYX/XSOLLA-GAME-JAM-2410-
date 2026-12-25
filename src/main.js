@@ -17,9 +17,8 @@ import { prefab } from './world/prefabs.js';
 import { signShapes } from './world/signs.js';
 import { PALETTES, surface, surfaceUniforms } from './render/surfaces.js';
 import { Lightning, waterfall } from './world/scenery.js';
-import { Chase } from './world/chase/Chase.js';
-import book from './world/chase/legs.js';
-import { codeOf, draw, newSeed, seedOf } from './world/chase/plan.js';
+import { chaseOf } from './world/chase/index.js';
+import { follow, newSeed, seedOf } from './world/chase/plan.js';
 import { createAirship } from './world/setpieces.js';
 import { sideColor } from './world/markers.js';
 import baked from './world/bakes.js';
@@ -199,17 +198,16 @@ function preload(id, quality) {
 // `?seed=` brings one back and `?maps=` keeps it to a few maps.
 let nextChase = null;
 function drawChase() {
+  const only = params.get('maps')?.split(',').map(Number) ?? null;
   // `?legs=12:1856-3000,1:300-1160` flies exactly those stretches over and over, for whoever works on them.
   const own = import.meta.env.DEV && params.get('legs')?.split(',').map((text) => { const [map, a, b] = text.split(/[:-]/).map(Number); return { map, a, b, pace: 1, way: { kind: 'whirl', turn: 0.5, lift: 0, spin: 1, seed: 0.5 } }; });
-  if (own) return { seed: 0, legs: Array.from({ length: 28 }, (_, i) => own[i % own.length]) };
-  const seed = seedOf(params.get('seed') ?? '') ?? newSeed(), only = params.get('maps')?.split(',').map(Number), here = (id) => !only || only.includes(id), starts = book.starts.filter((l) => here(l.map));
-  return { seed, legs: draw(seed, { ...book, maps: book.maps.filter(here), starts: starts.length ? starts : book.starts }, baked) };
+  return chaseOf(seedOf(params.get('seed') ?? '') ?? newSeed(), baked, { only, source: own ? follow(own, baked) : null });
 }
 
 // Resolves once map `id` can be loaded without holding up the page, in the quality it will open with.
 function ready(id) {
   const quality = resolveQuality(save.settings);
-  if (COURSES[id].endless) { nextChase ??= drawChase(); return ahead(nextChase.legs[0].map, quality, true); }
+  if (COURSES[id].endless) { nextChase ??= drawChase(); return ahead(nextChase.stretches[0].map, quality, true); }
   preload(id, quality);
   return ahead(id, quality);
 }
@@ -223,7 +221,7 @@ function load(id) {
   state.heldPreset = null;
   if (state.adaptive && state.auto) applySettings();
   if (!COURSES[id].endless && !levels.has(id)) levels.set(id, new Level(COURSES[id], baked[id]));
-  const { seed, legs } = COURSES[id].endless ? nextChase ?? drawChase() : {}, level = legs ? new Chase(legs, book, baked, { seed }) : levels.get(id);
+  const level = COURSES[id].endless ? nextChase ?? drawChase() : levels.get(id);
   nextChase = null;
   setBiome(level.course.biome);
   const view = new LevelView(level, atmosphere);
@@ -557,7 +555,7 @@ function simulate(dt) {
   const alpha = state.clock.advance(dt * state.slow, (step) => {
     const command = state.pilot ? state.pilot.step(step) : input;
     run.step(step, command);
-    if (state.mode === 'playing' && run.state === 'running') recorder.sample(run.time, run.flight.position);
+    if (state.mode === 'playing' && run.state === 'running') { recorder.sample(run.time, run.flight.position); if (!recorder.full) state.shown = run.farthest; }
     input.burst = mouse.burst = input.item = mouse.item = false;
   });
   drawn.lerpVectors(run.flight.previous, run.flight.position, alpha);
@@ -724,7 +722,8 @@ function react(e) {
 
 function complete(e) {
   const { run, level } = state, { course } = level;
-  const value = level.endless ? Math.round(e.distance ?? run.farthest) : run.time;
+  // Only as far as the ghost shows it, or nobody could check it.
+  const value = level.endless ? Math.round(recorder.full ? state.shown : e.distance ?? run.farthest) : run.time;
   const before = save.records[slotOf(course)];
   // The autopilot is no player, so its runs stay out of accounts. Our own browser checks need them there.
   const auto = Boolean(state.pilot) && !import.meta.env.DEV;
@@ -744,8 +743,10 @@ function complete(e) {
     ready(next);
     ui.showResults({
       course, placed, time: run.time, best: before?.best ?? null, isBest: better, medal: shown, nextMedal: nextMedal(course, value),
-      splits: run.splits.map((time, i) => ({ time, delta: before?.splits?.[i] === undefined ? null : time - before.splits[i] })),
-      topSpeed: run.topSpeed, bestFlow: run.bestFlow, falls: run.falls, motes: run.motes, totalMotes: level.motes.length,
+      // A chase is another course every time, so there are no times to compare. It has places instead.
+      splits: level.endless ? [] : run.splits.map((time, i) => ({ time, delta: before?.splits?.[i] === undefined ? null : time - before.splits[i] })),
+      places: level.endless ? level.legAt(run.farthest) + 1 : 0,
+      topSpeed: run.topSpeed, bestFlow: run.bestFlow, falls: run.falls, motes: run.motes, totalMotes: level.endless ? 0 : level.motes.length,
       distance: Math.round(run.farthest), nextCourseId: next,
     });
   }, level.endless ? 900 : 1500);
@@ -1111,6 +1112,7 @@ function hold(dt) {
 // Free look from any point beside the course: s along, r right, u up, then yaw and pitch offsets.
 function view(id, s, r = 0, u = 6, yaw = 0, pitch = 0, fov = 65, still = false) {
   load(id);
+  state.level.enter(s);
   state.frozen = true;
   avatar.setVisible(false);
   trails.cut();

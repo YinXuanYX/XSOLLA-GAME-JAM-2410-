@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { cleanSettings } from '../src/game/save.js';
+import { LONGEST, cleanSettings, unpacked } from '../src/game/save.js';
 import { cleanLook } from '../src/net/looks.js';
 import { COLORS, cleanName } from '../src/net/protocol.js';
 import { SEEDS } from '../src/world/chase/plan.js';
@@ -14,7 +14,7 @@ const API = '/api/';
 const HOUR = 3600000;
 const FLOW = 600;                                // seconds to get through Google's pages
 export const LIMITS = {
-  body: 256 * 1024, patience: 30000,             // bytes, and ms for all of them to arrive
+  body: 768 * 1024, patience: 30000,             // bytes, and ms for all of them to arrive. Three hours of a chase take 600 KB
   calls: { rate: 20, burst: 400 },               // from one address: a class or an office can share one
   doors: { rate: 0.5, burst: 60 },               // sign-ins begun or finished from one address, because Google gets asked too
   player: { rate: 2, burst: 120 },
@@ -49,10 +49,12 @@ const FACTS = {
   settings: (v, clean) => { const kept = isObject(v) ? clean(v) : undefined; return JSON.stringify(kept)?.length <= 4096 ? kept : undefined; },
 };
 
-// A chase is another course every time, so its flights say which one it was.
+const SPLITS = { timed: 1000, endless: 20000 };
+// A chase is another course every time, so its flights say which one it was. Their ghosts come as text.
 function flightIn({ value, splits, ghost, seed }, course) {
-  const good = Number.isFinite(value) && value >= 0 && isNumbers(splits, 1000, Number.isFinite)
-    && isNumbers(ghost, LIMITS.body, (v) => Number.isInteger(v) && Math.abs(v) < 1e6) && ghost.length % 3 === 0 && (!course.endless || (Number.isInteger(seed) && seed >= 0 && seed < SEEDS));
+  if (course.endless && typeof ghost === 'string') ghost = ghost.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(ghost) ? unpacked(ghost) : null;
+  const good = Number.isFinite(value) && value >= 0 && isNumbers(splits, course.endless ? SPLITS.endless : SPLITS.timed, Number.isFinite)
+    && isNumbers(ghost, LONGEST * 3, (v) => Number.isInteger(v) && Math.abs(v) < 1e6) && ghost.length % 3 === 0 && (!course.endless || (Number.isInteger(seed) && seed >= 0 && seed < SEEDS));
   return good ? { value, splits, ghost, ...(course.endless && { seed }) } : null;
 }
 

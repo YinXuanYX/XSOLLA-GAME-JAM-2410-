@@ -223,7 +223,8 @@ export class Store {
       if (this.#sql.barred.get(id, slot, mark)) return null;
       const old = this.#sql.run.get(id, slot), better = !old || mark < old.mark;
       if (better) {
-        this.#sql.write.run({ player: id, slot, mark, splits: json(splits), at: this.#now() });
+        // The times of a chase only served to check it. Nobody races them, and there can be thousands.
+        this.#sql.write.run({ player: id, slot, mark, splits: json(course.endless ? [] : splits), at: this.#now() });
         if (!course.endless) this.#sql.draw.run(id, slot, json(ghost));
       }
       return { better, best: better ? value : Math.abs(old.mark), ...this.#standing(id, slot) };

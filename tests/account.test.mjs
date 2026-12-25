@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Account } from '../src/game/account.js';
 import { Profile } from '../src/game/profile.js';
-import { Save, cleanSettings, slotOf } from '../src/game/save.js';
+import { Save, cleanSettings, slotOf, unpacked } from '../src/game/save.js';
 
 // ---- a small world: one server as docs/ACCOUNTS.md has it, browsers with tabs, and a clock that only moves when told ----
 
@@ -180,7 +180,7 @@ test('a guest with times, a name and settings keeps them all on signing in for t
   assert.deepEqual([ana.name, ana.color, ana.look.skin], ['Mango Kite', 5, 'frost']);
   assert.deepEqual([ana.settings.sensitivity, ana.settings.invertY], [1.7, true]);
   assert.deepEqual(server.runs('ana'), { 1: 41, 4: 5200 });
-  assert.deepEqual(ana.runs[4].ghost, GHOST, 'the referee needs the ghost of an Endless run');
+  assert.deepEqual(unpacked(ana.runs[4].ghost), GHOST, 'the referee needs the ghost of an Endless run');
   assert.deepEqual([page.best(), page.profile.name, page.profile.hooked, page.save.settings.sensitivity], [{ 1: 41, 4: 5200 }, 'Mango Kite', 3, 1.7]);
   assert.deepEqual(page.account.placeOf(LAP), { place: 1, of: 1 });
 });

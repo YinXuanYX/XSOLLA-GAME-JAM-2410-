@@ -4,9 +4,10 @@ import { connect } from 'node:net';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { gzipSync } from 'node:zlib';
+import { LIMITS } from '../server/accounts.js';
 import { levelOf } from '../server/referee.js';
 import { cleanLook } from '../src/net/looks.js';
-import { slotOf } from '../src/game/save.js';
+import { packed, slotOf } from '../src/game/save.js';
 import { COURSE_LIST } from '../src/world/courses.js';
 import { SITE, openSite, send } from './accounts-kit.mjs';
 import { fly } from './flights.mjs';
@@ -135,7 +136,7 @@ test('what is not there says so', async () => {
 
 test('a body that is too big, broken or of the wrong type is refused', async () => {
   const ann = site.player(40), put = (body, headers = {}) => ann.ask('PUT', '/api/me', { body, headers }).then(({ status, json }) => [status, json.error]);
-  assert.deepEqual(await put(`{"name":"Ann","x":"${'x'.repeat(256 * 1024)}"}`), [413, 'big']);
+  assert.deepEqual(await put(`{"name":"Ann","x":"${'x'.repeat(LIMITS.body)}"}`), [413, 'big']);
   assert.deepEqual(await put('{"name":'), [400, 'bad']);
   assert.deepEqual(await put('name=Ann', { 'content-type': 'application/x-www-form-urlencoded' }), [400, 'bad']);
   assert.deepEqual(await put('{"name":"Ann"}', { 'content-type': 'text/plain' }), [400, 'bad'], 'what a form on another site could send');
@@ -246,7 +247,9 @@ test('a real flight gets on the board, a worse one does not replace it, a false 
 
   const { runs } = (await ann.me()).player;
   assert.deepEqual(runs, { [slotOf(timed)]: { best: quick.value, splits: quick.splits, ghost: quick.ghost, place: 1, of: 1 } });
-  assert.deepEqual((await post(far)).json, { better: true, best: far.value, place: 1, of: 1 });
+  assert.deepEqual((await post({ ...far, ghost: packed(far.ghost) })).json, { better: true, best: far.value, place: 1, of: 1 }, 'the page sends the ghost of a chase as text');
+  assert.deepEqual((await post(far)).json, { better: false, best: far.value, place: 1, of: 1 });
+  assert.deepEqual((await ann.me()).player.runs[slotOf(endless)].splits, [], 'nor are its times');
   assert.equal((await ann.me()).player.runs[slotOf(endless)].ghost, null, 'the ghost of an endless flight is checked and not kept');
   assert.equal((await post({ ...far, value: far.value + 200 })).status, 422);
   assert.equal((await post({ ...far, seed: far.seed + 1 })).status, 422, 'the same flight through another chase');
@@ -259,6 +262,7 @@ test('a flight that is no flight is refused before anyone flies along it', async
     { course: 0 }, { course: null }, { course: String(timed.id) }, { course: [timed.id] }, { course: 1e9 }];
   for (const change of odd) assert.equal((await ann.ask('POST', '/api/runs', { body: { ...quick, ...change } })).status, 400, JSON.stringify(change).slice(0, 60));
   for (const key of ['course', 'value', 'splits', 'ghost']) assert.equal((await ann.ask('POST', '/api/runs', { body: { ...quick, [key]: undefined } })).status, 400, `no ${key}`);
+  for (const ghost of ['x', 'AAA=A', '____', 'AAA\u0100', 'AB==CD==', packed([1, 2]), packed([1, 2, 5e6]), packed(far.ghost).slice(1)]) assert.equal((await ann.ask('POST', '/api/runs', { body: { ...far, ghost } })).status, 400, `ghost ${ghost.slice(0, 12)}`);
   assert.equal((await ann.ask('POST', '/api/runs', { body: JSON.stringify(quick).replace(/"value":[\d.]+/, '"value":1e999') })).status, 400);
   assert.deepEqual((await ann.me()).player.runs, {});
 });
