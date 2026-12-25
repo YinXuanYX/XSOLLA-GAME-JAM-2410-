@@ -89,6 +89,7 @@ export class UI {
     this.settings = new Settings({
       onApply: (values) => this.touch.setLayout(normalise(values.touchLayout), values.touchOpacity),
       onChange: (values) => handlers.onSettings?.(values),
+      focus: (item) => this.#focus(item),
     });
     this.editor = new LayoutEditor({
       onSave: (values) => this.settings.save(values),
@@ -454,6 +455,7 @@ export class UI {
       case 'profile': return this.#showProfile();
       case 'back': return this.#showTitle();
       case 'settings': return this.#openSheet(this.settings);
+      case 'set-tab': this.settings.turn(button.dataset.tab); return this.#focus(button, true);
       case 'close': return this.#closeSheet();
       case 'board': return this.#openBoard(this.#boardOf(button));
       case 'board-turn': return this.board.turn(Number(button.dataset.step));

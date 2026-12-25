@@ -1,35 +1,41 @@
 import { DEFAULT_SETTINGS } from '../game/save.js';
 import { changeSetting, choices, OPTIONS, TIERS, tierName } from '../render/quality.js';
+import { WAYS } from './steer.js';
 
 const percent = (v) => `${Math.round(v * 100)}%`;
 
 // on: the only input that uses the row. when: false drops it where the browser cannot do it.
-const ROWS = [
-  { group: 'Touch controls', on: 'touch' },
-  { act: 'layout', label: 'Customize layout', on: 'touch' },
-  { key: 'touchSensitivity', label: 'Look sensitivity', min: 0.3, max: 3, step: 0.05, show: (v) => v.toFixed(2), on: 'touch' },
-  { key: 'touchAssist', label: 'Aim assist', min: 0, max: 1, step: 0.05, show: percent, on: 'touch' },
-  { key: 'touchOpacity', label: 'Button opacity', min: 0.2, max: 1, step: 0.05, show: percent, on: 'touch' },
-  { key: 'haptics', label: 'Vibration', toggle: true, on: 'touch', when: 'vibrate' in navigator },
-  { key: 'orientation', label: 'Screen', choices: ['auto', 'landscape', 'portrait'], on: 'touch', when: Boolean(screen.orientation?.lock) },
-  { group: 'Graphics' },
-  { key: 'quality', label: 'Quality', choices: ['auto', ...TIERS, 'custom'] },
-  // Low and Ultra Low share the same shadow and blur, so those rows offer one choice for both.
-  ...Object.entries(OPTIONS).map(([key, label]) => ({ key, label, choices: ['shadows', 'blur'].includes(key) ? TIERS.slice(0, 4) : TIERS })),
-  { key: 'frameLimit', label: 'Frame limit', choices: ['off', '60', '30'] },
-  { key: 'fps', label: 'FPS counter', toggle: true },
-  { group: 'Controls and camera' },
-  { key: 'sensitivity', label: 'Mouse sensitivity', min: 0.2, max: 3, step: 0.05, show: (v) => v.toFixed(2), on: 'mouse' },
-  { key: 'invertY', label: 'Invert vertical look', toggle: true },
-  { key: 'fov', label: 'Field of view', min: 60, max: 110, step: 1, show: (v) => `${Math.round(v)}\u00b0` },
-  { key: 'shake', label: 'Screen shake', min: 0, max: 1, step: 0.05, show: percent },
-  { key: 'steady', label: 'Keep the view level', toggle: true },
-  { group: 'Sound' },
-  { key: 'master', label: 'Master', min: 0, max: 1, step: 0.05, show: percent },
-  { key: 'music', label: 'Music', min: 0, max: 1, step: 0.05, show: percent },
-  { key: 'sfx', label: 'Sound effects', min: 0, max: 1, step: 0.05, show: percent },
-  { credit: 'Music by <a href="https://www.scottbuckley.com.au" target="_blank" rel="noopener">Scott Buckley</a>, cut to fit, under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>' },
-].filter((row) => row.when !== false);
+const PAGES = [
+  { id: 'graphics', name: 'Graphics', rows: [
+    { key: 'quality', label: 'Quality', choices: ['auto', ...TIERS, 'custom'] },
+    // Low and Ultra Low share the same shadow and blur, so those rows offer one choice for both.
+    ...Object.entries(OPTIONS).map(([key, label]) => ({ key, label, choices: ['shadows', 'blur'].includes(key) ? TIERS.slice(0, 4) : TIERS })),
+    { key: 'frameLimit', label: 'Frame limit', choices: ['off', '60', '30'] },
+    { key: 'fps', label: 'FPS counter', toggle: true },
+  ] },
+  { id: 'controls', name: 'Controls', rows: [
+    { act: 'layout', label: 'Customize layout', on: 'touch' },
+    { key: 'touchSensitivity', label: 'Look sensitivity', min: 0.3, max: 3, step: 0.05, show: (v) => v.toFixed(2), on: 'touch' },
+    { key: 'touchAssist', label: 'Aim assist', min: 0, max: 1, step: 0.05, show: percent, on: 'touch' },
+    { key: 'touchOpacity', label: 'Button opacity', min: 0.2, max: 1, step: 0.05, show: percent, on: 'touch' },
+    { key: 'haptics', label: 'Vibration', toggle: true, on: 'touch', when: 'vibrate' in navigator },
+    { key: 'orientation', label: 'Screen', choices: ['auto', 'landscape', 'portrait'], on: 'touch', when: Boolean(screen.orientation?.lock) },
+    { key: 'sensitivity', label: 'Mouse sensitivity', min: 0.2, max: 3, step: 0.05, show: (v) => v.toFixed(2), on: 'mouse' },
+    { key: 'invertY', label: 'Invert vertical look', toggle: true },
+    { group: 'Camera' },
+    { key: 'fov', label: 'Field of view', min: 60, max: 110, step: 1, show: (v) => `${Math.round(v)}\u00b0` },
+    { key: 'shake', label: 'Screen shake', min: 0, max: 1, step: 0.05, show: percent },
+    { key: 'steady', label: 'Keep the view level', toggle: true },
+  ] },
+  { id: 'sound', name: 'Sound', rows: [
+    { key: 'master', label: 'Master', min: 0, max: 1, step: 0.05, show: percent },
+    { key: 'music', label: 'Music', min: 0, max: 1, step: 0.05, show: percent },
+    { key: 'sfx', label: 'Sound effects', min: 0, max: 1, step: 0.05, show: percent },
+    { credit: 'Music by <a href="https://www.scottbuckley.com.au" target="_blank" rel="noopener">Scott Buckley</a>, cut to fit, under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>' },
+  ] },
+];
+for (const page of PAGES) page.rows = page.rows.filter((row) => row.when !== false);
+const ROWS = PAGES.flatMap((page) => page.rows);
 
 const LABELS = {
   scale: ['100% · 2×', '100% · 1.5×', '85%', '65%', '480p'],
@@ -59,18 +65,21 @@ function rowHtml(row) {
 const shown = (row, active) => (active[row.key] === 'ultraLow' && !row.choices?.includes('ultraLow') ? 'low' : active[row.key]);
 
 export class Settings {
-  // onApply runs whenever the values load or change, onChange only when the player changed them.
-  constructor({ onApply, onChange }) {
-    this.onApply = onApply;
-    this.onChange = onChange;
+  // onApply runs whenever the values load or change, onChange only when the player changed them. focus moves the focus.
+  constructor({ onApply, onChange, focus }) {
+    Object.assign(this, { onApply, onChange, focus });
     this.values = { ...DEFAULT_SETTINGS };
     this.el = document.createElement('div');
-    this.el.className = 'sheet';
+    this.el.className = 'sheet settings';
     this.el.inert = true;
     this.el.setAttribute('role', 'dialog');
     this.el.setAttribute('aria-label', 'Settings');
-    this.el.innerHTML = `<div class="sheet-in"><h2>Settings</h2><div class="sheet-rows">${ROWS.map(rowHtml).join('')}</div>
+    this.el.innerHTML = `<div class="sheet-in"><h2>Settings</h2>
+      <div class="tabs" role="tablist">${PAGES.map(({ id, name }) => `<button class="link" role="tab" data-act="set-tab" data-tab="${id}"><span>${name}</span></button>`).join('')}</div>
+      ${PAGES.map(({ id, rows }) => `<div class="sheet-rows" role="tabpanel" data-page="${id}">${rows.map(rowHtml).join('')}</div>`).join('')}
       <button class="row row-done" data-act="close"><span class="row-label">Done</span><kbd data-on="mouse">Esc</kbd></button></div>`;
+    this.tabs = [...this.el.querySelectorAll('[role="tab"]')];
+    this.pages = [...this.el.querySelectorAll('.sheet-rows')];
     this.rows = new Map(ROWS.filter((r) => r.key).map((r) => [r.key, r]));
     this.el.addEventListener('input', (e) => {
       const { key } = e.target.closest('.row').dataset;
@@ -91,12 +100,37 @@ export class Settings {
       else this.step(row, 1, true);
     });
     this.el.addEventListener('focusin', (e) => e.target.closest('.row')?.scrollIntoView({ block: 'nearest' }));
+    this.turn(PAGES[0].id);
     this.#paint();
   }
 
   // Focusable controls in reading order. A range row is focused through its input.
-  get items() {
-    return [...this.el.querySelectorAll('button.row, input')];
+  get items() { return [...this.tabs, ...this.#rows, this.el.querySelector('.row-done')]; }
+  get first() { return this.#rows[0]; }
+  // Those of the open page that this input uses.
+  get #rows() { return [...this.pages.find((page) => !page.hidden).querySelectorAll('button.row, input')].filter((node) => node.getClientRects().length); }
+
+  turn(id) {
+    this.page = id;
+    for (const tab of this.tabs) { const on = tab.dataset.tab === id; tab.setAttribute('aria-selected', on); tab.classList.toggle('is-on', on); }
+    for (const page of this.pages) { page.hidden = page.dataset.page !== id; page.scrollTop = 0; }
+  }
+
+  // Q and E turn the page from anywhere, left and right do so on the tabs. Up and down go through the rows and past them
+  // to the tab that is open.
+  key(e, current) {
+    const way = WAYS[e.code], { tabs } = this, onTab = tabs.includes(current), at = tabs.findIndex((tab) => tab.dataset.tab === this.page);
+    const step = { KeyQ: -1, KeyE: 1 }[e.code] ?? (onTab ? { left: -1, right: 1 }[way] : 0);
+    if (step) {
+      const next = tabs[(at + step + tabs.length) % tabs.length];
+      this.turn(next.dataset.tab);
+      this.focus(onTab ? next : this.first ?? next);
+      return true;
+    }
+    if (way !== 'up' && way !== 'down') return false;
+    const stops = [tabs[at], ...this.#rows, this.el.querySelector('.row-done')], from = onTab ? 0 : stops.indexOf(current);
+    this.focus(stops[(from + (way === 'up' ? -1 : 1) + stops.length) % stops.length]);
+    return true;
   }
 
   load(values) {

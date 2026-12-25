@@ -478,7 +478,13 @@ html {
 .soar-ui.sheet-open .screen.on { opacity: 0; }
 .soar-ui.editing :is(.screen.on, .sheet) { opacity: 0; visibility: hidden; }
 .soar-ui .sheet-in { position: absolute; right: var(--edge-r); top: 50%; width: min(38rem, 96vw); padding: 0.5rem 1.4rem; max-height: 100dvh; overflow: auto; scrollbar-width: thin; transform: translateY(-50%); }
-.soar-ui .sheet-rows { display: contents; }
+/* The pages of Settings differ in length, and turning them must not move the rest. */
+.soar-ui .settings .sheet-in { display: flex; flex-direction: column; height: min(41rem, 100dvh - var(--safe-t) - var(--safe-b) - 2rem); overflow: visible; }
+.soar-ui .settings .tabs { flex: none; margin: .9rem 0 .9rem; }
+.soar-ui .settings .row-done { flex: none; }
+.soar-ui .sheet-rows { flex: 1; min-height: 0; margin: 0 -1.4rem; padding: 0 1.4rem; overflow: hidden auto; scrollbar-width: thin; }
+.soar-ui .sheet-rows[hidden] { display: none; }
+.soar-ui .sheet-rows .row { height: clamp(1.85rem, 4.4vh, 2.6rem); }
 .soar-ui .sheet h2 { font: italic 700 2.8rem/1 "Barlow Condensed", sans-serif; margin-bottom: .3rem; }
 .soar-ui .sheet-credit { padding: .45rem 0; font-size: .95rem; opacity: .75; }
 .soar-ui .sheet-credit a { color: inherit; pointer-events: auto; }
@@ -552,7 +558,7 @@ html {
   .soar-ui .sheet-in { right: 2vw; }
   .soar-ui .choices { gap: .65rem; font-size: 1rem; }
   .soar-ui .row-choice { gap: .3rem; }
-  .soar-ui .row-choice[data-key="quality"] { grid-template-columns: 1fr; height: auto; }
+  .soar-ui .sheet-rows .row-choice[data-key="quality"] { grid-template-columns: 1fr; height: auto; }
 }
 
 /* ---- results ---- */
@@ -853,7 +859,7 @@ html {
   & .sheet-in {
     inset: calc(var(--safe-t) + .4rem) var(--edge-r) var(--safe-b) auto;
     display: grid;
-    grid-template: auto 1fr / 1fr auto;
+    grid-template: "title done" auto "tabs tabs" auto "rows rows" 1fr / 1fr auto;
     align-items: center;
     width: min(42rem, 100% - var(--edge-l) - var(--edge-r));
     max-height: none;
@@ -862,9 +868,11 @@ html {
     transform: none;
   }
   & .sheet h2 { margin: .3rem 0 .5rem; }
-  & .sheet-rows { display: block; grid-area: 2 / 1 / 3 / 3; align-self: stretch; margin: 0 -1.4rem; padding: 0 1.4rem 1rem; overflow: hidden auto; }
-  & .row { height: 46px; }
-  & .row-done { grid-area: 1 / 2; grid-template-columns: auto; width: auto; margin: 0; padding: 0 0 0 1.4rem; }
+  & .settings .sheet-in { display: grid; height: auto; }
+  & .settings .tabs { margin: 0 0 .4rem; }
+  & .sheet-rows { grid-area: rows; align-self: stretch; padding-bottom: 1rem; }
+  & :is(.row, .sheet-rows .row) { height: 46px; }
+  & .row-done { grid-area: done; grid-template-columns: auto; width: auto; margin: 0; padding: 0 0 0 1.4rem; }
   & .row-done::before { left: 0; }
   & .row-act i { width: .8rem; height: .8rem; border: solid #fff; border-width: .16rem .16rem 0 0; transform: rotate(45deg); }
   & .row-act { grid-template-columns: 1fr auto; padding-right: .3rem; }
@@ -892,7 +900,7 @@ html {
     & .toast { font-size: 1.4rem; }
 
     & .sheet { background: linear-gradient(to top, rgb(var(--ink) / .92), rgb(var(--ink) / .8)); }
-    & .row-choice { grid-template-columns: 1fr; gap: 0; height: auto; padding-top: .8rem; }
+    & :is(.row-choice, .sheet-rows .row-choice) { grid-template-columns: 1fr; gap: 0; height: auto; padding-top: .8rem; }
     & .choices { flex-wrap: wrap; margin: 0 -.4em; font-size: 1.1rem; }
     & .choices span { padding: 0 .4em; }
     & .choices .on::after { left: .4em; right: .4em; }
@@ -909,6 +917,8 @@ html {
     & .hint p { max-width: calc(100% - 200px); }
     & .toasts { bottom: calc(var(--safe-b) + 8%); }
     & .toast { font-size: 1.55rem; }
+    & .settings .sheet-in { grid-template: "title tabs done" auto "rows rows rows" 1fr / auto 1fr auto; }
+    & .settings .tabs { gap: 1.4rem; margin: 0 0 0 2.4rem; }
   }
 }
 
