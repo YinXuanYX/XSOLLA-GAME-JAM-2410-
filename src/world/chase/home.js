@@ -190,7 +190,7 @@ function* mirrors(renderer, backdrop, rooms, green) {
   const copies = rooms.map((room) => { const copy = new Group(); copy.name = room.name; for (const { geometry } of room.meshes) copy.add(new Mesh(geometry, plain)); if (room.window) copy.add(new Mesh(room.window.geometry, room.window.material)); return copy; });
   scene.add(...copies, new Mesh(garden.mesh.geometry, garden.mesh.material)); scene.traverse((o) => { o.matrixAutoUpdate = false; }); scene.children.at(-1).frustumCulled = false; scene.children.at(-1).renderOrder = 901;
   // Three only makes the brush it softens with when it first needs it, and would hold up the page for its shader then.
-  soft._setSize(128); soft._allocateTargets().dispose(); soft.compileCubemapShader(); yield [plain, soft._blurMaterial, soft._cubemapMaterial];
+  soft._setSize(128); soft._allocateTargets().dispose(); soft.compileCubemapShader(); yield [plain, garden.mesh.material, ...rooms.flatMap(({ window }) => (window ? [window.material] : [])), soft._blurMaterial, soft._cubemapMaterial];
   yield* sent(renderer, copies.flatMap((copy) => copy.children));
   for (const room of fresh) {
     const seen = SEEN[room.name], out = green && seen.includes('garden') ? green.yard : null; for (const copy of copies) copy.visible = seen.includes(copy.name);
@@ -227,7 +227,7 @@ class Garden {
   get brushes() { return [...new Set(this.yard.still.map((m) => m.material))]; }
   *mirror(renderer, backdrop) {
     if (this.yard.seen) return;
-    const scene = new Scene(); scene.children.push(this.yard.root, backdrop.garden.mesh); yield this.brushes; yield* this.yard.mirroring(renderer, scene, (draw) => unveiled(backdrop, draw));
+    const scene = new Scene(); scene.children.push(this.yard.root, backdrop.garden.mesh); yield [...this.brushes, backdrop.garden.mesh.material]; yield* this.yard.mirroring(renderer, scene, (draw) => unveiled(backdrop, draw));
   }
   dispose() { const { yard } = this, coat = yard.wings?.feather.uniforms.tCoat.value; if (yard.bells) yard.dispose(); coat?.dispose(); sunlit.tLie.value?.dispose(); }
 }
