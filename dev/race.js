@@ -52,7 +52,7 @@ const NAMES = has('long') ? ['WWWWWWWWWWWWWW', 'Maximilian Wmm', 'Kite Conductor
   : ['Mika', 'Swift Heron', 'Juno', 'Pip', 'Captain Gust', 'Ozzy', 'Lark', 'Bramble'];
 const ME = 2, count = Math.max(1, Math.min(8, number('players', 8)));
 const people = NAMES.slice(0, count).map((name, i) => ({
-  id: i + 1, name, look: { skin: SKINS[(i * 3 + 1) % 8].id, crest: CRESTS[(i * 2 + 1) % 7].id, scarf: SCARVES[i % 6].id }, color: [3, 0, 1, 5, 2, 4, 6, 7][i], bot: i > 3, ready: i % 3 === 0, vote: null, points: [18, 14, 13, 8, 6, 5, 3, 2][i], wins: [1, 1, 0, 0, 0, 0, 0, 0][i], online: i !== 6, racing: true,
+  id: i + 1, name, look: { skin: SKINS[(i * 11 + 8) % SKINS.length].id, crest: CRESTS[(i * 2 + 1) % 7].id, scarf: SCARVES[i % 6].id }, color: [3, 0, 1, 5, 2, 4, 6, 7][i], bot: i > 3, ready: i % 3 === 0, vote: null, points: [18, 14, 13, 8, 6, 5, 3, 2][i], wins: [1, 1, 0, 0, 0, 0, 0, 0][i], online: i !== 6, racing: true,
 }));
 const me = count > 1 ? ME : 1;
 

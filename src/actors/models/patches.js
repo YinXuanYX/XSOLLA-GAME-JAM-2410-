@@ -57,9 +57,11 @@ function patch(b, place, shape, paint, skin, gap = 0.021) {
 const quilt = (w, h, turn = 0) => rounded([[w / 2, -h / 2], [w / 2 * 0.94, h / 2], [-w / 2, h / 2 * 0.95], [-w / 2 * 0.96, -h / 2]], 0.012).map(([x, y]) => [x * Math.cos(turn) - y * Math.sin(turn), x * Math.sin(turn) + y * Math.cos(turn)]);
 
 const BODY = new Loft([
-  [0.85, 0.104, 0.09, 0.1, 0, 0.002, 2.1],
-  [0.885, 0.162, 0.124, 0.132, 0, 0.002, 2.2],
-  [0.96, 0.19, 0.152, 0.15, 0, 0, 2.2],
+  [0.692, 0.03, 0.05, 0.056, 0, 0.004, 2],
+  [0.706, 0.086, 0.082, 0.09, 0, 0.004, 2.1],
+  [0.75, 0.142, 0.112, 0.122, 0, 0.003, 2.2],
+  [0.84, 0.18, 0.136, 0.144, 0, 0.002, 2.25],
+  [0.96, 0.196, 0.158, 0.156, 0, 0, 2.2],
   [1.06, 0.199, 0.18, 0.156, 0, 0, 2.15],
   [1.15, 0.194, 0.178, 0.152, 0, 0, 2.15],
   [1.26, 0.184, 0.154, 0.144, 0, 0, 2.2],
@@ -99,8 +101,8 @@ const TROUSERS = new Loft([
   [0.34, 0.1, 0.102, 0.113, HX, 0.004],
   [0.43, 0.095, 0.098, 0.106, HX, 0.003],
   [0.525, 0.094, 0.102, 0.099, HX, 0],
-  [0.65, 0.1, 0.111, 0.109, HX, 0],
-  [0.8, 0.105, 0.122, 0.121, HX, 0.002],
+  [0.65, 0.103, 0.113, 0.112, HX, 0],
+  [0.8, 0.107, 0.124, 0.123, HX, 0.002],
   [0.91, 0.102, 0.13, 0.127, HX, 0.003],
   [0.985, 0.084, 0.112, 0.108, HX, 0.002],
 ], {
@@ -133,14 +135,21 @@ const SKULL = new Loft([
   [1.885, 0.004, 0.004, 0.004, 0, 0],
 ]);
 
+// The seat hangs low, between two short legs, and goes with both of them.
+const seatSkin = (v) => {
+  if (v.y > 1.02) return torsoSkin(v);
+  const low = 1 - smooth(v.y, 0.72, 0.94), left = smooth(-v.x, -0.07, 0.07);
+  return ['hips', 1 - low, 'thighL', low * left, 'thighR', low * (1 - left)];
+};
 function body(b) {
   b.add(BODY.mesh(28, 13, { k0: 1.13 }), P.fur, torsoSkin);
   // Overalls: wide round the belly, with a bib in front.
   const at = round(BODY), all = [-PI, PI];
-  b.add(BODY.mesh(34, 11, { k1: 1.168, offset: 0.0122, capStart: true }), P.cord, torsoSkin);
+  b.add(BODY.mesh(34, 16, { k1: 1.168, offset: 0.0122, capStart: true }), P.cord, seatSkin);
   b.add(moulding(at, all, [[1.150, 0.0125], [1.151, 0.0185], [1.171, 0.0185], [1.173, 0.004]], 34, true), P.dark, torsoSkin);
   // The seam down the middle and the one on each side, all sewn twice.
-  for (const x of [-0.0045, 0.0045]) b.add(bead(at, [[x / 0.18, 1.146], [x / 0.18, 1.05], [x / 0.16, 0.95], [x / 0.13, 0.89]], 0.0013, { lift: 0.0132, sides: 4, steps: 10 }), P.thread, torsoSkin);
+  for (const x of [-0.0045, 0.0045]) b.add(bead(at, [[x / 0.18, 1.146], [x / 0.18, 1.05], [x / 0.16, 0.95], [x / 0.14, 0.86], [x / 0.12, 0.77], [x / 0.09, 0.715]], 0.0013, { lift: 0.0132, sides: 4, steps: 16 }), P.thread, seatSkin);
+  b.add(bead(at, [[PI, 1.146], [PI, 1.05], [PI, 0.95], [PI, 0.86], [PI, 0.77], [PI, 0.715]], 0.0016, { lift: 0.0128, sides: 4, steps: 16 }), P.thread, seatSkin);
   const bib = onto(BODY, 0, 1.244), shape = rounded([[0.13, -0.092], [0.116, 0.066], [0.1, 0.092], [-0.1, 0.092], [-0.116, 0.066], [-0.13, -0.092]], 0.014);
   b.add(panel(bib, shape, { height: 0.0135, bevel: 0.004, inner: 3, step: 0.026 }), P.cord, torsoSkin);
   stitches(b, (x, y, lift, out) => bib(x, y, lift + 0.0125, out), shape.map(([x, y]) => [x * 0.9, y * 0.88]), 0.0165, torsoSkin, { long: 0.0085, r: 0.0017 });
@@ -179,6 +188,13 @@ function leg(b, side) {
   b.add(moulding(at, all, [[0.262, -0.012], [0.226, -0.004], [0.2255, 0.012], [0.234, 0.0175], [0.276, 0.0165], [0.284, 0.0125], [0.285, 0.002]], 24, true), P.wool, 'shinL');
   b.add(moulding(at, all, [[0.232, -0.02], [0.2262, -0.0035], [0.2262, 0.003]], 24, true), P.dark, 'shinL');
   for (const s of [-0.02, 0.02]) b.add(bead(at, Array.from({ length: 12 }, (_, i) => [-PI / 2 + s, 0.3 + i * 0.058]), 0.0014, { lift: 0.0012, sides: 4, steps: 24 }), P.thread, legSkin);
+  // A pocket on the thigh, with the crayon that drew the flower.
+  const thigh = onto(TROUSERS, -PI / 2 - 0.12, 0.735), bag = rounded([[0.052, -0.05], [0.056, 0.05], [-0.056, 0.05], [-0.052, -0.05]], 0.016);
+  b.add(panel(thigh, bag, { height: 0.0165, bevel: 0.006, inner: 2, step: 0.024 }), P.dark, 'thighL');
+  stitches(b, (x, y, lift, out) => thigh(x, y, lift + 0.015, out), bag.map(([x, y]) => [x * 0.87, y * 0.86]), 0.0165, 'thighL', { long: 0.0085, r: 0.0016 });
+  const from = thigh(0.018, 0.03, 0.0105, V()), way = thigh(0.012, 0.12, 0.018, V()).sub(from).normalize();
+  b.add(stand(lathe([[0.0102, 0], [0.0102, 0.034], [0.0106, 0.0345], [0.0106, 0.037], [0.0098, 0.0375], [0.0098, 0.046], [0.0046, 0.058], [0.0036, 0.0605], [0.0003, 0.061]], 10), from, way), hooked(side, { of: 'lacquer', twist: 0.6 }), 'thighL');
+  b.add(stand(lathe([[0.0106, 0.0375], [0.0109, 0.038], [0.0109, 0.0405], [0.0106, 0.041]], 10), from, way), P.ink, 'thighL');
   // Mended wherever it wore through: a heart on one knee, a star on the other.
   const knee = onto(TROUSERS, 0.06, 0.535), sewn = side === 'L' ? HEART : STAR;
   b.add(panel(knee, sewn, { height: 0.0062, bevel: 0.002, sink: 0.008, inner: 2, step: 0.012 }), hooked(side), legSkin);
