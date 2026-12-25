@@ -45,16 +45,16 @@ const blade = (b, at, way, bend, long, r, skin) => { const w = V(...way).normali
 
 // The pattern called `scales` draws one tile of a roof after the other. A real scale is cut to the outline of such a tile and
 // shows exactly one of them, so it gets its ridge, its worn rim and a tone of its own from the shader.
-const FORM = 2.4 - 1.35 * HIDE.twist, DOWN = [0.05, 1, 1.3, 1.55, 1.72, 1.72], ACROSS = [-1, -1, 0, 1, 1];
+const FORM = 2.4 - 1.35 * HIDE.twist, FINE = [0.05, 1, 1.3, 1.55, 1.72, 1.72], ROUGH = [0.05, 1, 1.42, 1.72, 1.72], ACROSS = [-1, -1, 0, 1, 1];
 const half = (d) => (d <= 1 ? 1 : Math.max(0, 1 - (d - 1) / 0.72) ** (1 / FORM));
 let count = 0;
 /** A scale that points down a drawing: `w` wide, `h` from one row to the next. tip: how far its point stands off. */
-function scale(place, w, h, { tip = 0.011, thick = 0.005, foot = 0.0015 } = {}) {
-  const id = count++ % 89, part = flip(grid(4, 5, (u, v, out) => {
-    const i = Math.round(u * 4), j = Math.round(v * 5), d = DOWN[j], under = i % 4 === 0 || j === 5;
+function scale(place, w, h, { tip = 0.011, thick = 0.005, foot = 0.0015, fine = true } = {}) {
+  const downs = fine ? FINE : ROUGH, n = downs.length - 1, id = count++ % 89, part = flip(grid(4, n, (u, v, out) => {
+    const i = Math.round(u * 4), j = Math.round(v * n), d = downs[j], under = i % 4 === 0 || j === n;
     return place(ACROSS[i] * half(d) * w * 0.5, (0.86 - d) * h, foot + tip * (d / 1.72) ** 1.3 + (i === 2 ? w * 0.07 : 0) - (under ? thick : 0), out);
   }));
-  for (let k = 0; k < part.uv.length; k += 2) { const d = DOWN[Math.round(part.uv[k + 1] * 5)]; part.uv[k] = id + 0.5 + ACROSS[Math.round(part.uv[k] * 4)] * half(d) * 0.495; part.uv[k + 1] = -Math.max(1.002, d); }
+  for (let k = 0; k < part.uv.length; k += 2) { const d = downs[Math.round(part.uv[k + 1] * n)]; part.uv[k] = id + 0.5 + ACROSS[Math.round(part.uv[k] * 4)] * half(d) * 0.495; part.uv[k + 1] = -Math.max(1.002, d); }
   part.span = [0.03, 0.022];
   return part;
 }
@@ -119,6 +119,8 @@ function wing(b, side) {
   const cloth = sheet(9, 7, inner, 0.004);
   for (const part of [cloth.front, cloth.back]) b.add(part, membrane(), each(9, 7, weigh));
   b.add(tube(Array.from({ length: 11 }, (_, i) => inner(i / 10, 1, V()).toArray()), 0.004, { sides: 5, steps: 14 }), membrane(), each(5, 14, (_, v) => weigh(v, 1)));
+  // Two sinews span it from the elbow and the shoulder.
+  for (const [from, to] of [[0.5, 0.46], [0.8, 0.74]]) { const at = (t) => lerp(from, to, t); b.add(tube([0, 0.3, 0.6, 1].map((t) => inner(at(t), t, V()).toArray()), (t) => [0.0095 - 0.005 * t, 0.0095 - 0.005 * t], { sides: 5, steps: 8 }), membrane(), each(5, 8, (_, t) => weigh(at(t), t))); }
   // And before the elbow, from the shoulder to the wrist.
   const ahead = (u, v, out) => { arm(1 - u, p); q.lerpVectors(O, W, u); q.y += 0.02 * Math.sin(PI * u); return out.lerpVectors(p, q, v); }, front = sheet(8, 3, ahead, 0.004), bend = (u) => { const w = smooth(u, 0.3, 0.7); return ['wing0L', 1 - w, 'wing1L', w]; };
   for (const part of [front.front, front.back]) b.add(part, membrane(), each(8, 3, bend));
@@ -162,8 +164,8 @@ function tail(b) {
   }
   // The barb, flat like the head of an arrow.
   const end = LINE[80], on = end.clone().sub(LINE[74]).normalize(), up = V(0, 1, 0).addScaledVector(on, -on.y).normalize();
-  const barb = [[0, 0.17], [-0.03, 0.085], [-0.08, -0.034], [-0.024, 0.002], [0, -0.04], [0.024, 0.002], [0.08, -0.034], [0.03, 0.085]], pale = [PART.boots, (v) => shade.set(base.boots).multiplyScalar(lerp(0.5, 1.1, smooth(v.distanceTo(end), 0.02, 0.16))), 0.42, 0, 0, BONE];
-  for (const [size, deep] of [[1, 0.014], [0.55, 0.034]]) b.add(face(prism(barb.map(([x, y]) => [x * size, y * size]), deep, { bevel: 0.0065 }), end.toArray(), up.toArray(), on.toArray()), pale, last);
+  const barb = mirrored([[0, 0.19], [0.02, 0.105], [0.046, 0.035], [0.086, -0.052], [0.04, -0.016], [0.014, 0], [0, -0.03]]), pale = [PART.boots, (v) => shade.set(base.boots).multiplyScalar(lerp(0.35, 0.9, smooth(v.distanceTo(end), 0.0, 0.14))), 0.42, 0, 0, BONE];
+  for (const [size, deep] of [[1, 0.012], [0.5, 0.034]]) b.add(face(prism(barb.map(([x, y]) => [x * size, y * size]), deep, { bevel: 0.0065 }), end.toArray(), up.toArray(), on.toArray()), pale, last);
   b.add(stand(lathe([[0.012, -0.012], [0.02, -0.012], [0.023, 0], [0.02, 0.012], [0.012, 0.012]], 12), LINE[77].toArray(), on.toArray()), P.bronze, last);
 }
 
@@ -195,7 +197,7 @@ function body(b) {
   }
   // Big scales on the back, with the spine down the middle.
   const back = onto(BODY, PI, 1.2);
-  coat(b, back, [1.0 - 1.2, 1.42 - 1.2], (y) => { const w = y > 0.16 ? 0.13 : 0.18 - 0.05 * smooth(y, 0, -0.1); return [-w, w]; }, 0.068, 0.052, (r, k) => (Math.abs(k) < 0.6 ? P.deep : Math.abs(k) < 1.6 ? P.hide : P.pale), torsoSkin, { tip: 0.013 });
+  coat(b, back, [1.0 - 1.2, 1.42 - 1.2], (y) => { const w = y > 0.16 ? 0.13 : 0.18 - 0.05 * smooth(y, 0, -0.1); return [-w, w]; }, 0.068, 0.052, (r, k) => (Math.abs(k) < 0.6 ? P.deep : Math.abs(k) < 1.6 ? P.hide : P.pale), torsoSkin, { tip: 0.013, fine: false });
   for (let i = 0; i < 5; i++) blade(b, back(0, 1.395 - i * 0.079 - 1.2, 0.004, V()), [0, -0.4, 1], [0, -0.45, 0], [0.066, 0.082, 0.088, 0.08, 0.064][i], 0.038, torsoSkin);
 
   // The harness that holds the wings. Its straps come over the shoulders and round the ribs to a buckle on each side.
@@ -263,7 +265,7 @@ function leg(b) {
   b.add(THIGH.mesh(14, 12, { a0: -PI - 0.5, a1: -0.62, k0: 0.53, k1: 0.98, offset: 0.005 }), P.hide, legSkin);
   for (const a of [-0.62, -PI - 0.5]) b.add(bead(round(THIGH), [0.985, 0.9, 0.8, 0.7, 0.6, 0.53].map((k) => [a, k]), 0.0065, { lift: 0.004, sides: 5, steps: 12 }), P.strap, legSkin);
   const thigh = onto(THIGH, -PI / 2 - 0.1, 0.78);
-  coat(b, thigh, [0.62 - 0.78, 0.92 - 0.78], (y) => { const w = 0.17 - 0.08 * smooth(y, -0.02, -0.17); return [-w, w]; }, 0.066, 0.056, (r, k) => (Math.abs(k) < 1.1 ? P.pale : P.hide), legSkin, { tip: 0.016 });
+  coat(b, thigh, [0.62 - 0.78, 0.92 - 0.78], (y) => { const w = 0.17 - 0.08 * smooth(y, -0.02, -0.17); return [-w, w]; }, 0.066, 0.056, (r, k) => (Math.abs(k) < 1.1 ? P.pale : P.hide), legSkin, { tip: 0.016, fine: false });
   const hung = (v) => { const w = smooth(v.y, 1.0, 0.93) * 0.6; return ['hips', 1 - w, 'thighL', w]; };
   coat(b, onto(BODY, -PI / 2, 1.0), [0.985 - 1.0, 0.985 - 1.0], () => [-0.2, 0.17], 0.072, 0.062, (r, k) => (k % 2 ? P.hide : P.pale), hung, { tip: 0.036, thick: 0.007 });
   // A strap round the thigh.
@@ -291,7 +293,9 @@ function leg(b) {
 }
 
 function foot(b) {
-  b.add(FOOT.mesh(14, 10, { capStart: true, capEnd: true }), P.leather, 'footL');
+  b.add(FOOT.mesh(14, 9, { capStart: true, capEnd: true }), P.leather, 'footL');
+  // A ball in the ankle, or it opens when the toes point.
+  b.add(place(block(0.046, 0.05, 0.05, 1, 12, 7), [HX, 0.102, 0.004]), P.leather, 'footL');
   for (const [x, turn, long] of [[-0.036, 0.24, 0.94], [0, 0, 1.06], [0.033, -0.2, 0.92]]) {
     const w = (l, y, s = 0) => [HX + x * (1 + l * 2) - Math.sin(turn) * l * long + s, y, -0.115 - Math.cos(turn) * l * long];
     b.add(turned(tube([w(-0.03, 0.05), w(0.02, 0.052), w(0.055, 0.044), w(0.082, 0.03)], (t) => { const q = 0.0235 - 0.004 * t; return [q, q]; }, { sides: 9, steps: 6 })), P.hide, 'footL');
@@ -324,7 +328,7 @@ const BRACER = new Loft([
 function arm(b, side) {
   b.group = side === 'L' ? 1 : 2;
   b.add(SLEEVE.mesh(14, 10, { k0: 1.06, k1: 1.44 }), P.leather, armSkin);
-  b.add(SLEEVE.mesh(10, 8, { k0: 1.18, k1: 1.44, a0: -PI, a1: 0, offset: 0.004 }), P.hide, armSkin);
+  b.add(SLEEVE.mesh(13, 7, { k0: 1.19, k1: 1.42, a0: -PI - 1.1, a1: 0.3, offset: 0.004 }), P.hide, armSkin);
   b.add(strap(SLEEVE, [[-PI, 1.2], [-PI / 2, 1.19], [0, 1.2], [PI / 2, 1.205], [PI, 1.2]], 0.024, 0.005, 20, 0.006), P.strap, armSkin);
   // The shoulder: rows of scales that hang over the arm, with three spikes on top.
   const pad = onto(PAULDRON, -PI / 2, 1.4);
@@ -336,9 +340,9 @@ function arm(b, side) {
   b.add(trim(cap, top, { width: 0.007, height: 0.027, step: 0.016 }), P.bronze, 'padL');
   for (const [a, y, long, r] of [[-1.0, 1.462, 0.075, 0.02], [-1.75, 1.468, 0.105, 0.025], [-2.45, 1.455, 0.08, 0.02]]) { const p = PAULDRON.point(a, y, 0.018, V()), n = PAULDRON.normal(a, y, V()); spike(b, [p.clone().addScaledVector(n, -0.01), p.clone().addScaledVector(n, long * 0.5), p.clone().addScaledVector(n, long).add(V(0, long * 0.25, long * 0.35))], r, 'padL', { sides: 8, steps: 8 }); }
   // The gauntlet.
-  b.add(BRACER.mesh(16, 6), P.leather, 'foreL');
+  b.add(BRACER.mesh(16, 6), dyed(side, 0.6), 'foreL');
   const guard = onto(BRACER, -PI / 2, 1.02);
-  coat(b, guard, [0.945 - 1.02, 1.115 - 1.02], () => [-0.088, 0.088], 0.05, 0.036, dyed(side), 'foreL', { tip: 0.013 });
+  coat(b, guard, [0.945 - 1.02, 1.115 - 1.02], () => [-0.088, 0.088], 0.05, 0.036, dyed(side), 'foreL', { tip: 0.013, fine: false });
   for (const k of [0.918, 1.128]) b.add(strap(BRACER, [[-PI, k], [-PI / 2, k], [0, k], [PI / 2, k], [PI, k]], 0.014, 0.008, 20), P.bronze, 'foreL');
   spike(b, [[SX - 0.02, 1.13, SZ + 0.06], [SX - 0.034, 1.16, SZ + 0.105], [SX - 0.038, 1.215, SZ + 0.125]], 0.021, 'foreL', { sides: 7, steps: 8 });
   launcher(b, side);
@@ -404,7 +408,7 @@ function helmet(b) {
     // The lip, and the teeth of the upper jaw.
     const lip = (z, lift = 0) => SKULL.point(-PI / 2 - 0.12, z, lift, V());
     b.add(tube([-0.274, -0.245, -0.2, -0.16, -0.115, -0.07, -0.03, 0.01].map((z) => lip(z).toArray()), (t) => [0.0065, 0.0085], { sides: 6, steps: 18 }), P.bronze, 'head');
-    [0.046, 0.024, 0.021, 0.026, 0.042, 0.024, 0.021, 0.018].forEach((long, i) => { const p = lip(-0.258 + i * 0.026, -0.004); spike(b, [[p.x, p.y + 0.004, p.z], [p.x * 0.99, p.y - long * 0.6, p.z + 0.002], [p.x * 0.97, p.y - long, p.z + 0.008]], long * 0.27 + 0.001, 'head', { sides: 5, steps: 4, tooth: true, shade: [0.8, 1.25] }); });
+    [0.046, 0.024, 0.021, 0.026, 0.042, 0.024, 0.021, 0.018].forEach((long, i) => { const p = lip(-0.258 + i * 0.026, -0.004); spike(b, [[p.x, p.y + 0.004, p.z], [p.x * 0.99, p.y - long * 0.6, p.z + 0.002], [p.x * 0.97, p.y - long, p.z + 0.008]], long * 0.27 + 0.001, 'head', { sides: 5, steps: 4, tooth: true, shade: [0.5, 1] }); });
     // Brows with a sharp edge that shades the socket below, and spikes where they end.
     const path = new THREE.CatmullRomCurve3([[-0.34, -0.19], [-0.5, -0.155], [-0.74, -0.112], [-0.93, -0.06], [-1.0, 0.0], [-0.98, 0.05]].map(([a, z]) => V(a, z, 0))), brow = (t, y, lift, out) => { const { x, y: z } = path.getPointAt(t), k = Math.sin(PI * Math.min(1, 0.12 + t * 0.9)) ** 0.7; return SKULL.point(x + y * k, z, lift * k, out); };
     b.add(moulding(brow, [0, 1], [[0.3, 0], [0.12, 0.012], [-0.02, 0.026], [-0.02, 0.026], [-0.1, 0.022], [-0.1, 0.022], [-0.08, -0.002]], 18), P.plate, 'head');
@@ -426,7 +430,7 @@ function helmet(b) {
   b.add(moulding(jaw, [-1.75, 1.75], [[-0.026, -0.002], [-0.024, 0.01], [-0.008, 0.016], [0.01, 0.013], [0.015, 0.006], [0.015, -0.003]], 28), P.plate, 'head');
   b.add(bead(jaw, rim, 0.005, { lift: 0.009, sides: 5, steps: 30 }), P.bronze, 'head');
   b.both(() => {
-    for (const [a, long] of [[-0.27, 0.034], [-0.5, 0.02], [-0.72, 0.018], [-0.94, 0.016]]) { const p = jaw(a, 0.012, 0.004, V()); spike(b, [p, V(p.x * 1.01, p.y + long * 0.55, p.z), V(p.x * 0.99, p.y + long, p.z + 0.004)], long * 0.25 + 0.001, 'head', { sides: 5, steps: 4, tooth: true, shade: [0.8, 1.25] }); }
+    for (const [a, long] of [[-0.27, 0.034], [-0.5, 0.02], [-0.72, 0.018], [-0.94, 0.016]]) { const p = jaw(a, 0.012, 0.004, V()); spike(b, [p, V(p.x * 1.01, p.y + long * 0.55, p.z), V(p.x * 0.99, p.y + long, p.z + 0.004)], long * 0.25 + 0.001, 'head', { sides: 5, steps: 4, tooth: true, shade: [0.5, 1] }); }
   });
 }
 const _v = V(), _c = new THREE.Color();
@@ -435,8 +439,8 @@ export default {
   base,
   skins: {
     drake: { wash: 0.8 },
-    'drake-ruby': { shell: [0x86101c], suit: [0x1d1a1b], trim: [0x3a1a1e], boots: [0x4a4040, 0.8], metal: [0xe2ab42, 0.9], visor: [0xffd23e], core: [0xff5a1e], wash: 0.8 },
-    'drake-ivory': { shell: [0xb9b2a0], suit: [0x2c3644], trim: [0x486a94], boots: [0x55687c, 0.9], metal: [0xb8c4d0, 0.9], visor: [0x5fe8ff], core: [0x35c4ff], wash: 0.75 },
+    'drake-ruby': { shell: [0x760e19], suit: [0x1d1a1b], trim: [0x3a1a1e], boots: [0x4a4040, 0.8], metal: [0xd6a548, 0.9], visor: [0xff4312], core: [0xff4a16], wash: 0.8 },
+    'drake-ivory': { shell: [0xbdb0b0, 1.5, -0.25], suit: [0x2c3644], trim: [0x486a94], boots: [0x55687c, 0.9], metal: [0xb8c4d0, 0.9], visor: [0x5fe8ff], core: [0x35c4ff], wash: 0.75 },
   },
   fit: { size: 1.16, shift: [0, 0.01, 0.01] },
   rig: { ...BONES, ...tailRig },
