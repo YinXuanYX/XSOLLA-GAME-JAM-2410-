@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { detailTexture } from '../render/textures.js';
-import { FABRIC_GLSL } from './fabrics.js';
+import { FABRIC_GLSL, FABS, needs } from './fabrics.js';
 import { PART, PARTS } from './paint.js';
 import { LIVERIES } from './skins.js';
 
@@ -107,11 +107,14 @@ export function createBodyMaterial() {
         float cell = max(length(vec2(qx.x, qy.x)), length(vec2(qx.y, qy.y)));
         vec4 broad = grain(at, 2.6);
         float fine = grain(at + 0.2, 11.0).b;
-        float folds = vRest.w * float(kind == PLAIN || kind == CLOTH || kind == KNIT || kind == COSMOS) * (1.0 + 0.55 * uDetail);
+        float folds = vRest.w * float(${['plain', 'cloth', 'knit', 'cosmos'].map((name) => `kind == ${FABS[name].id}`).join(' || ')}) * (1.0 + 0.55 * uDetail);
         // The slope is taken from one pixel on, not from the next pixel's answer, or relief would come in blocks of four.
-        float hx = relief(kind, twist, vFab.xy + qx, at + ax, cell) + creases(at + ax) * folds;
-        float hy = relief(kind, twist, vFab.xy + qy, at + ay, cell) + creases(at + ay) * folds;
-        float h = relief(kind, twist, vFab.xy, at, cell) + creases(at) * folds;
+        float hx = 0.0, hy = 0.0, h = 0.0;
+        for (int i = 0; i < 3; i++) {
+          vec3 p = at + (i == 0 ? ax : i == 1 ? ay : vec3(0.0));
+          float high = relief(kind, twist, vFab.xy + (i == 0 ? qx : i == 1 ? qy : vec2(0.0)), p, cell) + creases(p) * folds;
+          if (i == 0) hx = high; else if (i == 1) hy = high; else h = high;
+        }
         Stuff stuff = Stuff(diffuseColor.rgb, vec3(0.0), vSurf.x, vSurf.y, 0.0, 0.0, 0.0);
         vec3 through = inverseTransformDirection(-normalize(vViewPosition), viewMatrix);
         dressUp(kind, twist, vFab.xy, at, broad, fine, vFab.w, vSurf.w, normalize(through + vRestN * 0.16), stuff);
@@ -144,14 +147,18 @@ export function createBodyMaterial() {
           material.diffuseColor *= mix(vec3(1.0), 0.72 + 0.62 * film, stuff.shift * (1.0 - turn));
         }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        #if NUM_DIR_LIGHTS > 0 && defined(HAS_MEMBRANE)
+          // Light from behind comes through thin skin.
+          if (kind == ${FABS.membrane.id}) reflectedLight.directDiffuse += diffuseColor.rgb * diffuseColor.rgb * directionalLights[0].color * saturate(dot(-normal, directionalLights[0].direction)) * 0.55;
+        #endif
         // The dressing room has lamps of its own: one before the courier, and two behind that draw the outline.
         if (uStudio > 0.0) {
           directLight.visible = true;
-          directLight.direction = vec3(-0.4224, 0.5531, 0.7180); directLight.color = vec3(1.0, 0.95, 0.88) * 0.55 * uStudio;
+          directLight.direction = vec3(-0.4224, 0.5531, 0.7180); directLight.color = vec3(1.0, 0.95, 0.88) * 0.32 * uStudio;
           RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
-          directLight.direction = vec3(0.8165, 0.3170, -0.4826); directLight.color = vec3(0.72, 0.86, 1.0) * 2.4 * uStudio;
+          directLight.direction = vec3(0.8165, 0.3170, -0.4826); directLight.color = vec3(0.72, 0.86, 1.0) * 1.9 * uStudio;
           RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
-          directLight.direction = vec3(-0.7596, 0.4120, -0.5032); directLight.color = vec3(1.0, 0.80, 0.62) * 1.9 * uStudio;
+          directLight.direction = vec3(-0.7596, 0.4120, -0.5032); directLight.color = vec3(1.0, 0.80, 0.62) * 1.5 * uStudio;
           RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
         }`)
       .replace('#include <aomap_fragment>', `
@@ -195,6 +202,13 @@ export function createBodyMaterial() {
   };
   material.customProgramCacheKey = () => 'courier-body';
   material.userData.uniforms = uniforms;
+  /** Tells the shader what the body is made of. */
+  material.userData.suit = (kinds) => {
+    const defines = { STANDARD: '', ...needs(kinds) };
+    if (Object.keys(defines).join() === Object.keys(material.defines).join()) return;
+    material.defines = defines;
+    material.needsUpdate = true;
+  };
   return material;
 }
 

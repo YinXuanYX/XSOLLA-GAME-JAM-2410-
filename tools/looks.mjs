@@ -13,6 +13,7 @@ const SHEETS = {
   flight: ['sheet=dive,left,turn,fall,release,burst&views=near&cols=3&air=dawn&quality=high&settle=12', 1800, 1000],
   dark: ['sheet=dive,left,fall&views=near&cols=3&air=night&quality=high&settle=12', 1800, 600],
   low: ['sheet=idle&views=frontq,three&cols=2&air=dawn&quality=low', 1200, 800],
+  fabrics: ['fabrics&air=dawn&quality=ultra&studio=1', 2000, 1200],
   lowair: ['sheet=dive,left,fall&views=near&cols=3&air=dawn&quality=low', 1800, 600],
 };
 

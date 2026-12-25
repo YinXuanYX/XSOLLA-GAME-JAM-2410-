@@ -75,6 +75,7 @@ export class Avatar {
     this.bodyMaterial = ghost ? createGhostMaterial() : createBodyMaterial();
     this.clothMaterial = ghost ? this.bodyMaterial : createClothMaterial();
     this.body = new THREE.SkinnedMesh(bodyOf(this.look), this.bodyMaterial);
+    this.bodyMaterial.userData.suit?.(this.body.geometry.userData.kinds);
     // The bones stand outside the scene, so a frame works them out once and the renderer never walks them.
     this.rig = new THREE.Group();
     this.stand = new THREE.Group();
@@ -257,6 +258,7 @@ export class Avatar {
 
   #shape() {
     const shape = bodyOf(this.look, this.near ? 0 : this.cell);
+    this.bodyMaterial.userData.suit?.(shape.userData.kinds);
     for (const part of this.object3D.children) part.geometry = shape;
   }
 

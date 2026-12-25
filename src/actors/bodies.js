@@ -9,6 +9,9 @@ import { simplify } from '../world/batches.js';
 
 const bare = new Map(), crowned = new Map();
 
+// Every material on it, for the shader. The rough copies have no others.
+const kindsOf = ({ attributes: { aFab: { array } } }) => { const kinds = new Set([0]); for (let i = 2; i < array.length; i += 4) kinds.add(Math.floor(array[i] + 0.001)); return [...kinds].sort((a, b) => a - b); };
+
 // An outfit without a crest. Its shading is the slow part, so it is done once.
 function body(outfit) {
   if (bare.has(outfit)) return bare.get(outfit);
@@ -16,6 +19,7 @@ function body(outfit) {
   MODELS[outfit].build(b);
   const geometry = b.build(), solid = fill(emptySolid(), geometry, b.groups);
   bakeOcclusion(geometry, b.groups, solid);
+  geometry.userData.kinds = kindsOf(geometry);
   const made = { geometry, solid, groups: b.groups };
   bare.set(outfit, made);
   return made;
@@ -49,6 +53,7 @@ function crown(outfit, id) {
   }
   g.setIndex([...from.index.array, ...top.index.array.map((i) => i + count)]);
   g.boundingSphere = from.boundingSphere.clone();
+  g.userData.kinds = kindsOf(g);
   top.computeBoundingBox();
   bakeOcclusion(g, [...groups, ...b.groups], fill(solid.slice(), top, b.groups), top.boundingBox);
   return g;
@@ -67,5 +72,9 @@ function rough(shape) {
 export function bodyOf({ skin = 'courier', crest: id = 'wings' } = {}, cell = 0) {
   const outfit = outfitOf(skin), key = `${outfit} ${id}`;
   if (!crowned.has(key)) crowned.set(key, crown(outfit, id));
-  return cell ? rough(simplify(crowned.get(key), cell)) : crowned.get(key);
+  const whole = crowned.get(key);
+  if (!cell) return whole;
+  const copy = rough(simplify(whole, cell));
+  copy.userData.kinds = whole.userData.kinds;
+  return copy;
 }
