@@ -15,7 +15,7 @@ import { LOOKS } from './maps/looks.js';
 import { COURSES } from './courses.js';
 import { ChaseScene } from './chase/Scene.js';
 import { Ribbon } from './ribbon.js';
-import { grownAt } from './waymarks/index.js';
+import { showSigns } from './waymarks/index.js';
 import { Pointer } from './waymarks/pointer.js';
 import './waymarks/surfaces.js';
 
@@ -239,7 +239,7 @@ export class LevelView {
       this.shadow.updateMatrices(sun);
     }
     const shadow = q.shadow ? this.shadow.getFrustum() : null;
-    this.#signposts(run);
+    showSigns(this.level, this.level.waymarks, run.s);
     this.batches.update(camera, shadow, q, reach, trees);
     for (const [c, mesh] of this.tunnels) { mesh.frustumCulled = q.light; mesh.visible = !this.level.hidden(c.from, run.s); }
     for (const { mesh, bounds } of this.falls) mesh.visible = !q.flat && bounds.distanceToPoint(eye) < reach;
@@ -292,18 +292,6 @@ export class LevelView {
       if (q.flat) this.whale.object3D.visible = false;
       else this.#swim(dt, time, run);
       if (q.light) this.wake.visible = false;
-    }
-  }
-
-  // A sign that is not shown is not there to bump into either.
-  #signposts(run) {
-    for (const w of this.level.waymarks) {
-      const { part } = w, grown = grownAt(this.level, w, run.s);
-      if (grown === part.grown) continue;
-      part.grown = grown;
-      w.item.off = part.off = !grown;
-      const { elements } = grown < 1 ? w.matrix.clone().scale(_p.setScalar(grown)) : w.matrix;
-      for (const drawn of [...part.items, part.light]) if (drawn) drawn.data = elements;
     }
   }
 

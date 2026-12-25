@@ -22,20 +22,22 @@ const MAPS = [1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13], VIEW = 420, LENGTHS = [86
 const EVERY = { 6: 30, 12: 30 };
 // Stretches that need rules a chase does not have: the shaft that throws you up, the hand that slaps, the clash.
 const CLOSED = { 6: [[0, 420], [1840, 2620]], 10: [[0, 1240]], 11: [[1700, 2260]] };
+const SIGN = 100;   // metres of its stretch there have to be on either side of a sign
 const round = (v, n = 1) => Math.round(v * 10 ** n) / 10 ** n;
 const bakes = readBakes();
 
 function survey(id) {
   const course = COURSES[id], level = new Level(course, bakes[id]), { track } = level, spots = [];
   for (let s = 0; s <= track.length; s += 10) spots.push([s, track.at(s).clone()]);
-  const props = [], file = (piece, tilt, far) => {
+  const props = [], file = (piece, tilt, far, seen = null) => {
     const { center, radius } = piece.item.sphere, near = spots.filter(([, p]) => p.distanceTo(center) - radius < (far ? 1500 : VIEW));
-    if (near.length) props.push([piece.name, near[0][0], near.at(-1)[0], ...piece.position.toArray().map((v) => round(v)), round(piece.yaw, 3), round(tilt, 3), round(piece.scale, 3), round(piece.options.pitch ?? 0, 3), far ? 1 : 0]);
+    if (seen || near.length) props.push([piece.name, ...(seen ?? [near[0][0], near.at(-1)[0]]), ...piece.position.toArray().map((v) => round(v)), round(piece.yaw, 3), round(tilt, 3), round(piece.scale, 3), round(piece.options.pitch ?? 0, 3), far ? 1 : 0]);
   };
   // The marquee signs of Stormcrown are made to measure for their place, so they stay there.
   const signs = new Set(level.signs.flatMap((sign) => Object.values(sign))), SIGNS = id === 2 ? /^(brackets|posts|gantry|sling|portal|sign|arrow_)/ : /^$/;
   for (const p of level.placements) if (SIGNS.test(p.name) || signs.has(p)) continue; else if (!p.options.tunnel) file(p, p.options.tilt ?? 0); else props.push([p.name, p.options.tunnel[0] - VIEW, p.options.tunnel[1] + 40, 0, 0, 0, 0, 0, 1, 0, 0]);
-  for (const w of level.waymarks) file(w, w.roll && w.name.endsWith('arrow') ? w.roll : 0);
+  // A sign belongs to the way it stands on, so it comes with the stretches that go past it, however far it can be seen from.
+  for (const w of level.waymarks) file(w, w.roll && w.name.endsWith('arrow') ? w.roll : 0, false, [w.s + SIGN, w.s - SIGN]);
   for (const [name, s, r, u, scale = 3] of course.vistas ?? []) if (s < track.length) file(level.piece(name, track.place(s, r, u).clone(), s * 0.7, 0, scale), 0, true);
   const shut = [...(CLOSED[id] ?? []), ...track.leaps.map((l) => [l.s - 200, l.s + 200])];
   // A swing comes whole, with room to take hold of it and to let go, or not at all.
