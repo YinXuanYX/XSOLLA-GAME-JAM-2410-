@@ -18,6 +18,7 @@ const float TOP = -34.0, FLOOR = ${ROAD.toFixed(1)};
 float thick(vec3 p, out float lid) {
   float swell = texture2D(tDetail, p.xz * 0.00115 + uClock.x * 0.0004).r, puff = texture(tVolume, vec3(p.xz * 0.0052 + uClock.x * 0.0009, p.y * 0.0075)).r;
   lid = mix(-168.0, -62.0, smoothstep(0.47, 0.66, swell)) + (puff - 0.5) * 50.0;
+  if (p.y >= lid) return 0.0;
   float curl = texture(tVolume, vec3(p.xz * 0.019 - uClock.x * 0.0012, p.y * 0.021)).g;
   return clamp((lid - p.y - curl * 9.0) / 13.0, 0.0, 1.0);
 }
@@ -33,8 +34,11 @@ void main() {
     if (float(i) >= uHaze) break;
     float k = (float(i) + 1.0) / uHaze, next = reach * k * k, t = mix(past, next, jitter);
     vec3 p = eye + d * t;
-    float wisp = 0.35 + 1.5 * smoothstep(0.35, 0.75, texture(tVolume, p * 0.0085 + vec3(uClock.x * 0.004, -uClock.x * 0.002, 0.0)).r);
-    haze += lightAt(p) * (next - past) * wisp * exp(-t * 0.0035);
+    vec3 lp = lightAt(p);
+    if (dot(lp, lp) > 1e-6) {
+      float wisp = 0.35 + 1.5 * smoothstep(0.35, 0.75, texture(tVolume, p * 0.0085 + vec3(uClock.x * 0.004, -uClock.x * 0.002, 0.0)).r);
+      haze += lp * (next - past) * wisp * exp(-t * 0.0035);
+    }
     past = next;
   }
   haze *= 0.0030;

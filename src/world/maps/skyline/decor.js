@@ -7,7 +7,7 @@ import { PIECES, buildPiece } from './pieces.js';
 import { buildTower } from './towers.js';
 import { Glows, LightVolume, worldLamps } from './glows.js';
 import { Air, Ceiling, NightDome, SmogSheet } from './air.js';
-import { Street } from './street.js';
+import { ROAD, Street } from './street.js';
 import { Life, netting } from './life.js';
 import { LiteCity, liteMaterial, litStretches, skyline } from './lite.js';
 import { Rides } from './rides.js';
@@ -24,14 +24,14 @@ const vp = new THREE.Matrix4(), frustum = new THREE.Frustum(), _v = new THREE.Ve
 const dim = (l, inst, k = 1) => (l[6] ? l : [l[0], l[1], l[2], l[3] * k, l[4], l[5] * Math.min(1, inst[1]), 0]);
 
 // One building as the big city draws it, close by or from afar.
-const kitOf = (name, track, near) => made(`city ${name}${near ? '' : ' far'}`, () => { const kit = PIECES[name] ? buildPiece(name, track, true) : buildTower(name, true, near); return { geometry: kit.geometry(), lamps: kit.lamps, nets: kit.nets }; });
+const kitOf = (name, track, near) => made(`city ${name}${near ? '' : ' far'}`, () => { const kit = PIECES[name] ? buildPiece(name, track, true, near) : buildTower(name, true, near); return { geometry: kit.geometry(), lamps: kit.lamps, nets: kit.nets }; });
 // The same shape for one more stock, which adds a list of its own to it.
 function shell(geometry) {
   const g = new THREE.BufferGeometry();
   for (const [name, attribute] of Object.entries(geometry.attributes)) if (name !== 'aInst') g.setAttribute(name, attribute);
   g.setIndex(geometry.index);
-  if (!geometry.boundingSphere) geometry.computeBoundingSphere();
-  g.boundingSphere = geometry.boundingSphere;
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  g.boundingBox = geometry.boundingBox;
   return g;
 }
 
@@ -53,16 +53,20 @@ class Stock {
       root.add(mesh);
       return mesh;
     });
-    const ball = this.meshes[0].geometry.boundingSphere;
-    for (const item of items) item.ball = ball.clone().applyMatrix4(item.matrix);
+    // What stands under the street is never seen.
+    const { boundingBox } = this.meshes[0].geometry;
+    for (const item of items) {
+      item.box = boundingBox.clone().applyMatrix4(item.matrix);
+      item.box.min.y = Math.max(item.box.min.y, ROAD - 2);
+    }
   }
 
   update(eye, reach, lod) {
     const { items, state, far, order, meshes } = this;
     let changed = false, near = Infinity;
     for (let i = 0; i < items.length; i++) {
-      const { ball } = items[i], d = ball.center.distanceTo(eye) - ball.radius;
-      const want = d > reach || !frustum.intersectsSphere(ball) ? 0 : meshes.length < 2 || d < lod ? 1 : 2;
+      const { box } = items[i], d = box.distanceToPoint(eye);
+      const want = d > reach || !frustum.intersectsBox(box) ? 0 : d < lod ? 1 : 2;
       far[i] = items[i].flat.distanceTo(eye);
       if (want && far[i] < near) near = far[i];
       if (state[i] !== want) { state[i] = want; changed = true; }
@@ -101,7 +105,7 @@ export class FullCity {
     this.stocks = [];
     const lamps = [], nets = [];
     for (const [name, items] of stock) {
-      const kits = (PIECES[name] ? [true] : [true, false]).map((near) => kitOf(name, level.track, near));
+      const kits = [true, false].map((near) => kitOf(name, level.track, near));
       this.stocks.push(new Stock(kits, items, this.root, /launch|hollow|plaza|crown/.test(name)));
       for (const { matrix, near, inst } of items) for (const l of kits[near ? 0 : 1].lamps) lamps.push([matrix, dim(l, inst), inst[2]]);
       if (kits[0].nets.length) for (const { matrix } of items) nets.push([matrix, kits[0].nets]);
@@ -119,7 +123,7 @@ export class FullCity {
 
   setQuality(q) {
     this.reach = q.lod < Infinity ? q.distance : q.detail ? 4000 : 2800;
-    this.lod = q.lod < Infinity ? 170 : q.detail ? 480 : 225;
+    this.lod = q.lod < Infinity ? 210 : q.detail ? 480 : 280;
     this.glows.setQuality(q);
     this.air.setQuality(q);
   }

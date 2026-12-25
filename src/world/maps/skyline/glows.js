@@ -19,7 +19,7 @@ export function worldLamps(list) {
 const CELL = 8, NX = 64, NY = 44, NZ = 424;
 export const VOLUME_GLSL = /* glsl */ `
 uniform highp sampler3D tLight; uniform vec3 uLightMin, uLightSize;
-vec3 lightAt(vec3 p) { vec3 q = (p - uLightMin) / uLightSize; vec3 e = step(0.0, q) * step(q, vec3(1.0)); vec3 c = texture(tLight, q).rgb; return c * c * 2.2 * (e.x * e.y * e.z); }`;
+vec3 lightAt(vec3 p) { vec3 q = (p - uLightMin) / uLightSize; if (any(lessThan(q, vec3(0.0))) || any(greaterThan(q, vec3(1.0)))) return vec3(0.0); vec3 c = texture(tLight, q).rgb; return c * c * 2.2; }`;
 
 // Many lamps together never wash a wall out.
 const soft = (v) => v / (1 + 0.55 * v);
