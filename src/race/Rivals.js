@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Avatar } from '../actors/Avatar.js';
 import { strength } from '../actors/Trails.js';
-import { courierGeometry } from '../actors/courier.js';
+import { bodyOf } from '../actors/bodies.js';
 import { RopeSet } from '../game/effects.js';
 import { cleanLook } from '../net/looks.js';
 import { COLORS, FLAG, SEATS } from '../net/protocol.js';
@@ -94,7 +94,7 @@ export class Rivals {
       // Nobody is in sight while a race loads. So every shape they can take on the way is built now, and goes to the graphics
       // card with the frame that is drawn behind the title card.
       if (!this.close) for (const crest of new Set(avatars.map((a) => a.look.crest))) for (const cell of [0, ...DETAIL.map((d) => d[1])]) {
-        const shape = new THREE.Mesh(courierGeometry(crest, cell), HIDDEN);
+        const shape = new THREE.Mesh(bodyOf({ crest }, cell), HIDDEN);
         shape.frustumCulled = shape.matrixAutoUpdate = false;
         this.shapes.add(shape);
       }
@@ -168,7 +168,7 @@ export class Rivals {
       r.seen = r.shown;
       if (!near) { this.#trail(r, dt); for (const side of SIDES) { ropes[side].state = 'idle'; ropes[side].shown = false; } return; }
       if (!crowd) {
-        const shape = courierGeometry(avatar.look.crest, DETAIL.find(([beyond]) => far > beyond)?.[1]);
+        const shape = bodyOf(avatar.look, DETAIL.find(([beyond]) => far > beyond)?.[1]);
         if (avatar.body.geometry !== shape) avatar.body.geometry = shape;
       }
       const seen = !crowd || crowd.sees(p);

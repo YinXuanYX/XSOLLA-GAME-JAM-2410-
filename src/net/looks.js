@@ -1,9 +1,15 @@
 // What a courier can wear, and what they leave behind in the air. The game and the server share this file, so it imports nothing.
 // Ids are saved and sent, so an id never changes its meaning. The first of each list is what everyone starts with.
-export const SKINS = [
-  { id: 'courier', name: 'Courier' }, { id: 'midnight', name: 'Midnight' }, { id: 'cinder', name: 'Cinder' }, { id: 'frost', name: 'Frost' },
-  { id: 'ranger', name: 'Ranger' }, { id: 'blossom', name: 'Blossom' }, { id: 'gilded', name: 'Gilded' }, { id: 'phantom', name: 'Phantom' },
+// An outfit is a body of its own: a helmet, a back, what it is made of. Each comes in a few colours, and every one of
+// those is a skin.
+export const OUTFITS = [
+  { id: 'courier', name: 'Courier', skins: [
+    { id: 'courier', name: 'Courier' }, { id: 'midnight', name: 'Midnight' }, { id: 'cinder', name: 'Cinder' }, { id: 'frost', name: 'Frost' },
+    { id: 'ranger', name: 'Ranger' }, { id: 'blossom', name: 'Blossom' }, { id: 'gilded', name: 'Gilded' }, { id: 'phantom', name: 'Phantom' },
+  ] },
+  { id: 'shogun', name: 'Shogun', skins: [{ id: 'shogun', name: 'Crimson' }, { id: 'shogun-jade', name: 'Jade' }, { id: 'shogun-snow', name: 'Snow' }] },
 ];
+export const SKINS = OUTFITS.flatMap(({ id: outfit, skins }) => skins.map((skin) => ({ ...skin, outfit })));
 export const CRESTS = [
   { id: 'wings', name: 'Wings' }, { id: 'horns', name: 'Horns' }, { id: 'plume', name: 'Plume' }, { id: 'fin', name: 'Fin' },
   { id: 'halo', name: 'Halo' }, { id: 'ears', name: 'Ears' }, { id: 'none', name: 'None' },
@@ -23,6 +29,9 @@ export const TINTS = [
 ];
 // How long a trail hangs in the air.
 export const REACHES = [{ id: 'medium', name: 'Medium', seconds: 1.1 }, { id: 'short', name: 'Short', seconds: 0.6 }, { id: 'long', name: 'Long', seconds: 1.7 }];
+
+const worn = new Map(SKINS.map(({ id, outfit }) => [id, outfit]));
+export const outfitOf = (skin) => worn.get(skin) ?? OUTFITS[0].id;
 
 const known = (list, id) => (list.some((o) => o.id === id) ? id : list[0].id);
 

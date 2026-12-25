@@ -1,56 +1,48 @@
 import * as THREE from 'three';
-import { SKINS } from '../net/looks.js';
-import { PAINT, PARTS, colour } from './paint.js';
+import { OUTFITS, outfitOf } from '../net/looks.js';
+import { MODELS } from './models/index.js';
+import { PARTS } from './paint.js';
 
-// [colour, roughness times, metal plus, glow times, light of its own]. What a skin leaves out stays as the Courier has it.
-// `wash` is how much of a racer's colour the pale shell takes on in a race. `accents` have a finish but never a colour.
-const DYES = {
-  courier: { wash: 0.62 },
-  midnight: {
-    shell: [0x31489a, 0.8, 0.1], suit: [0x222c56], trim: [0x8d9ab4, 0.9, 0.2], boots: [0x10152b], metal: [0xdfe8f5, 0.75],
-    visor: [0x12b9dc, 1, 0, 1.6], core: [0x7feaff, 1, 0, 1], wash: 0.3,
-  },
-  cinder: {
-    shell: [0x554f4c, 0.9], suit: [0x74371f], trim: [0xb0562a, 0.75, 0.3], boots: [0x221c1a], metal: [0xf07c3e, 0.85],
-    visor: [0xff4206, 1, 0, 2.4], core: [0xff5a18, 1, 0, 1.2], wash: 0.3,
-  },
-  frost: {
-    shell: [0xf7fcff, 0.8], suit: [0x86b4d2], trim: [0x4f86ad, 0.8], boots: [0x5c86a6], metal: [0xe4f3fc, 0.7],
-    visor: [0x6fd0f5, 1, 0, 0.8], core: [0xc4f1ff, 1, 0, 1], wash: 0.55,
-  },
-  ranger: {
-    shell: [0x878c50], suit: [0x64502f], trim: [0x8a5326], boots: [0x33261a], metal: [0xe3b04a, 0.9],
-    visor: [0xc99a12, 1, 0, 0.9], core: [0xd6ec6a, 1, 0, 0.9], wash: 0.4,
-  },
-  blossom: {
-    shell: [0xffb0cb, 0.9], suit: [0x9a3f6e], trim: [0xd0708f], boots: [0x5e2745], metal: [0xf0ab93, 0.85],
-    visor: [0xd63a86, 1, 0, 1.4], core: [0xffa6cf, 1, 0, 0.9], wash: 0.5,
-  },
-  gilded: {
-    shell: [0xffa81f, 0.5, 0.8, 1, 0.1], suit: [0x26211b], trim: [0x26201a, 0.8], boots: [0x12100e, 0.7], metal: [0xffd98c, 0.55],
-    visor: [0x2a1a05, 1, 0, 0.5], core: [0xffe2a0, 1, 0, 1], accents: [null, 0.8, 0.1], wash: 0.12,
-  },
-  phantom: {
-    shell: [0x1b2027, 0.75, 0.1], suit: [0x0c0f14], trim: [0x12161c, 0.8], boots: [0x080a0d], metal: [0xa9e4ff, 1.2, -0.7, 1, 1.1],
-    visor: [0x58c8f0, 1, 0, 2], core: [0xc9f5ff, 1, 0, 1.3], accents: [null, 1, 0, 1.6, 0.3], wash: 0.15,
-  },
-};
-
-// The paint each dye is mixed for. Lighter and darker paint of the same part keeps its distance to it.
-const BASE = { shell: 'ivory', suit: 'slateLight', trim: 'leather', boots: 'boot', metal: 'bronze', visor: 'visor', core: 'core' };
-/** The plain colour of each part, for drawing a courier flat. */
-export const swatches = (id) => Object.fromEntries(Object.entries(BASE).map(([part, paint]) => [part, DYES[id][part]?.[0] ?? PAINT[paint][1]]));
 const luma = ({ r, g, b }) => 0.3 * r + 0.6 * g + 0.1 * b;
+const FX = [0xff9a3c, 0xffd27a], WASH = 0.4;
+const DYED = ['shell', 'suit', 'trim', 'boots', 'metal', 'visor', 'core'];
+const base = {}, dyes = {};
+for (const { id: outfit, skins } of OUTFITS) for (const { id } of skins) { base[id] = MODELS[outfit].base; dyes[id] = MODELS[outfit].skins[id] ?? {}; }
+
+/** The plain colour of each part, for drawing a courier flat. */
+export const swatches = (id) => Object.fromEntries(DYED.map((part) => [part, dyes[id][part]?.[0] ?? base[id][part]]));
 
 // A skin as the shaders take it. dye: colour for each part, then 0 to keep its paint, 1 to dye it, more to let it shine.
-// finish: roughness times, metal plus, glow times.
-export const OUTFITS = Object.fromEntries(SKINS.map(({ id }) => {
-  const { wash, accents, ...skin } = DYES[id], dye = new Float32Array(PARTS.length * 4), finish = new Float32Array(PARTS.length * 3);
+// finish: roughness times, metal plus, glow times. What the numbers of a skin mean stands in models/index.js.
+export const LIVERIES = Object.fromEntries(Object.entries(dyes).map(([id, { wash = WASH, accents, fx = FX, ...skin }]) => {
+  const dye = new Float32Array(PARTS.length * 4), finish = new Float32Array(PARTS.length * 3);
   PARTS.forEach((part, i) => {
-    const [hex, rough = 1, metal = 0, glow = 1, shine = 0] = (BASE[part] ? skin[part] : accents) ?? [null];
-    if (hex !== null) new THREE.Color(hex).multiplyScalar(1 / luma(colour(BASE[part]))).toArray(dye, i * 4);
+    const [hex, rough = 1, metal = 0, glow = 1, shine = 0] = (DYED.includes(part) ? skin[part] : accents) ?? [null];
+    // Lighter and darker paint of the same part keeps its distance to the plain one.
+    if (hex !== null) new THREE.Color(hex).multiplyScalar(1 / luma(new THREE.Color(base[id][part]))).toArray(dye, i * 4);
     dye[i * 4 + 3] = hex === null && !shine ? 0 : 1 + shine;
     finish.set([rough, metal, glow], i * 3);
   });
-  return [id, { dye, finish, wash }];
+  return [id, { dye, finish, wash, fx: fx.map((hex) => new THREE.Color(hex)), pale: outfitOf(id) === OUTFITS[0].id }];
 }));
+
+const raced = new Map(), SHELL = PARTS.indexOf('shell') * 4, CORE = PARTS.indexOf('core') * 4;
+const mix = (a, b, t) => new THREE.Color().copy(a).lerp(b, t);
+
+/**
+ * A skin as it is worn in a race, in the racer's colour. On the courier that only tints what is pale, by `wash`. On every
+ * other outfit the shell is dyed in it, and what glows leans to it.
+ */
+export function inRace(id, team) {
+  const plain = LIVERIES[id], key = `${id} ${team.getHex()}`;
+  if (plain.pale) return plain;
+  if (!raced.has(key)) {
+    const dye = plain.dye.slice(), own = (at, part) => (dye[at + 3] ? new THREE.Color().fromArray(dye, at).multiplyScalar(luma(new THREE.Color(base[id][part]))) : new THREE.Color(base[id][part]));
+    for (const [at, part, share, light] of [[SHELL, 'shell', plain.wash, 0.62], [CORE, 'core', 0.75, 1]]) {
+      mix(own(at, part), team.clone().multiplyScalar(light), share).multiplyScalar(1 / luma(new THREE.Color(base[id][part]))).toArray(dye, at);
+      dye[at + 3] = Math.max(1, dye[at + 3]);
+    }
+    raced.set(key, { ...plain, dye, wash: 0, fx: [mix(plain.fx[0], team, 0.8), mix(plain.fx[1], mix(team, new THREE.Color(1, 1, 1), 0.45), 0.8)] });
+  }
+  return raced.get(key);
+}

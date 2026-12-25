@@ -7,7 +7,7 @@
 //   trail=comet  tint=sunset  reach=long   what they leave behind, best seen in pose=turn from view=wake
 //   over=skin,crest,scarf,team,trail,tint,reach   one tile for each of them   cols=tiles in a row   plain (no names on the tiles)
 //   air=dawn|storm|night|<a map's biome>  the game's own light, sky and picture   quality=ultra|high|medium|low|ultraLow
-//   settle=frames drawn for each tile, 24 unless given
+//   settle=frames drawn for each tile, 24 unless given   studio (the lamps of the dressing room)
 //   crowd=metres,metres   seven rivals as a race draws them, that far ahead
 //   faces   the flat drawing of every skin and crest, large and as small as in a list   ground=css colour behind them
 import * as THREE from 'three';
@@ -89,6 +89,7 @@ const trails = new Trails(), avatar = new Avatar({ ghost: params.has('ghost'), t
 trails.setQuality(quality);
 avatar.setQuality(quality);
 if (air) avatar.bodyMaterial.userData.uniforms.uDetail.value = quality.detail;
+if (params.has('studio')) avatar.bodyMaterial.userData.uniforms.uStudio.value = num('studio', 1) || 1;
 for (const mesh of [avatar.body, avatar.scarf.mesh]) setLightMaterial(mesh, quality);
 scene.add(avatar.object3D, avatar.scarf.mesh);
 (pipeline?.fx ?? scene).add(trails.mesh);
@@ -177,6 +178,8 @@ const VIEWS = {
   feet: { offset: [0.8, -0.4, 1.2], fov: 40, look: [0, -0.7, 0] },
   wake: { offset: [9, 3, 6], fov: 56, look: [1.5, 0, 9] },
   hand: { offset: [-0.9, 0.2, -0.5], fov: 40, look: [-0.2, 0, 0] },
+  chest: { offset: [-0.45, 0.45, -1.25], fov: 40, look: [0, 0.3, 0] },
+  near: { offset: [0.3, 1.15, 3.6], fov: 50 },
 };
 
 const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 900);
