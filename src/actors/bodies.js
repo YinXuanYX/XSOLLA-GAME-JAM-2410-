@@ -64,18 +64,43 @@ function crown(outfit, id) {
   g.setIndex([...from.index.array, ...top.index.array.map((i) => i + count)]);
   g.boundingSphere = from.boundingSphere.clone();
   g.userData.kinds = kindsOf(g);
+  g.userData.coats = Uint32Array.from([...from.userData.coats, ...top.userData.coats.map((i) => i + count)]);
   top.computeBoundingBox();
   bakeOcclusion(g, [...groups, ...b.groups], fill(solid.slice(), top, b.groups), top.boundingBox);
   return g;
 }
 
-// Merged points have lost their place in a pattern, so a rough copy only keeps the materials that do without.
-function rough(shape) {
-  if (shape.userData.rough) return shape;
-  const fab = shape.attributes.aFab.array;
+// A point of a rough copy stands for all that was near it. It takes the paint of what was put on last there, unless that is
+// next to nothing, like a stitch. Without this a patch or an eye shows as specks of itself and of the cloth below.
+function rough(copy, whole, cell) {
+  if (copy.userData.rough) return copy;
+  const { position: { array: p }, skinIndex: { array: bone }, normal: { array: n }, aSurf: { array: surf } } = whole.attributes, index = whole.index.array, { coats } = whole.userData, area = new Float32Array(p.length / 3), cells = new Map();
+  const at = (q, b, i) => ((Math.round(q[i * 3] / cell) + 512) * 1048576 + (Math.round(q[i * 3 + 1] / cell) + 512) * 1024 + Math.round(q[i * 3 + 2] / cell) + 512) * 64 + b[i * 4];
+  for (let t = 0; t < index.length; t += 3) {
+    const [a, b, c] = [index[t] * 3, index[t + 1] * 3, index[t + 2] * 3], [ux, uy, uz, vx, vy, vz] = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2], p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]];
+    const size = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+    for (let k = 0; k < 3; k++) area[index[t + k]] += size;
+  }
+  // In each cell: how much there is of every thing that was added, and its biggest point. The first point is the one that
+  // stays, and a lining that faces the other way or lies in the dark has no say in its colour.
+  for (let i = 0, coat = 0; i < area.length; i++) {
+    while (coats[coat + 1] <= i) coat++;
+    const key = at(p, bone, i), here = cells.get(key) ?? [], f = (here.first ??= i) * 3, last = here.at(-1);
+    const size = area[i] *= surf[i * 4 + 3] ** 2 * Math.max(0, n[i * 3] * n[f] + n[i * 3 + 1] * n[f + 1] + n[i * 3 + 2] * n[f + 2]);
+    if (last?.coat !== coat) here.push({ coat, size, i });
+    else { last.size += size; if (size > area[last.i]) last.i = i; }
+    if (here.length === 1) cells.set(key, here);
+  }
+  const { position: { array: q }, skinIndex: { array: own } } = copy.attributes;
+  for (let j = 0; j < q.length / 3; j++) {
+    const here = cells.get(at(q, own, j)), most = Math.max(...here.map((one) => one.size)) * 0.4, { i } = here.findLast((one) => one.size >= most);
+    for (const name of ['color', 'aSurf', 'aPart', 'aFab']) { const { array, itemSize } = copy.attributes[name], from = whole.attributes[name].array; for (let k = 0; k < itemSize; k++) array[j * itemSize + k] = from[i * itemSize + k]; }
+  }
+  // Merged points have lost their place in a pattern, so only the materials that do without are left.
+  const fab = copy.attributes.aFab.array;
   for (let i = 2; i < fab.length; i += 4) if (!FREE.has(Math.floor(fab[i] + 0.001))) fab[i] = 0;
-  shape.userData.rough = true;
-  return shape;
+  copy.userData.rough = true;
+  return copy;
 }
 
 const nameOf = ({ skin = 'courier', crest: id = 'wings' } = {}) => `body ${outfitOf(skin)} ${id}`;
@@ -103,7 +128,7 @@ export function bodyOf(look = {}, cell = 0) {
   const { skin = 'courier', crest: id = 'wings' } = look, name = nameOf(look), whole = made(name, () => crown(outfitOf(skin), id));
   use(name);
   if (!cell) return whole;
-  const copy = rough(simplify(whole, cell));
+  const copy = rough(simplify(whole, cell), whole, cell);
   copy.userData.kinds = whole.userData.kinds;
   return copy;
 }

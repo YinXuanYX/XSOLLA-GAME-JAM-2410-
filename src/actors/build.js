@@ -20,6 +20,7 @@ export class Builder {
     this.skinW = [];
     this.idx = [];
     this.groups = [];
+    this.coats = [];   // the first point of everything that was added
     this.mirror = false;
     this.group = 0;
   }
@@ -36,6 +37,7 @@ export class Builder {
     // A whole number of cells goes round a part, so a pattern meets itself without a seam.
     const tiles = cell ? span.map((s, i) => Math.max(1, Math.round(s / cell[i]))) : span;
     const base = this.pos.length / 3;
+    this.coats.push(base);
     const v = new THREE.Vector3();
     const flat = color instanceof THREE.Color ? color : typeof color === 'number' ? new THREE.Color(color) : null;
     for (let i = 0; i < pos.length; i += 3) {
@@ -100,6 +102,7 @@ export class Builder {
     g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.skinW, 4));
     g.setIndex(this.idx);
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.6);
+    g.userData.coats = Uint32Array.from(this.coats);
     findEdges(g);
     return g;
   }
