@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import WebSocket from 'ws';
 import { FLIGHT } from '../src/core/constants.js';
@@ -137,6 +141,8 @@ test('sockets meant for someone else are left alone, and oversized messages end 
 
 test('the dev server carries races and its own live reload on one port', async () => {
   const { createServer: createVite } = await import('vite');
+  // The accounts of whoever plays on this computer are none of a test's business.
+  const state = process.env.STATE_DIRECTORY = await mkdtemp(join(tmpdir(), 'soar-dev-'));
   const vite = await createVite({ configFile: new URL('../vite.config.js', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), logLevel: 'silent', server: { port: 0, host: '127.0.0.1', hmr: true }, optimizeDeps: { noDiscovery: true, include: [] } });
   const first = (ws) => new Promise((done, fail) => { ws.on('message', (data) => done(JSON.parse(data).type)); ws.on('error', fail); ws.on('open', () => ws.protocol || ws.send(JSON.stringify({ type: 'hello', v: VERSION, name: 'Ann', color: 0 }))); });
   const sockets = [];
@@ -147,8 +153,11 @@ test('the dev server carries races and its own live reload on one port', async (
     let answer = null;
     for (let i = 0; i < 20 && !answer; i++) answer = await Promise.race([first(dial(PATH)), new Promise((r) => setTimeout(r, 250, null))]);
     assert.equal(answer, 'welcome');
+    assert.ok(existsSync(join(state, 'soar.db')));
   } finally {
     for (const ws of sockets) ws.terminate();
     await vite.close();
+    delete process.env.STATE_DIRECTORY;
+    await rm(state, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   }
 });

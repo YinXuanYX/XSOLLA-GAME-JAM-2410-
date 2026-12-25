@@ -11,6 +11,7 @@ import { Motion, blankSample } from './motion.js';
 
 const WHITE = new THREE.Color(1, 0.96, 0.9);
 const FAR = 320, LEAVE = 1.1;
+const LINES = 140;   // metres to see somebody's trails from
 // Distance from the eye, triangle size in metres.
 const DETAIL = [[120, 0.055], [30, 0.021]];
 // On Low a pose lasts a little longer the smaller it is on the screen: [distance, seconds].
@@ -54,6 +55,7 @@ export class Rivals {
       body.avatar.wear(cleanLook(player.look), player.color);
       body.avatar.setTeam(color);
       body.avatar.bodyMaterial.userData.uniforms.uAura.value = 1;
+      if (body.avatar.vapour) this.fx.add(body.avatar.vapour.mesh);
       body.avatar.setVisible(false);
       this.list.push(rival);
       this.byId.set(rival.id, rival);
@@ -64,6 +66,7 @@ export class Rivals {
   clear() {
     for (const { body: { avatar } } of this.list) {
       this.#leave(avatar);
+      avatar.vapour?.mesh.removeFromParent();
       avatar.trail.cut();
     }
     this.lines.reset();
@@ -164,7 +167,7 @@ export class Rivals {
       }
       if (near && !r.near) { avatar.reset(p, r.now.yaw); r.skip = 1; }
       r.near = near;
-      avatar.setVisible(near);
+      avatar.setVisible(near, near && far < LINES);
       r.seen = r.shown;
       if (!near) { this.#trail(r, dt); for (const side of SIDES) { ropes[side].state = 'idle'; ropes[side].shown = false; } return; }
       if (!crowd) {

@@ -2,12 +2,15 @@
 // race.html?screen=home|lobby|draw|tie|load|grid|race|results|cup|title|pause|live
 //   &bg=bright|dark|busy  &input=touch  &players=1..8  &long (long names)  &private  &host  &watch  &solo (untimed)
 //   &chat=0..8 (lines said so far, 5 by default)  &talk (the chat is open)  &at=seconds into the phase  &hold (freeze the clock)  &speed=2 (live mode)
+//   &pay=115 (what the race on the results has paid)   dev/accounts.js has the options for the account, for what is behind the title screen
 // window.preview has the ui, the room, a log of everything the UI reported, and `go(phase)`.
 import { UI } from '../src/ui/UI.js';
 import { BOT_LEVELS, LAST_CALL_MS, PHASES, POINTS, drawMap, rollItem } from '../src/net/protocol.js';
 import { CRESTS, SCARVES, SKINS } from '../src/net/looks.js';
 import { tally, voteChoices } from '../src/ui/race/logic.js';
-import { COURSES, RACE_LIST } from '../src/world/courses.js';
+import { COURSES, COURSE_LIST, RACE_LIST } from '../src/world/courses.js';
+import { makeOwners, payOf } from './accounts.js';
+import { visit } from './friends.js';
 
 const params = new URLSearchParams(location.search), has = (name) => params.has(name);
 const number = (name, fallback) => Number(params.get(name) ?? fallback);
@@ -99,9 +102,12 @@ const ui = new UI({
   onRace: (action, data) => { log.push([action, data]); REPLY[action]?.(data); },
   onPress: (action) => { log.push(['press', action]); if (action === 'pause') ui.showPause({ race: true }); if (action === 'item') race.use = true; },
   onResume: () => ui.showGame(COURSES[room.map]),
-  onHover: () => {}, onSelect: () => {}, onLook: () => {},
+  onHover: (id) => { if (Number.isFinite(id)) log.push(['preview', id]); }, onSelect: () => {}, onLook: () => {},
 });
 ui.setInput(params.get('input') || 'mouse');
+const owners = makeOwners(params, COURSE_LIST), { crowd } = owners;
+ui.join(owners);
+Object.assign(REPLY, crowd.replies((id) => player(id)?.name, 'lobby'));
 
 function go(phase, elapsed = 0) {
   room.phase = phase;
@@ -112,6 +118,7 @@ function go(phase, elapsed = 0) {
   if (phase === 'load') for (const p of people) p.ready = p.bot;
   if (phase === 'grid') room.startAt = room.endsAt;
   if (phase === 'grid') setUp();
+  if (phase === 'results') ui.race.paid(payOf(params, 'race'));
   send();
   if (phase === 'grid') ui.race.start({ course: COURSES[room.map], players: structuredClone(people), me, length: LENGTH });
 }
@@ -258,9 +265,11 @@ let sky = params.get('bg') || 'bright';
 paint(sky);
 addEventListener('resize', () => paint(sky));
 open[screen]();
+crowd.sit(room.code, people.filter((p) => p.id !== me && !p.bot).map((p) => p.id));
+visit(owners);
 if (screen !== 'live') for (const [id, text] of LINES.slice(0, number('chat', 5))) say(id, text);
 if (has('talk')) ui.race.chat.open();
 if (has('hold')) frozen = now();
 requestAnimationFrame(frame);
 
-window.preview = { ui, room, log, say, race, go, send, open, people, now, advance, paint: (name) => paint((sky = name)), pause: () => ui.showPause({ race: true }), set still(v) { STILL = v; }, get still() { return STILL; } };
+window.preview = { ui, crowd, room, log, say, race, go, send, open, people, now, advance, paint: (name) => paint((sky = name)), pause: () => ui.showPause({ race: true }), set still(v) { STILL = v; }, get still() { return STILL; } };

@@ -1,8 +1,9 @@
 import { BANNERS, cleanBanner } from '../net/banners.js';
+import { SCENES, scene } from './banner-art.js';
 import { dyes, helmet, tone } from './face.js';
 
-// The picture of every banner in src/net/banners.js. Flat shapes in two tones like the medals and the helmets. The sky behind
-// them is a CSS gradient in ranked.css, because an SVG gradient needs an id and several of these share a page.
+// The picture of every banner in src/net/banners.js. Flat shapes in two tones like the medals and the helmets. The first one is
+// here and has its sky in ranked.css. Those from the shop are in banner-art.js.
 
 const fill = (color, d, more = '') => `<path fill="${color}" d="${d}"${more}/>`;
 const mirror = (art) => `<g transform="matrix(-1 0 0 1 300 0)">${art}</g>`;
@@ -34,21 +35,22 @@ function arm(c, line, glove) {
 
 // The two ends of the scarf in the wind, behind everything. The blue one is on the left of the picture.
 const TAILS = {
-  low: 'M131 222C104 232 88 262 58 262 34 262 22 246-14 260L-14 296C16 280 30 292 58 290 98 288 116 262 142 238z',
-  high: 'M169 222C200 224 214 262 246 270 274 276 288 254 316 250L316 284C292 290 276 306 244 298 206 290 190 256 158 240z',
+  low: 'M131 222C104 232 88 262 58 262 34 262 22 246-14 260-34 268-52 270-74 262L-74 300C-50 306-34 304-14 296 16 280 30 292 58 290 98 288 116 262 142 238z',
+  high: 'M169 222C200 224 214 262 246 270 274 276 288 254 316 250 340 247 356 262 380 258L380 292C352 298 338 282 316 284 292 290 276 306 244 298 206 290 190 256 158 240z',
 };
 const BARS = { low: 'M22 253L16 283 26 283 33 254zM40 258L36 289 41 290 45 260z', high: 'M282 262L288 289 297 286 292 257zM266 270L269 300 274 299 271 269z' };
 
-function pilot(who) {
-  const paint = dyes(who, 0.12), { dye, metal, line, shell, left, right } = paint, { back, front } = helmet(paint);
+// `size` and `y` make the pilot smaller and hang them lower. The lines and the scarf go on beyond the picture for that.
+function pilot(who, { size = 1, y = 0 } = {}) {
+  const paint = dyes(who, 0.12), { dye, metal, line, shell, left, right } = paint, { back, front, brow } = helmet(paint);
   const glove = tone(dye.boots, 0.08), suit = tone(dye.suit, 0.04), trim = tone(dye.trim, 0.1), pale = '#f6ead2';
   const rope = (c, d) => `<path fill="none" stroke="${line}" stroke-width="9" d="${d}"/><path fill="none" stroke="${c.tip}" stroke-width="5" d="${d}"/>`;
   const outline = [COAT, SKIRT, LEG].map((d) => `<path d="${d}"/>`).join('');
-  return `<g class="flag-pilot">
-    ${rope(right, 'M43 116L-14-40')}${rope(left, 'M257 116L314-40')}
+  return `<g class="flag-pilot"${size === 1 && !y ? '' : ` transform="translate(${150 - 150 * size} ${Math.round((230 - 230 * size + y) * 10) / 10}) scale(${size})"`}>
+    ${rope(right, 'M43 116L-71-196')}${rope(left, 'M257 116L371-196')}
     <g stroke="${line}" stroke-width="7" stroke-linejoin="round">${fill(line, TAILS.low)}${fill(line, TAILS.high)}</g>
-    ${fill(right.shade, TAILS.low)}${fill(right.tip, 'M131 222C104 232 88 262 58 262 34 262 22 246-14 260L-14 276C20 262 32 278 58 276 96 274 112 246 137 230z')}
-    ${fill(left.shade, TAILS.high)}${fill(left.tip, 'M169 222C200 224 214 262 246 270 274 276 288 254 316 250L316 266C290 272 276 290 246 284 208 276 196 242 163 231z')}
+    ${fill(right.shade, TAILS.low)}${fill(right.tip, 'M131 222C104 232 88 262 58 262 34 262 22 246-14 260-34 268-52 270-74 262L-74 280C-50 286-34 284-14 276 20 262 32 278 58 276 96 274 112 246 137 230z')}
+    ${fill(left.shade, TAILS.high)}${fill(left.tip, 'M169 222C200 224 214 262 246 270 274 276 288 254 316 250 340 247 356 262 380 258L380 274C352 280 338 264 316 266 290 272 276 290 246 284 208 276 196 242 163 231z')}
     ${paint.scarf === 'plain' ? '' : fill(pale, BARS.low + BARS.high)}
     <g fill="${line}" stroke="${line}" stroke-width="7" stroke-linejoin="round">${outline}${mirror(outline)}</g>
     ${fill(suit, LEG)}${mirror(fill(tone(dye.suit, -0.25), LEG))}${fill(trim, 'M118 384L146 384 146 392 117 392z')}${mirror(fill(trim, 'M118 384L146 384 146 392 117 392z'))}
@@ -62,7 +64,7 @@ function pilot(who) {
     <g stroke="${line}" stroke-width="7" stroke-linejoin="round">${fill(line, 'M112 212C116 200 184 200 188 212 192 228 174 240 150 240 126 240 108 228 112 212z')}</g>
     ${fill(right.tip, 'M112 212C116 200 150 202 164 206L150 240C126 240 108 228 112 212z')}${fill(left.shade, 'M188 212C184 200 160 200 146 207L136 239C164 243 192 230 188 212z')}
     ${fill(left.tip, 'M188 212C184 202 166 202 152 208L146 224C166 230 186 224 188 212z')}${fill(right.shade, 'M112 214C112 226 128 236 146 238L149 229C132 228 118 222 112 214z')}
-    <g transform="translate(83.2 92) scale(2.1)">${front}</g>
+    <g transform="translate(83.2 92) scale(2.1)">${front}${brow}</g>
   </g>`;
 }
 
@@ -84,9 +86,8 @@ const FAR = [[-6, 330, 30], [34, 322, 26], [66, 336, 24], [236, 332, 26], [270, 
 const MID = [[-8, 372, 34], [38, 362, 32], [82, 380, 28], [118, 388, 22], [184, 390, 22], [218, 376, 30], [262, 360, 34], [308, 372, 34]];
 const NEAR = [[-6, 420, 38], [44, 412, 34], [92, 424, 32], [140, 432, 28], [178, 430, 28], [216, 420, 34], [262, 410, 36], [308, 420, 36]];
 
-const ART = {
-  // The hour everybody remembers their first flight by. The sun is the disc of the pilot's wings, and the pilot hangs in it.
-  'first-flight': (who) => `
+// The hour everybody remembers their first flight by. The sun is the disc of the pilot's wings, and the pilot hangs in it.
+const firstFlight = (who) => `
     <g opacity=".55">${FEATHERS.map(([up, down]) => fill('#ffe9bd', up) + fill('#ffb978', down)).join('')}${mirror(FEATHERS.map(([up, down]) => fill('#ffe9bd', up) + fill('#ffb978', down)).join(''))}</g>
     <g fill="none" stroke="#fff3d6"><circle cx="150" cy="202" r="104" stroke-width="1.5" opacity=".7"/><circle cx="150" cy="202" r="111" stroke-width="5" stroke-dasharray="2 9.62" opacity=".6"/></g>
     <circle cx="150" cy="202" r="92" fill="#ffd796"/><path fill="#fff0cb" d="M85 267A92 92 0 0 1 215 137z"/>
@@ -95,11 +96,18 @@ const ART = {
     ${puffs('#f0936f', FAR, 332)}${puffs('#ffc58a', shift(FAR, -5).map(([x, y, r]) => [x - 4, y, r * 0.86]), 480)}${puffs('#f0936f', shift(FAR, 8), 338)}
     ${pilot(who)}
     ${puffs('#ff9f7d', shift(MID, -4), 384)}${puffs('#a8507f', MID, 388)}
-    ${puffs('#e37a8c', shift(NEAR, -4), 430)}${puffs('#4a2d6e', NEAR, 436)}`,
-};
+    ${puffs('#e37a8c', shift(NEAR, -4), 430)}${puffs('#4a2d6e', NEAR, 436)}`;
 
+// Several banners share a page and a gradient needs an id, so every picture gets its own.
+let drawn = 0;
 /** The picture of a banner with its pilot on it. `who` is { look, color } as for face(). */
-export const bannerArt = (id, who) => { const known = cleanBanner(id); return `<svg class="flag-art" data-banner="${known}" viewBox="0 0 300 460" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${ART[known](who)}</svg>`; };
+export function bannerArt(id, who) {
+  const known = cleanBanner(id), behind = scene(known);
+  const art = behind ? `${behind.back}${pilot(who, behind.pose)}${behind.front}`.replaceAll('§', `banner${++drawn}-`) : firstFlight(who);
+  return `<svg class="flag-art" data-banner="${known}" viewBox="0 0 300 460" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${art}</svg>`;
+}
+/** The three tones under the name, from the picture down to the tip, or null for those of the first banner. */
+export const bannerTones = (id) => scene(cleanBanner(id))?.low ?? null;
 
 // Whoever adds a banner to the list and forgets its picture hears of it at once.
-for (const { id } of BANNERS) if (!ART[id]) throw new Error(`banner ${id} has no picture`);
+for (const { id } of BANNERS.slice(1)) if (!SCENES.includes(id)) throw new Error(`banner ${id} has no picture`);

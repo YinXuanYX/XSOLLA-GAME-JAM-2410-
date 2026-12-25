@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, before, test } from 'node:test';
+import { DEFAULT_BANNER } from '../src/net/banners.js';
+import { WELCOME } from '../src/net/shop.js';
 import { SITE, openSite, send } from './accounts-kit.mjs';
 
 let site;
@@ -31,7 +33,7 @@ test('signing in with Google, from the button to the player', async () => {
 
   const { player } = await ann.me();
   assert.match(player.id, /^[\w-]{12}$/);
-  assert.deepEqual(player, { id: player.id, name: null, color: null, look: null, settings: null, runs: {} });
+  assert.deepEqual(player, { id: player.id, name: null, color: null, look: null, settings: null, purse: { coins: WELCOME, owned: [], banner: DEFAULT_BANNER, daily: true, now: player.purse.now }, runs: {} });
 
   const phone = site.browser();
   assert.equal((await phone.signIn('board-3')).to, '/?open=board-3');

@@ -45,7 +45,7 @@ test('a player sees their level, banners, ratings and last races', async () => {
     field: [{ place: 1, name: 'Ann', team: null, ai: false, mine: false }, { place: 2, name: 'Ben', team: null, ai: false, mine: true }],
   }]);
   assert.ok(Math.abs(json.flights[0].at - Date.now()) < 60000);
-  assert.deepEqual(Object.keys((await ben.me()).player).sort(), ['color', 'id', 'look', 'name', 'runs', 'settings'], 'and /api/me is as it was');
+  assert.deepEqual(Object.keys((await ben.me()).player).sort(), ['color', 'id', 'look', 'name', 'purse', 'runs', 'settings'], 'and /api/me says nothing about it');
 });
 
 test('each mode has a leaderboard, and it says nothing about anybody but what it shows', async () => {

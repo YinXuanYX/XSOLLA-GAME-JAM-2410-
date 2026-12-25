@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import { BANNERS, DEFAULT_BANNER, RARITIES, bannersOf, cleanBanner, isBanner } from '../src/net/banners.js';
 import { CRESTS, SCARVES, SKINS } from '../src/net/looks.js';
 import { COLORS } from '../src/net/protocol.js';
-import { FIELD, PLACEMENTS, TEAMS, TIERS, TOP, rankName } from '../src/net/ranked.js';
+import { FIELD, PLACEMENTS, TEAMS, TIERS, TOP, divisionOf, rankName } from '../src/net/ranked.js';
 import { bannerArt } from '../src/ui/banners.js';
-import { crest, rankTone, teamMark } from '../src/ui/ranked-art.js';
+import { crest, crestIcon, rankTone, teamMark } from '../src/ui/ranked-art.js';
 import { gatePitch, searchLine, squadNext, squadOrder, waitedText } from '../src/ui/race/ranked-logic.js';
 
 const ME = 1, NOW = 1e6;
@@ -67,11 +67,43 @@ test('the gate has something to say and to press in every state an account can b
 
 const ranks = Array.from({ length: TOP + 1 }, (_, rank) => rank);
 
+const count = (art, name) => art.split(`class="${name}"`).length - 1;
+
 test('every rank has a crest of its own, with its name on it', () => {
   const all = ranks.map((rank) => crest(rank));
-  assert.equal(new Set(all.map((art) => art.replace(/aria-label="[^"]*"/, ''))).size, all.length, 'no two of them look the same');
+  assert.equal(new Set(all.map((art) => art.replace(/aria-label="[^"]*"/, '').replace(/crest-\d+-(tip|aura)/g, '$1'))).size, all.length, 'no two of them look the same');
   all.forEach((art, rank) => assert.ok(art.includes(`aria-label="${rankName(rank)}"`)));
   assert.equal(new Set(ranks.map(rankTone)).size, TIERS.length, 'and every tier a tone');
+});
+
+test('a division adds a crystal at the foot and a pair of blades, and nothing beats the last rank', () => {
+  for (const rank of ranks.slice(0, TOP)) {
+    const art = crest(rank), division = divisionOf(rank);
+    assert.equal(count(art, 'crest-pip'), division, `${rankName(rank)} counts its division`);
+    if (division > 1) assert.equal(count(art, 'crest-feather'), count(crest(rank - 1), 'crest-feather') + 2, `${rankName(rank)} has more blades than the one before`);
+  }
+  assert.equal(count(crest(TOP), 'crest-pip'), 0, 'it has no divisions');
+  assert.ok(count(crest(TOP), 'crest-feather') >= Math.max(...ranks.slice(0, TOP).map((rank) => count(crest(rank), 'crest-feather'))) && count(crest(TOP), 'crest-rays') === 1);
+});
+
+test('a list shows the same crest as a picture, drawn once for each rank', () => {
+  const drawing = (rank) => decodeURIComponent(/src="data:image\/svg\+xml,([^"]+)"/.exec(crestIcon(rank))[1]);
+  for (const rank of ranks) {
+    assert.ok(crestIcon(rank).includes(`alt="${rankName(rank)}"`));
+    assert.match(drawing(rank), /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" /, 'without it a picture stays empty');
+    assert.equal(count(drawing(rank), 'crest-feather'), count(crest(rank), 'crest-feather'));
+    assert.doesNotMatch(drawing(rank), /crest-aura"/, 'no style from the page reaches into a picture, so the light would always be on');
+  }
+  assert.equal(crestIcon(4), crestIcon(4));
+  assert.equal(crestIcon(null, { placed: 2 }), crest(null, { placed: 2 }), 'the empty one has the colour of the words around it');
+});
+
+test('a crest stays inside its frame, so that nothing of it is ever cut off', () => {
+  for (const [rank, placed] of [...ranks.map((rank) => [rank, 3]), [null, 0], [null, 3]]) {
+    const art = crest(rank, { placed }).replace(/<g class="crest-rays">.*?<\/g>/s, '');
+    assert.match(art, /viewBox="0 0 128 128"/);
+    for (const [, d] of art.matchAll(/ d="([^"]+)"/g)) for (const [, x, y] of d.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)) assert.ok(x >= 1 && x <= 127 && y >= 0 && y <= 127, `${rankName(rank)}: ${x} ${y}`);
+  }
 });
 
 test('the empty crest counts the placement races', () => {
@@ -102,6 +134,14 @@ test('a banner wears what its pilot wears', () => {
   assert.equal(new Set(COLORS.map((c) => plain(c.id))).size, COLORS.length, 'and their colour');
 });
 
-test('pictures have no ids, because several of them share a page', () => {
-  for (const art of [...ranks.map((rank) => crest(rank)), crest(null), teamMark(0), teamMark(1), ...BANNERS.map((b) => bannerArt(b.id, { color: 1, look: {} }))]) assert.doesNotMatch(art, /\sid=|url\(#|NaN|undefined/);
+test('several pictures share a page: an id is there once, and a picture only uses its own', () => {
+  const all = [...ranks, ...ranks].map((rank) => crest(rank)).concat(crest(null), teamMark(0), teamMark(1), BANNERS.map((b) => bannerArt(b.id, { color: 1, look: {} }))), seen = new Set();
+  for (const art of all) {
+    assert.doesNotMatch(art, /NaN|undefined|null/);
+    const own = [...art.matchAll(/\sid="([^"]+)"/g)].map(([, id]) => id), used = [...art.matchAll(/url\(#([^)]+)\)/g)].map(([, id]) => id);
+    for (const id of own) { assert.ok(!seen.has(id), `${id} is there twice`); seen.add(id); }
+    assert.ok(used.every((id) => own.includes(id)), 'a colour from another picture goes away with it');
+    assert.ok(own.every((id) => used.includes(id)), 'and none that is not used');
+  }
+  assert.ok(seen.size > ranks.length, 'the higher tiers have light in their blades');
 });

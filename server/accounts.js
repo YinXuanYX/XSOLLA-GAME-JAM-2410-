@@ -1,9 +1,11 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { LONGEST, cleanSettings, unpacked } from '../src/game/save.js';
+import { MAX_FRIENDS, SEARCH, cleanTag, isTag } from '../src/net/friends.js';
 import { cleanLook } from '../src/net/looks.js';
-import { COLORS, cleanName } from '../src/net/protocol.js';
+import { COLORS, NAME_LENGTH, cleanName } from '../src/net/protocol.js';
 import { SEEDS } from '../src/world/chase/plan.js';
 import { MODES } from '../src/net/ranked.js';
+import { dressed, has, isThing } from '../src/net/shop.js';
 import { COURSE_LIST } from '../src/world/courses.js';
 import { addressOf } from './attach.js';
 import { Checker } from './Checker.js';
@@ -19,18 +21,24 @@ export const LIMITS = {
   doors: { rate: 0.5, burst: 60 },               // sign-ins begun or finished from one address, because Google gets asked too
   player: { rate: 2, burst: 120 },
   runs: { rate: 0.5, burst: 20 + 2 * COURSE_LIST.length },  // the first sign-in brings a run for every map
+  shop: { rate: 0.5, burst: 30 },
+  friends: { rate: 0.5, burst: 40 },             // everything that changes who is friends with whom
+  search: { rate: 1, burst: 30 },
 };
-const STATUS = { bad: 400, guest: 401, origin: 403, nothing: 404, big: 413, flight: 422, often: 429, oops: 500 };
+const STATUS = {
+  bad: 400, guest: 401, short: 402, origin: 403, locked: 409, nothing: 404, nobody: 404, owned: 409, price: 409, self: 409, already: 409, asked: 409, full: 409, theirs: 409,
+  many: 409, busy: 409, big: 413, flight: 422, often: 429, oops: 500,
+};
 const HEADERS = {
   'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
   'cross-origin-resource-policy': 'same-origin', 'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
 };
 
-// An answer other than the one that was asked for.
+// An answer other than the one that was asked for. `more` goes along with the reason.
 class No extends Error {
-  constructor(code, { status = STATUS[code], headers } = {}) {
+  constructor(code, { status = STATUS[code], headers, more } = {}) {
     super(code);
-    Object.assign(this, { status, headers });
+    Object.assign(this, { status, headers, more });
   }
 }
 
@@ -65,19 +73,88 @@ const back = (place, worked) => (place === 'popup' ? `/signed-in.html${worked ? 
 // ---- what can be asked for ----
 
 const secret = () => randomBytes(32).toString('base64url');
+const theirId = (v) => (typeof v === 'string' && /^[\w-]{12}$/.test(v) ? v : null);
+
+// ---- friends ----
+
+const OFFLINE = { state: 'offline' };
+// Everybody somebody has to do with. Only friends learn where somebody is.
+const friendsOf = ({ store, social }, id) => {
+  const { friends, incoming, outgoing } = store.friends(id);
+  return { code: store.tag(id), limit: MAX_FRIENDS, friends: friends.map((f) => ({ ...f, status: social?.place(f.id) ?? OFFLINE })), incoming, outgoing };
+};
+// Answers with what came of it and with the lists as they are now.
+function changeFriends(ctx, { player: { id } }, change) {
+  // With the race server next to it, the pages of both sides hear of it at once.
+  const { no, ...done } = change(ctx.social ?? ctx.store, id);
+  if (no) throw new No(no);
+  return { body: { ...done, ...friendsOf(ctx, id) } };
+}
+const towards = (body) => { const other = theirId(isObject(body) ? body.playerId : null); if (!other) throw new No('bad'); return other; };
 
 // Everything needs a player unless it is `open`. `rate` names a limit on top of the usual ones. `page` is for what a browser
 // opens itself, so when it fails the player goes back to the game and does not end up in front of JSON.
 const ROUTES = [
   { path: /^me$/, on: {
-    GET: { open: true, run: ({ store, signIn }, { player }) => ({ body: { signIn, player: player && { ...player, runs: Object.fromEntries(store.runs(player.id)) } } }) },
+    GET: { open: true, run: ({ store, signIn }, { player }) => ({ body: { signIn, player: player && { ...player, purse: store.purse(player.id), runs: Object.fromEntries(store.runs(player.id)) } } }) },
     PUT: { run: ({ store, clean }, { player, body }) => {
       if (!isObject(body)) throw new No('bad');
-      const changes = Object.keys(FACTS).filter((key) => Object.hasOwn(body, key)).map((key) => [key, FACTS[key](body[key], clean)]);
-      if (changes.some(([, value]) => value === undefined)) throw new No('bad');
-      return { body: store.keep(player.id, Object.fromEntries(changes)) };
+      const changes = Object.fromEntries(Object.keys(FACTS).filter((key) => Object.hasOwn(body, key)).map((key) => [key, FACTS[key](body[key], clean)]));
+      if (Object.values(changes).includes(undefined)) throw new No('bad');
+      // What they have not bought stays in the shop, and the answer says what they have on instead.
+      if (changes.look) changes.look = dressed(changes.look, store.owned(player.id), player.look);
+      return { body: store.keep(player.id, changes) };
     } },
-    DELETE: { run: ({ store }, { player }) => { store.erase(player.id); return { status: 204, session: null }; } },
+    DELETE: { run: ({ store, social }, { player }) => { (social ?? store).erase(player.id); return { status: 204, session: null }; } },
+  } },
+  { path: /^shop$/, on: {
+    GET: { run: ({ store }, { player: { id } }) => ({ body: { ...store.purse(id), history: store.ledger(id) } }) },
+  } },
+  { path: /^shop\/buy$/, on: {
+    // The price in the request is the one they were shown. What it costs comes from the list on this side.
+    POST: { rate: 'shop', run: ({ store }, { player: { id }, body }) => {
+      if (!isObject(body) || typeof body.item !== 'string' || body.item.length > 60 || !Number.isInteger(body.price) || body.price < 0) throw new No('bad');
+      const { got, no } = store.buy(id, body.item, body.price);
+      if (no) throw new No(no, { more: store.purse(id) });
+      return { body: { ...store.purse(id), got } };
+    } },
+  } },
+  { path: /^shop\/equip$/, on: {
+    POST: { rate: 'shop', run: ({ store }, { player, body }) => {
+      const [kind, id, rest] = isObject(body) && typeof body.item === 'string' ? body.item.split(':') : [];
+      if (rest !== undefined || !isThing(kind, id)) throw new No('nothing');
+      if (!has(store.owned(player.id), kind, id)) throw new No('locked');
+      if (kind === 'banner') store.wear(player.id, id);
+      const { look } = kind === 'banner' ? player : store.keep(player.id, { look: cleanLook({ ...player.look, [kind]: id }) });
+      return { body: { look, banner: store.purse(player.id).banner } };
+    } },
+  } },
+  { path: /^friends$/, on: { GET: { run: (ctx, { player }) => ({ body: friendsOf(ctx, player.id) }) } } },
+  { path: /^friends\/search$/, on: {
+    GET: { rate: 'search', run: ({ store }, { player: { id }, query }) => {
+      const words = (query.get('q') ?? '').slice(0, 200).normalize('NFKC').trim().slice(0, NAME_LENGTH).toWellFormed();
+      if (words.length < SEARCH.least) throw new No('bad');
+      const circle = store.circle(id);
+      return { body: { pilots: store.find(id, words).map((pilot) => ({ ...pilot, relation: circle.get(pilot.id) ?? null })) } };
+    } },
+  } },
+  { path: /^friends\/request$/, on: {
+    POST: { rate: 'friends', run: (ctx, call) => {
+      const { body } = call, tag = isObject(body) && typeof body.code === 'string' ? cleanTag(body.code.slice(0, 60)) : null;
+      if (tag !== null && !isTag(tag)) throw new No('bad');
+      const other = tag ? ctx.store.whoHas(tag) : towards(body);
+      if (!other) throw new No('nobody');
+      return changeFriends(ctx, call, (circle, id) => ({ ...circle.ask(id, other), who: other }));
+    } },
+  } },
+  { path: /^friends\/accept$/, on: {
+    POST: { rate: 'friends', run: (ctx, call) => { const other = towards(call.body); return changeFriends(ctx, call, (circle, id) => ({ ...circle.accept(id, other), who: other })); } },
+  } },
+  { path: /^friends\/decline$/, on: {
+    POST: { rate: 'friends', run: (ctx, call) => { const other = towards(call.body); return changeFriends(ctx, call, (circle, id) => (circle.decline(id, other) ? { done: 'declined', who: other } : { no: 'nothing' })); } },
+  } },
+  { path: /^friends\/([\w-]{12})$/, on: {
+    DELETE: { rate: 'friends', run: (ctx, call) => changeFriends(ctx, call, (circle, id) => (circle.unfriend(id, call.tail) ? { done: 'removed', who: call.tail } : { no: 'nothing' })) },
   } },
   { path: /^runs$/, on: {
     POST: { rate: 'runs', run: async ({ store, checker, log }, { player, body, still }) => {
@@ -155,9 +232,10 @@ export class Accounts {
 
   constructor({ store, google = null, origin = null, clean = cleanSettings, limits = {}, log = console.log, checker = new Checker() }) {
     const all = { ...LIMITS, ...limits };
-    Object.assign(this, { store, google, clean, limits: all, log, checker });
+    // `social` is where friends hear of each other. The race server brings it, see attach.js.
+    Object.assign(this, { store, google, clean, limits: all, log, checker, social: null });
     this.originOf = typeof origin === 'function' ? origin : () => origin;
-    this.#rates = Object.fromEntries(['calls', 'doors', 'player', 'runs'].map((name) => [name, new Rates(all[name])]));
+    this.#rates = Object.fromEntries(Object.entries(all).filter(([, limit]) => limit.rate).map(([name, limit]) => [name, new Rates(limit)]));
     this.#tend();
     this.#tending = setInterval(() => this.#tend(), HOUR);
     this.#tending.unref();
@@ -192,12 +270,12 @@ export class Accounts {
       this.#pace('calls', addressOf(req));
       if (!rule) throw new No('nothing', route && { status: 405, headers: { allow: Object.keys(route.on).join(', ') } });
       await this.#guard(req, rule, call);
-      answer = await rule.run({ store: this.store, checker: this.checker, google: this.google, signIn: Boolean(this.google && origin), clean: this.clean, log: this.log }, call);
+      answer = await rule.run({ store: this.store, social: this.social, checker: this.checker, google: this.google, signIn: Boolean(this.google && origin), clean: this.clean, log: this.log }, call);
     } catch (error) {
       if (req.destroyed && !req.complete) return;   // they hung up
       const no = error instanceof No ? error : new No('oops');
       if (no !== error) this.#oops(req, error);
-      answer = rule?.page ? { to: back(call.place, false) } : { status: no.status, headers: no.headers, body: { error: no.message } };
+      answer = rule?.page ? { to: back(call.place, false) } : { status: no.status, headers: no.headers, body: { error: no.message, ...no.more } };
     }
     const { status = answer.to ? 302 : 200, headers, body, to, session = call.renewed ? call.token : undefined, flow } = answer;
     const set = [['session', session, SESSION_MS / 1000], ['flow', flow, FLOW]].filter(([, value]) => value !== undefined).map((c) => writeCookie(c, secure));

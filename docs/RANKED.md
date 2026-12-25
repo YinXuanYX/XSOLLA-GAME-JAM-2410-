@@ -8,10 +8,10 @@ Playing never needed an account and still does not. Only Ranked does, because a 
 
 1. **Ranked** on the title screen, or key 2. Without an account a gate says why one is needed and signs them in on the spot.
 2. The lobby: their banner hangs in the middle, with their level, look, rank and rating. **Solo** or **Team 3v3** at the top.
-3. For a team race, a `+` beside their banner copies an invite. Up to three fly together. Everybody presses **Ready**.
+3. For a team race, a `+` beside their banner opens the list of [friends](FRIENDS.md), and one press asks them in. A link or the code brings anybody else. Up to three fly together. Everybody presses **Ready**.
 4. **Find match**. The search widens as it goes, and after 12 s AI racers take the free seats.
 5. **Match found**: both sides and the map, for a few seconds. Then the map loads, 3, 2, 1, go.
-6. One race. The verdict shows the places, the score, and the rating moving. **Queue again**, or back to the lobby.
+6. One race. The verdict shows the places, the score, the rating moving, and the Lumens it has brought. **Queue again**, or back to the lobby.
 
 ## Two modes
 
@@ -74,6 +74,15 @@ A rating is a number, and a rank is a name for a stretch of it. Each division is
 - **The shield.** The first race that ends below your rank does not take it. The next one that costs you points does, so no race can gain points and lose a rank. Getting back over the line restores the shield. The rating itself is never bent, so nobody gains a point by it.
 - Leaving a race goes through the shield.
 
+### Crests
+
+Each tier has a crest of its own, cut like a stone, and it gets grander on the way up: a plate of iron, a bronze shield, a silver one with wings, gold with spurs, a star of teal, an amethyst between blades, the wings of Stratos, and a sun for Sovereign. So the shape alone tells them apart, also where they are as small as a line of type.
+
+- **Divisions** add blades to the wings and light to the facets, and one, two or three crystals at the foot.
+- **Without a rank** there is an empty frame with a shard for each placement race. Those that have been flown are lit.
+- `crest(rank, { placed })` in `src/ui/ranked-art.js` draws one in full, with the glow around the higher tiers. `crestIcon` gives the same as a picture for lists, where a hundred rows would be thousands of shapes. Colours that run have names of their own in each crest, because many of them share a page.
+- After a rise the blades open one by one, the stone is struck and the crystals fall into place. `.rise` in `ranked.css` moves the parts `crest-feather`, `crest-disc`, `crest-pip`, `crest-rays` and `crest-aura`.
+
 ## The rating
 
 ### Solo
@@ -111,7 +120,7 @@ Among people with the same K, what some gain is exactly what the others lose, to
 ### Leaving
 
 - Whose line breaks has a minute to come back, in the same tab or a new one, as long as the race is still on. The others wait for them until the last call is over. The seat belongs to the account.
-- Leaving, or not being there at the end without having finished, is last place, 12 points on top, and no way through the shield. It counts from the moment the match is found, so nobody dodges a map or an opponent.
+- Leaving, or not being there at the end without having finished, is last place, 12 points on top, no Lumens, and no way through the shield. It counts from the moment the match is found, so nobody dodges a map or an opponent.
 - The next search has to wait: one minute, then three, then ten. After six hours without leaving a race it begins anew.
 - In a team, those who were left behind lose only half. Not if they came in the same party, or a friend could take the fall.
 
@@ -126,7 +135,7 @@ Among people with the same K, what some gain is exactly what the others lose, to
 ## Parties
 
 - Everybody in the lobby has a party, at first alone, with a four-letter code and a link.
-- **Open**: whoever has the code walks in. **Closed**: nobody does.
+- **Open**: whoever has the code walks in, and friends see that they can. **Closed**: only friends whom the leader has asked.
 - The one who has been there longest leads: they pick the mode, open and close the door, and can take somebody out.
 - Solo is flown alone, so a party of two or three cannot switch to it.
 - A party stays together through a race. Whoever joins meanwhile waits for the others.
@@ -135,9 +144,11 @@ Among people with the same K, what some gain is exactly what the others lose, to
 
 The number at the top of a banner. Every race flown to the end earns points towards it, whatever it did to the rating: 60, 10 more for each racer behind you, 30 for a win, or 25 when you did not get home. Level 2 takes 200, and each level 50 more than the last.
 
+It also brings Lumens, 20 to 90 by the place, for the [shop](SHOP.md#what-flying-pays).
+
 ## Banners
 
-`src/net/banners.js` lists them and `src/ui/banners.js` draws them. Everybody owns the first one, **First Flight**, and it is not stored that they do, so it holds for every player there ever was. The table `banners` has what somebody got besides, and `players.banner` the one they hang. A shop only has to take payment and call `store.grant(player, banner)`.
+`src/net/banners.js` lists them and `src/ui/banners.js` draws them, with the skies and what flies in them in `src/ui/banner-art.js`. Everybody owns the first one, **First Flight**, and it is not stored that they do, so it holds for every player there ever was. The other eight come from the [shop](SHOP.md). The table `banners` has what somebody got besides, and `players.banner` the one they hang, which they pick in the shop or in the profile. How rare a banner is shows in its frame.
 
 ## On the wire
 
@@ -155,7 +166,8 @@ The server knows who somebody is from the session cookie that comes with the soc
 | `kick` | `id`. The leader's |
 | `ready` | `on`. In the lobby. Once everybody is, the search begins, and it ends when somebody takes it back |
 | `leave` | In a match: leaves it. In a party with others: leaves them |
-| `chat`, `emote`, `profile` | As in a room. Without a match they go to the party |
+| `chat`, `emote`, `profile` | As in a room. Without a match they go to the party. Every line carries the code of the place it was said in, so none gets from a party into a match |
+| `invite`, `befriend` | See [FRIENDS.md](FRIENDS.md#on-the-socket-of-a-race) |
 
 Closing the socket with 1000 leaves everything.
 
@@ -207,11 +219,11 @@ Pure, shared by server and game. Read them, they are short.
 ```js
 store.card(id)          // { id, name, color, look, banner, xp, solo: Rating, team: Rating }, or null when there is no such player any more
 store.flown(id, n = 3)  // the maps of their last ranked races, the newest first
-store.settle(match)     // files a match, all of it or nothing. -> Map of player id -> { before: Rating, after: Rating, xp: { before, after } }
-// match = { mode, map, score: [18, 13] | null, racers: [{ player, name, team, place, time, elo, delta, won, podium, good, left, xp }] }
+store.settle(match)     // files a match, all of it or nothing. -> Map of player id -> { before: Rating, after: Rating, xp: { before, after }, pay }
+// match = { mode, map, score: [18, 13] | null, racers: [{ player, name, team, place, time, elo, delta, won, podium, good, left, xp, coins }] }
 // racers from first to last. player: account id, null for AI. name: kept for AI only. time: seconds or null. elo: before the race.
-// delta, won, podium, good and left go to `advance`, xp is what the race earned. The rating is read again inside the
-// transaction. Somebody whose account is gone by now is left out and does not stop the others.
+// delta, won, podium, good and left go to `advance`, xp and coins are what the race earned. The rating is read again inside
+// the transaction. Somebody whose account is gone by now is left out and does not stop the others.
 store.ladder(mode, id)  // { rows: [{ place, id, name, color, look, banner, xp, elo, rank, games, wins, podiums }], me: { place, elo, rank } | null, of }
                         // the first hundred who are placed, by rating, then by who had it first
 store.flights(id, n = 20) // [{ mode, map, at, score, place, time, team, elo, delta, left, field: [{ place, name, team, ai, mine }] }], the newest first
@@ -253,7 +265,7 @@ account.wear(banner)    // whether the server took it
 | Part | File |
 | --- | --- |
 | Crests, team marks | `ranked-art.js` |
-| Banners | `banners.js` |
+| Banners | `banners.js`, `banner-art.js` |
 | The gate and the lobby | `race/RankedLobby.js` |
 | Match found | `race/Faceoff.js` |
 | The verdict after a race | `race/Verdict.js` |

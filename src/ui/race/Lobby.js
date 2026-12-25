@@ -1,6 +1,7 @@
 import { BOT_LEVELS, EMOTES, PHASES, RANDOM_MAP, SEATS } from '../../net/protocol.js';
 import { calm, onChange } from '../Hud.js';
-import { keycap, slidersIcon } from '../art.js';
+import { crewIcon, keycap, slidersIcon } from '../art.js';
+import { markBond } from '../bond.js';
 import { escapeHtml } from '../format.js';
 import { face } from '../face.js';
 import { chip, colourOf, mapPicture, randomPicture, tick } from './art.js';
@@ -23,7 +24,7 @@ const cardHtml = (id, course, i) => {
 };
 
 const seatHtml = (p) => `<li class="seat" data-id="${Number(p.id)}"><i class="chip helm">${face(p)}</i><span class="seat-name"></span><span class="seat-tag"></span><span class="seat-emote"></span>
-  <span class="seat-points"></span><span class="seat-ready" role="img">${tick()}</span></li>`;
+  <span class="seat-bond"></span><span class="seat-points"></span><span class="seat-ready" role="img">${tick()}</span></li>`;
 const openSeat = '<li class="seat is-free"><i class="chip"></i><span class="seat-name">Open seat</span></li>';
 const TURN_MS = 1500;
 const title = (word) => word[0].toUpperCase() + word.slice(1);
@@ -57,7 +58,8 @@ export class Lobby {
       <div class="scrim lobby-scrim"></div>
       <header class="lobby-head">
         <div><h2></h2><p class="lobby-kind"></p></div>
-        <div class="room-code"><p><small>Lobby code</small><b></b></p><button class="link" data-act="race-invite"><span></span></button></div>
+        <div class="room-code"><p><small>Lobby code</small><b></b></p><button class="link" data-act="race-invite"><span></span></button>
+          <button class="link to-friends" data-act="friends" data-tab="list">${crewIcon()}<span>Invite<i> friends</i></span><i class="badge" hidden></i></button></div>
         <button class="link lobby-settings" data-act="settings" aria-label="Settings">${slidersIcon()}<span>Settings</span></button>
       </header>
       <section class="lobby-who" aria-label="Players">
@@ -100,7 +102,8 @@ export class Lobby {
   // A new visit draws everyone in place. After that every vote and every arrival moves.
   enter() { this.#fresh = true; }
 
-  render(room, { me, courses }) {
+  // bond(id): what whoever sits at a seat is to us, see ../bond.js.
+  render(room, { me, courses, bond }) {
     const host = room.host === me, choices = voteChoices(room.maps), maps = choices.join();
     if (maps !== this.#maps) {
       this.#maps = maps;
@@ -123,7 +126,7 @@ export class Lobby {
     slab.setAttribute('aria-pressed', next.on);
     this.set.cup(`${room.cup.race}/${room.cup.of}`);
     this.set.code(room.code);
-    this.#paintSeats(room, me);
+    this.#paintSeats(room, me, bond);
     this.#paintVotes(room, me);
     for (const { rule, of } of RULES) {
       const row = this.$(`.rule[data-rule="${rule}"]`), now = of(room);
@@ -164,7 +167,7 @@ export class Lobby {
     ].map((f) => (calm.matches ? { opacity: f.opacity, offset: f.offset } : f)), { duration: 2600 });
   }
 
-  #paintSeats(room, me) {
+  #paintSeats(room, me, bond) {
     const list = this.$('.seats'), gone = new Set(this.#seats.keys()), { rows, people, free } = seating(room);
     this.set.count(`${people} of ${SEATS}`);
     this.$free.forEach((node, i) => { node.hidden = i >= free; });
@@ -190,8 +193,9 @@ export class Lobby {
       node.classList.toggle('is-away', !p.online);
       const tag = !p.online ? 'Away' : p.bot ? 'Bot' : p.id !== me ? (p.id === room.host && !room.open ? 'Host' : '') : p.id === room.host && !room.open ? '<i>You, </i>Host' : 'You';
       if (node.dataset.tag !== tag) node.children[2].innerHTML = node.dataset.tag = tag;
-      const points = room.cup.race > 1 ? `${p.points}` : '';
-      if (node.children[4].textContent !== points) node.children[4].textContent = points;
+      markBond(node.querySelector('.seat-bond'), bond?.(p.id) ?? null, p);
+      const points = room.cup.race > 1 ? `${p.points}` : '', $points = node.querySelector('.seat-points');
+      if ($points.textContent !== points) $points.textContent = points;
       node.lastElementChild.setAttribute('aria-label', !waits ? '' : p.ready ? 'Ready' : 'Not ready');
       if (list.children[i] !== node) list.insertBefore(node, list.children[i] ?? null);
     });

@@ -4,6 +4,7 @@ import { PerspectiveCamera, Vector3 } from 'three';
 import { Trails, WIDTH } from '../src/actors/Trails.js';
 import { BESIDE, EYE, FAR, NEAR, Wardrobe, landing } from '../src/game/wardrobe.js';
 import { Run } from '../src/game/run.js';
+import { cleanLook } from '../src/net/looks.js';
 import { COURSES, COURSE_LIST } from '../src/world/courses.js';
 import { Level } from '../src/world/level.js';
 import { readBakes } from '../tools/bakes.mjs';
@@ -61,20 +62,69 @@ test('the picture of 720p is the one from the design', () => {
   assert.ok(Math.abs(camera.position.distanceTo(drawn) - Math.hypot(NEAR, EYE)) < 1e-6);
 });
 
-test('it shows the face, the back for a scarf, and the face again', () => {
+test('it shows the face, the back for as long as it is about scarves, and the face again', () => {
   const { wardrobe, wait, facing, avatar } = open();
   assert.ok(facing() > 0.85);
-  wardrobe.show('scarf');
+  wardrobe.face('scarf');
   wait(1.8);
   assert.ok(facing() < -0.85, `${facing()}`);
+  wardrobe.show('scarf');
+  wait(6);
+  assert.ok(facing() < -0.85, 'one that is put on is still seen');
   assert.equal(avatar.now.burst, 0);
-  wait(3.5);
+  wardrobe.face('crest');
+  wait(1.8);
   assert.ok(facing() > 0.85);
+  assert.equal(avatar.now.burst, 0, 'only looking at crests is no reason to spin');
   wardrobe.turn(200);
   assert.ok((wait(0.02), facing()) < 0.4, 'a drag turns them');
   wardrobe.show('skin');
   wait(0.02);
   assert.ok(facing() > 0.85 && avatar.now.burst > 0.9, 'a new skin turns them back, with a spin');
+});
+
+test('wrist vapours need wind, and only while there is one to see', () => {
+  const { wardrobe, wait, avatar, camera } = open();
+  avatar.look = cleanLook();
+  wait(0.02);
+  assert.equal(avatar.now.wind, null, 'the one that everybody has only shows in flight');
+  wardrobe.face('vapour');
+  wait(0.02);
+  const { wind } = avatar.now, right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+  assert.ok(wind.length() > 3 && wind.clone().normalize().dot(right) > 0.9, 'it blows across the picture');
+  wardrobe.face('skin');
+  wait(0.02);
+  assert.equal(avatar.now.wind, null);
+  avatar.look = cleanLook({ vapour: 'aurora' });
+  wait(0.02);
+  assert.ok(avatar.now.wind, 'one from the shop is always there');
+});
+
+test('a look can be tried on, and whoever leaves has their own on again', () => {
+  const { wardrobe } = open(), worn = [];
+  wardrobe.suit = () => worn.push(wardrobe.trying?.skin ?? 'their own');
+  wardrobe.try(null);
+  assert.deepEqual(worn, [], 'nothing to take off');
+  wardrobe.try(cleanLook({ skin: 'solaris' }));
+  wardrobe.try(null);
+  wardrobe.try(cleanLook({ skin: 'obsidian' }));
+  wardrobe.leave();
+  assert.deepEqual(worn, ['solaris', 'their own', 'obsidian', 'their own']);
+  assert.equal(wardrobe.trying, null);
+});
+
+test('whoever has bought something throws their arms up, and brings them down again', () => {
+  const { wardrobe, wait, avatar } = open();
+  assert.equal(avatar.now.cheer, 0);
+  wardrobe.cheer();
+  wait(0.1);
+  assert.ok(avatar.now.cheer === 1 && avatar.now.burst > 0.5);
+  wait(2);
+  assert.equal(avatar.now.cheer, 0);
+  const calm = open(dawn, undefined, undefined, true);
+  calm.wardrobe.cheer();
+  calm.wait(0.1);
+  assert.equal(calm.avatar.now.cheer, 0, 'not for people who want no motion');
 });
 
 test('without motion there is no spin and no swing', () => {

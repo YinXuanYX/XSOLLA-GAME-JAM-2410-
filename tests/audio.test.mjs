@@ -23,6 +23,7 @@ const CALLS = [
   ['item', 'gale'], ['useItem', 'bolt', 0.4], ['struck', 'bolt'], ['blocked'], ['hit'], ['place', true], ['place', false], ['lastCall'], ['podium', 1], ['podium'],
   ['windup', 0.6], ['windup'], ['swing', 1, true], ['swing', NaN], ['slap'], ['dodge', 0.7], ['dodge'],
   ['pad', 'strings', 2], ['pad'], ['zip', 'left'], ['zip'], ['fling', 'right'], ['fling'],
+  ['paid', 40], ['paid'], ['bought', 3], ['bought'], ['invited'], ['news'],
 ];
 
 const ITEMS = ['gale', 'bolt', 'pulse', 'ward'];
@@ -35,6 +36,7 @@ const EFFECTS = [
   ...[0, 0.5, 1, 7, NaN].map((progress) => ['drawTick', progress]),
   ...[0, 0.5, 1, -3, NaN, undefined].flatMap((near) => [['windup', near], ['swing', near], ['swing', near, true], ['swing', near, false], ['dodge', near]]), ['slap'],
   ...['drum', 'toaster', 'strings', 'jet', undefined].flatMap((kind) => [['pad', kind, 0], ['pad', kind, 4], ['pad', kind, NaN]]), ...['left', 'right', undefined].flatMap((side) => [['zip', side], ['fling', side]]),
+  ...[0, 1, 75, 400, 1e6, -5, NaN, undefined].map((amount) => ['paid', amount]), ...[0, 1, 2, 3, 9, -1, NaN, undefined].map((rank) => ['bought', rank]), ['invited'], ['news'],
   ...[...ITEMS, 'unknown', undefined].flatMap((kind) => [['item', kind], ['struck', kind], ...[0, 0.5, 1, -3, undefined].map((near) => ['useItem', kind, near])]),
 ];
 
@@ -94,6 +96,14 @@ test('effects only use sounds that exist, stay in key, and stay finite and few, 
       if (midi !== undefined) assert.ok(inKey(key, midi) && midi >= 48 && midi <= 108, `${call} ${name} ${midi}`);
     }
   }
+});
+
+test('the rarer something is, the more there is in its fanfare, and more coins ring for more of them', () => {
+  const size = (played) => played.reduce((sum, { gain }) => sum + gain, 0), fanfares = [0, 1, 2, 3].map((rank) => heard('bought', rank));
+  fanfares.slice(1).forEach((played, i) => assert.ok(size(played) > size(fanfares[i]), `${i + 1}`));
+  assert.ok(fanfares[3].some(({ name }) => name === 'boom') && !fanfares[2].some(({ name }) => name === 'boom'));
+  const coins = [10, 40, 80, 175, 9999].map((amount) => heard('paid', amount).length);
+  assert.deepEqual(coins, [3, 4, 5, 7, 7]);
 });
 
 test('the two arena swings converge in time for contact, including a late warning', () => {

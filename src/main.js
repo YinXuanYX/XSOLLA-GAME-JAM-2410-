@@ -32,6 +32,7 @@ import { Ghost, Recorder, Save, medalFor, nextMedal, slotOf } from './game/save.
 import { moveIn } from './game/moved.js';
 import { Profile } from './game/profile.js';
 import { Account } from './game/account.js';
+import { Friends } from './game/friends.js';
 import { Wardrobe } from './game/wardrobe.js';
 import { Avatar } from './actors/Avatar.js';
 import { Trails, strength } from './actors/Trails.js';
@@ -105,11 +106,12 @@ const ui = new UI({
   onPress: (action) => press(action),
   onRace: (action, data) => race.act(action, data),
   onProfile: (action, data) => wardrobe[action](data),
+  onSound: (name, data) => { audio.unlock(); audio[name](data); },
 });
 ui.setInput(handheld ? 'touch' : 'mouse');
-const account = new Account({ save, profile, courses: COURSE_LIST, mouse: () => ui.input === 'mouse' });
-const wardrobe = new Wardrobe({ state, avatar, trail: trails.own, effects, camera, drawn, room: () => ui.profile.box, calm: matchMedia('(prefers-reduced-motion: reduce)') });
-ui.join({ profile, save, account, courses: COURSE_LIST });
+const account = new Account({ save, profile, courses: COURSE_LIST, mouse: () => ui.input === 'mouse' }), friends = new Friends({ account });
+const wardrobe = new Wardrobe({ state, avatar, trail: trails.own, effects, camera, drawn, room: () => ui.box, calm: matchMedia('(prefers-reduced-motion: reduce)'), suit: suitUp });
+ui.join({ profile, save, account, friends, courses: COURSE_LIST });
 // Settings and records change here, in another tab or on another device.
 save.listen((what) => {
   if (what === 'settings') applySettings();
@@ -239,6 +241,18 @@ function load(id) {
   pipeline.tick = 0;
 }
 
+// What compileAsync of Three does, except that a material may be thrown away while this waits. Leaving a match while its map
+// loads does that, and Three then asks for the program the material no longer has, throws, and never comes to an end.
+function built(object, camera, target = null) {
+  let left = [...renderer.compile(object, camera, target)];
+  const ready = (material) => renderer.properties.get(material).currentProgram?.isReady() ?? true;
+  return new Promise((done) => {
+    const look = () => { left = left.filter((material) => !ready(material)); if (left.length) setTimeout(look, 10); else done(); };
+    // Without the extension it cannot be asked, so give the programs a moment.
+    if (renderer.extensions.get('KHR_parallel_shader_compile') === null) setTimeout(look, 10); else look();
+  });
+}
+
 // Programs depend on where they draw, so compile against the game's own target.
 function compile() {
   renderer.setRenderTarget(pipeline.a);
@@ -246,9 +260,9 @@ function compile() {
   // Scenery joins the scene when it comes into view, which is too late to build its shaders.
   const loose = new THREE.Group();
   if (state.view) loose.children.push(...[...state.view.batches.batches.values()].map((b) => b.mesh), ...state.view.batches.grass);
-  return Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(loose, camera, scene), pipeline.fx.parent ? null : renderer.compileAsync(pipeline.fx, camera),
+  return Promise.all([built(scene, camera), built(loose, camera, scene), pipeline.fx.parent ? null : built(pipeline.fx, camera),
     // What a map paints its own textures with, before it can show anything.
-    state.view?.decor?.paint ? renderer.compileAsync(state.view.decor.paint, camera) : null]);
+    state.view?.decor?.paint ? built(state.view.decor.paint, camera) : null]);
 }
 
 // Phones build shaders one after the other and cannot say when one is done, so asking for it stops the page. This waits
@@ -458,7 +472,7 @@ function lockPointer() {
 }
 
 // A crest worn for the first time takes up to 50 ms to build, so a look from another device waits for the next start.
-function suitUp() { for (const each of [avatar, ghostAvatar]) each.wear(profile.look, profile.color); }
+function suitUp() { for (const each of [avatar, ghostAvatar]) each.wear(wardrobe.trying ?? profile.look, profile.color); }
 
 // Puts the current run on its start line with a clean picture.
 function stage() {
@@ -899,7 +913,7 @@ function frame(dt) {
     effects.spray(_v.copy(drawn).setY(drawn.y - 1), WHITE, { count: Math.ceil(step * 240), speed: 7, size: 0.11, life: 0.28, carry: _dir.copy(flight.velocity).multiplyScalar(0.74) });
   }
   if (!wardrobe.open) effects.update(step, { muzzle: (side, out) => avatar.getMuzzle(side, out), hooks: flight.hooks, velocity: state.mode === 'menu' ? _zero : flight.velocity });
-  PLAYER_UNIFORM.value.set([drawn.x, drawn.y - 1, drawn.z]);
+  PLAYER_UNIFORM.value.set([drawn.x, drawn.y - 1, drawn.z, Number(wardrobe.open)]);
   atmosphere.update(dt, state.time, camera, _v.copy(camera.position).addScaledVector(camera.getWorldDirection(_dir).setY(0).normalize(), atmosphere.shadowRadius * 0.62).setY(drawn.y - 8));
   view.guiding = state.mode === 'playing' && !state.overlay && (!race.active || race.flying);
   view.update(step, state.time, run, camera, pipeline);
@@ -1158,7 +1172,7 @@ function bench(id = 1, from = 200, n = 90) {
 }
 
 const race = new RaceMode({
-  profile, account, state, ui, audio, chase, effects, trails, avatar, camera, scene, pipeline, drawn, ready, load, stage, takeOver,
+  profile, account, friends, state, ui, audio, chase, effects, trails, avatar, camera, scene, pipeline, drawn, ready, load, stage, takeOver,
   // `?auto=0.8` lets a bot fly the local racer too. The race tests use it.
   run(run) {
     state.run = run;
@@ -1177,7 +1191,7 @@ const race = new RaceMode({
   compile: settle,
 });
 
-window.game = { race, bench, frame, wardrobe, strike, lightning, state, play, menu, restart, seek, view, chase, pipeline, atmosphere, renderer, scene, camera, audio, ui, save, profile, account, avatar, trails, THREE };
+window.game = { race, bench, frame, wardrobe, strike, lightning, state, play, menu, restart, seek, view, chase, pipeline, atmosphere, renderer, scene, camera, audio, ui, save, profile, account, friends, avatar, trails, THREE };
 
 function measureBoot() {
   const gl = renderer.getContext(), pixel = new Uint8Array(4), times = [];
@@ -1210,6 +1224,7 @@ const remembered = save.settings.autoGPU === gpu ? save.settings.autoPreset : nu
 save.settings.autoPreset = startingPreset(gpu, 15, remembered, handheld);
 applySettings();
 account.start();
+friends.start();
 const startCourse = COURSES[Number(params.get('course'))]?.id ?? 1;
 preload(startCourse, pipeline.quality);
 // Learn the display rate, but never wait on a tab that is in the background.
@@ -1237,7 +1252,8 @@ if (params.has('room')) race.enter(params.get('room'));
 if (params.has('party')) race.rank(params.get('party'));
 if (params.has('open')) {
   // Back from Google in this tab. The account has read `signin` by now, so a reload starts clean.
-  if (params.get('open') === 'ranked') race.rank(); else ui.visit(params.get('open'));
+  const place = params.get('open');
+  if (place === 'ranked') race.rank(); else if (place === 'lobby') race.resume(); else ui.visit(place);
   const url = new URL(location.href);
   for (const key of ['open', 'signin']) url.searchParams.delete(key);
   history.replaceState(null, '', url);
