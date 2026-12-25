@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { Loft, lathe, map, tube } from '../shapes.js';
-import { cut as faceted, mirrored, onFlat, rounded, shifted, stand } from '../kit.js';
+import { cut as faceted, mirrored, onFlat, rounded, stand } from '../kit.js';
 import { CLOTH, PART, SIDE, accent } from '../paint.js';
-import { ELBOW_Y, HIP, KNEE_Y, SHOULDER, WRIST_Y } from '../skeleton.js';
+import { ELBOW_Y, HIP, KNEE_Y, SHOULDER } from '../skeleton.js';
 import { armSkin, bootSkin, launcher, legSkin, scarfWrap, torsoSkin } from './parts.js';
 
 const PI = Math.PI;
 const smooth = THREE.MathUtils.smoothstep;
-const [SX, SY, SZ] = SHOULDER, HX = HIP[0];
+const [SX, , SZ] = SHOULDER, HX = HIP[0];
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // A jet that folds up into armour: painted plates over a dark frame, and a forked wing on each shoulder blade with its
@@ -401,8 +401,8 @@ function head(b) {
   const dome = hull([[1.676, -0.09, 0.09, -0.106, 0.114, 0.036, 0.03], [1.715, -0.092, 0.092, -0.112, 0.122, 0.04, 0.034], [1.766, -0.072, 0.072, -0.084, 0.1, 0.034], [1.798, -0.04, 0.04, -0.046, 0.062, 0.02]]);
   b.add(dome, P.shell, 'head');
   // A crest rail from the brow to the nape.
-  const rail = [[1.7, 0.126], [1.718, 0.132], [1.77, 0.11], [1.808, 0.066], [1.81, -0.046], [1.776, -0.092], [1.74, -0.116]].map(([y, z]) => [y, z]);
-  b.add(solid(rail.map(([y, z], i) => { const [py, pz] = rail[Math.max(0, i - 1)], [qy, qz] = rail[Math.min(rail.length - 1, i + 1)], l = Math.hypot(qy - py, qz - pz), dy = (pz - qz) / l * -0.016, dz = (qy - py) / l * -0.016, w = 0.017; return [[w, 0], [w * 0.7, 1], [-w * 0.7, 1], [-w, 0]].map(([x, t]) => V(x, y + (dy) * (1 - t) * -1, z + dz * (1 - t) * -1)); })), P.trim, 'head');
+  const rail = [[1.7, 0.126], [1.718, 0.132], [1.77, 0.11], [1.808, 0.066], [1.81, -0.046], [1.776, -0.092], [1.74, -0.116]];
+  b.add(solid(rail.map(([y, z], i) => { const [py, pz] = rail[Math.max(0, i - 1)], [qy, qz] = rail[Math.min(rail.length - 1, i + 1)], l = Math.hypot(qy - py, qz - pz), dy = ((pz - qz) / l) * 0.016, dz = ((qy - py) / l) * 0.016, w = 0.017; return [[w, 0], [w * 0.7, 1], [-w * 0.7, 1], [-w, 0]].map(([x, t]) => V(x, y + dy * (1 - t), z + dz * (1 - t))); })), P.trim, 'head');
   b.both(() => clad(b, dome, 'head', [[0, OUT, 0.1, 0.96, 0, 1, P.shell, 0.004, 0.006], [1, OUT, 0.04, 0.96, 0.04, 0.9, P.shell, 0.004, 0.01], [1, 3, 0.04, 0.96, 0.04, 0.96, P.shell, 0.004, 0.008], [1, BACK, 0.02, 0.36, 0.06, 0.96, P.dark, 0.003, 0.003]]));
   // The neck guard.
   const nape = hull([[1.6, -0.05, 0.05, 0.08, 0.124, 0.012], [1.632, -0.068, 0.068, 0.076, 0.134, 0.016], [1.68, -0.074, 0.074, 0.07, 0.122, 0.016]]);
