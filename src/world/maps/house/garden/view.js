@@ -5,6 +5,7 @@ import { onBeat } from '../../../../race/Racer.js';
 import { Joiner, M, TAU, pose } from '../kit.js';
 import { SPANS_GLSL } from '../lite.js';
 import { shared } from '../material.js';
+import { allRound } from '../round.js';
 import { MOST } from '../stuff.js';
 import { cut } from '../parts.js';
 import { DOORS, HIGH, PARLOUR, WINDOWS } from '../plan.js';
@@ -13,10 +14,10 @@ import { Flora, skins } from './flora.js';
 import { Land } from './land.js';
 import { Meadow } from './meadow.js';
 import { Outlook } from './outlook.js';
-import { drawLeaves, drawSkins, readyPaint } from './paint.js';
+import { brushes, drawLeaves, readyPaint, skinsOf, strokes } from './paint.js';
 import { BRIDGE, LAWN, OAK, SPRINKLER, WATER, landAt } from './plan.js';
 import { Rays } from './rays.js';
-import { castYard, lit, yard } from './shade.js';
+import { Shade, lit, yard } from './shade.js';
 import { THINGS } from './things.js';
 import { Wings } from './wings.js';
 
@@ -39,7 +40,7 @@ function outside(k) {
 
 // What hangs in the openings of the ground floor when the parlour behind them is not drawn: glass in the windows, and a dim
 // room with sun on its floor in the door.
-export function front() {
+export const front = () => made('garden front', () => {
   const k = new Joiner(true), z = PARLOUR.min[2] - 6, sheet = (x, y, w, h, tint, gloss, d = 0) => { k.use(gloss ? M.GLOSS : M.PAINT, { tint, gloss }); k.face([x + w / 2, y, z - d], [x - w / 2, y, z - d], [x - w / 2, y + h, z - d], [x + w / 2, y + h, z - d]); };
   for (const { at: [x, y], w, h, x: across, y: up } of WINDOWS.filter((q) => q.room === 'parlour')) {
     sheet(x, y - h / 2, w, h, [0.10, 0.13, 0.17], 1); k.use(M.PAINT, { tint: [0.82, 0.80, 0.74], gloss: 0.5 });
@@ -48,7 +49,7 @@ export function front() {
   const { x, w, h } = DOORS.garden; sheet(x, 0, w, h, [0.11, 0.08, 0.06], 0); sheet(x + 14, 0, w * 0.7, h * 0.13, [0.62, 0.42, 0.25], 0, 1);
   k.use(M.PAINT, { tint: [0.82, 0.80, 0.74], gloss: 0.5 }); for (const s of [-1, 1]) k.box(x + s * (w / 2 + 3), 0, z - 3, 7, h, 5); k.box(x, h, z - 3, w + 13, 7, 5);
   const g = k.geometry(k.charts.map(() => [0, 0]), 64, 64); g.deleteAttribute('aLight'); return g;
-}
+});
 
 // Everything built with the kit, in pieces that lie together. Their corners say what each face is made of.
 const props = () => made('garden props', () => {
@@ -115,10 +116,14 @@ const _p = new THREE.Vector3(), MIRROR = new THREE.Vector3(-1290, WATER + 26, -4
 export const readyYard = (renderer) => readyPaint(renderer);
 
 export class Yard {
-  constructor(level) {
-    this.level = level; this.root = new THREE.Group(); this.fx = new THREE.Group();
-    this.land = new Land(); this.flora = new Flora(); this.meadow = new Meadow(); const built = lit({ ...PROP, uniforms: { tStuff: shared.tStuff }, side: THREE.DoubleSide }); this.props = props().map((g) => { const mesh = new THREE.Mesh(g, built); mesh.matrixAutoUpdate = false; return mesh; });
-    this.flies = fireflies(level); this.jets = jets(); this.front = new THREE.Mesh(front(), built); this.front.matrixAutoUpdate = this.front.visible = false; this.root.add(this.land.root, this.flora.root, this.meadow.root, this.front, ...this.props); this.wings = new Wings(level); this.bells = new Bells(level); this.rays = new Rays(); this.root.add(this.wings.root, this.bells.mesh); this.fx.add(this.land.fx, this.rays.mesh, this.flies, this.jets, this.wings.fx); this.parts = [this.land, this.flora, this.meadow, this.wings, this.bells, this.rays];
+  // A `slow` one is only there once somebody has gone through `raising`. For `scenery` see wings.js.
+  constructor(level, { slow = false, scenery = false } = {}) {
+    this.level = level; this.root = new THREE.Group(); this.fx = new THREE.Group(); this.raising = this.#raise(level, scenery); if (!slow) for (const step of this.raising) void step;
+  }
+
+  *#raise(level, scenery) {
+    this.land = new Land(); yield; this.flora = new Flora(); yield; this.meadow = new Meadow(); yield; const built = lit({ ...PROP, uniforms: { tStuff: shared.tStuff }, side: THREE.DoubleSide }); this.props = props().map((g) => { const mesh = new THREE.Mesh(g, built); mesh.matrixAutoUpdate = false; return mesh; });
+    this.flies = fireflies(level); this.jets = jets(); yield; this.front = new THREE.Mesh(front(), built); this.front.matrixAutoUpdate = this.front.visible = false; this.root.add(this.land.root, this.flora.root, this.meadow.root, this.front, ...this.props); yield; this.wings = new Wings(level, { scenery, slow: true }); yield* this.wings.raising; yield; this.bells = new Bells(level); this.rays = new Rays(); this.root.add(this.wings.root, this.bells.mesh); this.fx.add(this.land.fx, this.rays.mesh, this.flies, this.jets, this.wings.fx); this.parts = [this.land, this.flora, this.meadow, this.wings, this.bells, this.rays];
     // What stands still, and may be hidden by the walls of the house.
     const { land, flora } = this; this.outlook = new Outlook(); this.still = [...land.tiles, land.water, ...flora.wood, ...flora.farWood, ...flora.crowns, flora.curtain, ...flora.far, ...this.props, this.bells.mesh]; for (const m of this.still) m.geometry.boundingSphere ?? m.geometry.computeBoundingSphere();
   }
@@ -130,23 +135,30 @@ export class Yard {
     const { outlook } = this; if (eye) outlook.from(eye); else outlook.open = true;
     for (const m of this.still) { const { center: c, radius } = m.geometry.boundingSphere; m.visible = outlook.sees(c.x, c.y, c.z, radius); }
   }
-  whole() { this.#reveal(null); }
+  whole(eye = null) { this.#reveal(eye); }
+  // Draws what stands still, for a picture that is taken once: no grass, no flowers and nobody who flies.
+  calmly(draw, eye = null) { const { meadow, wings, root } = this, was = root.visible; this.whole(eye); root.visible = true; meadow.root.visible = wings.root.visible = false; draw(); meadow.root.visible = wings.root.visible = true; root.visible = was; }
 
   // Pictures and shadows, once for each quality.
-  draw(renderer) {
+  draw(renderer) { for (const step of this.drawing(renderer)) void step; this.drawn = true; this.seen = false; }
+  // The same for whoever cannot wait. Before new materials are used a step hands them out, so that their shaders can be built.
+  *drawing(renderer, slim = false) {
     const { quality: q, flora } = this; this.dropped(); const side = q.light ? 512 : 1024;
-    this.skin = drawSkins(renderer, side); skins.tSkin.value = this.skin.texture; this.sheet = drawLeaves(renderer, side); skins.tLeaves.value = this.sheet.texture;
-    const scene = new THREE.Scene(), plain = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), made = [plain], add = (mesh, material) => { const m = new THREE.Mesh(mesh.geometry, material); m.frustumCulled = false; m.matrixAutoUpdate = false; scene.add(m); };
+    yield brushes(); this.skin = skinsOf(renderer, side); yield* strokes(renderer, this.skin); skins.tSkin.value = this.skin.texture; yield;
+    this.sheet = drawLeaves(renderer, side); skins.tLeaves.value = this.sheet.texture; yield;
+    const scene = new THREE.Scene(), plain = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), made = this.casters = [plain], add = (mesh, material) => { const m = new THREE.Mesh(mesh.geometry, material); m.frustumCulled = false; m.matrixAutoUpdate = false; scene.add(m); };
     flora.update(null, _p.set(0, -999, 0), true); for (const m of [...flora.wood, ...flora.farWood, ...this.props]) add(m, plain);
     for (const m of [...flora.crowns, flora.curtain, ...flora.far]) { const { uniforms, vertexShader } = m.material, cut = new THREE.ShaderMaterial({ uniforms, vertexShader, side: THREE.DoubleSide }); cut.fragmentShader = `uniform sampler2D tLeaves; ${m === flora.curtain ? 'varying vec4 vU; void main() { if (texture2D(tLeaves, vec2(mix(0.75, 0.875, vU.x), fract(1.0 - vU.y))).a < 0.4) discard; gl_FragColor = vec4(1.0); }' : 'varying vec2 vU; void main() { if (texture2D(tLeaves, vU).a < 0.45) discard; gl_FragColor = vec4(1.0); }'}`; made.push(cut); add(m, cut); }
-    this.shade = castYard(renderer, scene, q.light ? 2048 : 4096); for (const m of made) m.dispose(); this.rays.soften(renderer); this.drawn = true; this.seen = false;
+    const shade = this.shade = new Shade(q.light ? 2048 : 4096, slim); yield [...made, shade.light.material];
+    yield* shade.cast(renderer, scene); shade.wear(); for (const m of made) m.dispose(); yield* this.rays.soften(renderer, shade);
   }
 
   // What the pond mirrors: one picture all round from its middle.
-  mirror(renderer, scene) {
-    this.seen = true; if (this.quality.light) return this.land.mirror(null);
-    const was = renderer.getRenderTarget(), cube = this.round = new THREE.WebGLCubeRenderTarget(384, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), camera = new THREE.CubeCamera(2, 6000, cube), { meadow, wings } = this;
-    this.whole(); meadow.root.visible = wings.root.visible = false; camera.position.copy(MIRROR); camera.updateMatrixWorld(true); camera.update(renderer, scene); meadow.root.visible = wings.root.visible = true; renderer.setRenderTarget(was); this.land.mirror(cube.texture);
+  mirror(renderer, scene) { for (const step of this.mirroring(renderer, scene)) void step; }
+  *mirroring(renderer, scene, within = (draw) => draw()) {
+    this.seen = true; if (this.quality.light) return void this.land.mirror(null);
+    const cube = this.round = new THREE.WebGLCubeRenderTarget(384, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    yield* allRound(renderer, scene, cube, MIRROR, 2, 6000, (draw) => within(() => this.calmly(draw))); this.land.mirror(cube.texture);
   }
 
   update(dt, time, run, camera, pipeline) {
@@ -158,6 +170,6 @@ export class Yard {
     this.flies.visible = camera.position.distanceTo(_p.set(OAK.x, 100, OAK.z)) < 1100;
   }
 
-  dropped() { this.skin?.dispose(); this.sheet?.dispose(); this.shade?.dispose(); this.round?.dispose(); this.round = null; }
+  dropped() { for (const picture of [this.skin, this.sheet, this.shade, this.round, ...(this.casters ?? [])]) picture?.dispose(); this.round = null; }
   dispose() { this.dropped(); for (const p of this.parts) p.dispose(); for (const m of [...this.props, this.front, this.flies, this.jets]) { m.geometry.dispose(); m.material.dispose(); } }
 }

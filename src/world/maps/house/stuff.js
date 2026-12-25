@@ -114,15 +114,23 @@ const aside = new THREE.WebGLRenderTarget(1, 1);
 export function readied(renderer, scene, eye = camera) { const was = renderer.getRenderTarget(); renderer.setRenderTarget(aside); const done = renderer.compileAsync(scene, eye); renderer.setRenderTarget(was); return done; }
 export const readyStuff = (renderer) => readied(renderer, set());
 
-// Draws the stack. `side` is how many texels a picture has along each side.
-export function drawStuff(renderer, side) {
-  const stack = new THREE.WebGLArrayRenderTarget(side, side, LAYERS, { depthBuffer: false }), { texture } = stack, was = renderer.getRenderTarget(), gl = renderer.getContext(), quads = set().children;
-  Object.assign(texture, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: false, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) });
-  size.value = side;
-  for (let i = 0; i < LAYERS; i++) { quads.forEach((quad, k) => { quad.visible = k === i; }); renderer.setRenderTarget(stack, i); renderer.render(stage, camera); }
-  for (const quad of quads) quad.visible = true;
-  renderer.setRenderTarget(was);
-  // Three makes smaller copies of flat pictures only.
-  renderer.state.activeTexture(gl.TEXTURE0); renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, renderer.properties.get(texture).__webglTexture); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); renderer.state.unbindTexture();
+// The stack before anything is drawn on it. `side` is how many texels a picture has along each side.
+export function stackOf(renderer, side) {
+  const stack = new THREE.WebGLArrayRenderTarget(side, side, LAYERS, { depthBuffer: false });
+  Object.assign(stack.texture, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: false, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) });
   return stack;
 }
+export const painters = () => set().children.map((quad) => quad.material);
+
+// Draws it, one picture a step for whoever cannot wait.
+export function* strokes(renderer, stack) {
+  const { texture, width } = stack, gl = renderer.getContext(), quads = set().children;
+  for (let i = 0; i < LAYERS; i++) {
+    const was = renderer.getRenderTarget(); size.value = width;
+    quads.forEach((quad, k) => { quad.visible = k === i; }); renderer.setRenderTarget(stack, i); renderer.render(stage, camera); for (const quad of quads) quad.visible = true;
+    renderer.setRenderTarget(was); yield;
+  }
+  // Three makes smaller copies of flat pictures only.
+  renderer.state.activeTexture(gl.TEXTURE0); renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, renderer.properties.get(texture).__webglTexture); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); renderer.state.unbindTexture();
+}
+export function drawStuff(renderer, side) { const stack = stackOf(renderer, side); for (const step of strokes(renderer, stack)) void step; return stack; }

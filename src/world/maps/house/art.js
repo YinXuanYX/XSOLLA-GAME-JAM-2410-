@@ -28,16 +28,24 @@ const DRAW = {
   note(g) { g.fillStyle = '#f6e27c'; g.fillRect(0, 0, CELL, CELL); g.fillStyle = '#2b3a6b'; g.font = 'italic 34px Georgia, serif'; ['milk', 'bread', 'marbles', 'cheese!!'].forEach((w, i) => { g.fillText(`- ${w}`, 34, 66 + i * 50); }); crayon(g, '#2b3a6b', 4, [[52, 156], [180, 150]]); crayon(g, '#2b3a6b', 4, [[52, 56], [122, 52]]); },
 };
 
-export function artSheet() {
-  const c = document.createElement('canvas'); c.width = c.height = CELL * SIDE;
-  const g = c.getContext('2d'), texture = new THREE.CanvasTexture(c), at = (n) => [(n % SIDE) * CELL, Math.floor(n / SIDE) * CELL];
+// The sheet before anything is on it. `cell` is how many texels a picture has along each side.
+const at = (n) => [(n % SIDE) * CELL, Math.floor(n / SIDE) * CELL];
+export function blankSheet(cell = CELL) {
+  const c = document.createElement('canvas'); c.width = c.height = cell * SIDE;
+  const g = c.getContext('2d'), texture = new THREE.CanvasTexture(c);
   Object.assign(texture, { flipY: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
-  g.fillStyle = '#efe8d6'; g.fillRect(0, 0, c.width, c.height);
-  for (const [name, n] of Object.entries(DRAWINGS)) { g.save(); g.translate(...at(n)); g.beginPath(); g.rect(0, 0, CELL, CELL); g.clip(); DRAW[name](g); g.restore(); }
+  g.scale(cell / CELL, cell / CELL); g.fillStyle = '#efe8d6'; g.fillRect(0, 0, CELL * SIDE, CELL * SIDE);
+  return texture;
+}
+// The crayons, one picture a step.
+export function* crayons(texture) { const g = texture.image.getContext('2d'); for (const [name, n] of Object.entries(DRAWINGS)) { g.save(); g.translate(...at(n)); g.beginPath(); g.rect(0, 0, CELL, CELL); g.clip(); DRAW[name](g); g.restore(); yield; } }
+// The other maps. One that does not come leaves its frame empty.
+export const photos = () => Promise.allSettled(MAPS.map(async (id, n) => { const image = new Image(); image.src = `maps/${id}.webp`; await image.decode(); return { image, n }; })).then((all) => all.flatMap(({ value }) => value ?? []));
+export function* paste(texture, list) { const g = texture.image.getContext('2d'); for (const { image, n } of list) { const w = image.height; g.drawImage(image, (image.width - w) / 2, 0, w, image.height, ...at(n), CELL, CELL); yield; } }
+
+export function artSheet() {
+  const texture = blankSheet(); for (const step of crayons(texture)) void step;
   // All of them at once, so the sheet goes to the graphics card a single time.
-  Promise.allSettled(MAPS.map(async (id, n) => { const image = new Image(); image.src = `maps/${id}.webp`; await image.decode(); return { image, n }; })).then((all) => {
-    for (const { value } of all) if (value) { const { image, n } = value, [x, y] = at(n), w = image.height; g.drawImage(image, (image.width - w) / 2, 0, w, image.height, x, y, CELL, CELL); }
-    texture.needsUpdate = true;
-  });
+  photos().then((list) => { for (const step of paste(texture, list)) void step; texture.needsUpdate = true; });
   return texture;
 }
