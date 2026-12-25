@@ -18,6 +18,7 @@ import { signShapes } from './world/signs.js';
 import { PALETTES, surface, surfaceUniforms } from './render/surfaces.js';
 import { Lightning, waterfall } from './world/scenery.js';
 import { Chase } from './world/chase/Chase.js';
+import { foresee } from './world/chase/Scene.js';
 import book from './world/chase/legs.js';
 import { codeOf, draw, newSeed, seedOf } from './world/chase/plan.js';
 import { createAirship } from './world/setpieces.js';
@@ -206,10 +207,11 @@ function drawChase() {
   return { seed, legs: draw(seed, { ...book, maps: book.maps.filter(here), starts: starts.length ? starts : book.starts }, baked) };
 }
 
-// Resolves once map `id` can be loaded without holding up the page, in the quality it will open with.
-function ready(id) {
+// Resolves once map `id` can be loaded without holding up the page, in the quality it will open with. `covered` resolves
+// when nobody can see the picture any more.
+function ready(id, covered = null) {
   const quality = resolveQuality(save.settings);
-  if (COURSES[id].endless) { nextChase ??= drawChase(); return ahead(nextChase.legs[0].map, quality, true); }
+  if (COURSES[id].endless) { nextChase ??= drawChase(); return foresee(renderer, quality, nextChase.legs[0], covered); }
   preload(id, quality);
   return ahead(id, quality);
 }
@@ -397,7 +399,8 @@ async function play(id) {
   takeOver();
   if (state.level?.course.id !== id) {
     state.veiled = true;
-    await Promise.all([ui.veil(true), ready(id)]);
+    const covered = ui.veil(true);
+    await Promise.all([covered, ready(id, covered)]);
   }
   load(id);
   // The menu's preview flew this map with a plain run.
