@@ -48,13 +48,35 @@
 .soar-ui .tile.is-focus > span { box-shadow: 0 0 0 .14rem rgb(var(--ink) / .8), 0 0 0 .3rem #fff; }
 .soar-ui .tile::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 2.5rem; height: .22rem; margin-left: -1.25rem; background: #fff; transform: skewX(-24deg) scaleX(0); transition: transform .2s var(--out); }
 .soar-ui .tile[aria-checked="true"]::after { transform: skewX(-24deg); }
-.soar-ui :is([data-part="scarf"], [data-part="colour"]) .tile > span { width: 2.5rem; border-radius: 0; transform: skewX(var(--slant)); }
-.soar-ui :is([data-part="scarf"], [data-part="colour"]) .tile[aria-checked="true"] > span { transform: translateY(-.12rem) skewX(var(--slant)) scale(1.12); }
-.soar-ui [data-part="colour"] .tile > span { height: 2.1rem; }
+.soar-ui :is([data-part="skin"], [data-part="scarf"], [data-part="colour"]) .tile > span { width: 2.5rem; border-radius: 0; transform: skewX(var(--slant)); }
+.soar-ui :is([data-part="skin"], [data-part="scarf"], [data-part="colour"]) .tile[aria-checked="true"] > span { transform: translateY(-.12rem) skewX(var(--slant)) scale(1.12); }
+.soar-ui :is([data-part="skin"], [data-part="colour"]) .tile > span { height: 2.1rem; }
 .soar-ui .cloth { display: block; width: 100%; height: 100%; }
 .soar-ui .tile i { display: block; height: 100%; background: var(--c); }
 .soar-ui .tile[data-wear="duo"] i { background: linear-gradient(90deg, var(--red) 50%, var(--blue) 50%); }
 .soar-ui .pick-note { min-height: 1.4em; margin-top: .35rem; font-size: 1.02rem; }
+
+/* The outfits: a picture of each on a slanted card, in two lines of five. */
+.soar-ui .cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .45rem .1rem; margin: .2rem .3rem .55rem; }
+.soar-ui .card { position: relative; display: block; height: 7.3rem; text-align: left; }
+.soar-ui .card i { position: absolute; inset: 0 .3rem; overflow: hidden; transform: skewX(-6deg); background: linear-gradient(#4a4a8c, #23234f); box-shadow: 0 0 0 1px rgb(255 255 255 / .16); transition: box-shadow .15s, transform .2s var(--out); }
+.soar-ui .card i::after { content: ""; position: absolute; inset: 45% 0 0; background: linear-gradient(transparent, rgb(var(--ink) / .92)); }
+.soar-ui .card img { position: absolute; inset: 0 -9%; width: 118%; height: 100%; object-fit: cover; object-position: 50% 30%; transform: skewX(6deg); opacity: .8; transition: opacity .15s, transform .35s var(--out); }
+.soar-ui .card img:not([src]) { visibility: hidden; }
+.soar-ui .card span { position: absolute; left: .55rem; right: 0; bottom: .5rem; font: italic 700 1.24rem/1 var(--face); white-space: nowrap; }
+.soar-ui .card:is(.is-focus, [aria-checked="true"]) img { opacity: 1; transform: skewX(6deg) scale(1.05); }
+.soar-ui .card[aria-checked="true"] i { box-shadow: 0 0 0 .16rem #fff; transform: skewX(-6deg) scale(1.02); }
+.soar-ui .card.is-focus i { box-shadow: 0 0 0 .14rem rgb(var(--ink) / .8), 0 0 0 .3rem #fff; }
+.soar-ui [data-tab="skin"] .pick { border-top: 1px solid rgb(255 255 255 / .16); }
+.soar-ui [data-part="skin"] .tiles { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.soar-ui [data-part="skin"] .tile i { background: linear-gradient(90deg, var(--a) 46%, var(--b) 46% 76%, var(--d) 76%); }
+
+/* Who stands there, in the corner of the room. */
+.soar-ui .who { position: absolute; right: var(--edge-r); bottom: calc(var(--safe-b) + 5.4rem); max-width: 22rem; text-align: right; text-shadow: var(--loose-shadow); pointer-events: none; }
+.soar-ui .who b { display: block; font: italic 700 3.6rem/.95 var(--face); }
+.soar-ui .who small { display: block; margin-top: .25rem; font: italic 700 1.5rem/1 var(--face); color: var(--gold); }
+.soar-ui .who p { margin-top: .55rem; font-size: 1.05rem; text-wrap: balance; }
+.soar-ui .dresser:has(.panel[data-tab="trail"]:not([hidden])) .who { visibility: hidden; }
 
 /* A trail is longer than it is high, so there are five to a line. */
 .soar-ui [data-tab="trail"] .pick { height: auto; padding: .4rem 0; }
@@ -141,6 +163,7 @@
   .soar-ui .dresser > .scrim { display: none; }
   .soar-ui .room { grid-area: 1 / 1; margin-top: var(--safe-t); }
   .soar-ui .room-turn { bottom: 1rem; }
+  .soar-ui .who { bottom: 4.4rem; }
   .soar-ui .profile { grid-area: 2 / 1; padding: 0 max(var(--edge-r), 100vw - var(--edge-l) - 36rem) calc(var(--safe-b) + 1.2rem) var(--edge-l); }
   .soar-ui .profile::before { content: ""; position: absolute; inset: -5rem 0 0; z-index: -1; background: linear-gradient(to top, rgb(var(--ink) / .88), rgb(var(--ink) / .76) 78%, rgb(var(--ink) / .4) 90%, transparent); pointer-events: none; }
   .soar-ui .panel { flex: 0 1 auto; }
@@ -150,7 +173,12 @@
 }
 @media (orientation: portrait) and (max-width: 600px) {
   .soar-ui .menu[data-view="profile"] { --edge-l: 1.2rem; --edge-r: 1.2rem; }
-  .soar-ui .room-turn { display: none; }
+  .soar-ui .room-turn, .soar-ui .who p { display: none; }
+  .soar-ui .who { bottom: 1.6rem; }
+  .soar-ui .who b { font-size: 2.3rem; }
+  .soar-ui .who small { font-size: 1.25rem; }
+  .soar-ui .card { height: 6.6rem; }
+  .soar-ui .card span { left: .5rem; font-size: 1.1rem; }
   .soar-ui .profile header { grid-template-columns: 1fr 15rem; }
   .soar-ui .profile h2 { font-size: 3rem; }
   .soar-ui .profile .name input { height: 3rem; font-size: 2.1rem; }
@@ -177,7 +205,12 @@
   .soar-ui .to-board { top: calc(var(--safe-t) + .8rem); }
   .soar-ui .dresser { grid-template-columns: calc(var(--edge-l) + 5.8rem + 396px) minmax(0, 1fr); }
   .soar-ui .room { margin-bottom: calc(var(--safe-b) + 4rem); }
-  .soar-ui .room-turn { display: none; }
+  .soar-ui .room-turn, .soar-ui .who p { display: none; }
+  .soar-ui .who { bottom: .4rem; }
+  .soar-ui .who b { font-size: 2.2rem; }
+  .soar-ui .who small { font-size: 1.25rem; }
+  .soar-ui .cards { flex: 2 1 0; min-height: 11.6rem; grid-auto-rows: minmax(0, 1fr); max-width: calc(5.8rem + 396px); margin-bottom: .4rem; }
+  .soar-ui .card { height: auto; }
   .soar-ui .profile { padding: calc(var(--safe-t) + .7rem) 0 calc(var(--safe-b) + .3rem) var(--edge-l); }
   .soar-ui .profile header { display: flex; align-items: center; gap: 1.6rem; height: 44px; margin-left: 10.6rem; }
   .soar-ui .profile :is(h2, .field-label) { display: none; }
@@ -214,10 +247,12 @@
   .soar-ui [data-tab="trail"] [data-part="reach"] .tile > span { height: .8rem; }
   .soar-ui [data-tab="trail"] .tile::after { width: 2.4rem; margin-left: -1.2rem; }
 }
-/* Three tabs have to end before the settings begin. */
-@media (orientation: landscape) and (max-height: 500px) and (max-width: 640px) {
-  .soar-ui .profile header { gap: .9rem; }
-  .soar-ui .profile .name { flex-basis: 8rem; }
+/* The tabs have to end before the settings begin, so the logo makes way, and the room is only as wide as the courier. */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 700px) {
+  .soar-ui .menu[data-view="profile"] .logo { visibility: hidden; }
+  .soar-ui .profile header { gap: .9rem; margin-left: 0; }
+  .soar-ui .profile .name { flex-basis: 11rem; }
+  .soar-ui .who { display: none; }
   .soar-ui .tabs { gap: .8rem; }
 }
 @media (orientation: landscape) and (max-height: 345px) {

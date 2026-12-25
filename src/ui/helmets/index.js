@@ -12,7 +12,8 @@ import vanguard from './vanguard.js';
 // banners. A drawing gets `c`, what dyes() in face.js mixed for this look, and `pen`, { fill, tone, both }. It has:
 //   back(c, pen)    what stands behind the scarf, outline included
 //   front(c, pen)   the head itself
-//   crest(c, pen)   the right half of the crest that comes with the outfit, which is mirrored. The same as crest() of its model
+//   crest(c, pen, side)   the right half of the crest that comes with the outfit, which is mirrored. The same as crest() of its
+//                   model. side: `c.left` for this half and `c.right` for the other
 //   fit             an SVG transform that puts the other crests on this head, if they do not sit right by themselves
 // c has the plain colours in `dye`, by part, and strings ready to use: `metal`, `line` for outlines, `shell`, `rim`, `glass`,
 // and for each side `left` and `right` with { light, dark, tip, shade, metal, line }. Light comes from the left. The

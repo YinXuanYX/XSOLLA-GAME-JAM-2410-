@@ -10,7 +10,7 @@ export const tone = (hex, by) => {
   const to = by > 0 ? 255 : 0, k = Math.abs(by);
   return css([16, 8, 0].reduce((all, at) => { const c = (hex >> at) & 255; return all | (Math.round(c + (to - c) * k) << at); }, 0));
 };
-// The visor shines from within, so in flight it is brighter than its paint.
+// What shines from within is brighter in flight than its paint.
 const lit = (hex) => [16, 8, 0].reduce((all, at) => all | (Math.min(255, Math.round(((hex >> at) & 255) * 1.35)) << at), 0);
 const mirror = (art) => `<g transform="matrix(-1 0 0 1 64 0)">${art}</g>`;
 const fill = (color, d) => `<path fill="${color}" d="${d}"/>`;
@@ -36,16 +36,16 @@ export function dyes({ look = null, color = 0 } = {}, over = 0) {
   const shell = { light: tone(dye.shell, 0.12), dark: tone(dye.shell, -0.2) }, metal = tone(dye.metal, 0.1), line = tone(dye.suit, -0.55);
   // On a ground of their own colour the accents need more light and more shade to stand out.
   const side = (hex) => ({ ...shell, metal, line, tip: tone(hex, duo ? 0.1 : over || 0.45), shade: tone(hex, duo ? -0.3 : -0.4) });
-  return { outfit: outfitOf(skin), crest, scarf, dye, own, metal, line, shell, rim: tone(dye.metal, -0.28), glass: lit(dye.visor), left: side(duo ? ACCENT.L : own), right: side(duo ? ACCENT.R : own) };
+  return { outfit: outfitOf(skin), crest, scarf, dye, own, metal, line, shell, rim: tone(dye.metal, -0.28), glass: css(lit(dye.visor)), left: side(duo ? ACCENT.L : own), right: side(duo ? ACCENT.R : own) };
 }
 
 // The head alone, in a box of 64 by 64, with nothing behind it.
 export function helmet(paint) {
-  const { outfit, crest, dye, metal, line, shell, rim, glass, left, right } = paint, art = HELMETS[outfit];
+  const { outfit, crest, dye, metal, line, shell, rim, left, right } = paint, glass = lit(dye.visor), art = HELMETS[outfit];
   const cup = (c) => fill(line, 'M48.5 31H52.5A3 3 0 0 1 55.5 34V41A3 3 0 0 1 52.5 44H48.5z') + fill(metal, 'M49 32.5H51.6A2.4 2.4 0 0 1 54 34.9V40.1A2.4 2.4 0 0 1 51.6 42.5H49z') + fill(c.tip, 'M50.4 35H52.4V40H50.4z');
   const halves = (draw) => draw(left) + mirror(draw(right));
   if (art) {
-    const pen = { fill, tone, both: halves }, own = crest === 'wings' && art.crest, top = own ? halves(() => art.crest(paint, pen)) : halves(CREST[crest]);
+    const pen = { fill, tone, both: halves }, own = crest === 'wings' && art.crest, top = own ? halves((side) => art.crest(paint, pen, side)) : halves(CREST[crest]);
     const on = art.fit && !own ? `<g transform="${art.fit}">${top}</g>` : top;
     // What comes with an outfit stands before its head. The courier's crests grow out from behind it.
     return own ? { back: art.back(paint, pen), front: `${art.front(paint, pen)}<g stroke="${line}" stroke-width="1.6" stroke-linejoin="round">${on}</g>${on}` }

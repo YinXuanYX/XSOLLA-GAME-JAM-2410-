@@ -6,7 +6,7 @@
 //   skin=midnight  crest=horns  scarf=dots  color=0..7  own (their colour, not red and blue)  team=0..7 (dressed for a race)
 //   trail=comet  tint=sunset  reach=long   what they leave behind, best seen in pose=turn from view=wake
 //   over=skin,crest,scarf,team,trail,tint,reach   one tile for each of them   cols=tiles in a row   plain (no names on the tiles)
-//   air=dawn|storm|night|<a map's biome>  the game's own light, sky and picture   quality=ultra|high|medium|low|ultraLow
+//   air=dawn|storm|night|<a map's biome>|room  the game's own light, sky and picture. room is the dressing room   quality=ultra|high|medium|low|ultraLow
 //   settle=frames drawn for each tile, 24 unless given   studio (the lamps of the dressing room)
 //   crowd=metres,metres   seven rivals as a race draws them, that far ahead
 //   fabrics   a ball and a tile of every material in src/actors/fabrics.js, or fabrics=lava,scales   ink=ff8800,ffee99 (the colours of what glows)   twist=0.5
@@ -18,6 +18,7 @@ import { CRESTS, REACHES, SCARVES, SKINS, TINTS, TRAILS, cleanLook } from '../sr
 import { COLORS, packMotion, unpackMotion } from '../src/net/protocol.js';
 import { Rivals } from '../src/race/Rivals.js';
 import { MOODS as AIRS, Atmosphere } from '../src/render/atmosphere.js';
+import { Room, skyOf } from '../src/game/room.js';
 import { setLightMaterial } from '../src/render/light.js';
 import { Pipeline } from '../src/render/pipeline.js';
 import { resolveQuality } from '../src/render/quality.js';
@@ -74,14 +75,17 @@ sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 40 });
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.015;
-const air = params.has('air') && AIRS[params.get('air')], quality = resolveQuality({ quality: params.get('quality') || 'high' });
+const inRoom = params.get('air') === 'room', room = inRoom && new Room();
+const air = params.has('air') && (inRoom ? skyOf(params.get('skin')) : AIRS[params.get('air')]), quality = resolveQuality({ quality: params.get('quality') || 'high' });
 let atmosphere, pipeline;
 if (air) {
   sky.removeFromParent();
   atmosphere = new Atmosphere(scene, renderer);
   pipeline = new Pipeline(renderer, scene, new THREE.PerspectiveCamera());
   if (quality.light) atmosphere.setLight(quality);
-  atmosphere.setShadowQuality(quality.shadow, quality.radius);
+  atmosphere.setShadowQuality(quality.shadow, inRoom ? 3 : quality.radius);
+  if (inRoom) Object.assign(atmosphere.sun.shadow, { normalBias: 0.008 });
+  if (room) atmosphere.envScene.add(room.lamps);
   atmosphere.setMood(air);
   pipeline.setQuality(quality);
   pipeline.setMood(air);
@@ -90,6 +94,7 @@ if (air) {
 const floor = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 0.5, 64), new THREE.MeshStandardMaterial({ color: 0xe6dfd2, roughness: 0.8 }));
 floor.receiveShadow = true;
 scene.add(floor);
+if (room) { floor.removeFromParent(); scene.add(room.root); room.setQuality(quality); }
 
 const trails = new Trails(), avatar = new Avatar({ ghost: params.has('ghost'), trail: params.has('ghost') ? null : trails.own });
 trails.setQuality(quality);
@@ -186,6 +191,8 @@ const VIEWS = {
   hand: { offset: [-0.9, 0.2, -0.5], fov: 40, look: [-0.2, 0, 0] },
   chest: { offset: [-0.45, 0.45, -1.25], fov: 40, look: [0, 0.3, 0] },
   near: { offset: [0.3, 1.15, 3.6], fov: 50 },
+  card: { offset: [-0.78, 0.76, -1.76], fov: 22.5, look: [0.005, 0.635, 0] },   // the pictures in the wardrobe, see tools/portraits.mjs
+  stage: { offset: [-2.0, 0.55, -4.14], fov: 34, look: [0, -0.04, 0] },   // about what the dressing room shows
 };
 
 const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 900);
@@ -216,6 +223,7 @@ function step(dt) {
   sun.target.position.copy(state.position);
   sky.position.copy(state.position);
   floor.visible = state.grounded;
+  if (room) { room.root.visible = state.grounded; room.place(state.position); room.glow(avatar.bodyMaterial.userData.uniforms.uFx.value[0], 3); }
   floor.position.copy(state.position).y -= 1.25;
   ropes.forEach((rope, i) => {
     const side = i ? 'right' : 'left';
@@ -253,7 +261,7 @@ const _at = new THREE.Vector3(), _ahead = new THREE.Vector3();
 function render() {
   trails.update();
   if (!pipeline) return renderer.render(scene, camera);
-  atmosphere.update(0, 0, camera, _at.copy(camera.position).addScaledVector(camera.getWorldDirection(_ahead).setY(0).normalize(), atmosphere.shadowRadius * 0.62).setY(state.position.y - 8));
+  atmosphere.update(0, 0, camera, room ? state.position : _at.copy(camera.position).addScaledVector(camera.getWorldDirection(_ahead).setY(0).normalize(), atmosphere.shadowRadius * 0.62).setY(state.position.y - 8));
   pipeline.tick = 0;
   pipeline.render(0);
 }

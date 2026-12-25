@@ -118,7 +118,7 @@ export const FABRIC_GLSL = /* glsl */ `
       h += stitch * 0.0016 - near(abs(x - 0.15), 0.06, 0.04) * 0.0009;`)}
     ${when('metal lacquer', `
       mark.x = t.r;
-      h = t.r * (kind == ${FABS.metal.id} ? 0.0012 + 0.022 * twist : 0.0012);`)}
+      h = t.r * (kind == ${FABS.metal.id} ? 0.0005 + 0.022 * twist : 0.0012);`)}
     ${when('cord', `
       float round = bulge(c.x), braid = abs(fract(q.y + abs(c.x - 0.5) * 1.1) - 0.5) * 2.0;
       mark = vec4(braid, round, dice(vec2(id.x, 3.0)), 0.0);

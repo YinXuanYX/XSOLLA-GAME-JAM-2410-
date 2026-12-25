@@ -12,6 +12,8 @@ const SHEETS = {
   head: ['sheet=idle&views=face,nape&cols=2&air=dawn&quality=ultra&studio=1&settle=12', 1600, 900],
   detail: ['sheet=idle&views=chest,pack,hand,feet&cols=4&air=dawn&quality=ultra&studio=1&settle=12', 2000, 700],
   flight: ['sheet=dive,left,turn,fall,release,burst&views=near&cols=3&air=dawn&quality=high&settle=12', 1800, 1000],
+  stage: ['sheet=idle&views=stage&cols=1&air=room&quality=ultra&studio=1&settle=30', 1600, 900],
+  card: ['sheet=idle&views=card&cols=1&air=room&quality=ultra&studio=1&settle=24&plain', 480, 540],
   dark: ['sheet=dive,left,fall&views=near&cols=3&air=night&quality=high&settle=12', 1800, 600],
   low: ['sheet=idle&views=frontq,three&cols=2&air=dawn&quality=low', 1200, 800],
   fabrics: ['fabrics&air=dawn&quality=ultra&studio=1', 2000, 1200],
@@ -45,7 +47,7 @@ async function work() {
     page.on('pageerror', (e) => console.log(`[${skin} ${sheet}]`, e.stack ?? e.message));
     await page.setViewport({ width, height });
     try {
-      await page.goto(`http://127.0.0.1:${opt('port', 3177)}/dev/avatar.html?dpr=1&skin=${skin}&${query}&${opt('more', '')}`, { waitUntil: 'load' });
+      await page.goto(`http://127.0.0.1:${opt('port', 3177)}/dev/avatar.html?dpr=1&skin=${skin}&${opt('more', '')}&${query}`, { waitUntil: 'load' });
       await page.waitForFunction(() => window.__ready, { timeout: 60000 });
       await page.screenshot({ path: file });
       console.log(file);

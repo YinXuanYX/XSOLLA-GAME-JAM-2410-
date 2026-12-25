@@ -32,6 +32,7 @@ import { Ghost, Recorder, Save, medalFor, nextMedal, slotOf } from './game/save.
 import { moveIn } from './game/moved.js';
 import { Profile } from './game/profile.js';
 import { Account } from './game/account.js';
+import { Room } from './game/room.js';
 import { Wardrobe } from './game/wardrobe.js';
 import { Avatar } from './actors/Avatar.js';
 import { NOBODY, bodyOf } from './actors/bodies.js';
@@ -116,7 +117,17 @@ const ui = new UI({
 });
 ui.setInput(handheld ? 'touch' : 'mouse');
 const account = new Account({ save, profile, courses: COURSE_LIST, mouse: () => ui.input === 'mouse' });
-const wardrobe = new Wardrobe({ state, avatar, trail: trails.own, effects, camera, drawn, room: () => ui.profile.box, calm: matchMedia('(prefers-reduced-motion: reduce)') });
+const stand = new Room();
+scene.add(stand.root);
+const wardrobe = new Wardrobe({
+  state, avatar, trail: trails.own, effects, camera, drawn, atmosphere, pipeline, stage: stand, box: () => ui.profile.box, calm: matchMedia('(prefers-reduced-motion: reduce)'),
+  outside() {
+    const { shadow, radius } = pipeline.quality;
+    atmosphere.setShadowQuality(shadow, radius);
+    pipeline.setCourse(state.level.track);
+    setBiome(state.biome);
+  },
+});
 ui.join({ profile, save, account, courses: COURSE_LIST });
 // Settings and records change here, in another tab or on another device.
 save.listen((what) => {
@@ -162,6 +173,7 @@ function applySettings() {
     ghostAvatar.setQuality(q);
     audio.setBudget(q.light ? (q.flat ? 2 : 1) : 0);
     for (const node of [avatar.body, avatar.scarf.mesh, effects.root]) node.traverse((mesh) => setLightMaterial(mesh, q));
+    stand.setQuality(q);
     state.view?.setQuality(q);
     pipeline.setQuality(q);
     atmosphere.setShadowQuality(q.shadow, q.radius);
@@ -869,8 +881,21 @@ function lookAlong(dt) {
 const avatarState = { position: drawn, velocity: null, yaw: 0, pitch: 0, hooks: null, grounded: false, flow: 0, burst: 0 };
 const ghostState = { position: ghostP, velocity: ghostV, yaw: 0, pitch: 0, hooks: { left: { active: false, anchor: new THREE.Vector3() }, right: { active: false, anchor: new THREE.Vector3() } }, grounded: false, flow: 0, burst: 0 };
 
+// There is nothing of the map in the dressing room, so it stands still meanwhile.
+function dressingRoom(dt) {
+  wardrobe.update(dt);
+  atmosphere.update(dt, state.time, camera, drawn);
+  trails.update();
+  race.idle();
+  pipeline.rush = pipeline.breach = 0;
+  pipeline.vignette = 0.5;
+  pipeline.render(state.time);
+  audio.update(dt, { state: 'menu', speed: 12, flow: 0, altitude: drawn.y - SEA_Y });
+}
+
 function frame(dt) {
   state.time += dt;
+  if (wardrobe.open) return dressingRoom(dt);
   if (state.mode === 'playing' && ui.input === 'touch' && !state.pilot && state.run.state !== 'dead' && !state.overlay) {
     chaseEye();
     assist(chase, state.run, input.eye, dt, race.assist(save.settings.touchAssist), calm);
@@ -878,11 +903,10 @@ function frame(dt) {
   if (state.mode === 'playing' && !state.pilot && !state.overlay) lookAlong(dt);
   const flown = race.before(dt);
   if (state.mode !== 'paused') {
-    if (wardrobe.open) wardrobe.update(dt);
-    else if (flown && !(state.level.endless && state.mode === 'playing' && state.view.decor.hold(state.run))) simulate(dt);
+    if (flown && !(state.level.endless && state.mode === 'playing' && state.view.decor.hold(state.run))) simulate(dt);
     for (const e of state.run.drain()) react(e);
   }
-  const { level, view } = state, run = wardrobe.run ?? state.run;
+  const { level, view, run } = state;
   const live = state.mode === 'playing' || state.mode === 'finishing' || state.mode === 'results';
   const step = state.mode === 'paused' ? 0 : dt * state.slow;
   const { flight } = run;
@@ -892,7 +916,7 @@ function frame(dt) {
   chase.up = level.upAt(run.s);
 
   if (state.mode === 'menu') {
-    if (!wardrobe.open) director.update(dt, drawn, flight.velocity, level, run.s, state.time);
+    director.update(dt, drawn, flight.velocity, level, run.s, state.time);
     if (run.state === 'finished' && (state.menuDone -= dt) < 0) attract();
   } else if (state.mode !== 'paused') {
     if (state.pilot) {
@@ -910,8 +934,8 @@ function frame(dt) {
   state.burst = Math.max(0, state.burst - step * 1.8);
   Object.assign(avatarState, { velocity: flight.velocity, yaw: chase.yaw, pitch: chase.pitch, hooks: flight.hooks, grounded: flight.grounded, flow: run.flow, burst: state.burst, over: state.mode === 'menu' ? Number(flight.up < 0) : chase.tipped });
   if (state.mode === 'menu') { avatarState.yaw = state.pilot.yaw; avatarState.pitch = state.pilot.pitch; }
-  if (step > 0 && avatar.object3D.visible && !wardrobe.open && !(race.active && state.mode === 'results')) avatar.update(step, avatarState);
-  if (!wardrobe.open) leaveTrail(step);
+  if (step > 0 && avatar.object3D.visible && !(race.active && state.mode === 'results')) avatar.update(step, avatarState);
+  leaveTrail(step);
   race.camera(dt);
   if (state.ghost && live) {
     const on = state.ghost.sample(run.time, ghostP, ghostV) && ghostP.distanceTo(drawn) > 5;
@@ -921,7 +945,7 @@ function frame(dt) {
   if (run.rapid > 0 && step > 0) {
     effects.spray(_v.copy(drawn).setY(drawn.y - 1), WHITE, { count: Math.ceil(step * 240), speed: 7, size: 0.11, life: 0.28, carry: _dir.copy(flight.velocity).multiplyScalar(0.74) });
   }
-  if (!wardrobe.open) effects.update(step, { muzzle: (side, out) => avatar.getMuzzle(side, out), hooks: flight.hooks, velocity: state.mode === 'menu' ? _zero : flight.velocity });
+  effects.update(step, { muzzle: (side, out) => avatar.getMuzzle(side, out), hooks: flight.hooks, velocity: state.mode === 'menu' ? _zero : flight.velocity });
   PLAYER_UNIFORM.value.set([drawn.x, drawn.y - 1, drawn.z]);
   atmosphere.update(dt, state.time, camera, _v.copy(camera.position).addScaledVector(camera.getWorldDirection(_dir).setY(0).normalize(), atmosphere.shadowRadius * 0.62).setY(drawn.y - 8));
   view.guiding = state.mode === 'playing' && !state.overlay && (!race.active || race.flying);

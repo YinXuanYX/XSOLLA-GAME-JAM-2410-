@@ -1,9 +1,9 @@
 import { MathUtils, Vector3 } from 'three';
 import { clamp, damp } from '../core/noise.js';
-import { FLIGHT } from '../core/constants.js';
-import { Run } from './run.js';
+import { blendMood } from '../render/atmosphere.js';
+import { skyOf } from './room.js';
 
-const LANDING = 2;                    // seconds a run without input gets to come to rest
+export const HOME = new Vector3(0, 0, 0);
 export const BESIDE = 0.45;           // the camera stands this far to the side of what it looks at
 export const NEAR = 4.6, FAR = 6.2;   // metres to the courier, and to one who gets little of the picture
 export const EYE = 0.55;
@@ -11,57 +11,69 @@ const TALL = 1.9;                     // metres of courier, from the soles to th
 const LENS = Math.tan(MathUtils.degToRad(19));
 const LINGER = 2.6;                   // seconds at the back before the camera comes round again
 const TURN = 0.011;                   // radians for each pixel dragged
-// Flying on the spot: metres above the platform, the speed that the pose is of, and the one of the air, slow enough to see a trail in it.
+const DUSK = 0.9;                     // seconds from the sky of one outfit to that of the next
+const NOWHERE = { outline: () => [HOME.toArray()] };   // a course that keeps the clouds away from here
+const SHADE = { radius: 3, normalBias: 0.008 };   // shadows fine enough for the edge of a plate
+// Flying on the spot: metres above the stage, the speed that the pose is of, and the one of the air, slow enough to see a trail in it.
 const HOVER = 0.9, POSE = 56, WIND = 13;
 const CALM = new Vector3(), UP = new Vector3(0, 1, 0), _right = new Vector3(), _aim = new Vector3(), _at = new Vector3(), _go = new Vector3(), _boots = new Vector3(), _side = new Vector3();
 
-// Where the courier comes to rest on the start platform of a level.
-export function landing(level) {
-  const run = new Run(level), still = { yaw: level.spawnYaw, moveX: 0, moveZ: 0, left: false, right: false, eye: new Vector3(), aim: new Vector3(0, 0, -1) };
-  for (let t = 0; t < LANDING; t += FLIGHT.STEP) run.step(FLIGHT.STEP, still);
-  return run;
-}
-
-// The dressing room of the Profile screen: the start platform of the map behind the menu, with the courier facing the
-// camera. While it is open the flight waits where it was, so leaving goes on with it.
+// The dressing room of the Profile screen: the courier on a stage in the sky, facing the camera, see room.js. While it is
+// open the map behind the menu is out of sight and its flight waits where it was, so leaving goes on with it.
 export class Wardrobe {
   open = false;
-  run = null;   // what the scenery follows meanwhile
-  #level = null;
   #turned = 0;
   #burst = 0;
   #linger = 0;
   #swing = { at: 0, speed: 0 };
   #flying = false;
-  #lift = 0;                // 0 on the platform, 1 in the air
+  #lift = 0;                // 0 on the stage, 1 in the air
   #weave = 0;
   #travel = new Vector3();  // how far the courier would have come
+  #sky = { from: null, to: null, now: null, at: 1 };
 
-  // trail: what this courier leaves behind. room: the box of the free part of the screen, where the courier stands. calm: a media query for people who want no motion.
-  constructor({ state, avatar, trail, effects, camera, drawn, room, calm }) {
-    Object.assign(this, { state, avatar, trail, effects, camera, drawn, room, calm });
+  // trail: what this courier leaves behind. stage: a Room. box: the free part of the screen, where the courier stands.
+  // calm: a media query for people who want no motion. outside: puts back the air, the clouds and the shadows of the map.
+  constructor({ state, avatar, trail, effects, camera, drawn, stage, atmosphere, pipeline, box, calm, outside }) {
+    Object.assign(this, { state, avatar, trail, effects, camera, drawn, stage, atmosphere, pipeline, box, calm, outside });
   }
 
   enter() {
+    const { avatar, atmosphere, pipeline } = this;
     this.open = true;
-    this.#level = null;
     this.#turned = this.#burst = this.#linger = this.#swing.at = this.#swing.speed = this.#lift = this.#weave = 0;
     this.#travel.set(0, 0, 0);
+    this.#sky.now = null;
     this.trail.cut();
-    this.avatar.closeUp(true);
-    this.#hide(true);
+    avatar.closeUp(true);
+    this.#lamps(1);
+    this.shade = atmosphere.sun.shadow.normalBias;
+    atmosphere.sun.shadow.normalBias = SHADE.normalBias;
+    pipeline.setCourse(NOWHERE);
+    this.stage.root.visible = true;
+    atmosphere.envScene.add(this.stage.lamps);
+    this.stage.place(HOME);
+    this.drawn.copy(HOME);
+    avatar.reset(HOME, 0);
+    avatar.setVisible(true);
+    for (let i = 0; i < 20; i++) this.#dress(1 / 30);
   }
 
   leave() {
     if (!this.open) return;
     this.open = false;
-    this.run = null;
     this.trail.cut();
     this.trail.origin.set(0, 0, 0);
     this.avatar.closeUp(false);
+    this.#lamps(0);
+    this.stage.root.visible = false;
+    this.stage.lamps.removeFromParent();
+    this.atmosphere.sun.shadow.normalBias = this.shade;
     this.#hide(false);
-    const { avatar, state: { run, pilot } } = this, { flight } = run, { velocity } = flight;
+    this.outside();
+    const { avatar, drawn, state: { run, pilot } } = this, { flight } = run, { velocity } = flight;
     const now = { position: flight.position, velocity, yaw: pilot?.yaw ?? 0, hooks: flight.hooks, grounded: flight.grounded, flow: run.flow };
+    drawn.copy(flight.position);
     avatar.reset(flight.position, Math.atan2(-velocity.x, -velocity.z));
     avatar.setVisible(run.state !== 'dead');
     // Back in the pose of a flight, with the scarf in the wind.
@@ -84,9 +96,9 @@ export class Wardrobe {
   }
 
   update(dt) {
-    // A map picked just before may have come up behind the menu since.
-    if (this.#level !== this.state.level) this.#arrive();
-    this.run.clock += dt;
+    // A map picked just before may still come up meanwhile and bring its own air, and so does another preset.
+    this.#hide(true);
+    this.#air(dt);
     this.#burst = Math.max(0, this.#burst - dt * 1.8);
     this.#linger = Math.max(0, this.#linger - dt);
     const goal = this.#linger ? Math.PI : 0, swing = this.#swing, up = Number(this.#flying);
@@ -100,18 +112,23 @@ export class Wardrobe {
     this.#frame();
   }
 
-  #arrive() {
-    const { avatar, state: { level } } = this;
-    this.#level = level;
-    this.run = landing(level);
-    this.drawn.copy(this.run.flight.position);
-    avatar.reset(this.drawn, level.spawnYaw);
-    avatar.setVisible(true);
-    for (let i = 0; i < 20; i++) this.#dress(1 / 30);
+  // The sky goes with the outfit. What polished things mirror is only worked out again once it stands still.
+  #air(dt) {
+    const { atmosphere, pipeline, avatar: { look, bodyMaterial } } = this, sky = this.#sky, to = skyOf(look.skin), other = to !== sky.to;
+    if (atmosphere.shadowRadius !== SHADE.radius) atmosphere.setShadowQuality(pipeline.quality.shadow, SHADE.radius);
+    if (!sky.now || (other && this.calm.matches)) Object.assign(sky, { from: to, to, at: 1, now: null });
+    else if (other) Object.assign(sky, { from: sky.now, to, at: 0 });
+    if (sky.now !== to || atmosphere.mood !== sky.now) {
+      sky.at = Math.min(1, sky.at + dt / DUSK);
+      sky.now = sky.at < 1 ? blendMood(sky.from, to, MathUtils.smoothstep(sky.at, 0, 1)) : to;
+      atmosphere.setMood(sky.now, { environment: sky.now === to });
+      pipeline.setMood(sky.now);
+    }
+    this.stage.glow(bodyMaterial.userData.uniforms.uFx.value[0], 2.2 + 3 * this.#burst);
   }
 
   #dress(dt) {
-    const { avatar, trail, drawn } = this, yaw = this.#level.spawnYaw + this.#turned, lift = this.#lift, burst = this.#burst;
+    const { avatar, trail, drawn } = this, yaw = this.#turned, lift = this.#lift, burst = this.#burst;
     if (!lift) {
       avatar.update(dt, { position: drawn, velocity: CALM, yaw, grounded: true, burst });
       return trail.feed(dt, null);
@@ -130,9 +147,9 @@ export class Wardrobe {
 
   // Puts the courier in the middle of the room, as big as it allows, by looking past them. In the air they give way to their trail.
   #frame() {
-    const { camera, drawn } = this, box = this.room(), wide = innerWidth, high = innerHeight, lift = this.#lift;
-    const share = clamp(Math.min(box.height * 0.9, box.width * 2.1) / high, 0.12, 0.6) * (1 - 0.3 * lift), half = TALL / share / 2;
-    const far = clamp(half / LENS, NEAR, FAR), at = this.#level.spawnYaw + BESIDE + 0.2 * lift + this.#swing.at;
+    const { camera, drawn } = this, box = this.box(), wide = innerWidth, high = innerHeight, lift = this.#lift;
+    const share = clamp(Math.min(box.height * 0.9, box.width * 2.1) / high, 0.12, 0.62) * (1 - 0.3 * lift), half = TALL / share / 2;
+    const far = clamp(half / LENS, NEAR, FAR), at = BESIDE + 0.2 * lift + this.#swing.at;
     camera.position.set(drawn.x - Math.sin(at) * far, drawn.y + EYE, drawn.z - Math.cos(at) * far);
     _right.set(-Math.cos(at), 0, Math.sin(at));
     _aim.copy(drawn).addScaledVector(UP, HOVER * lift)
@@ -144,6 +161,11 @@ export class Wardrobe {
     camera.updateProjectionMatrix();
   }
 
-  // Ropes and sparks of the flight that waits.
-  #hide(on) { this.effects.root.visible = this.effects.fx.visible = !on; }
+  #lamps(power) { this.avatar.bodyMaterial.userData.uniforms.uStudio.value = power; }
+
+  // The map, and the ropes and sparks of the flight that waits.
+  #hide(on) {
+    const { effects, state: { view } } = this;
+    for (const each of [effects, view]) if (each) each.root.visible = each.fx.visible = !on;
+  }
 }
