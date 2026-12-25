@@ -7,9 +7,10 @@ const results = await flyAll({ runs: 6 });
 
 for (const { id, summary } of results) {
   if (id === 4) {
-    test('Stormchase rewards skill with distance', () => {
-      assert.ok(summary.beginner.distance > 1500, `beginner reached ${summary.beginner.distance} m`);
-      assert.ok(summary.good.distance > summary.beginner.distance * 1.5);
+    // They are only watched for seven minutes. Whoever flies well is still ahead of the storm by then.
+    test('Stormchase goes on for whoever flies well', () => {
+      assert.ok(summary.beginner.distance > 2500, `beginner reached ${summary.beginner.distance} m`);
+      assert.ok(summary.good.distance > 32000, `good ones reached ${summary.good.distance} m`);
     });
     continue;
   }
