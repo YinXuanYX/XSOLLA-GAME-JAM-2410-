@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import race from './server/vite.js';
+import { courseCards } from './tools/cards.mjs';
 
 // Build the module worker in the same Rollup graph as the page. Both then import
 // the same hashed files for Three, the course data and the scenery builders.
@@ -21,7 +22,7 @@ function mapWorker() {
 
 export default defineConfig({
   base: './',
-  plugins: [race(), mapWorker()],
+  plugins: [race(), mapWorker(), courseCards()],
   server: {
     port: 3000,
     open: false,

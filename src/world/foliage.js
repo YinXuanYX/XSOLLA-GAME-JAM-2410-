@@ -142,18 +142,21 @@ function leafMaterial(needle) {
   return m;
 }
 
+// The plants of every map, as shapes.
+export const plants = () => made('plants', () => ({
+  tuft: tuftGeometry(), simpleTuft: tuftGeometry(true),
+  trees: { round: [1, 2, 3].map((seed) => tree({ seed, height: 9 + seed * 1.6 })), pine: [4, 5].map((seed) => tree({ seed, height: 12 + seed, style: 'pine' })) },
+  small: { round: tree({ seed: 2, height: 12, simple: true }), pine: tree({ seed: 4, height: 16, style: 'pine', simple: true }) },
+  rock: boulder({ seed: 5, size: 1 }),
+}));
+
 let kit = null;
 function shared() {
   if (kit) return kit;
   const leaf = leafMaterial(false), needle = leafMaterial(true);
   const depth = (mat) => new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: mat.map, alphaTest: 0.42, side: THREE.DoubleSide });
   kit = {
-    ...made('plants', () => ({
-      tuft: tuftGeometry(), simpleTuft: tuftGeometry(true),
-      trees: { round: [1, 2, 3].map((seed) => tree({ seed, height: 9 + seed * 1.6 })), pine: [4, 5].map((seed) => tree({ seed, height: 12 + seed, style: 'pine' })) },
-      small: { round: tree({ seed: 2, height: 12, simple: true }), pine: tree({ seed: 4, height: 16, style: 'pine', simple: true }) },
-      rock: boulder({ seed: 5, size: 1 }),
-    })),
+    ...plants(),
     grass: grassMaterial(), leaf, needle, leafDepth: depth(leaf), needleDepth: depth(needle),
     // three's stock shadow material flips programs between plain and instanced meshes on every draw.
     solidDepth: new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }),

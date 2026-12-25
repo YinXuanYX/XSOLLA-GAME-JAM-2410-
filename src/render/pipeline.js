@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Pass, target } from './pass.js';
+import { Pass, rack, target } from './pass.js';
 import { createSea } from './light.js';
 import { CloudSea } from './clouds.js';
 import { renderSize, resolveQuality } from './quality.js';
@@ -373,6 +373,17 @@ export class Pipeline {
     this.aoBlur.uniforms.uTexel.value.set(1 / aw, 1 / ah);
     this.merge.uniforms.uLow.value.set(cw, ch);
     this.final.uniforms.uAspect.value = this.shafts.uniforms.uAspect.value = w / h;
+  }
+
+  // Builds what the picture goes through after the world is drawn. The last pass draws on the screen itself, and a program
+  // depends on that too.
+  compile() {
+    const { renderer, camera, clouds, light } = this;
+    const make = (to, passes) => { renderer.setRenderTarget(to); return renderer.compileAsync(rack(passes), camera); };
+    return Promise.all([
+      make(this.a, light ? [] : [this.depthPass, this.aoPass, this.aoBlur, this.merge, this.prefilter, this.down, this.up, this.shafts, this.final, clouds.march, clouds.resolve]),
+      make(null, [light ? this.finish : this.smooth]),
+    ]);
   }
 
   render(time) {

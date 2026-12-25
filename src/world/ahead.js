@@ -2,25 +2,44 @@ import { names, packed, receive } from '../core/made.js';
 import maker from 'virtual:map-worker';
 import baked from './bakes.js';
 
-// What every map is painted with. The page has it from the start, so the worker need not work it out again.
-const SHARED = ['detail', 'slopes', 'clouds', 'plants'];
+// What every map is painted with. The first worker makes it for the page, and a later one gets it from there.
+const SHARED = ['detail', 'slopes', 'clouds', 'plants'], PATIENCE = 8000;
 const here = new Set();
 // Low draws other shapes than the rest.
 const keyOf = (id, quality, chase = false) => `${chase ? 'chase ' : ''}${id} ${quality.light}`;
 let worker = null, job = null;
+const waiting = new Set();   // who waits for something shared
 
 // Starts the worker. Doing it before a map is picked saves a phone more than a second then. More workers do not help: a
 // phone puts them on its slow cores, where three together took longer than one.
 export function hire() {
   if (worker) return;
   const fresh = worker = new Worker(maker, { type: 'module' });
+  worker.onmessage = ({ data }) => {
+    if (fresh !== worker) return;
+    if (!data.shared) return job?.land(data);
+    receive(data.shared);
+    for (const look of waiting) look();
+  };
   // If it breaks before it has a map to make, the next map starts a new one and hears about it.
   worker.onerror = worker.onmessageerror = (event) => {
     if (fresh !== worker) return;
     if (job) job.fallback(event);
     else { fresh.terminate(); worker = null; }
+    for (const look of waiting) look(true);
   };
-  worker.postMessage({ start: packed({ only: SHARED }).things, clouds: !names().includes('clouds') });
+  const have = names();
+  worker.postMessage({ start: packed({ only: SHARED }).things, lacks: SHARED.filter((name) => !have.includes(name)) });
+}
+
+// Resolves once the page has these shared things, or when it had better make them itself.
+export function shared(wanted) {
+  return new Promise((done) => {
+    const look = (give) => { if (give || wanted.every((name) => names().includes(name))) { clearTimeout(timer); waiting.delete(look); done(); } };
+    const timer = setTimeout(look, PATIENCE, true);
+    waiting.add(look);
+    try { hire(); look(); } catch { look(true); }
+  });
 }
 
 // The page has built map `id` itself, so there is nothing left to make.
@@ -46,10 +65,7 @@ export function ahead(id, quality, chase = false) {
     };
     try {
       hire();
-      worker.onmessage = ({ data }) => {
-        if (job !== mine) return;
-        try { receive(data); here.add(key); mine.end(); } catch (e) { fallback(e); }
-      };
+      mine.land = (data) => { try { receive(data); here.add(key); mine.end(); } catch (e) { fallback(e); } };
       mine.timer = setTimeout(() => fallback(new Error('map worker timed out')), 30000);
       worker.postMessage({ id, quality, line: baked[id], have: names(), chase });
     } catch (e) { fallback(e); }

@@ -5,11 +5,12 @@ import { FixedClock } from './core/clock.js';
 import { ATMOS, Atmosphere, MOODS, blendMood, shareAtmosphere } from './render/atmosphere.js';
 import { setLightMaterial } from './render/light.js';
 import { Pipeline } from './render/pipeline.js';
+import { casters } from './render/pass.js';
 import { AutoQuality, softwareRenderer, startingPreset } from './render/auto.js';
 import { resolveQuality, tierName } from './render/quality.js';
-import { COURSES, COURSE_LIST, RACE_LIST } from './world/courses.js';
+import { COURSES } from './world/courses.js';
 import { Level } from './world/level.js';
-import { ahead, hire, opened } from './world/ahead.js';
+import { ahead, opened, shared } from './world/ahead.js';
 import { LevelView, shipSilhouette } from './world/view.js';
 import { LOOKS } from './world/maps/looks.js';
 import { PLAYER_UNIFORM, dress } from './world/foliage.js';
@@ -28,17 +29,14 @@ import { Pilot, eyeFor } from './game/pilot.js';
 import { assist } from './game/assist.js';
 import { ChaseCamera, Director, fovFor } from './game/camera.js';
 import { Effects } from './game/effects.js';
-import { Ghost, Recorder, Save, medalFor, nextMedal, slotOf } from './game/save.js';
-import { moveIn } from './game/moved.js';
-import { Profile } from './game/profile.js';
-import { Account } from './game/account.js';
+import { Ghost, Recorder, medalFor, nextMedal, slotOf } from './game/save.js';
 import { Wardrobe } from './game/wardrobe.js';
 import { Avatar } from './actors/Avatar.js';
 import { Trails, strength } from './actors/Trails.js';
 import { AudioEngine } from './audio/AudioEngine.js';
-import { UI } from './ui/UI.js';
 import { RaceMode } from './race/RaceMode.js';
 import { Racer } from './race/Racer.js';
+import { account, courses, handheld, profile, save, take, uncover, ui } from './start.js';
 
 const params = new URLSearchParams(location.search);
 const GOLD = new THREE.Color(COLORS.GOLD), WHITE = new THREE.Color(1, 0.96, 0.88), EMBER = new THREE.Color(1, 0.38, 0.07), ICING = new THREE.Color(1, 0.42, 0.66);
@@ -51,7 +49,14 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.getElementById('stage').append(renderer.domElement);
+const gl = renderer.getContext(), debug = gl.getExtension('WEBGL_debug_renderer_info');
+const gpu = gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
+const remembered = save.settings.autoGPU === gpu ? save.settings.autoPreset : null;
+save.settings.autoPreset = startingPreset(gpu, 15, remembered, handheld);
 
+// The menus are up already, so whatever takes long leaves them time to answer in between.
+const breathe = () => new Promise((done) => setTimeout(done));
+await shared(['detail', 'slopes', ...(resolveQuality(save.settings).light ? [] : ['clouds'])]);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.3, 6000);
 const atmosphere = new Atmosphere(scene, renderer);
@@ -60,12 +65,11 @@ const chase = new ChaseCamera(camera);
 const director = new Director(camera);
 const effects = new Effects();
 const trails = new Trails();
+await breathe();
 const avatar = new Avatar({ trail: trails.own });
+await breathe();
 const ghostAvatar = new Avatar({ ghost: true });
 const audio = new AudioEngine();
-const save = new Save();
-await moveIn(save, COURSE_LIST);
-const profile = new Profile();
 const recorder = new Recorder();
 const lightning = new Lightning();
 scene.add(effects.root, avatar.object3D, avatar.scarf.mesh);
@@ -74,26 +78,24 @@ shareAtmosphere(scene);
 shareAtmosphere(pipeline.fx);
 avatar.object3D.traverse((o) => { if (o.isSkinnedMesh && !o.customDepthMaterial) o.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); });
 
-const state = { mode: 'menu', level: null, view: null, run: null, pilot: null, ghost: null, time: 0, clock: new FixedClock(), slow: 1, burst: 0, veiled: false, hint: null, biome: null, thunder: 6, frozen: false, lockedAt: 0, lookedAt: 0 };
+const state = { mode: 'menu', up: false, picked: null, level: null, view: null, run: null, pilot: null, ghost: null, time: 0, clock: new FixedClock(), slow: 1, burst: 0, veiled: false, hint: null, biome: null, thunder: 6, frozen: false, lockedAt: 0, lookedAt: 0 };
 const keys = new Set();
 const mouse = { left: false, right: false, burst: false, item: false };
 const calm = { time: 0, goal: null };
-const handheld = matchMedia('(hover: none) and (pointer: coarse)').matches;
 const drawn = new THREE.Vector3(), ghostP = new THREE.Vector3(), ghostV = new THREE.Vector3(), _v = new THREE.Vector3();
 const input = { yaw: 0, pitch: 0, moveX: 0, moveZ: 0, left: false, right: false, burst: false, item: false, eye: new THREE.Vector3(), aim: new THREE.Vector3() };
 
-for (const { id } of RACE_LIST) {
-  const t = baked[id]?.time;
-  if (t) COURSES[id].medals = { author: round(t * 1.05), gold: round(t * 1.22), silver: round(t * 1.55), bronze: round(t * 2.3) };
-}
-function round(v) { return Math.round(v * 10) / 10; }
+for (const { id, medals } of courses) COURSES[id].medals = medals;
 
-const ui = new UI({
+// Resolves once there is a world behind the menus.
+let arrive;
+const world = new Promise((done) => { arrive = done; });
+
+const begin = take({
   onStart: (id) => play(id),
   onRestart: () => restart(),
   onResume: () => resume(),
   onMenu: () => menu(),
-  onSettings: (s) => save.change(s),
   onHover: (id) => { audio.uiMove(); if (state.mode === 'menu' && Number.isFinite(id)) queuePreview(id); },
   onSelect: () => { audio.unlock(); audio.uiSelect(); },
   onLook: (dx, dy) => {
@@ -104,17 +106,12 @@ const ui = new UI({
   },
   onPress: (action) => press(action),
   onRace: (action, data) => race.act(action, data),
-  onProfile: (action, data) => wardrobe[action](data),
+  // The dressing room is on the start platform of the map behind the menus.
+  onProfile: (action, data) => world.then(() => wardrobe[action](data)),
 });
-ui.setInput(handheld ? 'touch' : 'mouse');
-const account = new Account({ save, profile, courses: COURSE_LIST, mouse: () => ui.input === 'mouse' });
 const wardrobe = new Wardrobe({ state, avatar, trail: trails.own, effects, camera, drawn, room: () => ui.profile.box, calm: matchMedia('(prefers-reduced-motion: reduce)') });
-ui.join({ profile, save, account, courses: COURSE_LIST });
-// Settings and records change here, in another tab or on another device.
-save.listen((what) => {
-  if (what === 'settings') applySettings();
-  else if (state.mode === 'menu') ui.showRecords(save.records);
-});
+// Settings change here, in another tab or on another device.
+save.listen((what) => { if (what === 'settings') applySettings(); });
 profile.listen(() => { if (state.mode === 'menu') suitUp(); });
 
 const PRESS = { burst: () => { mouse.burst = true; }, item: () => { mouse.item = true; }, restart, gate: () => state.run.reset(), pause };
@@ -245,7 +242,9 @@ function compile() {
   if (state.view) loose.children.push(...[...state.view.batches.batches.values()].map((b) => b.mesh), ...state.view.batches.grass);
   return Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(loose, camera, scene), pipeline.fx.parent ? null : renderer.compileAsync(pipeline.fx, camera),
     // What a map paints its own textures with, before it can show anything.
-    state.view?.decor?.paint ? renderer.compileAsync(state.view.decor.paint, camera) : null]);
+    state.view?.decor?.paint ? renderer.compileAsync(state.view.decor.paint, camera) : null,
+    // Shadows know the lights of the scene, but no fog.
+    renderer.shadowMap.enabled ? renderer.compileAsync(casters([scene, loose]), camera, Object.create(scene, { fog: { value: null } })) : null, pipeline.compile()]);
 }
 
 // Phones build shaders one after the other and cannot say when one is done, so asking for it stops the page. This waits
@@ -328,7 +327,7 @@ function queuePreview(id) {
   clearTimeout(previewTimer);
   wanted = id;
   if (state.level?.course.id === id) return;
-  const idle = () => state.mode === 'menu' && !state.loading && wanted === id;
+  const idle = () => state.up && state.mode === 'menu' && !state.loading && wanted === id;
   previewTimer = setTimeout(async () => {
     if (!idle()) return;
     await ready(id);
@@ -378,23 +377,24 @@ function attract() {
 function menu() {
   state.mode = 'menu';
   if (document.pointerLockElement) document.exitPointerLock();
-  if (state.level?.endless || !state.level) load(1);
+  if (state.level?.endless) load(1);
   attract();
   audio.setMood('menu');
   showMenu();
 }
 
-function showMenu() { ui.showMenu({ courses: COURSE_LIST, records: save.records, settings: save.settings }); }
+function showMenu() { ui.showMenu({ courses, records: save.records, settings: save.settings }); }
 
 async function play(id) {
   if (state.loading) return;
   state.loading = true;
+  state.picked = id;
   clearTimeout(previewTimer);
   audio.unlock();
   takeOver();
-  if (state.level?.course.id !== id) {
+  if (!state.up || state.level.course.id !== id) {
     state.veiled = true;
-    await Promise.all([ui.veil(true), ready(id)]);
+    await Promise.all([ui.veil(true), world.then(() => ready(id))]);
   }
   load(id);
   // The menu's preview flew this map with a plain run.
@@ -737,7 +737,7 @@ function complete(e) {
     state.mode = 'results';
     if (document.pointerLockElement) document.exitPointerLock();
     ui.hint(null);
-    const next = COURSE_LIST[(COURSE_LIST.findIndex((c) => c.id === course.id) + 1) % COURSE_LIST.length].id;
+    const next = courses[(courses.findIndex((c) => c.id === course.id) + 1) % courses.length].id;
     ready(next);
     ui.showResults({
       course, placed, time: run.time, best: before?.best ?? null, isBest: better, medal: shown, nextMedal: nextMedal(course, value),
@@ -1148,7 +1148,8 @@ function bench(id = 1, from = 200, n = 90) {
 }
 
 const race = new RaceMode({
-  profile, account, state, ui, audio, chase, effects, trails, avatar, camera, scene, pipeline, drawn, ready, load, stage, takeOver,
+  profile, account, state, ui, audio, chase, effects, trails, avatar, camera, scene, pipeline, drawn, load, stage, takeOver,
+  ready: (id) => world.then(() => ready(id)),
   // `?auto=0.8` lets a bot fly the local racer too. The race tests use it.
   run(run) {
     state.run = run;
@@ -1186,8 +1187,6 @@ function measureBoot() {
   return times.sort((a, b) => a - b)[2];
 }
 
-const gl = renderer.getContext(), debug = gl.getExtension('WEBGL_debug_renderer_info');
-const gpu = gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
 const gpuName = gpu.replace(/^ANGLE \([^,]+,\s*/, '').replace(/\s*\(0x[0-9a-f]+\).*| Direct3D.*|, D3D.*|, OpenGL.*|, Vulkan.*/i, '');
 if (softwareRenderer(gpu)) {
   const notice = document.createElement('button');
@@ -1196,42 +1195,40 @@ if (softwareRenderer(gpu)) {
   notice.onclick = () => notice.remove();
   ui.$('.menu').append(notice);
 }
-const remembered = save.settings.autoGPU === gpu ? save.settings.autoPreset : null;
-save.settings.autoPreset = startingPreset(gpu, 15, remembered, handheld);
 applySettings();
-account.start();
-const startCourse = COURSES[Number(params.get('course'))]?.id ?? 1;
-preload(startCourse, pipeline.quality);
+await breathe();
+// From here on the menus talk to the game. A lobby needs no world, so whoever follows a link to one is in it at once.
+begin();
+if (params.has('room')) race.enter(params.get('room'));
+if (params.has('party')) race.rank(params.get('party'));
+if (race.open) uncover();
+
 // Learn the display rate, but never wait on a tab that is in the background.
-const hz = await new Promise((done) => {
+const rate = new Promise((done) => {
   const stamps = [];
   const tick = (t) => { stamps.push(t); stamps.length < 12 ? requestAnimationFrame(tick) : done(1000 / ((stamps.at(-1) - stamps[1]) / (stamps.length - 2))); };
   requestAnimationFrame(tick);
   setTimeout(() => done(60), 900);
 });
-load(startCourse);
-// Start the worker while the GPU compiles the first scene.
-try { hire(); } catch { /* the page makes its maps itself */ }
-await warmUp();
+// The worker makes the first map too, so that the menus stay awake meanwhile. It is the one the player has picked by then.
+const startCourse = COURSES[Number(params.get('course'))]?.id ?? 1, first = () => state.picked ?? startCourse;
+let id;
+do await ready(id = first()); while (id !== first());
+load(id);
+await settle();
 const bootMs = !remembered && state.adaptive ? measureBoot() : 15;
 const initial = startingPreset(gpu, bootMs, remembered, handheld);
 const previousScale = remembered === initial ? save.settings.autoScale : 1;
-state.auto = new AutoQuality(initial, hz, [0.84, 0.72].includes(previousScale) ? previousScale : 1, handheld);
+state.auto = new AutoQuality(initial, await rate, [0.84, 0.72].includes(previousScale) ? previousScale : 1, handheld);
 const found = { autoGPU: gpu, autoPreset: initial, autoScale: state.auto.scale };
 Object.assign(save.settings, found);
 if (state.adaptive) save.change(found);
 applySettings();
+if (state.view.ready !== pipeline.quality) await settle();
+state.up = true;
+if (!state.loading) { attract(); audio.setMood('menu'); }
+arrive();
 if (params.has('course')) await play(startCourse);
-else menu();
-if (params.has('room')) race.enter(params.get('room'));
-if (params.has('party')) race.rank(params.get('party'));
-if (params.has('open')) {
-  // Back from Google in this tab. The account has read `signin` by now, so a reload starts clean.
-  if (params.get('open') === 'ranked') race.rank(); else ui.visit(params.get('open'));
-  const url = new URL(location.href);
-  for (const key of ['open', 'signin']) url.searchParams.delete(key);
-  history.replaceState(null, '', url);
-}
 document.getElementById('boot').classList.add('done');
 setTimeout(() => document.getElementById('boot')?.remove(), 900);
 last = performance.now();
