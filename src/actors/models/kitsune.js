@@ -11,7 +11,7 @@ const [SX, , SZ] = SHOULDER;
 const vec = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 // A fox spirit in the silk of a shrine. The silk takes the racer's colour and shows between nine pale tails.
-const base = { shell: 0xb02c18, suit: 0x9a3a17, trim: 0xf4dcae, boots: 0xeae0cc, metal: 0xe0a83e, visor: 0x4fdcff, core: 0x46cfff };
+const base = { shell: 0xa92615, suit: 0x9a3a17, trim: 0xf4dcae, boots: 0xeae0cc, metal: 0xe0a83e, visor: 0x4fdcff, core: 0x46cfff };
 const P = {
   silk: [PART.shell, base.shell, 0.6, 0, 0, { of: 'cloth', twist: 0.6 }],
   deep: [PART.shell, 0x7a170d, 0.7, 0, 0, { of: 'cloth', twist: 0.6 }],
@@ -71,14 +71,14 @@ function tail(b, { curve, fat, chains }, seed, burning) {
   const off = (t, a, r) => { const f = Math.min(t, 1) * N, i = Math.min(N - 1, Math.floor(f)), way = vec().copy(normals[i]).multiplyScalar(Math.cos(a)).addScaledVector(binormals[i], Math.sin(a)); return way.multiplyScalar(r).add(_v.copy(spots[i]).lerp(spots[i + 1], f - i)).addScaledVector(tangents[N], Math.max(0, t - 1) * long); };
   // Strands wind round it, deepest where it is full.
   const strands = (a, t) => 1 + (0.09 * Math.sin(a * 3 + t * 5 + seed) + 0.06 * Math.sin(a * 5 - t * 8 + seed * 2)) * smooth(t, 0.1, 0.5) * (1 - smooth(t, 0.8, 1));
-  b.add(grid(12, 14, (u, v, out) => out.copy(off(v, -u * PI * 2, brush(v) * fat * strands(-u * PI * 2, v))), true), fur(at, () => 0.8, PART.shell), skin);
+  b.add(grid(12, 12, (u, v, out) => out.copy(off(v, -u * PI * 2, brush(v) * fat * strands(-u * PI * 2, v))), true), fur(at, () => 0.8, PART.shell), skin);
   // Big locks that follow it and leave it at their tips. The last ones run together into its point.
-  for (const [from, n, span, wide] of [[0.12, 4, 0.32, 0.03], [0.28, 5, 0.36, 0.038], [0.43, 5, 0.38, 0.042], [0.57, 5, 0.39, 0.04], [0.7, 5, 0.36, 0.034]]) {
+  for (const [from, n, span, wide, steps] of [[0.12, 4, 0.32, 0.031, 4], [0.28, 4, 0.36, 0.042, 4], [0.43, 5, 0.38, 0.042, 5], [0.57, 5, 0.39, 0.04, 5], [0.7, 5, 0.36, 0.034, 5]]) {
     const turn = roll() * PI * 2;
     for (let k = 0; k < n; k++) {
       const a = turn + ((k + (roll() - 0.5) * 0.4) / n) * PI * 2, reach = span * (0.86 + 0.28 * roll()), lift = 0.009 + 0.012 * roll();
       const pts = [0, 0.33, 0.68, 1].map((s) => { const t = from + reach * s; return off(t, a + 0.5 * s, Math.max(0.004, brush(t) * fat * lerp(0.86, 1.02, s)) + lift * s * s); });
-      b.add(lockOf(pts, pts[1].clone().sub(off(from + reach * 0.33, 0, 0)), wide * (0.9 + 0.25 * roll())), fur(at, (v) => lerp(0.72, 1.06, smooth((at(v) - from) / reach, 0, 0.75)), PART.shell), skin);
+      b.add(lockOf(pts, pts[1].clone().sub(off(from + reach * 0.33, 0, 0)), wide * (0.9 + 0.25 * roll()), { steps }), fur(at, (v) => lerp(0.72, 1.06, smooth((at(v) - from) / reach, 0, 0.75)), PART.shell), skin);
     }
   }
   if (!burning) return;
@@ -107,9 +107,16 @@ const SKIRT = new Loft([
   [1.05, 0.158, 0.118, 0.126, 0, 0.002, 2.35],
 ], { relief: (a, k) => 0.006 * Math.sin(a * 11) * smooth(1.05 - k, 0.02, 0.16) });
 
+/** The crest of the house, a fan of nine drops. */
+function crest(b, place, size, skin) {
+  const drop = [[0, 0.024], [0.0095, 0.046], [0, 0.07], [-0.0095, 0.046]];
+  for (let i = -4; i <= 4; i++) b.add(panel(shifted(place, 0, 0, i * 0.52, size * (1 - 0.015 * i * i)), drop, { height: 0.0055, bevel: 0.002, sink: 0.002, inner: 1, step: 0.05 }), P.gold, skin);
+  b.add(panel(place, ellipse(0.013 * size, 0.013 * size, 8), { height: 0.008, bevel: 0.004, sink: 0.002, inner: 1, step: 0.05 }), P.gold, skin);
+}
+
 /** Clouds of thin golden wire: [x, y, size, hand] each, a spiral with a tail that runs out along the hem. */
 function scrolls(b, place, list, skin, lift = 0.001) {
-  for (const [x, y, r, hand] of list) b.add(bead(place, Array.from({ length: 11 }, (_, i) => { const t = i / 10, a = -PI / 2 + (1 - t) * 8.2, q = r * (0.12 + 0.88 * t); return i < 10 ? [x + hand * Math.cos(a) * q, y + Math.sin(a) * q] : [x + hand * r * 1.9, y - r * 0.96]; }), 0.0027, { lift, sides: 3, steps: 20 }), P.gold, skin);
+  for (const [x, y, r, hand] of list) b.add(bead(place, Array.from({ length: 11 }, (_, i) => { const t = i / 10, a = -PI / 2 + (1 - t) * 8.2, q = r * (0.12 + 0.88 * t); return i < 10 ? [x + hand * Math.cos(a) * q, y + Math.sin(a) * q] : [x + hand * r * 1.9, y - r * 0.96]; }), 0.0027, { lift, sides: 3, steps: 16 }), P.gold, skin);
 }
 
 function body(b) {
@@ -134,23 +141,19 @@ function body(b) {
   // Tied behind in a big bow, with bells.
   b.both(() => {
     const twine = (r) => (t) => { const q = r * (1 + 0.1 * Math.sin(t * 60)); return [q, q]; };
-    b.add(tube([[-0.004, 1.105, 0.158], [-0.05, 1.158, 0.176], [-0.118, 1.176, 0.172], [-0.148, 1.128, 0.158], [-0.1, 1.086, 0.166], [-0.004, 1.1, 0.176]], twine(0.0155), { sides: 6, steps: 26 }), P.rope, 'hips');
+    b.add(tube([[-0.004, 1.105, 0.158], [-0.05, 1.158, 0.176], [-0.118, 1.176, 0.172], [-0.148, 1.128, 0.158], [-0.1, 1.086, 0.166], [-0.004, 1.1, 0.176]], twine(0.0155), { sides: 5, steps: 20 }), P.rope, 'hips');
     b.add(tube([[-0.02, 1.13, 0.166], [0, 1.1, 0.196], [0.012, 1.07, 0.166]], twine(0.0165), { sides: 6, steps: 8 }), P.rope, 'hips');
     bell(b, JACKET.point(-2.12, 1.036, 0.036, vec()).toArray(), 0.0185);
     for (const a of [-0.92, -2.5]) paper(b, a);
   });
   for (const [a, k, r] of [[-0.36, 1.03, 0.017], [-0.56, 1.022, 0.0145]]) bell(b, JACKET.point(a, k, 0.036, vec()).toArray(), r);
 
-  // On the back a fan of nine drops of gold.
-  const nape = onto(JACKET, PI, 1.285), drop = [[0, 0.022], [0.0085, 0.034], [0.0095, 0.047], [0, 0.068], [-0.0095, 0.047], [-0.0085, 0.034]];
-  for (let i = -4; i <= 4; i++) b.add(panel(shifted(nape, 0, 0, i * 0.5, 1 - 0.02 * i * i), drop, { height: 0.006, bevel: 0.002, sink: 0.002, inner: 1, step: 0.02 }), P.gold, 'chest');
-  b.add(panel(nape, ellipse(0.0135, 0.0135, 12), { height: 0.009, bevel: 0.004, sink: 0.002, inner: 1, step: 0.02 }), P.gold, 'chest');
 }
 
 /** A round bell with a slit, hung up at its crown. */
 function bell(b, [x, y, z], r) {
   const at = (part) => map(part, (v) => v.add(_v.set(x, y, z)));
-  b.add(at(lathe([[0.0002, -r], [r * 0.5, -r * 0.87], [r * 0.87, -r * 0.5], [r, -r * 0.08], [r * 1.12, -r * 0.05], [r * 1.12, r * 0.12], [r, r * 0.15], [r * 0.82, r * 0.58], [r * 0.4, r * 0.93], [r * 0.22, r], [r * 0.22, r * 1.5], [0.0002, r * 1.5]], 12)), P.gold, 'hips');
+  b.add(at(lathe([[0.0002, -r], [r * 0.5, -r * 0.87], [r * 0.87, -r * 0.5], [r, -r * 0.08], [r * 1.12, -r * 0.05], [r * 1.12, r * 0.12], [r, r * 0.15], [r * 0.82, r * 0.58], [r * 0.4, r * 0.93], [r * 0.22, r], [r * 0.22, r * 1.5], [0.0002, r * 1.5]], 10)), P.gold, 'hips');
   b.add(at(tube([[-r * 0.72, -r * 0.55, z * 0], [0, -r * 0.98, 0], [r * 0.72, -r * 0.55, 0]], r * 0.17, { sides: 4, steps: 8 })), P.void, 'hips');
 }
 
@@ -160,7 +163,7 @@ function paper(b, a) {
   for (let i = 0; i < 4; i++) zig.push([w + i * 0.011, -(i + 1) * h + 0.006], ...(i < 3 ? [[w + 0.011 + i * 0.011, -(i + 1) * h + 0.006]] : []));
   for (let i = 3; i >= 1; i--) zig.push([i * 0.011, -(i + 1) * h + 0.006 + h * 0.86], [i * 0.011 - 0.011, -i * h - 0.008]);
   const at = SKIRT.point(a, 1.045, 0.036, vec()), low = SKIRT.point(a, 0.93, 0.05, vec()), n = SKIRT.normal(a, 1, vec());
-  for (const [turn, lift] of [[0, 0], [0.5, 0.006]]) b.add(face(prism(zig.map(([x, y]) => [x - 0.02, y]), 0.0024, { bevel: 0.0008 }), at.clone().addScaledVector(n, lift).toArray(), n.clone().applyAxisAngle(vec(0, 1, 0), turn).toArray(), at.clone().sub(low).toArray()), P.paper, (v) => { const w1 = smooth(1.05 - v.y, 0, 0.16) * 0.5; return ['hips', 1 - w1, 'thighL', w1]; });
+  b.add(face(prism(zig.map(([x, y]) => [x - 0.02, y]), 0.0024, { bevel: 0.0008 }), at.toArray(), n.toArray(), at.clone().sub(low).toArray()), P.paper, (v) => { const w1 = smooth(1.05 - v.y, 0, 0.16) * 0.5; return ['hips', 1 - w1, 'thighL', w1]; });
 }
 
 // The jacket below the sash, in panels. Those in front go with the thighs.
@@ -231,7 +234,7 @@ function foot(b, side) {
   const under = (x, y, lift, out) => out.set(x, 0.007 - lift, -y);
   b.add(flip(panel((x, y, lift, out) => out.set(x, 0.007 + lift, -y), TREAD, { height: 0.013, bevel: 0.005, sink: 0.004, inner: 1, step: 0.03, spine: [[-0.092, -0.05], [-0.09, 0.09]] })), P.sole, 'footL');
   b.add(panel(under, TREAD, { height: 0.004, bevel: 0.002, sink: 0.008, inner: 1, step: 0.03, spine: [[-0.092, -0.05], [-0.09, 0.09]] }), P.sole, 'footL');
-  const pad = accent(side, 0.82, 0.5, 0, 0.3), one = (shape, x, y, high = 0.011) => b.add(panel(shifted(under, x, y), shape, { height: high, bevel: 0.004, dome: 0.003, inner: 2, step: 0.014 }), pad, 'footL');
+  const pad = accent(side, 0.82, 0.5, 0, 0.3), one = (shape, x, y, high = 0.011) => b.add(panel(shifted(under, x, y), shape, { height: high, bevel: 0.004, dome: 0.003, inner: 1, step: 0.014 }), pad, 'footL');
   one(blob([[0, 0.026], [0.02, 0.02], [0.034, -0.004], [0.027, -0.022], [0.009, -0.017], [-0.009, -0.017], [-0.027, -0.022], [-0.034, -0.004], [-0.02, 0.02]], 2), -0.094, 0.076);
   one(blob([[0, 0.03], [0.024, 0.012], [0.024, -0.018], [0, -0.032], [-0.024, -0.018], [-0.024, 0.012]], 3), -0.092, -0.042);
   one(ellipse(0.0135, 0.02, 14), -0.0625, 0.146);
@@ -253,7 +256,7 @@ const WIDE = new Loft([
 
 function arm(b, side) {
   b.group = side === 'L' ? 1 : 2;
-  b.add(SLEEVE.mesh(14, 9, { k1: 1.24 }), P.ink, armSkin);
+  b.add(SLEEVE.mesh(12, 7, { k1: 1.22 }), P.ink, armSkin);
   // The sleeve is lined in the colour of its side. In flight one looks right into it.
   const place = round(WIDE), all = [-PI, PI];
   b.add(WIDE.mesh(22, 12, { k0: 1.105 }), P.silk, armSkin);
@@ -262,6 +265,8 @@ function arm(b, side) {
   for (const [k, r] of [[1.071, 0.0042], [1.111, 0.0032]]) b.add(bead(place, [-3, -2, -1, 0, 1, 2, 3].map((i) => [(i / 3) * PI, k]), r, { lift: 0.004, sides: 4, steps: 24 }), P.gold, armSkin);
   const outside = onto(WIDE, -PI / 2, 1.155);
   scrolls(b, outside, [[-0.036, 0.002, 0.026, 1], [0.03, -0.004, 0.02, -1], [0.002, 0.036, 0.017, 1], [-0.07, -0.008, 0.015, 1]], armSkin, 0.002);
+
+  crest(b, onto(WIDE, -PI / 2 - 0.35, 1.318), 0.72, armSkin);
 
   // A guard along the forearm, tied on with cords.
   const guard = onto(SLEEVE, -PI / 2, 0.995), shape = rounded([[0.036, -0.066], [0.046, 0.0], [0.03, 0.052], [0, 0.078], [-0.03, 0.052], [-0.046, 0.0], [-0.036, -0.066], [0, -0.08]], 0.01);
@@ -283,13 +288,13 @@ function arm(b, side) {
 // Fur round the shoulders, short before the collar and long over the back.
 function ruff(b) {
   const roll = dice(5), n = vec(), p = vec();
-  b.add(JACKET.mesh(14, 4, { k0: 1.385, k1: 1.475, a0: -PI, a1: 0, offset: 0.012 }), fur(() => 0.3), 'chest');
-  for (const [k, count, long, wide, up] of [[1.4, 10, 0.15, 0.04, 0.008], [1.435, 10, 0.155, 0.042, 0.014], [1.468, 8, 0.15, 0.04, 0.02]]) for (let i = 0; i < count; i++) {
-    const a = -((i + 0.5 + (roll() - 0.5) * 0.3) / count) * PI, side = Math.sin(a) ** 2, front = smooth(Math.cos(a), 0.25, 0.95), reach = long * (1 - 0.38 * front) * (0.88 + 0.26 * roll()), w = 0.55 * side;
+  b.add(JACKET.mesh(14, 4, { k0: 1.385, k1: 1.475, a0: -PI, a1: 0, offset: 0.012 }), fur(() => 0.4), 'chest');
+  for (const [k, count, long, wide, up] of [[1.392, 14, 0.15, 0.029, 0.007], [1.425, 14, 0.155, 0.03, 0.013], [1.46, 11, 0.16, 0.031, 0.02]]) for (let i = 0; i < count; i++) {
+    const a = -((i + 0.5 + (roll() - 0.5) * 0.3) / count) * PI, side = Math.sin(a) ** 2, front = smooth(Math.cos(a), 0.25, 0.95), reach = long * (1 - 0.3 * front) * (0.8 + 0.45 * roll()), w = 0.55 * side;
     JACKET.point(a, k, up, p); JACKET.normal(a, k, n); n.y = 0; n.normalize();
     // Over the shoulders it lies on the sleeves, before and behind them it hangs.
     const pts = [[-0.012, 0], [lerp(0.018, 0.052, side), lerp(-0.4, -0.05, side)], [lerp(0.026, 0.09, side), lerp(-0.74, -0.22, side)], [lerp(0.038, 0.115, side), lerp(-1.02, -0.52, side)]].map(([o, y]) => p.clone().addScaledVector(n, o * reach / 0.15).add(_v.set(0, y * reach, 0)));
-    b.add(lockOf(pts, _v.set(n.x, 0.2 + 1.2 * side, n.z), wide), fur((v) => 0.26 + 0.7 * v.distanceTo(pts[0]) / reach, (v) => lerp(0.72, 1.05, smooth(v.distanceTo(pts[0]) / reach, 0.1, 0.8))), () => ['chest', 1 - w, 'clavL', w]);
+    b.add(lockOf(pts, _v.set(n.x, 0.2 + 1.2 * side, n.z), wide * (0.85 + 0.35 * roll()), { sides: 4, steps: 4 }), fur((v) => 0.38 + 0.58 * v.distanceTo(pts[0]) / reach, (v) => lerp(0.72, 1.05, smooth(v.distanceTo(pts[0]) / reach, 0.1, 0.8))), () => ['chest', 1 - w, 'clavL', w]);
   }
 }
 
@@ -313,7 +318,7 @@ const mask = (x, y, lift, out) => {
 function head(b) {
   b.add(HELMET.mesh(18, 9, { offset: 0.002 }), fur(() => 0.24), 'head');
   const rim = rounded(mirrored([[0, 0.1], [0.046, 0.108, 0.02], [0.106, 0.09, 0.02], [0.133, 0.038], [0.118, -0.018], [0.074, -0.066], [0.03, -0.103, 0.02], [0, -0.11, 0.02]]), 0.035, 3);
-  b.add(panel(mask, rim, { height: 0.006, bevel: 0.003, sink: 0.012, inner: 12, step: 0.012, spine: [[0, -0.06], [0, 0.06]] }), P.glaze, 'head');
+  b.add(panel(mask, rim, { height: 0.006, bevel: 0.003, sink: 0.012, inner: 10, step: 0.014, spine: [[0, -0.06], [0, 0.06]] }), P.glaze, 'head');
   b.add(trim(mask, rim, { width: 0.006, height: 0.0105, sink: 0.012 }), P.gold, 'head');
   const mark = (shape, paint, lift = 0.006, more) => b.add(panel(mask, shape, { height: lift, bevel: 0.001, sink: -0.004, inner: 1, step: 0.011, ...more }), paint, 'head');
   b.both(() => {
@@ -331,23 +336,25 @@ function head(b) {
 
   // A mane, from the brow back over the crown, and down to the scarf.
   const roll = dice(11), skull = (x, up1, z, lift) => { const l = Math.hypot(x, up1, z), r = [0.108, 0.136, z < 0 ? 0.124 : 0.137]; return vec((x / l) * (r[0] + lift), 1.679 + (up1 / l) * (r[1] + lift), (z / l) * (r[2] + lift)); };
-  const strand = (at, wide, dark, light) => { const pts = [0, 0.33, 0.67, 1].map(at), far = pts[0].distanceTo(pts[3]); b.add(lockOf(pts, pts[1].clone().sub(_v.set(0, 1.68, 0)), wide), fur((v) => lerp(dark, light, smooth(v.distanceTo(pts[0]) / far, 0.1, 0.95)), (v) => lerp(0.7, 1.05, smooth(v.distanceTo(pts[0]) / far, 0, 0.7))), 'head'); };
+  // Below the ears it hangs down and no longer follows the head.
+  const hang = (x, up1, z, lift) => { const l = Math.hypot(x, z) || 1; return vec(x * 0.108 + (x / l) * lift, 1.679 + up1 * 0.136, z * (z < 0 ? 0.124 : 0.137) + (z / l) * lift); };
+  const strand = (at, wide, dark, light) => { const pts = [0, 0.33, 0.67, 1].map(at), far = pts[0].distanceTo(pts[3]); b.add(lockOf(pts, pts[1].clone().sub(_v.set(0, 1.68, 0)), wide, { steps: 4 }), fur((v) => lerp(dark, light, smooth(v.distanceTo(pts[0]) / far, 0.1, 0.95)), (v) => lerp(0.7, 1.05, smooth(v.distanceTo(pts[0]) / far, 0, 0.7))), 'head'); };
   b.both((side) => {
-    for (const [from, to, xs, light] of [[0.75, 2.2, [0.1, 0.32, 0.54, 0.74], 0.55], [1.35, 2.75, [0.14, 0.38, 0.6, 0.78], 0.62]]) for (const x of xs) { const jig = (roll() - 0.5) * 0.25, q = Math.sqrt(1 - x * x); strand((s) => { const a = lerp(from, to, s) + jig; return skull(-x, q * Math.sin(a), -q * Math.cos(a), 0.006 + 0.026 * s * s); }, 0.036, 0.24, light); }
-    for (const [high, count, dark, light, flare] of [[0.62, 6, 0.32, 0.7, 0.034], [0.3, 6, 0.4, 0.78, 0.045], [-0.02, 7, 0.46, 0.88, 0.062], [-0.3, 7, 0.5, 0.96, 0.078]]) for (let i = 0; i < count; i++) {
-      const a = lerp(1.18, PI, (i + 0.5 + (roll() - 0.5) * 0.4) / count), fall = 0.95 + 0.4 * roll(), sway = (roll() - 0.5) * 0.24, out = flare * (0.8 + 0.4 * roll());
-      strand((s) => { const h = high - fall * s, c = Math.cos(Math.max(h, -0.75)); return skull(-Math.sin(a + sway * s) * c, Math.max(Math.sin(h), -0.98), -Math.cos(a + sway * s) * c, 0.006 + out * s ** 1.2); }, 0.034 + 0.008 * roll(), dark, light);
+    for (const [from, to, xs, light] of [[0.75, 2.2, [0.1, 0.32, 0.54, 0.74], 0.38], [1.35, 2.75, [0.12, 0.36, 0.58, 0.77], 0.48]]) for (const x of xs) { const jig = (roll() - 0.5) * 0.25, q = Math.sqrt(1 - x * x); strand((s) => { const a = lerp(from, to, s) + jig; return skull(-x, q * Math.sin(a), -q * Math.cos(a), 0.006 + 0.026 * s * s); }, 0.036, 0.22, light); }
+    for (const [high, count, dark, light, flare] of [[0.66, 6, 0.36, 0.56, 0.03], [0.36, 7, 0.42, 0.68, 0.042], [0.06, 7, 0.48, 0.84, 0.056], [-0.24, 7, 0.56, 0.96, 0.07]]) for (let i = 0; i < count; i++) {
+      const a = lerp(1.18, PI, (i + 0.5 + (roll() - 0.5) * 0.4) / count), fall = 0.85 + 0.5 * roll(), sway = (roll() - 0.5) * 0.24, out = flare * (0.8 + 0.4 * roll());
+      strand((s) => { const h = high - fall * s, c = h > 0 ? Math.cos(h) : 1 - 0.1 * h * h; return hang(-Math.sin(a + sway * s) * c, Math.sin(Math.max(h, -1.25)), -Math.cos(a + sway * s) * c, 0.006 + out * s ** 1.2); }, 0.034 + 0.008 * roll(), dark, light);
     }
     // Its cheeks stand out past the mask.
     for (const [y, long, rise] of [[0.012, 0.085, 0.1], [-0.018, 0.105, -0.25], [-0.048, 0.09, -0.62]]) { const from = mask(-0.112 + Math.max(0, -0.02 - y) * 0.7, y, -0.01, vec()); b.add(tuft(from, _v.set(-1, rise, 0.55).clone(), vec(-0.5, 0.3, -1), long, 0.03, 0.05), fur((v) => 0.45 + 0.55 * v.distanceTo(from) / long), 'head'); }
 
     // The cords that hold the mask, tied behind.
     const s = side === 'L' ? 1 : -1, tie = [[-1.08, 1.7, 0.016], [-1.6, 1.715, 0.036], [-2.3, 1.722, 0.052], [-2.9, 1.722, 0.058]].map(([a, k, lift]) => HELMET.point(a, k, lift, vec()).toArray());
-    b.add(tube([...tie, [-0.004, 1.72, 0.204]], 0.0068, { sides: 6, steps: 16 }), dyed(side), 'head');
+    b.add(tube([...tie, [-0.004, 1.72, 0.204]], 0.0068, { sides: 5, steps: 14 }), dyed(side), 'head');
     // The loops droop like ribbon, one lower than the other.
-    b.add(tube([[-0.004, 1.722, 0.208], [-0.034, 1.742, 0.22], [-0.078, 1.722, 0.216], [-0.098, 1.672 - 0.012 * s, 0.206], [-0.074, 1.654 - 0.012 * s, 0.21], [-0.036, 1.69, 0.222], [-0.004, 1.716, 0.212]], 0.0085, { sides: 6, steps: 20 }), dyed(side), 'head');
+    b.add(tube([[-0.004, 1.722, 0.208], [-0.034, 1.742, 0.22], [-0.078, 1.722, 0.216], [-0.098, 1.672 - 0.012 * s, 0.206], [-0.074, 1.654 - 0.012 * s, 0.21], [-0.036, 1.69, 0.222], [-0.004, 1.716, 0.212]], 0.0085, { sides: 6, steps: 16 }), dyed(side), 'head');
     const end = [-0.032 - 0.01 * s, 1.592 - 0.02 * s, 0.236];
-    b.add(tube([[-0.006, 1.716, 0.212], [-0.02, 1.66, 0.232], end], 0.0068, { sides: 6, steps: 8 }), dyed(side), 'head');
+    b.add(tube([[-0.006, 1.716, 0.212], [-0.02, 1.66, 0.232], end], 0.0068, { sides: 5, steps: 5 }), dyed(side), 'head');
     b.add(tassel(end, [-0.1, -1, 0.14]), dyed(side), 'head');
     b.add(stand(lathe([[0.004, 0.006], [0.0105, 0.004], [0.0125, -0.004], [0.0115, -0.011]], 10), end, [0.12, 1, -0.1]), P.gold, 'head');
   });
