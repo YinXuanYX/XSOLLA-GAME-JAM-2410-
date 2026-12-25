@@ -47,7 +47,7 @@ const swept = (clash, struck, from, i) =>
 const slowed = (speed, wet) => speed * (1 - (wet ? FLIGHT.WATER_DRAG : FLIGHT.DRAG)) ** (1 / RATE) - BRAKE / RATE;
 
 // The gates and the line of one course, without its scenery. Built when the first flight on it comes in. A chase is built
-// for each flight, from its seed.
+// for each flight, from its seed, and grows as far as that flight goes.
 export async function levelOf(id, seed) {
   const lines = await (bakes ??= readBakes());
   if (COURSES[id].endless) return chaseOf(seed, lines, { props: false });
@@ -58,6 +58,7 @@ export async function levelOf(id, seed) {
 // Flies along a ghost and returns why it cannot be true, or null. `value` is seconds, or metres in Endless.
 // It errs on the player's side: what it lets through by mistake can be taken off the board, a lost record is lost.
 export function judge(level, { value, splits, ghost }) {
+  level.enter(0);
   const { gates, endless, track } = level, { clash, waterline } = level.course;
   const path = new Ghost(ghost).points.map((p) => new Vector3(...p)), metres = [0], passed = [];
   if (!path.length || path[0].distanceTo(level.spawn) > START) return 'start';
@@ -81,6 +82,7 @@ export function judge(level, { value, splits, ghost }) {
       s = track.project(path[i], s);
     }
     farthest = Math.max(farthest, s);
+    if (endless) level.enter(s);
     if (struck === Infinity && s >= clash?.trigger) struck = impactTime(clash, s, Infinity, (i - 1) / RATE);
     metres[i] = i && metres[i - 1] + (back >= 0 || step > STEP || blown ? 0 : step);
     for (const [points, most] of PACE) if (i >= points && metres[i] - metres[i - points] > most) return 'speed';

@@ -1,21 +1,23 @@
 import { Vector3 } from 'three';
-import { clamp, lerp, rng } from '../../core/noise.js';
+import { clamp, rng } from '../../core/noise.js';
 import { COURSES } from '../courses.js';
 import { Level } from '../level.js';
-import { Track } from '../track.js';
 
-// Stormchase is cut from the other maps. A leg is a real stretch of one of them, `a` to `b` metres along its own line,
+// Stormchase is cut from all the other maps and has no end. A leg is a real stretch of one of them, `a` to `b` metres along its own line,
 // that the bots have flown (tools/legs.mjs). Legs are only ever turned about the vertical and moved, never bent, so
 // what was flown there can be flown here. Between two legs blows a squall that carries you, whatever you do. It takes
 // the last and the first `half` metres of the legs on either side of its middle, the seam.
 export const SQUALL = { half: 150, speed: 94, radius: 130, rise: 80 };
-export const LEGS = 28;
 // Where the first ring of a leg hangs, just out of the squall. A fall brings you back here at the worst.
 export const EYE = SQUALL.half + 14;
-const EVERY = 16, APART = 260;
-// These lie on water, lava or streets at a height of their own. Atlantis lies so far below all others that it is brought
-// up to wherever you are, and the way there is always a dive.
-const FLOORED = new Set([5, 6, 7, 9, 10]), DEEP = 10;
+// The way keeps this far from the last few legs, and it turns back `HOME` metres from where it began: far out there are too few
+// digits left to draw things steadily. `HIGH` is the same for up and down.
+const APART = 260, HOME = 5000, HIGH = 200;
+// How far something is outside `most`. Once out there, `back` metres of the way home are enough.
+const beyond = (most, now, was, back) => Math.max(0, now - Math.max(most, was - back));
+// These lie on water, lava or streets at a height of their own. The others in `ANYWHERE` lie so far below or above the rest
+// that they are brought to wherever you are.
+const FLOORED = new Set([5, 6, 7, 9, 10]), ANYWHERE = new Set([10, 12, 13]);
 
 // What a squall can look like, and how it may lead: `turn` is how far it swings you round and `lift` the hump or dip
 // on its way.
@@ -29,8 +31,9 @@ const natives = new Map();
 // A map without its scenery: line, lanterns and rings where they really are.
 export function native(id, bakes) {
   if (!natives.has(id)) {
-    const level = new Level(COURSES[id], bakes[id], { props: false });
-    for (const [name, , , , o] of COURSES[id].props) if (o?.tunnel) level.dig(name, o.tunnel);
+    const level = new Level(COURSES[id], bakes[id], { props: false }), { value: props = [] } = Object.getOwnPropertyDescriptor(COURSES[id], 'props');
+    // Hourfall draws up its props when they are first asked for, which takes long. It has no caves.
+    for (const [name, , , , o] of props) if (o?.tunnel) level.dig(name, o.tunnel);
     natives.set(id, level);
   }
   return natives.get(id);
@@ -62,125 +65,106 @@ function tightest(from, points) {
 const _u = new Vector3(), _v = new Vector3();
 const longOf = (from, points) => points.reduce((sum, p, i) => sum + p.distanceTo(points[i - 1] ?? from), 0);
 
+// Another machine may come out one digit off in the last place. Cut here, that never adds up to another course.
+const tidy = (v) => Math.round(v * 1e6) / 1e6, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+// What a leg is like where the squalls let go of you and take you up again: x, y, z, heading and slope.
+const jointAt = ({ track }, s) => { const p = track.at(s); return [p.x, p.y, p.z, track.yaw(s), slope(track.tangent(s))].map((v) => Math.round(v * 1e4) / 1e4); };
+export const jointsOf = ({ map, a, b }, bakes) => { const own = native(map, bakes); return [jointAt(own, a + SQUALL.half), jointAt(own, b - SQUALL.half)]; };
+
 // Puts a leg down behind the one before it. `end` is where that one lets go of you.
-function lay(leg, end, bakes) {
-  const { track } = native(leg.map, bakes), out = { ...leg, turn: 0, cos: 1, sin: 0, shift: [0, 0, 0], squall: [] };
+function lay(leg, end) {
+  const [into, off] = leg.joints, out = { ...leg, turn: 0, cos: 1, sin: 0, shift: [0, 0, 0], squall: [] };
   if (end) {
-    const from = leg.a + SQUALL.half, p = track.at(from, new Vector3()), next = { y: p.y, slope: slope(track.tangent(from)) }, way = leg.way ?? STRAIGHT;
+    const [x, y, z, yaw, lean] = into, way = leg.way ?? STRAIGHT;
     let wide = SQUALL.half * 2;
-    for (let i = 0; i < 3; i++) { out.squall = through(end, way, next, wide); wide *= (SQUALL.half * 2) / longOf(end.at, out.squall); }
-    out.turn = end.yaw + way.turn - track.yaw(from);
+    for (let i = 0; i < 3; i++) { out.squall = through(end, way, { y, slope: lean }, wide); wide *= (SQUALL.half * 2) / longOf(end.at, out.squall); }
+    out.turn = tidy(wrap(end.yaw + way.turn - yaw));
     out.cos = Math.cos(out.turn);
     out.sin = Math.sin(out.turn);
-    const at = place(out, p), to = out.squall.at(-1);
-    out.shift = [to.x - at.x, to.y - at.y, to.z - at.z];
-    // What is left when both agree but for a rounding error is no shift at all.
-    if (Math.abs(out.shift[1]) < 1e-6) out.shift[1] = 0;
+    const at = place(out, { x, y, z }), to = out.squall.at(-1);
+    out.shift = [to.x - at.x, to.y - at.y, to.z - at.z].map(tidy);
   }
+  // Where this one lets go of you, for the next.
+  out.end = { at: place(out, { x: off[0], y: off[1], z: off[2] }), yaw: off[3] + out.turn, slope: off[4] };
   return out;
 }
-const leave = (s, bakes) => { const { track } = native(s.map, bakes), at = s.b - SQUALL.half; return { at: place(s, track.at(at)), yaw: track.yaw(at) + s.turn, slope: slope(track.tangent(at)) }; };
 
 // The lanterns of a map as a chase hangs them. Where a map leaves a gap wider than a hook reaches, because a vent or a
 // swing takes you over it there, one more hangs in the middle.
 const REACH = 112, strung = new Map();
-function lit(own) {
+export function lit(own) {
   if (strung.has(own)) return strung.get(own);
-  const out = [];
+  // A chase has no strings to ride on. A plain lantern hangs next to each that has one.
+  const out = [], strings = new Set(own.course.strings?.map((s) => s.lantern));
   for (const l of own.lanterns) {
-    if (l.swing || l.low) continue;
-    const last = out.at(-1), gap = last ? l.s - last.s : 0;
-    if (gap > REACH && gap < 2 * REACH && (own.course.gravity ?? 1) === 1 && !own.currents.some((c) => c.from < l.s && c.to > last.s)) {
-      const side = last.side === 'left' ? 'right' : 'left', s = last.s + gap / 2;
-      out.push({ s, side, sway: 0, home: own.track.place(s, side === 'left' ? -10 : 10, 14).clone() });
+    if (l.low || strings.has(own.course.lanterns[l.index])) continue;
+    const last = out.at(-1), gap = last ? l.s - last.to : 0;
+    if (gap > REACH && gap < 2 * REACH && (own.course.gravity ?? 1) === 1 && !own.currents.some((c) => c.from < l.s && c.to > last.to)) {
+      const side = last.side === 'left' ? 'right' : 'left', s = last.to + gap / 2;
+      out.push({ s, to: s, side, sway: 0, home: own.track.place(s, side === 'left' ? -10 : 10, 14 * own.upAt(s)).clone() });
     }
     // A lantern hung low to pull you into a vent would only pull you down, so it goes up to where others hang.
-    const low = l.home.y - own.track.at(l.s).y < 9 && own.pads.some((p) => p.kind === 'vent' && p.s > l.s - 10 && p.s < l.s + 70);
+    const low = !l.swing && l.home.y - own.track.at(l.s).y < 9 && own.pads.some((p) => p.kind === 'vent' && p.s > l.s - 10 && p.s < l.s + 70);
     out.push(low ? { ...l, home: own.track.place(l.s, l.side === 'left' ? -10 : 10, 14).clone() } : l);
   }
   strung.set(own, out);
   return out;
 }
 
-// Joins legs end to end. Everything the course needs comes out, ready for Level.
-export function join(legs, bakes) {
-  const stretches = [], path = [], line = [], lanterns = [], gates = [], currents = [];
-  for (const [i, leg] of legs.entries()) {
-    const before = stretches.at(-1), s = lay(leg, before ? leave(before, bakes) : null, bakes), { track } = native(s.map, bakes);
-    s.first = i === 0;
-    s.last = i === legs.length - 1;
-    // Where the leg is what it was on its own map.
-    s.open = s.first ? s.a : s.a + SQUALL.half;
-    s.shut = s.last ? s.b : s.b - SQUALL.half;
-    for (const p of s.squall.slice(0, -1)) path.push(p.toArray());
-    const n = Math.ceil((s.shut - s.open) / EVERY);
-    for (let k = 0; k <= n; k++) path.push(place(s, track.at(lerp(s.open, s.shut, k / n))).toArray());
-    stretches.push(s);
-  }
-  // Its points lie close together, and the server builds one of these for every flight it judges.
-  const track = new Track(path, 8);
-  let hint = 0;
-  const along = (s, own, around = 300) => (hint = track.project(place(s, native(s.map, bakes).track.at(own)), s.at + own - s.a || hint, around, around));
-  let at = 0;
-  for (const s of stretches) {
-    s.at = at;
-    const middle = (s.open + s.shut) / 2;
-    // The new line cuts corners a little, so distances shift by some metres. The middle of a leg says by how much.
-    s.at += along(s, middle) - (at + middle - s.a);
-    at = s.at + s.b - s.a;
-  }
-  for (const [i, s] of stretches.entries()) {
-    const own = native(s.map, bakes), { open, shut } = s, calm = s.b - SQUALL.half, wind = { speed: SQUALL.speed, radius: SQUALL.radius, wild: true, drawn: true, show: 0 };
-    s.from = i ? s.at : 0;
-    s.to = i < stretches.length - 1 ? stretches[i + 1].at : track.length;
-    for (const l of lit(own)) if (l.s > open + 6 && l.s < calm + 40) lanterns.push({ s: along(s, l.s), side: l.side, sway: l.sway, home: place(s, l.home).toArray() });
-    if (!s.first) {
-      gates.push({ s: s.at + EYE, radius: 20 });
-      currents.push({ ...wind, from: s.at - SQUALL.half, to: s.at + SQUALL.half, squall: i });
-      for (let k = -SQUALL.half + 4; k < SQUALL.half; k += 8) line.push([s.at + k, track.at(s.at + k)]);
-    }
-    // Every stretch has been flown up to where its squall takes over. The last one gets a wind there too, into the finish.
-    if (s.last) currents.push({ ...wind, from: s.at + calm - s.a, to: Infinity, squall: i + 1 });
-    for (const g of own.gates) if (g.s > open + (s.first ? 0 : 90) && g.s < shut - 30 && !g.finish) gates.push({ s: along(s, g.s), radius: g.radius });
-    for (const c of own.currents) if (c.to > open + 40 && c.from < shut - 40) currents.push({ ...c, from: s.at + Math.max(c.from, open) - s.a, to: s.at + Math.min(c.to, shut) - s.a });
-    own.line.forEach((p, k) => { const q = own.lineS[k]; if (q > open && q < shut) line.push([s.at + q - s.a, place(s, p)]); });
-  }
-  gates.push({ s: track.length - 14, radius: 24, finish: true });
-  line.sort((a, b) => a[0] - b[0]);
-  gates.sort((a, b) => a.s - b.s);
-  lanterns.sort((a, b) => a.s - b.s);
-  return { stretches, path, track, lanterns, gates, currents, line: line.map(([, p]) => p.toArray()) };
+// Lays the legs of a list one after the other, round and round.
+export function* follow(legs, bakes) {
+  for (let i = 0, end = null; ; i++) { const leg = legs[i % legs.length], s = lay({ ...leg, joints: leg.joints ?? jointsOf(leg, bakes) }, end); yield s; end = s.end; }
 }
 
-// Picks the legs of one chase and the way from each to the next. The same seed always gives the same chase, on every
-// machine.
-export function draw(seed, book, bakes, count = LEGS) {
-  const r = rng(seed), legs = [r.pick(book.starts)], trail = [], rest = Math.min(5, book.maps.length - 1);
-  let last = lay(legs[0], null, bakes);
-  const walk = (s) => { const { track } = native(s.map, bakes), out = s.squall.filter((_, i) => i % 4 === 0); for (let k = s.a + (s.squall.length ? SQUALL.half : 0); k <= s.b - SQUALL.half; k += 60) out.push(place(s, track.at(k))); return out; };
-  trail.push(...walk(last));
-  while (legs.length < count) {
-    const recent = legs.slice(-rest).map((l) => l.map), end = leave(last, bakes);
-    let best = null;
-    // The first few that fit are as good as any. When none does, the one that comes closest to fitting is taken.
-    for (let tries = 0; tries < 60; tries++) {
-      const map = r.pick(book.maps), leg = r.pick(book.legs.filter((l) => l.map === map)), way = crossing(r);
-      if (rest && recent.includes(map)) continue;
-      // Over water or lava it only ever goes up.
-      if (FLOORED.has(map) || FLOORED.has(last.map)) way.lift = Math.abs(way.lift);
-      const s = lay({ ...leg, way }, end, bakes), spots = walk(s), old = trail.slice(0, -6);
-      let near = Infinity;
-      for (const p of spots) for (const q of old) near = Math.min(near, (p.x - q.x) ** 2 + (p.z - q.z) ** 2);
-      const cost = Math.max(0, APART - Math.sqrt(near)) + Math.max(0, ROUND - tightest(end.at, s.squall)) * 20 + Math.abs(s.shift[1]) * (map === DEEP ? 0 : FLOORED.has(map) ? 40 : 1);
-      if (!best || cost < best.cost) best = { cost, s, spots, leg: { ...leg, way } };
-      if (cost < 1) break;
+const TRIES = 12, AT_ONCE = 6;
+// Picks the legs of a chase and the way from each to the next, for ever. The same seed always gives the same chase, on every
+// machine. Every map comes by before any of them comes again. Yields each leg as it is laid down, and now and then nothing,
+// so that whoever is in the middle of a flight can look for the next one bit by bit.
+export function* draw(seed, book) {
+  const r = rng(seed), of = new Map(book.maps.map((id) => [id, book.legs.filter((l) => l.map === id)])), rest = Math.min(4, book.maps.length - 1), trail = [];
+  // Where a leg runs, seen from above.
+  const walk = (s) => { const { map, a, b, squall } = s, line = book.lines[map], out = squall.filter((_, i) => i % 4 === 0); for (let k = Math.ceil((a + (squall.length ? SQUALL.half : 0)) / LINE); k * LINE <= b - SQUALL.half; k++) out.push(place(s, { x: line[k][0], y: 0, z: line[k][1] })); return out; };
+  let last = lay(r.pick(book.starts), null), recent = [last.map], bag = [];
+  trail.push(walk(last));
+  for (let first = true; ; first = false) {
+    yield last;
+    if (!bag.length) {
+      // Another round, in another order. The last few maps of the one before wait a little.
+      const left = book.maps.filter((id) => !first || book.maps.length === 1 || id !== last.map);
+      while (left.length) bag.push(...left.splice(Math.floor(r() * left.length), 1));
+      const fresh = (id) => !recent.slice(-rest).includes(id) || !rest;
+      bag = [...bag.filter(fresh), ...bag.filter((id) => !fresh(id))];
     }
-    legs.push(best.leg);
-    trail.push(...best.spots);
+    const old = trail.flat().slice(0, -6), from = last.end.at;
+    let best = null, tries = 0;
+    // The first that fits is as good as any. When none does, the one that comes closest to fitting is taken.
+    for (const map of bag) {
+      if (best?.cost < 1) break;
+      if (rest && map === last.map) continue;
+      for (let i = 0; i < TRIES; i++) {
+        if (++tries % AT_ONCE === 0) yield null;
+        const leg = r.pick(of.get(map)), way = crossing(r);
+        // Over water or lava it only ever goes up.
+        if (FLOORED.has(map) || FLOORED.has(last.map)) way.lift = Math.abs(way.lift);
+        const s = lay({ ...leg, way }, last.end), spots = walk(s), { at } = s.end, up = Math.abs(s.shift[1]);
+        let near = Infinity;
+        for (const p of spots) for (const q of old) near = Math.min(near, (p.x - q.x) ** 2 + (p.z - q.z) ** 2);
+        const cost = Math.round(Math.max(0, APART - Math.sqrt(near)) + Math.max(0, ROUND - tightest(from, s.squall)) * 20 + (ANYWHERE.has(map) ? 0 : up * (FLOORED.has(map) ? 40 : 1))
+          + beyond(HOME, Math.hypot(at.x, at.z), Math.hypot(from.x, from.z), 300) + beyond(HIGH, Math.abs(at.y), Math.abs(from.y), 30));
+        if (!best || cost < best.cost) best = { cost, s, spots };
+        if (cost < 1) break;
+      }
+    }
     last = best.s;
+    bag.splice(bag.indexOf(last.map), 1);
+    recent = [...recent, last.map].slice(-rest);
+    trail.push(best.spots);
+    if (trail.length > 3) trail.shift();
   }
-  return legs;
 }
+// Metres between two points of the lines in the book.
+export const LINE = 40;
 
 // A seed as people see it and can pass on: five letters nobody mixes up.
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

@@ -46,7 +46,7 @@ function pool(ours = {}, theirs = {}, courses) {
   return all;
 }
 
-// Settings and best runs. A record is { best, medal, splits, ghost }, with `auto` when the autopilot flew it and
+// Settings and best runs. A record is { best, medal, splits, ghost }, the ghost as text for a chase, with `auto` when the autopilot flew it and
 // `refused` with the time the server's referee turned it down. One of a chase also has the `seed` of its course.
 export class Save extends Owned {
   #stored;
@@ -98,7 +98,7 @@ export class Save extends Owned {
   // Returns the record before this run, whether this run beat it, and the run as Account wants it. `auto` marks a run of
   // the autopilot, which stays on this device. `seed` is what a chase was drawn from, so that others can follow the ghost.
   submit(course, value, splits, ghost, auto = false, seed = null) {
-    const slot = slotOf(course), medal = medalFor(course, value), run = { best: value, medal, splits, ghost, ...(auto && { auto }), ...(seed !== null && { seed }) };
+    const slot = slotOf(course), medal = medalFor(course, value), run = { best: value, medal, splits, ghost: course.endless ? packed(ghost) : ghost, ...(auto && { auto }), ...(seed !== null && { seed }) };
     const old = this.edit((all) => {
       const records = this.part(all, this.owner).records ??= {}, before = records[slot];
       if (beats(course, run, before)) records[slot] = run;
@@ -170,11 +170,28 @@ export function nextMedal(course, value) {
 
 // Ghosts are stored as decimetre deltas so a run fits in a few kilobytes.
 const RATE = 12;
+// A chase can last for hours, so its ghost is kept as text: a byte for each delta, and for the few that do not fit, as after a
+// fall, a mark and four more.
+const WIDE = 0x80;
+export function packed(data) {
+  let text = '';
+  for (const d of data) text += Math.abs(d) < 128 ? String.fromCharCode(d & 255) : String.fromCharCode(WIDE, (d >> 24) & 255, (d >> 16) & 255, (d >> 8) & 255, d & 255);
+  return btoa(text);
+}
+export function unpacked(text) {
+  const bytes = atob(text), at = (i) => bytes.charCodeAt(i), data = [];
+  for (let i = 0; i < bytes.length; i++) { const b = at(i); if (b !== WIDE) data.push((b << 24) >> 24); else { data.push((at(i + 1) << 24) | (at(i + 2) << 16) | (at(i + 3) << 8) | at(i + 4)); i += 4; } }
+  return data;
+}
+
+// Three hours. Nobody could send more than that to the server in one go. What is flown after it does not count.
+export const LONGEST = 3 * 3600 * RATE;
 export class Recorder {
   constructor() { this.clear(); }
   clear() { this.data = []; this.next = 0; this.last = [0, 0, 0]; }
+  get full() { return this.data.length >= LONGEST * 3; }
   sample(time, p) {
-    if (time < this.next) return;
+    if (time < this.next || this.full) return;
     this.next += 1 / RATE;
     const q = [p.x, p.y, p.z].map((v) => Math.round(v * 10));
     this.data.push(...q.map((v, i) => v - this.last[i]));
@@ -184,6 +201,7 @@ export class Recorder {
 
 export class Ghost {
   constructor(data) {
+    if (typeof data === 'string') data = unpacked(data);
     this.points = [];
     const at = [0, 0, 0];
     for (let i = 0; i < data.length; i += 3) this.points.push([0, 1, 2].map((k) => (at[k] += data[i + k]) / 10));
