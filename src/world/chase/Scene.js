@@ -268,9 +268,9 @@ export class ChaseScene {
   }
 
   // Whether you have to wait in the mist, because this device is not done with the place behind it. Nothing moves meanwhile,
-  // the storm neither.
+  // the storm neither. A slow device takes you ten metres further with every picture, so it has to stop you in time.
   hold(run) {
-    const { level, places } = this, leg = level.legAt(run.s), next = leg + 1, wait = run.state === 'running' && next < level.stretches.length && !places.get(next)?.ready && run.s > level.stretches[leg].to - 4;
+    const { level, places } = this, leg = level.legAt(run.s), next = leg + 1, wait = run.state === 'running' && next < level.stretches.length && !places.get(next)?.ready && run.s > level.stretches[leg].to - 14;
     if (!wait) this.held = 0;
     else if (!this.held) this.held = performance.now();
     return wait && performance.now() - this.held < 12000;
