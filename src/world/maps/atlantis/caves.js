@@ -1,8 +1,10 @@
 import * as THREE from 'three';
-import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
+import { ATMOS, LIGHT_AIR_GLSL, SKY_GLSL } from '../../../render/atmosphere.js';
 import { detailTexture } from '../../../render/textures.js';
 import { rng } from '../../../core/noise.js';
 import { MOUTH, EXIT } from './cavern.js';
+
+const _vp = new THREE.Matrix4(), _frustum = new THREE.Frustum(), _sphere = new THREE.Sphere();
 
 // The seam of phosphorescent plankton travels up the walls in the direction
 // of the current. Near the chimney it changes from violet to sunlit mint.
@@ -46,7 +48,8 @@ const STONE = /* glsl */ `
 `;
 
 const STONE_LIGHT_VERT = /* glsl */ `
-  ${SKY_GLSL}
+  ${LIGHT_AIR_GLSL}
+  uniform vec3 uFogParams, uRange;
   attribute vec3 aMineral;
   varying vec3 vNeon, vMineral, vAir;
   varying vec2 vTex;
@@ -61,10 +64,12 @@ const STONE_LIGHT_VERT = /* glsl */ `
     vNeon = mix(neon, vec3(0.07,1.0,0.68), smoothstep(2180.0,2360.0,-p.z));
     vPlane = aMineral.x > 0.5 ? dot(n, vec3(-0.54,0.68,0.49)) * 0.46 + 0.56 : 0.6 + 0.4 * dot(n, vec3(0.34,0.77,0.53));
     vTex = aMineral.x > 0.5 ? vec2((p.x + p.z) * 0.06, aMineral.y * 0.62) : vec2(p.x + p.z * 0.64, p.y + p.z * 0.38 - p.x * 0.23) * 0.018;
-    float f = airAmount(cameraPosition, ray);
+    float k = uFogParams.y, a = exp(-max(cameraPosition.y - uFogParams.z, -20.0) * k), t = ray.y * k;
+    float airK = clamp(a * (abs(t) > 0.001 ? (1.0 - exp(-t)) / t : 1.0), 0.05, 6.0);
+    float f = 1.0 - (1.0 - smoothstep(uRange.x, uRange.y, dist)) * exp(-uFogParams.x * dist * airK * smoothstep(0.0, 90.0, dist));
     vec3 d = ray / max(dist, 0.001);
     d.y = abs(d.y) * 0.45;
-    vAir = skyBase(normalize(d)) * f;
+    vAir = lightAir(normalize(d)) * f;
     vKeep = 1.0 - f;
     vMineral = aMineral;
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
@@ -90,12 +95,12 @@ const STONE_LIGHT_FRAG = /* glsl */ `
       colour += vec3(0.5,0.9,1.0) * (vEdge * 0.56 + smoothstep(0.76,1.0,h));
     } else {
       vec4 rock = texture2D(tRock, vTex);
-      float layer = rock.r * 0.85 + rock.a * 0.36 + 0.16 * vMineral.y + rock.b * 0.14;
-      float vein = (1.0 - smoothstep(0.0,0.12,rock.g)) * smoothstep(0.68,0.93,layer);
+      float layer = rock.r * 0.78 + rock.a * 0.34 + 0.16 * vMineral.y + rock.b * 0.12;
+      float vein = (1.0 - smoothstep(0.0,0.11,rock.g)) * smoothstep(0.68,0.93,layer);
       float colony = smoothstep(0.77,0.95,layer);
-      colour = vec3(0.019,0.042,0.097) * (vPlane + vEdge) * (0.25 + rock.g + rock.b * 0.8);
-      colour += vNeon * vPlane * (0.48 * vMineral.z + 0.24 * colony) * (rock.g + 0.23);
-      colour += vNeon * (vein + colony * 0.85 * rock.r) * (1.35 + vTide * 0.7);
+      colour = vec3(0.019,0.042,0.097) * (vPlane + vEdge) * (0.22 + rock.g + rock.b * 0.75);
+      colour += vNeon * vPlane * (0.48 * vMineral.z + 0.2 * colony) * (rock.g + 0.23);
+      colour += vNeon * (vein + colony * 0.18 * smoothstep(0.56,0.80,rock.r)) * (1.35 + vTide * 0.7);
     }
     gl_FragColor = vec4(colour * vKeep + vAir, 1.0);
   }
@@ -240,7 +245,8 @@ export class Caves {
       j.liteMat ??= new THREE.ShaderMaterial({
         uniforms: { ...ATMOS }, side: THREE.DoubleSide,
         vertexShader: /* glsl */ `
-          ${SKY_GLSL}
+          ${LIGHT_AIR_GLSL}
+          uniform vec3 uFogParams, uRange;
           attribute vec4 aColony;
           attribute float aLight;
           varying vec3 vColour;
@@ -255,7 +261,12 @@ export class Caves {
             wp.y += sin(aColony.x + uClock.x*0.47)*2.7;
             vec3 col = mix(vec3(0.18,0.83,1.0),vec3(1.0,0.2,0.52),0.5+0.5*sin(aColony.z));
             col *= aLight*(1.0 + 0.42*cos(pulse));
-            vColour = applyAir(col, cameraPosition, wp - cameraPosition);
+            vec3 ray = wp - cameraPosition; float dist = length(ray);
+            float k = uFogParams.y, a = exp(-max(cameraPosition.y - uFogParams.z, -20.0) * k), t = ray.y * k;
+            float airK = clamp(a * (abs(t) > 0.001 ? (1.0 - exp(-t)) / t : 1.0), 0.05, 6.0);
+            float f = 1.0 - (1.0 - smoothstep(uRange.x, uRange.y, dist)) * exp(-uFogParams.x * dist * airK * smoothstep(0.0, 90.0, dist));
+            vec3 d = ray / max(dist, 0.001); d.y = abs(d.y) * 0.45;
+            vColour = mix(col, lightAir(normalize(d)), f);
             gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
           }`,
         fragmentShader: 'varying vec3 vColour; void main() { gl_FragColor = vec4(vColour, 1.0); }',
@@ -268,16 +279,27 @@ export class Caves {
     }
   }
 
-  update(eye) {
+  update(eye, _time, camera = null) {
     this.jellies.visible = eye.z < -1210 && eye.z > -2530;
     if (this.jellies.visible && this.light) {
       const { colonies, liteGeo } = this.jellies.userData;
       const attr = liteGeo.attributes.aColony, arr = attr.array, max2 = this.reach * this.reach;
+      const hasFrustum = Boolean(camera);
+      if (hasFrustum) {
+        camera.updateMatrixWorld();
+        _frustum.setFromProjectionMatrix(_vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      }
       let n = 0;
       for (let i = 0; i < colonies.length; i += 4) {
-        const dx = colonies[i] - eye.x, dy = colonies[i + 1] - eye.y, dz = colonies[i + 2] - eye.z;
+        const x = colonies[i], y = colonies[i + 1], z = colonies[i + 2], s = colonies[i + 3];
+        const dx = x - eye.x, dy = y - eye.y, dz = z - eye.z;
         if (dx * dx + dy * dy + dz * dz > max2) continue;
-        arr[n * 4] = colonies[i]; arr[n * 4 + 1] = colonies[i + 1]; arr[n * 4 + 2] = colonies[i + 2]; arr[n * 4 + 3] = colonies[i + 3];
+        if (hasFrustum) {
+          _sphere.center.set(x, y, z);
+          _sphere.radius = s * 5 + 6;
+          if (!_frustum.intersectsSphere(_sphere)) continue;
+        }
+        arr[n * 4] = x; arr[n * 4 + 1] = y; arr[n * 4 + 2] = z; arr[n * 4 + 3] = s;
         n++;
       }
       liteGeo.instanceCount = n;

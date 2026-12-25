@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { solveLimb } from '../../../actors/limbs.js';
-import { ATMOS, SKY_GLSL } from '../../../render/atmosphere.js';
+import { ATMOS, LIGHT_AIR_GLSL, SKY_GLSL } from '../../../render/atmosphere.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z);
 const HIPS = 0, CHEST = 1, HELM = 2, SPEAR = 3, ARM = 4, LEG = 10, JOINTS = 16;
@@ -144,6 +144,46 @@ const fragmentShader = /* glsl */ `
     gl_FragColor = vec4(applyAir(c,cameraPosition,p-cameraPosition),1.);
   }`;
 
+const lightVertexShader = /* glsl */ `
+  ${LIGHT_AIR_GLSL}
+  uniform mat4 pose[16];
+  uniform vec3 enamel, flame, uFogParams, uRange;
+  uniform float seconds, charge;
+  attribute float joint, finish;
+  varying vec3 vColor;
+  void main() {
+    mat4 m = modelMatrix * pose[int(joint)];
+    vec3 v = position;
+    if (finish == 4.) {
+      float loose = smoothstep(2., 17., -v.x);
+      v.y += loose * (sin(seconds * 3.1 + v.x * .44 + v.z) * 1.82 - 3.);
+      v.z += loose * sin(seconds * 2.1 + v.x * .52) * 1.54;
+    }
+    vec3 N = normalize(mat3(m) * normal);
+    vec3 wp = (m * vec4(v, 1.)).xyz;
+    vec3 ray = wp - cameraPosition;
+    float dist = length(ray);
+    vec3 V = -ray / max(dist, .001);
+    vec3 L = normalize(vec3(.34,.85,.55));
+    float rim = pow(1. - max(dot(N,V),0.), 2.7);
+    float sun = max(dot(N,L),0.);
+    float spec = max(dot(N,normalize(V+L)),0.);
+    vec3 base = finish < .5 ? vec3(.026,.041,.078) : finish < 1.5 ? vec3(1.,.52,.115) : enamel;
+    vec3 light = vec3(.45,.52,.68) + vec3(1.,1.36,1.6) * sun + vec3(.8,.18,.032) * max(-N.y,0.);
+    vec3 c = base * light + (base + .18) * (pow(spec,33.) * 2.3 + pow(spec,6.)*.48);
+    c += flame * (.35 + charge * .36) * rim;
+    if (finish > 3.5) c = enamel * 1.8 + flame * (.15 + rim * .27);
+    else if (finish > 2.5) c = flame * (2.2 + charge * 4.);
+    float k = uFogParams.y, a = exp(-max(cameraPosition.y - uFogParams.z, -20.) * k), t = ray.y * k;
+    float airK = clamp(a * (abs(t) > .001 ? (1. - exp(-t)) / t : 1.), .05, 6.);
+    float f = 1. - (1. - smoothstep(uRange.x, uRange.y, dist)) * exp(-uFogParams.x * dist * airK * smoothstep(0., 90., dist));
+    vec3 d = ray / max(dist, .001); d.y = abs(d.y) * .45;
+    vColor = mix(c, lightAir(normalize(d)), f);
+    gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.);
+  }`;
+
+const lightFragmentShader = `varying vec3 vColor; void main() { gl_FragColor = vec4(vColor, 1.); }`;
+
 const { smoothstep } = T.MathUtils;
 const grip = V(), pole = V(), target = V(), start = V(), shoulder = V(), forward = V();
 const identity = new T.Quaternion();
@@ -163,7 +203,9 @@ class Champion {
     this.fullGeo = armour(cold, false);
     this.fullGeo.boundingSphere = new T.Sphere(V(), 112);
     this.liteGeo = null;
-    this.mesh = new T.Mesh(this.fullGeo, new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms: this.uniforms }));
+    this.fullMat = new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms: this.uniforms });
+    this.liteMat = null;
+    this.mesh = new T.Mesh(this.fullGeo, this.fullMat);
     this.mesh.scale.x = cold ? 1 : -1;
     for (const i of [ARM, ARM + 3, LEG, LEG + 3]) {
       this.bones[i].add(this.bones[i + 1]);
@@ -242,12 +284,17 @@ export class Fighters {
   }
 
   setQuality(q) {
+    this.reach = q.light ? q.distance + 80 : 570;
     for (const fighter of this.pair) {
       if (q.light && !fighter.liteGeo) {
         fighter.liteGeo = armour(fighter.cold, true);
         fighter.liteGeo.boundingSphere = new T.Sphere(V(), 112);
       }
+      if (q.light && !fighter.liteMat) {
+        fighter.liteMat = new T.ShaderMaterial({ vertexShader: lightVertexShader, fragmentShader: lightFragmentShader, uniforms: fighter.uniforms });
+      }
       fighter.mesh.geometry = q.light ? fighter.liteGeo : fighter.fullGeo;
+      fighter.mesh.material = q.light ? fighter.liteMat : fighter.fullMat;
     }
   }
 
@@ -259,7 +306,8 @@ export class Fighters {
     for (const fighter of this.pair) {
       fighter.fullGeo.dispose();
       fighter.liteGeo?.dispose();
-      fighter.mesh.material.dispose();
+      fighter.fullMat.dispose();
+      fighter.liteMat?.dispose();
     }
   }
 }
