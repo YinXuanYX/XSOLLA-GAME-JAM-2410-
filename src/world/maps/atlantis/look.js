@@ -75,9 +75,8 @@ class Atlantis {
     this.caves.update(eye, time, camera);
     this.sea.material.depthWrite = eye.y >= this.waterline;
     this.sea.position.set(eye.x, this.waterline, eye.z);
-    this.fish.visible = eye.y < this.waterline && (eye.z > -1500 || eye.z < -2450);
+    this.fish.visible = this.fx.visible = eye.y < this.waterline;
     if (this.fish.visible) this.fish.update(eye);
-    this.fx.visible = eye.y < this.waterline;
 
     // Follow the camera even during a replay, a respawn or the podium shot.
     const y = eye.y - this.waterline;

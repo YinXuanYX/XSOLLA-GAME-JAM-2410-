@@ -516,7 +516,6 @@ export class City {
     this.batches = [];
     this.light = false;
     this.flat = false;
-    this.reach = Infinity;
     const boxOf = (geo, m) => {
       const box = geo.boundingBox.clone().applyMatrix4(m);
       if (box.max.y > -315) box.min.y = Math.max(box.min.y, -315);
@@ -581,7 +580,6 @@ export class City {
 
   setQuality(q) {
     const light = Boolean(q.light), flat = Boolean(q.flat);
-    this.reach = light ? q.distance : Infinity;
     if (light === this.light && flat === this.flat) return;
     this.light = light;
     this.flat = flat;
@@ -631,7 +629,6 @@ export class City {
       _frustum.setFromProjectionMatrix(_vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     }
     if (this.light) {
-      const reach = this.reach;
       for (const b of this.batches) {
         if (b.name === 'ground') { b.mesh.visible = eye.z > -1720; b.mesh.renderOrder = 220; continue; }
         if (!b.cull) continue;
@@ -641,10 +638,9 @@ export class City {
         const { shown } = b;
         let n = 0, changed = false, near = Infinity;
         for (let i = 0; i < matrices.length; i++) {
-          const box = boxes[i], d = box.distanceToPoint(eye);
-          if (d > reach) continue;
-          if (hasFrustum && !_frustum.intersectsBox(box)) continue;
-          if (d < near) near = d;
+          // However far: what the water has swallowed is still a dark shape in it.
+          if (hasFrustum && !_frustum.intersectsBox(boxes[i])) continue;
+          near = Math.min(near, boxes[i].distanceToPoint(eye));
           if (shown[n] !== i) {
             shown[n] = i;
             mesh.instanceMatrix.array.set(matrices[i].elements, n * 16);
@@ -659,7 +655,7 @@ export class City {
         if (changed && n) mesh.instanceMatrix.needsUpdate = true;
       }
     }
-    const boatReach = this.light ? Math.min(this.reach, this.flat ? 280 : 400) : Infinity;
+    const boatReach = this.light ? this.flat ? 280 : 400 : Infinity;
     for (const [lane, mesh] of this.traffic.entries()) {
       mesh.visible = eye.z > -1060;
       if (!mesh.visible) continue;

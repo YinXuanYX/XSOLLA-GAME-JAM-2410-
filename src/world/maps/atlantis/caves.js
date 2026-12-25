@@ -4,6 +4,7 @@ import { detailTexture } from '../../../render/textures.js';
 import { rng } from '../../../core/noise.js';
 import { MOUTH, EXIT } from './cavern.js';
 
+const REACH = 460;
 const _vp = new THREE.Matrix4(), _frustum = new THREE.Frustum(), _sphere = new THREE.Sphere();
 
 // The seam of phosphorescent plankton travels up the walls in the direction
@@ -219,12 +220,10 @@ export class Caves {
     this.root.add(this.jellies);
     this.light = false;
     this.flat = false;
-    this.reach = 460;
   }
 
   setQuality(q) {
     const light = Boolean(q.light), flat = Boolean(q.flat);
-    this.reach = light ? Math.min(460, q.distance + 20) : 460;
     if (light === this.light && flat === this.flat) return;
     this.light = light;
     this.flat = flat;
@@ -283,7 +282,7 @@ export class Caves {
     this.jellies.visible = eye.z < -1210 && eye.z > -2530;
     if (this.jellies.visible && this.light) {
       const { colonies, liteGeo } = this.jellies.userData;
-      const attr = liteGeo.attributes.aColony, arr = attr.array, max2 = this.reach * this.reach;
+      const attr = liteGeo.attributes.aColony, arr = attr.array, max2 = REACH * REACH;
       const hasFrustum = Boolean(camera);
       if (hasFrustum) {
         camera.updateMatrixWorld();
@@ -307,7 +306,7 @@ export class Caves {
       if (n) attr.needsUpdate = true;
     }
     for (const mesh of this.sections) {
-      mesh.visible = mesh.geometry.boundingSphere.distanceToPoint(eye) < this.reach;
+      mesh.visible = mesh.geometry.boundingSphere.distanceToPoint(eye) < REACH;
     }
   }
 
