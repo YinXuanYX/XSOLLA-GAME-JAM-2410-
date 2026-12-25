@@ -2,7 +2,8 @@
 // NO_HMR=1 npx vite --port 3177 --strictPort --host 127.0.0.1
 // node tools/looks.mjs <out folder> <skin,skin...> [sheet,sheet...] [--port 3177] [--more "crest=horns&team=2"] [--tag name]
 import puppeteer from 'puppeteer-core';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 // What to look at: the page of dev/avatar.html, and the size of the picture.
@@ -20,6 +21,18 @@ const SHEETS = {
 const [out, skins, which = 'room,head,flight'] = process.argv.slice(2).filter((a, i, all) => !a.startsWith('--') && !all[i - 1]?.startsWith('--'));
 const opt = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
 mkdirSync(out, { recursive: true });
+
+// Several agents share this computer, so at most two of these browsers run at once. The others wait for their turn.
+async function turn() {
+  for (let since = Date.now(); Date.now() - since < 240000; await new Promise((r) => setTimeout(r, 700))) for (const seat of [0, 1]) {
+    const lock = join(tmpdir(), `soar-looks-${seat}`);
+    try { mkdirSync(lock); return lock; } catch { try { if (Date.now() - statSync(lock).mtimeMs > 100000) rmSync(lock, { recursive: true, force: true }); } catch { /* somebody else was faster */ } }
+  }
+  throw new Error('no turn came up within four minutes');
+}
+const seat = await turn();
+process.on('exit', () => rmSync(seat, { recursive: true, force: true }));
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(1));
 const browser = await puppeteer.launch({
   executablePath: process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome'].find(existsSync),
   headless: 'new', args: ['--enable-gpu', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : [])],
@@ -40,5 +53,4 @@ async function work() {
     await context.close();
   }
 }
-await Promise.all([work(), work(), work()]);
-await browser.close();
+try { await Promise.all([work(), work()]); } finally { await browser.close(); }
