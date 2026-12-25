@@ -8,6 +8,14 @@ export const OUTFITS = [
     { id: 'ranger', name: 'Ranger' }, { id: 'blossom', name: 'Blossom' }, { id: 'gilded', name: 'Gilded' }, { id: 'phantom', name: 'Phantom' },
   ] },
   { id: 'shogun', name: 'Shogun', skins: [{ id: 'shogun', name: 'Crimson' }, { id: 'shogun-jade', name: 'Jade' }, { id: 'shogun-snow', name: 'Snow' }] },
+  { id: 'orbit', name: 'Orbit', skins: [{ id: 'orbit', name: 'Signal' }, { id: 'orbit-eclipse', name: 'Eclipse' }, { id: 'orbit-mars', name: 'Mars' }] },
+  { id: 'vanguard', name: 'Vanguard', skins: [{ id: 'vanguard', name: 'Volt' }, { id: 'vanguard-arctic', name: 'Arctic' }, { id: 'vanguard-stealth', name: 'Stealth' }] },
+  { id: 'molten', name: 'Molten', skins: [{ id: 'molten', name: 'Magma' }, { id: 'molten-soul', name: 'Soulfire' }, { id: 'molten-venom', name: 'Venom' }] },
+  { id: 'astral', name: 'Astral', skins: [{ id: 'astral', name: 'Nebula' }, { id: 'astral-aurora', name: 'Aurora' }, { id: 'astral-solar', name: 'Solar' }] },
+  { id: 'drake', name: 'Drake', skins: [{ id: 'drake', name: 'Emerald' }, { id: 'drake-ruby', name: 'Ruby' }, { id: 'drake-ivory', name: 'Ivory' }] },
+  { id: 'kitsune', name: 'Kitsune', skins: [{ id: 'kitsune', name: 'Vermilion' }, { id: 'kitsune-night', name: 'Night' }, { id: 'kitsune-sakura', name: 'Sakura' }] },
+  { id: 'clockwork', name: 'Clockwork', skins: [{ id: 'clockwork', name: 'Delft' }, { id: 'clockwork-ruby', name: 'Ruby' }, { id: 'clockwork-onyx', name: 'Onyx' }] },
+  { id: 'patches', name: 'Patches', skins: [{ id: 'patches', name: 'Honey' }, { id: 'patches-panda', name: 'Panda' }, { id: 'patches-bubblegum', name: 'Bubblegum' }] },
 ];
 export const SKINS = OUTFITS.flatMap(({ id: outfit, skins }) => skins.map((skin) => ({ ...skin, outfit })));
 export const CRESTS = [

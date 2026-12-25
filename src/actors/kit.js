@@ -67,7 +67,7 @@ export const shifted = (place, dx, dy, turn = 0, size = 1) => {
 // ---- drawings ----
 
 /** A drawing with its corners rounded off. A corner may bring its own radius as a third number, 0 keeps it sharp. */
-export function rounded(points, radius = 0.006, steps = 3) {
+export function rounded(points, radius = 0.006, steps = 2) {
   const out = [], n = points.length;
   points.forEach(([x, y, own = radius], i) => {
     const [px, py] = points[(i + n - 1) % n], [qx, qy] = points[(i + 1) % n], a = Math.hypot(px - x, py - y), b = Math.hypot(qx - x, qy - y), cut = Math.min(own, a * 0.48, b * 0.48);
@@ -182,7 +182,7 @@ export function bead(place, points, radius, { closed = false, lift = 0, sides = 
 
 /** Domed studs at the given points of a drawing, as one part. */
 export function studs(place, points, r = 0.005, high = r * 0.8) {
-  return join(points.map(([x, y]) => grid(8, 3, (u, v, out) => { const a = -u * PI * 2, t = v * PI / 2, q = Math.cos(t) * r; return place(x + Math.cos(a) * -q, y + Math.sin(a) * -q, v === 0 ? -0.002 : Math.sin(t) * high, out); }, true)));
+  return join(points.map(([x, y]) => grid(6, 2, (u, v, out) => { const a = -u * PI * 2, t = v * PI / 2, q = Math.cos(t) * r; return place(x + Math.cos(a) * -q, y + Math.sin(a) * -q, v === 0 ? -0.002 : Math.sin(t) * high, out); }, true)));
 }
 
 /** Points along the rim of a drawing, `gap` metres apart and `inset` metres inside it, for studs and stitches. */

@@ -1,7 +1,8 @@
 import { ACCENT } from '../actors/paint.js';
 import { swatches } from '../actors/skins.js';
-import { cleanLook } from '../net/looks.js';
+import { cleanLook, outfitOf } from '../net/looks.js';
 import { COLORS } from '../net/protocol.js';
+import { HELMETS } from './helmets/index.js';
 
 const css = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
 // Towards white above 0, towards black below.
@@ -35,13 +36,21 @@ export function dyes({ look = null, color = 0 } = {}, over = 0) {
   const shell = { light: tone(dye.shell, 0.12), dark: tone(dye.shell, -0.2) }, metal = tone(dye.metal, 0.1), line = tone(dye.suit, -0.55);
   // On a ground of their own colour the accents need more light and more shade to stand out.
   const side = (hex) => ({ ...shell, metal, line, tip: tone(hex, duo ? 0.1 : over || 0.45), shade: tone(hex, duo ? -0.3 : -0.4) });
-  return { crest, scarf, dye, own, metal, line, shell, rim: tone(dye.metal, -0.28), glass: lit(dye.visor), left: side(duo ? ACCENT.L : own), right: side(duo ? ACCENT.R : own) };
+  return { outfit: outfitOf(skin), crest, scarf, dye, own, metal, line, shell, rim: tone(dye.metal, -0.28), glass: lit(dye.visor), left: side(duo ? ACCENT.L : own), right: side(duo ? ACCENT.R : own) };
 }
 
-// The helmet alone, in a box of 64 by 64, with nothing behind it.
-export function helmet({ crest, dye, metal, line, shell, rim, glass, left, right }) {
+// The head alone, in a box of 64 by 64, with nothing behind it.
+export function helmet(paint) {
+  const { outfit, crest, dye, metal, line, shell, rim, glass, left, right } = paint, art = HELMETS[outfit];
   const cup = (c) => fill(line, 'M48.5 31H52.5A3 3 0 0 1 55.5 34V41A3 3 0 0 1 52.5 44H48.5z') + fill(metal, 'M49 32.5H51.6A2.4 2.4 0 0 1 54 34.9V40.1A2.4 2.4 0 0 1 51.6 42.5H49z') + fill(c.tip, 'M50.4 35H52.4V40H50.4z');
   const halves = (draw) => draw(left) + mirror(draw(right));
+  if (art) {
+    const pen = { fill, tone, both: halves }, own = crest === 'wings' && art.crest, top = own ? halves(() => art.crest(paint, pen)) : halves(CREST[crest]);
+    const on = art.fit && !own ? `<g transform="${art.fit}">${top}</g>` : top;
+    // What comes with an outfit stands before its head. The courier's crests grow out from behind it.
+    return own ? { back: art.back(paint, pen), front: `${art.front(paint, pen)}<g stroke="${line}" stroke-width="1.6" stroke-linejoin="round">${on}</g>${on}` }
+      : { back: `<g stroke="${line}" stroke-width="3" stroke-linejoin="round">${on}</g>${on}${art.back(paint, pen)}`, front: art.front(paint, pen) };
+  }
   return { back: `<g stroke="${line}" stroke-width="3" stroke-linejoin="round">${halves(CREST[crest])}</g>
     ${halves(CREST[crest])}
     ${fill(line, 'M32 12.5C44 12.5 51 21 51 34 51 44 48 52 42.5 55.5H21.5C16 52 13 44 13 34 13 21 20 12.5 32 12.5z')}`,

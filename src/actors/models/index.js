@@ -1,5 +1,13 @@
+import astral from './astral.js';
+import clockwork from './clockwork.js';
 import courier from './courier.js';
+import drake from './drake.js';
+import kitsune from './kitsune.js';
+import molten from './molten.js';
+import orbit from './orbit.js';
+import patches from './patches.js';
 import shogun from './shogun.js';
+import vanguard from './vanguard.js';
 
 // The body of every outfit in src/net/looks.js, each in a file of its own. A model has:
 //   base       the plain colour of each part it is painted with: { shell, suit, trim, boots, metal, visor, core }
@@ -12,4 +20,4 @@ import shogun from './shogun.js';
 //   fit        where the other crests sit on its head: { size, shift, about }, see bodies.js
 //   rig        bones that only it has, or has elsewhere: { name: [parent, x, y, z] }. The right side follows from the left
 //   moves      how those bones move, see moves.js
-export const MODELS = { courier, shogun };
+export const MODELS = { courier, shogun, orbit, vanguard, molten, astral, drake, kitsune, clockwork, patches };

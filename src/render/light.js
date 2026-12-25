@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PLAIN_FABRIC_GLSL } from '../actors/fabrics.js';
 import { PARTS } from '../actors/paint.js';
 import { ACCENT_GLSL, DRESS_GLSL, WEAVES, WORN_GLSL } from '../actors/materials.js';
 import { ATMOS, LIGHT_AIR_GLSL } from './atmosphere.js';
@@ -76,8 +77,10 @@ const CROWD = {
   body: /* glsl */ `
       attribute float aCrest;
       uniform vec4 uDyes[SEATS * ${PARTS.length}];
+      uniform vec3 uFxs[SEATS * 2];
       uniform float uCrests[SEATS];
-      #define DYE(part) uDyes[int(aWho) * ${PARTS.length} + part]`,
+      #define DYE(part) uDyes[int(aWho) * ${PARTS.length} + part]
+      #define FX(i) uFxs[int(aWho) * 2 + i]`,
   bones: /* glsl */ `
       uniform highp sampler2D tBones;
       const mat4 bindMatrix = mat4(1.0), bindMatrixInverse = mat4(1.0);
@@ -123,7 +126,8 @@ function build({ kind, textured, crowd = false, uniforms, ...options }) {
     uniforms: { ...ATMOS, ...surfaceUniforms, ...uniforms },
     vertexShader: /* glsl */ `
       #include <common>
-      ${crowd ? CROWD.pars + (body ? CROWD.body + CROWD.bones : '') : `#include <skinning_pars_vertex>\n${body ? WORN_GLSL : kind === 'cloth' ? 'uniform vec4 uTeam;' : ''}`}
+      ${crowd ? CROWD.pars + (body ? CROWD.body + CROWD.bones : '') : `#include <skinning_pars_vertex>\n${body ? `${WORN_GLSL}\nuniform vec3 uFx[2];\n#define FX(i) uFx[i]` : kind === 'cloth' ? 'uniform vec4 uTeam;' : ''}`}
+      ${body ? `attribute vec4 aSurf, aFab;\n${PLAIN_FABRIC_GLSL}` : ''}
       uniform vec3 uGrassA,uGrassB,uRockA,uRockB,uLeafA,uLeafB,uMarble,uMarbleDark,uGlowCol;
       uniform vec3 uSunCol,uRange,uFogParams,uFillSky,uFillGround;
       uniform float uSnow;
@@ -156,14 +160,14 @@ function build({ kind, textured, crowd = false, uniforms, ...options }) {
         ${snow ? white('c', 'n.y') : ''}
         float sun = max(0.0, dot(n,uSunDir));
         vec3 light = mix(uFillGround,uFillSky,n.y*0.5+0.5)${along ? ' * mix(0.62,1.0,smoothstep(-0.95,0.15,n.y))' : ''} + sun*uSunCol*0.31 + uClock.y;
-        ${body ? 'light += vec3(0.25 + shine);' : kind === 'cloth' ? 'light += vec3(0.25);' : ''}
+        ${body ? 'light += vec3(0.25 + shine); vec3 own = plainly(c, aFab, position, aSurf.z, uClock.x, FX(0), FX(1));' : kind === 'cloth' ? 'light += vec3(0.25);' : ''}
         ${woven ? 'vCloth = aCloth; vShine = light;' : ''}
         vec3 ray = p.xyz - cameraPosition;
         float d = length(ray);
         float haze = mix(min(0.75,d*uFogParams.x*0.78),1.0,smoothstep(uRange.x,uRange.y,d));
         ${along ? 'haze = max(haze, 0.62*smoothstep(uFogParams.z + 24.0, uFogParams.z + 6.0, p.y));' : ''}
         vAir = vec4(lightAir(ray / d) * haze, 1.0 - haze);
-        vLit = ${bright ? 'c' : 'c * light'};
+        vLit = ${bright ? 'c' : body ? 'c * light * (0.35 + 0.65 * aSurf.w) + own' : 'c * light'};
         ${turf ? `vec3 top = mix(uGrassA,uGrassB,t); ${white('top', 'n.y')} vTurf = vec4(top * light, smoothstep(0.34,0.94,n.y));` : ''}
         vTex = ${textured ? `vec2(p.x + p.z*0.64, p.y + p.z*0.38 - p.x*0.23)*vec2(${(along ?? [0.026, 0.026]).map((k) => k.toFixed(4))})` : 'uv'};
         gl_Position = projectionMatrix * viewMatrix * p;

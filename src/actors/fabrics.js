@@ -29,8 +29,22 @@ const FABRICS = {
 export const FABS = Object.fromEntries(Object.entries(FABRICS).map(([name, more], id) => [name, { id, ...more }]));
 const NAMES = Object.keys(FABS);
 
-// Patterns that hang on `cell` mean nothing once a rough copy has merged its points. These still work there.
-export const FREE = new Set(Object.values(FABS).filter(({ cell }) => !cell).map(({ id }) => id));
+// Patterns that hang on `cell` mean nothing once a rough copy has merged its points. These still work there, or at least glow.
+export const FREE = new Set(Object.values(FABS).filter(({ id, cell }) => !cell || id === FABS.energy.id || id === FABS.flame.id).map(({ id }) => id));
+
+// What is left of the materials on Low, where there is one colour for each point: whatever glows, and the sky in the cloth.
+// c: the colour so far, p: the rest pose. What it returns shines by itself.
+export const PLAIN_FABRIC_GLSL = /* glsl */ `
+  vec3 plainly(inout vec3 c, vec4 fab, vec3 p, float glow, float time, vec3 warm, vec3 hot) {
+    int kind = int(fab.z + 0.001);
+    float drift = sin(p.x * 17.0 + p.y * 9.0 + time * 0.25) * sin(p.y * 13.0 - p.z * 15.0 + time * 0.17) * 0.5 + 0.5, fine = sin(p.x * 61.0 + p.z * 47.0) * sin(p.y * 53.0 + p.x * 31.0);
+    if (kind == ${FABS.lava.id}) { float melt = smoothstep(0.45, 0.9, fine * 0.6 + drift * 0.6); vec3 light = mix(warm * 1.1, hot * 1.3, melt * melt) * melt; c *= 1.0 - 0.7 * melt; return light; }
+    if (kind == ${FABS.cosmos.id}) { vec3 sky = c * 0.4 + warm * smoothstep(0.35, 0.95, drift) * 0.55 + hot * pow(drift, 5.0) * 0.6 + smoothstep(0.90, 0.99, fine) * 0.7; c *= 0.25; return sky; }
+    if (kind == ${FABS.energy.id}) return c * 1.15;
+    if (kind == ${FABS.flame.id}) { float burn = clamp(1.15 - fab.y, 0.0, 1.0); c = vec3(0.0); return mix(warm, hot, burn * burn) * (0.35 + burn); }
+    return c * min(glow, 2.5) * 0.45;
+  }
+`;
 
 /** What a shader has to know to paint these materials. The more there are, the longer it takes to build, so nobody gets more than they wear. */
 export const needs = (ids) => Object.fromEntries([...ids].map((id) => [`HAS_${NAMES[id].toUpperCase()}`, '']));
