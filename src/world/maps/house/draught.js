@@ -41,10 +41,43 @@ const FILM = {
     }`,
 };
 
+// What drifts: how far along it starts, how fast it goes, where across the draught it flies and how big it is.
+const loose = (r, n, size) => Array.from({ length: n }, () => ({ at: r(), pace: r.range(0.75, 1.25), a: r() * 6.28, out: 8 + 24 * Math.sqrt(r()), size: r.range(...size), spin: r.range(1.5, 4) * (r() < 0.5 ? -1 : 1) }));
+const windOf = (level) => level.currents.find((c) => c.carry);
+// Where something that drifts is by now.
+function drift({ track }, { from, to }, b, now, speed, out) {
+  const long = to - from + 90, s = from - 50 + ((((b.at + (now * speed * b.pace) / long) % 1) + 1) % 1) * long, t = b.a + now * 0.5 * b.pace;
+  track.place(s, Math.cos(t) * b.out, Math.sin(t * 1.3) * b.out * 0.6 + 3, out);
+  // It fades in where the draught begins and out where it ends.
+  return Math.min(1, (s - from + 50) / 40, (to + 40 - s) / 40);
+}
+
+export class Scraps {
+  constructor(level, r = rng(71)) {
+    this.level = level; this.wind = windOf(level); this.bits = loose(r, SCRAPS, [0.7, 1.5]);
+    // A scrap is a small sheet with a curl in it.
+    const sheet = new THREE.PlaneGeometry(1.5, 2.1, 1, 5), { position: p } = sheet.attributes;
+    for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getY(i) * 1.7) * 0.32);
+    sheet.computeVertexNormals();
+    this.mesh = new THREE.InstancedMesh(sheet, new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide }), SCRAPS);
+    const paper = [[0.86, 0.83, 0.74], [0.80, 0.22, 0.14], [0.92, 0.70, 0.28], [0.26, 0.46, 0.64], [0.86, 0.83, 0.74], [0.55, 0.68, 0.46]].map((c) => new THREE.Color(...c));
+    for (let i = 0; i < SCRAPS; i++) this.mesh.setColorAt(i, paper[i % paper.length]);
+    this.mesh.frustumCulled = false; this.mesh.castShadow = false; this.material = this.mesh.material;
+  }
+
+  setQuality(q) { this.mesh.count = Math.round(SCRAPS * Math.max(0.35, Math.min(1, q.particles * 1.6))); }
+  update(now, camera) {
+    const { mesh, level, wind } = this;
+    for (let i = 0; i < mesh.count; i++) { const b = this.bits[i], shown = drift(level, wind, b, now, 52, _p), size = b.size * Math.max(0.0001, Math.min(shown, (_p.distanceTo(camera.position) - 9) / 8)); mesh.setMatrixAt(i, _m.compose(_p, _q.setFromEuler(_e.set(now * b.spin, now * b.spin * 0.7 + b.a, b.a)), _s.setScalar(size))); }
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+  dispose() { this.mesh.geometry.dispose(); this.material.dispose(); this.mesh.dispose(); }
+}
+
 export class Draught {
   constructor(level) {
     this.level = level;
-    this.wind = level.currents.find((c) => c.carry);
+    this.wind = windOf(level);
     this.pads = level.pads.map((pad, i) => ({ ...pad, i })).filter((p) => p.kind === 'bubble');
     const r = rng(71), all = this.pads.length + SMALL, g = new THREE.SphereGeometry(1, 40, 28);
     this.self = new THREE.InstancedBufferAttribute(new Float32Array(all * 3), 3).setUsage(THREE.DynamicDrawUsage);
@@ -53,40 +86,22 @@ export class Draught {
     const uniforms = this.uniforms = { uTime: { value: 0 }, uCube: { value: 0 }, tRoom: { value: null }, tDetail: { value: detailTexture() } };
     this.bubbles = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({ ...FILM, uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }), all);
     this.bubbles.frustumCulled = false;
-    // What drifts: how far along it starts, how fast it goes, where across the draught it flies and how big it is.
-    const loose = (n, size) => Array.from({ length: n }, () => ({ at: r(), pace: r.range(0.75, 1.25), a: r() * 6.28, out: 8 + 24 * Math.sqrt(r()), size: r.range(...size), spin: r.range(1.5, 4) * (r() < 0.5 ? -1 : 1) }));
-    this.small = loose(SMALL, [0.5, 2.1]);
-    this.bits = loose(SCRAPS, [0.7, 1.5]);
-    // A scrap is a small sheet with a curl in it.
-    const sheet = new THREE.PlaneGeometry(1.5, 2.1, 1, 5), { position: p } = sheet.attributes;
-    for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getY(i) * 1.7) * 0.32);
-    sheet.computeVertexNormals();
-    this.scraps = new THREE.InstancedMesh(sheet, new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide }), SCRAPS);
-    const paper = [[0.86, 0.83, 0.74], [0.80, 0.22, 0.14], [0.92, 0.70, 0.28], [0.26, 0.46, 0.64], [0.86, 0.83, 0.74], [0.55, 0.68, 0.46]].map((c) => new THREE.Color(...c));
-    for (let i = 0; i < SCRAPS; i++) this.scraps.setColorAt(i, paper[i % paper.length]);
-    this.scraps.frustumCulled = false; this.scraps.castShadow = false;
+    this.small = loose(r, SMALL, [0.5, 2.1]);
+    this.scraps = new Scraps(level, r);
   }
 
   setQuality(q) {
     const { material: m } = this.bubbles;
     if (Boolean(m.defines.LIGHT) !== Boolean(q.light)) { if (q.light) m.defines.LIGHT = 1; else delete m.defines.LIGHT; m.needsUpdate = true; }
     this.bubbles.count = this.pads.length + Math.round(SMALL * Math.min(1, q.particles * 1.6));
-    this.scraps.count = Math.round(SCRAPS * Math.max(0.35, Math.min(1, q.particles * 1.6)));
+    this.scraps.setQuality(q);
   }
 
   mirror(cube) { this.uniforms.tRoom.value = cube; this.uniforms.uCube.value = cube ? 1 : 0; }
 
-  // Where something that drifts is by now.
-  #drift(b, now, speed, out) {
-    const { from, to } = this.wind, long = to - from + 90, s = from - 50 + ((((b.at + (now * speed * b.pace) / long) % 1) + 1) % 1) * long, t = b.a + now * 0.5 * b.pace;
-    this.level.track.place(s, Math.cos(t) * b.out, Math.sin(t * 1.3) * b.out * 0.6 + 3, out);
-    // It fades in where the draught begins and out where it ends.
-    return Math.min(1, (s - from + 50) / 40, (to + 40 - s) / 40);
-  }
-
   update(now, run, camera) {
     const { wind, level: { track }, bubbles, scraps, self } = this, s = track.project(camera.position, run.s, 200, 200), on = s > wind.from - 420 && s < wind.to + 60;
-    bubbles.visible = scraps.visible = on;
+    bubbles.visible = scraps.mesh.visible = on;
     if (!on) return;
     this.uniforms.uTime.value = now;
     this.pads.forEach((pad, k) => {
@@ -95,10 +110,10 @@ export class Draught {
       _p.copy(pad.position); _p.y += Math.sin(now * 1.1 + k * 2) * 0.7; _p.x += Math.sin(now * 0.8 + k) * 0.5;
       bubbles.setMatrixAt(k, _m.makeScale(size, size, size).setPosition(_p)); self.setY(k, burst); self.setZ(k, popped ? 0 : 1 - grown);
     });
-    for (let i = 0; i < bubbles.count - this.pads.length; i++) { const b = this.small[i], k = i + this.pads.length, size = b.size * Math.max(0.0001, this.#drift(b, now, 15, _p)); bubbles.setMatrixAt(k, _m.makeScale(size, size, size).setPosition(_p)); }
-    for (let i = 0; i < scraps.count; i++) { const b = this.bits[i], shown = this.#drift(b, now, 52, _p), size = b.size * Math.max(0.0001, Math.min(shown, (_p.distanceTo(camera.position) - 9) / 8)); scraps.setMatrixAt(i, _m.compose(_p, _q.setFromEuler(_e.set(now * b.spin, now * b.spin * 0.7 + b.a, b.a)), _s.setScalar(size))); }
-    bubbles.instanceMatrix.needsUpdate = scraps.instanceMatrix.needsUpdate = self.needsUpdate = true;
+    for (let i = 0; i < bubbles.count - this.pads.length; i++) { const b = this.small[i], k = i + this.pads.length, size = b.size * Math.max(0.0001, drift(this.level, wind, b, now, 15, _p)); bubbles.setMatrixAt(k, _m.makeScale(size, size, size).setPosition(_p)); }
+    scraps.update(now, camera);
+    bubbles.instanceMatrix.needsUpdate = self.needsUpdate = true;
   }
 
-  dispose() { for (const mesh of [this.bubbles, this.scraps]) { mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose(); } }
+  dispose() { this.scraps.dispose(); this.bubbles.geometry.dispose(); this.bubbles.material.dispose(); this.bubbles.dispose(); }
 }

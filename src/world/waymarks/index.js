@@ -1,3 +1,4 @@
+import { Vector3 } from 'three';
 import { registerPrefab } from '../prefabs.js';
 import clock from './clock.js';
 import candy from './candy.js';
@@ -27,6 +28,20 @@ export function grownAt(level, sign, s) {
   if (level.sight === Infinity) return 1;
   return sign.s < s - BEHIND || level.hidden(sign.s, s) ? 0 : Math.min(1, Math.max(0, (s + level.sight - sign.s) / GROW));
 }
+
+// Shows somebody at `s` the signs of the stretch they are on. `part` is a sign as it is drawn, `solid` what you can bump into:
+// one that is not shown is not there for that either.
+export function showSigns(level, signs, s) {
+  for (const sign of signs) {
+    const { part, item, solid = item, matrix } = sign, grown = grownAt(level, sign, s);
+    if (grown === part.grown) continue;
+    part.grown = grown;
+    solid.off = part.off = !grown;
+    const { elements } = grown < 1 ? matrix.clone().scale(_size.setScalar(grown)) : matrix;
+    for (const drawn of [...part.items, part.light]) if (drawn) drawn.data = elements;
+  }
+}
+const _size = new Vector3();
 
 // The arrow turns to point the way, what holds it stays upright.
 export function raiseWaymarks(level) {

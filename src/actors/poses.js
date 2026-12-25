@@ -103,6 +103,81 @@ export const POSES = {
   }),
 };
 
+// How each outfit stands when nobody asks anything of it. Who is not here stands like the courier.
+export const STANCES = {
+  // Feet apart, a fist on the hip.
+  shogun: pose({
+    hipsPos: [0.01, -0.028, 0], hips: [-0.03, 0.2, 0.02], spine: [0, -0.06, -0.02], chest: [-0.08, -0.08, 0], head: [0.05, -0.04, 0],
+    arms: { at: [0.17, -0.36, 0.09], pole: [1, -0.15, -0.6], hand: [0.15, 0.95] },
+    armR: { at: [0.17, -0.48, 0.06], pole: [0.7, -0.1, -1], hand: [0.05, 0.8] },
+    legs: { at: [0.13, -0.863, 0.13], pole: [0.35, 0, 1] },
+    legR: { at: [0.1, -0.863, -0.08], pole: [0.45, 0, 1] },
+  }),
+  // Nobody told its legs that they have landed.
+  orbit: pose({
+    hipsPos: [0, 0.05, 0], hips: [-0.04, 0.08, 0.05], spine: [-0.04, 0, -0.04], chest: [-0.05, 0, 0], head: [0.06, 0.05, 0.05],
+    arms: { at: [0.36, -0.27, 0.16], pole: [0.5, -0.5, -1], hand: [-0.2, 0.25] },
+    armR: { at: [0.39, -0.2, 0.05], pole: [0.5, -0.6, -1], hand: [-0.25, 0.2] },
+    legs: { at: [0.06, -0.69, 0.13], pole: [0.2, 0.1, 1], toe: 0.35 },
+    legR: { at: [0.05, -0.76, -0.1], pole: [0.2, 0, 1], toe: 0.6 },
+  }),
+  // Chest out, both fists ready.
+  vanguard: pose({
+    hipsPos: [0, -0.022, 0], hips: [-0.03, 0.1, 0], spine: [-0.02, -0.03, 0], chest: [-0.1, -0.04, 0], head: [0.08, 0, 0],
+    arms: { at: [0.24, -0.44, 0.07], pole: [0.8, 0, -1], hand: [0, 0.95] },
+    armR: { at: [0.25, -0.44, 0], pole: [0.8, 0, -1], hand: [0, 0.95] },
+    legs: { at: [0.13, -0.863, 0.1], pole: [0.35, 0, 1] },
+    legR: { at: [0.13, -0.863, -0.09], pole: [0.45, 0, 1] },
+  }),
+  // Too heavy for its own arms.
+  molten: pose({
+    hipsPos: [0, -0.085, 0.02], hips: [0.1, 0.06, 0], spine: [0.15, 0, 0], chest: [0.2, 0, 0], head: [-0.34, 0, 0],
+    arms: { clav: [-0.05, 0.12], at: [0.3, -0.42, 0.16], pole: [1, 0.1, -0.5], hand: [0.1, 0.6] },
+    armR: { clav: [-0.05, 0.12], at: [0.3, -0.43, 0.08], pole: [1, 0.1, -0.5], hand: [0.1, 0.6] },
+    legs: { at: [0.14, -0.863, 0.13], pole: [0.6, 0, 1] },
+    legR: { at: [0.14, -0.863, -0.1], pole: [0.7, 0, 1] },
+  }),
+  // Above the ground, with open hands.
+  astral: pose({
+    hipsPos: [0, 0.07, 0], hips: [-0.04, 0.06, 0.02], spine: [-0.05, 0, 0], chest: [-0.08, -0.03, 0], head: [0.1, 0.02, 0],
+    arms: { at: [0.33, -0.29, 0.2], pole: [0.4, -1, -0.5], hand: [-0.45, 0.12] },
+    armR: { at: [0.33, -0.32, 0.12], pole: [0.4, -1, -0.5], hand: [-0.45, 0.16] },
+    legs: { at: [-0.012, -0.735, 0.03], pole: [0.1, 0, 1], toe: 0.85 },
+    legR: { at: [-0.004, -0.70, -0.05], pole: [0.15, 0, 1], toe: 0.95 },
+  }),
+  // Low and ready to jump.
+  drake: pose({
+    hipsPos: [0, -0.075, 0.01], hips: [0.08, 0.16, 0], spine: [0.08, -0.05, 0], chest: [0.1, -0.08, 0], head: [-0.2, -0.02, 0],
+    arms: { at: [0.27, -0.36, 0.2], pole: [0.9, 0, -0.7], hand: [-0.12, 0.45] },
+    armR: { at: [0.28, -0.4, 0.08], pole: [0.9, 0, -0.7], hand: [-0.12, 0.45] },
+    legs: { at: [0.12, -0.863, 0.18], pole: [0.4, 0, 1] },
+    legR: { at: [0.12, -0.863, -0.14], pole: [0.6, 0, 1] },
+  }),
+  // One foot before the other, a hand on the hip, and a question.
+  kitsune: pose({
+    hipsPos: [0.045, -0.018, 0], hips: [-0.02, 0.2, 0.1], spine: [0, -0.08, -0.12], chest: [-0.05, -0.1, -0.04], head: [0.05, 0.1, 0.12],
+    arms: { at: [0.17, -0.34, 0.06], pole: [1, -0.1, -0.5], hand: [0.2, 0.6] },
+    armR: { at: [0.13, -0.3, 0.3], pole: [0.8, -0.9, -0.4], hand: [-0.35, 0.2] },
+    legs: { at: [0.0, -0.863, 0.15], pole: [0.2, 0, 1] },
+    legR: { at: [0.035, -0.863, -0.04], pole: [0.3, 0, 1] },
+  }),
+  // As it stood in its box.
+  clockwork: pose({
+    head: [0.03, 0, 0],
+    arms: { at: [0.09, -0.525, 0], pole: [0.4, 0, -1], hand: [0, 0.25] },
+    legs: { at: [-0.03, -0.864, 0], pole: [0.1, 0, 1] },
+  }),
+  // Belly first.
+  patches: pose({
+    hipsPos: [0, -0.012, 0.02], hips: [-0.07, 0.06, 0.03], spine: [-0.07, 0, -0.03], chest: [0, 0, 0], head: [0.1, 0.06, 0.16],
+    arms: { at: [0.31, -0.36, 0.14], pole: [0.8, -0.3, -0.8], hand: [-0.2, 0.3] },
+    armR: { at: [0.32, -0.33, 0.1], pole: [0.8, -0.3, -0.8], hand: [-0.2, 0.3] },
+    legs: { at: [0.07, -0.863, 0.05], pole: [0.1, 0, 1] },
+    legR: { at: [0.07, -0.863, 0.0], pole: [0.1, 0, 1] },
+  }),
+};
+export const HOVERS = new Set(['orbit', 'astral']);   // their feet never touch the ground
+
 export function mixPose(out, pose, w) {
   if (w <= 0) return;
   for (let i = 0; i < CHANNELS; i++) out[i] += (pose[i] - out[i]) * w;

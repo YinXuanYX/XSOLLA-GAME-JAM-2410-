@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Avatar } from '../actors/Avatar.js';
 import { strength } from '../actors/Trails.js';
-import { courierGeometry } from '../actors/courier.js';
+import { bodyOf } from '../actors/bodies.js';
 import { RopeSet } from '../game/effects.js';
 import { cleanLook } from '../net/looks.js';
 import { COLORS, FLAG, SEATS } from '../net/protocol.js';
@@ -13,7 +13,7 @@ const WHITE = new THREE.Color(1, 0.96, 0.9);
 const FAR = 320, LEAVE = 1.1;
 const LINES = 140;   // metres to see somebody's trails from
 // Distance from the eye, triangle size in metres.
-const DETAIL = [[120, 0.055], [30, 0.021]];
+const DETAIL = [[120, 0.055], [30, 0.021], [10, 0.011]];
 // On Low a pose lasts a little longer the smaller it is on the screen: [distance, seconds].
 const HOLD = [[45, 0.05], [15, 0.025]], UNSEEN = 0.1;
 const SIDES = ['left', 'right'];
@@ -65,6 +65,7 @@ export class Rivals {
 
   clear() {
     for (const { body: { avatar } } of this.list) {
+      avatar.closeUp(false);
       this.#leave(avatar);
       avatar.vapour?.mesh.removeFromParent();
       avatar.trail.cut();
@@ -83,6 +84,7 @@ export class Rivals {
     this.lines.reset();
     this.close = true;
     this.#place();
+    for (const { body: { avatar } } of this.list) avatar.closeUp(true);
   }
 
   // Low draws everyone together, the other presets one by one.
@@ -96,8 +98,8 @@ export class Rivals {
     if (!together) {
       // Nobody is in sight while a race loads. So every shape they can take on the way is built now, and goes to the graphics
       // card with the frame that is drawn behind the title card.
-      if (!this.close) for (const crest of new Set(avatars.map((a) => a.look.crest))) for (const cell of [0, ...DETAIL.map((d) => d[1])]) {
-        const shape = new THREE.Mesh(courierGeometry(crest, cell), HIDDEN);
+      if (!this.close) for (const cell of [0, ...DETAIL.map((d) => d[1])]) for (const whole of new Set(avatars.map((a) => bodyOf(a.look, cell)))) {
+        const shape = new THREE.Mesh(whole, HIDDEN);
         shape.frustumCulled = shape.matrixAutoUpdate = false;
         this.shapes.add(shape);
       }
@@ -171,7 +173,7 @@ export class Rivals {
       r.seen = r.shown;
       if (!near) { this.#trail(r, dt); for (const side of SIDES) { ropes[side].state = 'idle'; ropes[side].shown = false; } return; }
       if (!crowd) {
-        const shape = courierGeometry(avatar.look.crest, DETAIL.find(([beyond]) => far > beyond)?.[1]);
+        const shape = bodyOf(avatar.look, DETAIL.find(([beyond]) => far > beyond)?.[1]);
         if (avatar.body.geometry !== shape) avatar.body.geometry = shape;
       }
       const seen = !crowd || crowd.sees(p);

@@ -99,26 +99,39 @@ void main() {
 }`;
 const BIAS = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
 
-// Draws everything in `scene` as the sun sees it, and works out the light on the ground from that. `side` is how many
-// texels the picture has along each side. What casts here has to be something that never moves.
-export function castYard(renderer, scene, side) {
-  const was = renderer.getRenderTarget(), look = (from, up) => {
-    eye.up.copy(up); eye.position.copy(from); eye.lookAt(new THREE.Vector3((x0 + x1) / 2, 200, (z0 + z1) / 2)); eye.updateMatrixWorld();
-    const box = new THREE.Box3(), p = new THREE.Vector3(); for (const x of [x0, x1]) for (const y of [-90, 1080]) for (const z of [z0, z1 + 60]) box.expandByPoint(p.set(x, y, z).applyMatrix4(eye.matrixWorldInverse));
-    Object.assign(eye, { left: box.min.x, right: box.max.x, bottom: box.min.y, top: box.max.y, near: -box.max.z - 10, far: -box.min.z + 10 }); eye.updateProjectionMatrix();
-    return new THREE.Matrix4().multiplyMatrices(BIAS, eye.projectionMatrix).multiply(eye.matrixWorldInverse);
-  };
-  const shot = (size) => { const depthTexture = new THREE.DepthTexture(size, size, THREE.UnsignedIntType); Object.assign(depthTexture, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); const t = new THREE.WebGLRenderTarget(size, size, { depthTexture, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }); renderer.setRenderTarget(t); renderer.clear(); renderer.render(scene, eye); return t; };
-  const mid = new THREE.Vector3((x0 + x1) / 2, 200, (z0 + z1) / 2), over = look(mid.clone().add(new THREE.Vector3(0, 3000, 0)), new THREE.Vector3(0, 0, -1)), top = shot(1024);
-  const sunMat = look(mid.clone().addScaledVector(new THREE.Vector3(...SUN), 4000), new THREE.Vector3(0, 1, 0)), sun = shot(side);
-  // A hair of slack, so that nothing stands in its own light. It grows with the size of a texel.
-  const wide = Math.max(eye.right - eye.left, eye.top - eye.bottom), slack = new THREE.Matrix4().makeTranslation(0, 0, (-2.2 * (wide / side) - 0.6) / (eye.far - eye.near));
-  yard.uSunMat.value.copy(slack.multiply(sunMat)); yard.uSoft.value = 1 / side; yard.tSun.value = sun.depthTexture;
-  yard.tLie.value ??= lie();
-  const land = target(1536, 1536, { type: THREE.UnsignedByteType }), light = new Pass(LIGHT_PASS, { tSun: sun.depthTexture, tLie: yard.tLie, tOver: top.depthTexture, uSunMat: yard.uSunMat, uOverMat: over, uYard: yard.uYard, uSoft: yard.uSoft });
-  light.render(renderer, land); light.material.dispose(); yard.tLand.value = land.texture;
-  renderer.setRenderTarget(was);
-  return { dispose() { top.dispose(); sun.dispose(); land.dispose(); top.depthTexture.dispose(); sun.depthTexture.dispose(); } };
+// Everything in the garden that casts a shadow, as the sun sees it, and the light on the ground worked out from that. `side`
+// is how many texels the picture has along each side. What casts here has to be something that never moves.
+const GROUND_LIGHT = 1536, ROWS = 12;
+export class Shade {
+  // A `slim` one takes a third of the memory, for whoever has to share it.
+  constructor(side, slim = false) {
+    const shot = (size, type) => { const depthTexture = new THREE.DepthTexture(size, size, type); Object.assign(depthTexture, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); return new THREE.WebGLRenderTarget(size, size, { depthTexture, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, format: THREE.RedFormat }); };
+    this.side = side; this.top = shot(1024, THREE.UnsignedIntType); this.sun = shot(side, slim ? THREE.UnsignedShortType : THREE.UnsignedIntType);
+    this.land = target(GROUND_LIGHT, GROUND_LIGHT, { type: THREE.UnsignedByteType, format: THREE.RGFormat }); this.sunMat = new THREE.Matrix4(); yard.tLie.value ??= lie();
+    this.light = new Pass(LIGHT_PASS, { tSun: this.sun.depthTexture, tLie: yard.tLie, tOver: this.top.depthTexture, uSunMat: { value: this.sunMat }, uOverMat: { value: new THREE.Matrix4() }, uYard: yard.uYard, uSoft: 1 / side });
+  }
+
+  // In small steps: `most` triangles each, and the light on the ground a few rows at a time.
+  *cast(renderer, scene, most = 260000) {
+    const look = (from, up) => {
+      eye.up.copy(up); eye.position.copy(from); eye.lookAt(new THREE.Vector3((x0 + x1) / 2, 200, (z0 + z1) / 2)); eye.updateMatrixWorld();
+      const box = new THREE.Box3(), p = new THREE.Vector3(); for (const x of [x0, x1]) for (const y of [-90, 1080]) for (const z of [z0, z1 + 60]) box.expandByPoint(p.set(x, y, z).applyMatrix4(eye.matrixWorldInverse));
+      Object.assign(eye, { left: box.min.x, right: box.max.x, bottom: box.min.y, top: box.max.y, near: -box.max.z - 10, far: -box.min.z + 10 }); eye.updateProjectionMatrix();
+      return new THREE.Matrix4().multiplyMatrices(BIAS, eye.projectionMatrix).multiply(eye.matrixWorldInverse);
+    };
+    const into = (t, work) => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(t); work(); renderer.setRenderTarget(was); }, heft = ({ geometry: g }) => (Math.min(g.index.count, g.drawRange.count) / 3) * (g.isInstancedBufferGeometry ? g.instanceCount : 1);
+    const loads = []; let load = null, sum = Infinity; for (const m of scene.children) { if (sum + heft(m) > most) { loads.push(load = []); sum = 0; } load.push(m); sum += heft(m); }
+    const shot = function* (t) { into(t, () => renderer.clear()); yield; for (const some of loads) { for (const m of scene.children) m.visible = some.includes(m); into(t, () => renderer.render(scene, eye)); yield; } };
+    const mid = new THREE.Vector3((x0 + x1) / 2, 200, (z0 + z1) / 2); this.light.uniforms.uOverMat.value.copy(look(mid.clone().add(new THREE.Vector3(0, 3000, 0)), new THREE.Vector3(0, 0, -1))); yield* shot(this.top);
+    const sunMat = look(mid.clone().addScaledVector(new THREE.Vector3(...SUN), 4000), new THREE.Vector3(0, 1, 0));
+    // A hair of slack, so that nothing stands in its own light. It grows with the size of a texel.
+    const wide = Math.max(eye.right - eye.left, eye.top - eye.bottom), slack = new THREE.Matrix4().makeTranslation(0, 0, (-2.2 * (wide / this.side) - 0.6) / (eye.far - eye.near)); this.sunMat.copy(slack.multiply(sunMat)); yield* shot(this.sun);
+    const { land } = this, rows = GROUND_LIGHT / ROWS; land.scissorTest = true; for (let i = 0; i < ROWS; i++) { land.scissor.set(0, i * rows, GROUND_LIGHT, rows); into(land, () => this.light.render(renderer, land)); yield; } land.scissorTest = false;
+    this.top.dispose();
+  }
+
+  wear() { yard.uSunMat.value.copy(this.sunMat); yard.uSoft.value = 1 / this.side; yard.tSun.value = this.sun.depthTexture; yard.tLand.value = this.land.texture; }
+  dispose() { this.light.material.dispose(); for (const t of [this.top, this.sun, this.land]) t.dispose(); }
 }
 
 // A material that stands in this light. `cast` is what of it the sun sees: nothing, or the lines that cut holes into it.

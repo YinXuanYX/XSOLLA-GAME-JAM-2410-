@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { courierGeometry } from '../actors/courier.js';
+import { bodyOf } from '../actors/bodies.js';
+import { outfitOf } from '../net/looks.js';
 import { SEATS } from '../net/protocol.js';
 import { crowdMaterial } from '../render/light.js';
-import { OUTFITS } from '../actors/skins.js';
+import { inRace } from '../actors/skins.js';
 import { PARTS } from '../actors/paint.js';
 
 // How far a rival may be for each size of triangle, in metres. The sizes stay under two pixels on Low.
@@ -10,32 +11,33 @@ const SHAPES = [[14, 0.019], [32, 0.038], [80, 0.07], [Infinity, 0.12]];
 const TEXELS = 3;
 const _vp = new THREE.Matrix4(), _frustum = new THREE.Frustum(), _ball = new THREE.Sphere(), _v = new THREE.Vector3();
 
-// The same body again, for as many racers as there are seats, with each of `crests` on its head.
-function copies(crests, cell) {
-  const bare = courierGeometry('none', cell), n = bare.index.count, from = [], index = [...bare.index.array], g = new THREE.InstancedBufferGeometry();
-  for (let i = 0; i < bare.attributes.position.count; i++) from.push([bare, i, 0]);
+// The body of one outfit again, for as many racers as there are seats, with each of `crests` on its head.
+function copies(skin, crests, cell) {
+  const bare = bodyOf({ skin, crest: 'none' }, cell), size = bare.attributes.position.count, more = [], index = [...bare.index.array], g = new THREE.InstancedBufferGeometry();
   crests.forEach((crest, k) => {
     // A crest comes after the body, so what follows the body's triangles is the crest.
-    const whole = courierGeometry(crest, cell), place = new Map();
-    for (const v of whole.index.array.subarray(n)) {
-      if (!place.has(v)) { place.set(v, from.length); from.push([whole, v, k + 1]); }
+    const whole = bodyOf({ skin, crest }, cell), place = new Map();
+    for (const v of whole.index.array.subarray(bare.index.count)) {
+      if (!place.has(v)) { place.set(v, size + more.length); more.push([whole, v, k + 1]); }
       index.push(place.get(v));
     }
   });
   for (const [name, { array, itemSize }] of Object.entries(bare.attributes)) {
-    if (name === 'aSurf') continue;
-    const out = new array.constructor(from.length * itemSize);
-    from.forEach(([{ attributes }, v], i) => { for (let c = 0; c < itemSize; c++) out[i * itemSize + c] = attributes[name].array[v * itemSize + c]; });
+    const out = new array.constructor((size + more.length) * itemSize);
+    out.set(array);
+    more.forEach(([{ attributes }, v], i) => { for (let c = 0; c < itemSize; c++) out[(size + i) * itemSize + c] = attributes[name].array[v * itemSize + c]; });
     g.setAttribute(name, new THREE.BufferAttribute(out, itemSize));
   }
-  g.setAttribute('aCrest', new THREE.BufferAttribute(Float32Array.from(from, ([, , k]) => k), 1));
+  const whose = new Float32Array(size + more.length);
+  more.forEach(([, , k], i) => { whose[size + i] = k; });
+  g.setAttribute('aCrest', new THREE.BufferAttribute(whose, 1));
   g.setIndex(index);
   g.setAttribute('aWho', new THREE.InstancedBufferAttribute(new Float32Array(SEATS), 1).setUsage(THREE.DynamicDrawUsage));
   g.instanceCount = 0;
   return g;
 }
 
-// All rivals on Low and Ultra Low: one draw for the bodies at each level of detail and one for every scarf.
+// All rivals on Low and Ultra Low: one draw for each outfit at each level of detail, and one for every scarf.
 // Their avatars still do the thinking. This copies the bones and cloth of whoever has a new pose.
 export class Crowd {
   constructor(avatars, flat) {
@@ -43,14 +45,20 @@ export class Crowd {
     this.at = Array.from({ length: SEATS }, () => new THREE.Vector4());
     this.teams = Array.from({ length: SEATS }, () => new THREE.Vector4());
     this.dyes = new Float32Array(SEATS * PARTS.length * 4);
+    this.glows = Array.from({ length: SEATS * 2 }, () => new THREE.Color());
     this.crests = [...new Set(avatars.map((a) => a.look.crest))];
     this.worn = new Float32Array(SEATS);
+    this.outfits = [];
     const shared = { uAt: { value: this.at }, uTeams: { value: this.teams } };
-    const rest = this.rest = avatars[0].body.skeleton.boneInverses.map(({ elements: e }) => [e[12], e[13], e[14]]);
-    this.row = rest.length * TEXELS * 4;
-    this.bones = new THREE.DataTexture(new Float32Array(this.row * SEATS), rest.length * TEXELS, SEATS, THREE.RGBAFormat, THREE.FloatType);
-    const body = crowdMaterial('body', SEATS, { ...shared, tBones: { value: this.bones }, uDyes: { value: this.dyes }, uCrests: { value: this.worn } });
-    this.bodies = SHAPES.filter(([, cell]) => !flat || cell > 0.02).map(([far, cell]) => ({ far, mesh: new THREE.Mesh(copies(this.crests, cell), body) }));
+    const { length } = avatars[0].bone;
+    this.row = length * TEXELS * 4;
+    this.bones = new THREE.DataTexture(new Float32Array(this.row * SEATS), length * TEXELS, SEATS, THREE.RGBAFormat, THREE.FloatType);
+    const body = crowdMaterial('body', SEATS, { ...shared, tBones: { value: this.bones }, uDyes: { value: this.dyes }, uFxs: { value: this.glows }, uCrests: { value: this.worn } });
+    const sizes = SHAPES.filter(([, cell]) => !flat || cell > 0.02), outfits = new Map(avatars.map(({ look: { skin } }) => [outfitOf(skin), skin]));
+    this.bodies = [...outfits].flatMap(([outfit, skin]) => {
+      const crests = [...new Set(avatars.filter((a) => outfitOf(a.look.skin) === outfit).map((a) => a.look.crest))];
+      return sizes.map(([far, cell]) => ({ outfit, far, mesh: new THREE.Mesh(copies(skin, this.crests.map((c) => (crests.includes(c) ? c : 'none')), cell), body) }));
+    });
     this.cloth = crowdMaterial('cloth', SEATS, shared);
     this.root.add(...this.bodies.map((b) => b.mesh));
     this.seat(avatars);
@@ -89,18 +97,20 @@ export class Crowd {
 
   // Everyone here is dressed for a race, so they all wear a team colour.
   dress(i, { look, team }) {
-    const { dye, wash } = OUTFITS[look.skin];
+    const { dye, wash, fx } = inRace(look.skin, team);
+    fx.forEach((color, k) => this.glows[i * 2 + k].copy(color));
+    this.outfits[i] = outfitOf(look.skin);
     this.teams[i].set(team.r, team.g, team.b, wash);
     this.dyes.set(dye, i * dye.length);
     this.worn[i] = this.crests.indexOf(look.crest) + 1;
   }
 
   // Copies the pose the avatar has just taken.
-  pose(i, { bone, object3D: { position: { x, y, z } } }) {
-    const { rest } = this, out = this.bones.image.data;
+  pose(i, { bone, skeleton: { boneInverses }, object3D: { position: { x, y, z } } }) {
+    const out = this.bones.image.data;
     let o = i * this.row;
     for (let b = 0; b < bone.length; b++) {
-      const e = bone[b].matrixWorld.elements, [rx, ry, rz] = rest[b];
+      const e = bone[b].matrixWorld.elements, { 12: rx, 13: ry, 14: rz } = boneInverses[b].elements;
       for (let r = 0; r < 3; r++) {
         const a = e[r], c = e[r + 4], d = e[r + 8];
         out[o++] = a; out[o++] = c; out[o++] = d;
@@ -112,7 +122,7 @@ export class Crowd {
 
   show(i, position, far) {
     this.at[i].set(position.x, position.y, position.z, 1);
-    const { geometry } = this.bodies.find((b) => far < b.far).mesh;
+    const { geometry } = this.bodies.find((b) => b.outfit === this.outfits[i] && far < b.far).mesh;
     geometry.attributes.aWho.setX(geometry.instanceCount++, i);
     geometry.attributes.aWho.needsUpdate = true;
     this.any = true;

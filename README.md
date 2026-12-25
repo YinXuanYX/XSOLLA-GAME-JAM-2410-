@@ -45,7 +45,7 @@ On Android the game goes full screen when you start a course. iPhone browsers do
 | First Light | Grass islands and marble ruins at dawn |
 | Stormcrown | Two laps up one giant tower, then the drop. LED arrows show the way |
 | Moonwake | Crystal cave, aurora and a sky whale |
-| Stormchase | Endless, another course every time. A storm wall hunts you |
+| Stormchase | Every other map in one course that never ends, another one every time. A storm wall hunts you |
 
 The eight race maps below can be flown alone too, with medals and a ghost.
 
@@ -103,7 +103,11 @@ To try it on one computer, run `npm run dev` and open `http://ann.localhost:3000
 
 ## Your profile and the leaderboards
 
-Press **Profile** on the title screen for your name, your look, your trail and your best runs. The courier on the start platform wears what you pick, and takes off to show you the trail. Drag to turn them, or press Q and E.
+Press **Profile** on the title screen for your name, your look, your trail and your best runs. The courier on the stage wears what you pick, and takes off to show you the trail. Drag to turn them, or press Q and E.
+
+<img src="public/skins/courier.webp" width="84" alt="Courier"> <img src="public/skins/shogun.webp" width="84" alt="Shogun"> <img src="public/skins/orbit.webp" width="84" alt="Orbit"> <img src="public/skins/vanguard.webp" width="84" alt="Vanguard"> <img src="public/skins/molten.webp" width="84" alt="Molten"> <img src="public/skins/astral.webp" width="84" alt="Astral"> <img src="public/skins/drake.webp" width="84" alt="Drake"> <img src="public/skins/kitsune.webp" width="84" alt="Kitsune"> <img src="public/skins/clockwork.webp" width="84" alt="Clockwork"> <img src="public/skins/patches.webp" width="84" alt="Patches">
+
+There are ten outfits, each with its own body, materials and moving parts, in 41 skins. The nine new outfits have three paints each, all free. The Courier has eight free paints and six in the shop. Any of them goes with any crest, scarf and trail, and in a race everybody wears their own colour on top. `docs/SKINS.md` says how they are made.
 
 There are nine trails in ten sets of colours and three lengths, and everybody you race sees yours. `docs/TRAILS.md` says how they work.
 

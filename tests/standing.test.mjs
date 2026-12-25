@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BANNERS } from '../src/net/banners.js';
-import { CRESTS, REACHES, SCARVES, SKINS, TINTS, TRAILS, VAPOURS, cleanLook } from '../src/net/looks.js';
+import { CRESTS, REACHES, SCARVES, OUTFITS, TINTS, TRAILS, VAPOURS, cleanLook } from '../src/net/looks.js';
 import { COLORS } from '../src/net/protocol.js';
 import { cloth } from '../src/ui/cloth.js';
 import { accountLine, boardPitch, placeText, runLine } from '../src/ui/standing.js';
@@ -59,8 +59,10 @@ test('every scarf has a swatch of its own, in the colours it is worn in', () => 
 });
 
 test('everything there is to wear has a place on the smallest phone', () => {
+  assert.ok(OUTFITS.length <= 10, 'two lines of five outfit cards');
+  for (const { skins } of OUTFITS) assert.ok(skins.length <= 14, 'two lines of seven paints');
   // Two rows of each part fit there, see `.tiles` in src/ui/account.css.
-  for (const [part, list, wide] of [['skin', SKINS, 7], ['crest', CRESTS, 6], ['scarf', SCARVES, 5], ['vapour', VAPOURS, 5], ['banner', BANNERS, 5], ['colour', [null, ...COLORS], 5]]) assert.ok(list.length <= wide * 2, part);
+  for (const [part, list, wide] of [['crest', CRESTS, 6], ['scarf', SCARVES, 5], ['vapour', VAPOURS, 5], ['banner', BANNERS, 5], ['colour', [null, ...COLORS], 5]]) assert.ok(list.length <= wide * 2, part);
 });
 
 test('every trail, tint and length has a picture of its own, in the colours it is worn in', () => {

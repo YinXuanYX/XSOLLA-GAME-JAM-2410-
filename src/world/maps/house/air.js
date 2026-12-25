@@ -5,6 +5,7 @@ import { STAINED, STAINED_GLSL, SKY_GLSL, SUN_GLSL } from './daylight.js';
 import { HALL, KITCHEN, LOFT, OPEN, PARLOUR, SUN, WINDOWS } from './plan.js';
 import { shared } from './material.js';
 import { GLOW_GLSL, yard } from './garden/shade.js';
+import { allRound } from './round.js';
 import { readied } from './stuff.js';
 
 const ROOMS = { loft: LOFT, hall: { min: HALL.min, max: [HALL.max[0], LOFT.max[1], -560] }, kitchen: KITCHEN, parlour: PARLOUR };
@@ -13,8 +14,8 @@ const V = (v) => new THREE.Vector3(...v);
 // Sunbeams. Each is the slanted box of air behind one window. A ray through it is cut to the box, to the room and to what
 // stands in the way, and the light along what is left is added up with the shadows of the window's bars in it.
 export class Beams {
-  constructor() {
-    const list = [...WINDOWS, ...OPEN], g = new THREE.InstancedBufferGeometry(), n = list.length, put = (name, size, of) => { const a = new Float32Array(n * size); list.forEach((w, i) => a.set(of(w), i * size)); g.setAttribute(name, new THREE.InstancedBufferAttribute(a, size)); };
+  constructor(list = [...WINDOWS, ...OPEN]) {
+    const g = new THREE.InstancedBufferGeometry(), n = list.length, put = (name, size, of) => { const a = new Float32Array(n * size); list.forEach((w, i) => a.set(of(w), i * size)); g.setAttribute(name, new THREE.InstancedBufferAttribute(a, size)); };
     const corner = [];
     for (let i = 0; i < 8; i++) corner.push(i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : 0);
     g.setAttribute('position', new THREE.Float32BufferAttribute(corner, 3));
@@ -104,9 +105,8 @@ export class Garden {
 
   paint(renderer, size) {
     if (!easel.cube) {
-      const cube = easel.cube = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType }), was = renderer.getRenderTarget();
-      new THREE.CubeCamera(0.1, 100, cube).update(renderer, canvas());
-      renderer.setRenderTarget(was);
+      easel.cube = cubeOf(size);
+      for (const step of strokes(renderer, easel.cube)) void step;
     }
     this.uniforms.tCube.value = easel.cube.texture;
   }
@@ -159,3 +159,9 @@ function canvas() {
   return easel.scene;
 }
 export const readyGarden = (renderer) => readied(renderer, canvas());
+export const brushes = () => canvas().children.map((layer) => layer.material);
+export const cubeOf = (size) => new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType });
+// One side a step.
+export const strokes = (renderer, cube) => allRound(renderer, canvas(), cube, { x: 0, y: 0, z: 0 }, 0.1, 100);
+// The picture that map 13 has painted, if it has.
+export const painted = () => easel.cube;

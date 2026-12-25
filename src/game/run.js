@@ -20,6 +20,12 @@ const LEAP = { least: 80, reach: 12 };
 // A squall blows at one speed. For each metre you are off its middle, `SOON` metres a second of it go into bringing you
 // there, `SIDEWAYS` at the most, and the rest into carrying you on. `FIRM` is how fast you give in to it.
 const SQUALL_WIND = { SIDEWAYS: 88, SOON: 2.6, FIRM: 7 };
+// The storm behind a chase, in metres a second. At first it gains quickly, then a little more every minute, and it ends up just
+// short of a very good flight. It is never faster than that, so a chase lasts for as long as somebody flies well. It is never
+// more than `behind` metres away, and a fall costs no more than `toll` of them, however far back the last ring was. You begin
+// `head` metres ahead of it, and so does whoever falls before the first ring.
+const STORM = { start: 36, gain: 0.26, soon: 56, later: 1 / 60, most: 72, behind: 330, toll: 180, head: 220 };
+export const stormAt = (time) => Math.min(STORM.start + STORM.gain * time, STORM.soon + STORM.later * Math.max(0, time - (STORM.soon - STORM.start) / STORM.gain), STORM.most);
 const restOf = (l) => (l.swing ? SWING.rest : 1.4);
 
 // A gate counts from its plane on, ring or no ring, once the route has come near it: some routes pass the same place twice.
@@ -57,7 +63,7 @@ export class Run {
     this.moteChain = 0;
     this.moteTimer = 0;
     this.motes = 0;
-    this.taken = new Uint8Array(level.motes.length);
+    this.taken = level.endless ? [] : new Uint8Array(level.motes.length);   // an endless course sows more on the way
     this.moteCursor = 0;
     this.used = new Map();
     this.held = { left: false, right: false };
@@ -68,7 +74,8 @@ export class Run {
     this.falls = 0;
     this.topSpeed = 0;
     this.splits = [];
-    this.wall = level.endless ? -220 : -Infinity;
+    this.wall = level.endless ? -STORM.head : -Infinity;
+    this.lead = 0;     // metres the storm was behind you when you last fell
     this.farthest = 0;
     this.leapt = 0;
     this.slung = 0;    // seconds a perfect release still holds your speed
@@ -259,9 +266,10 @@ export class Run {
   // Too far below the line, or above it where the world is turned over. On a climb the last ring counts too, or you
   // would fall all the way back down along it.
   #lost() {
-    const { level, flight: { position: p, up } } = this;
-    if (level.fall === Infinity) return p.y < (level.endless ? level.deathAt(this.s) : level.deathY);
-    const ring = level.gates[this.checkpoint], line = level.flown(Math.max(this.s, ring && this.s > ring.s - 200 ? ring.s : 0), _to);
+    const { level, flight: { position: p, up } } = this, ring = level.gates[this.checkpoint];
+    if (level.endless) return level.lost(this.s, p, ring);
+    if (level.fall === Infinity) return p.y < level.deathY;
+    const line = level.flown(Math.max(this.s, ring && this.s > ring.s - 200 ? ring.s : 0), _to);
     return (line.y - p.y) * up > level.fall;
   }
 
@@ -443,8 +451,7 @@ export class Run {
         this.gain(FLOW.GATE);
         flight.boost(_dir.copy(flight.velocity).normalize(), 9, 8);
       } else this.#breakFlow(0.6);
-      const total = level.gates.length;
-      this.emit('gate', { index, total, hit, gate: g, time: this.time });
+      this.emit('gate', { index, total: level.endless ? 0 : level.gates.length, hit, gate: g, time: this.time });
       if (g.finish) {
         this.state = 'finished';
         flight.release('left');
@@ -485,9 +492,7 @@ export class Run {
 
   #threat(dt) {
     if (!this.level.endless) return;
-    // In the end it is faster than anybody, so every chase ends with it.
-    const pace = Math.min(96, 36 + this.time * 0.26) * this.level.paceAt(this.wall);
-    this.wall = Math.max(this.wall + pace * dt, this.s - 330);
+    this.wall = Math.max(this.wall + stormAt(this.time) * this.level.paceAt(this.wall) * dt, this.s - STORM.behind);
     if (this.wall > this.s - 4) {
       this.state = 'over';
       this.emit('caught', { distance: this.farthest });
@@ -501,6 +506,7 @@ export class Run {
   #die(cause) {
     this.state = 'dead';
     this.deadTimer = 0;
+    this.lead = this.s - this.wall;
     this.falls++;
     this.flight.release('left');
     this.flight.release('right');
@@ -540,7 +546,10 @@ export class Run {
       this.s = 0;
       this.yaw = level.track.yaw(20);
     }
-    if (level.endless) level.enter(this.s);
+    if (level.endless) {
+      level.enter(this.s);
+      this.wall = Math.min(this.wall, g ? this.s - Math.max(0, this.lead - STORM.toll) : -STORM.head);
+    }
     this.used.clear();
     this.charges = Math.max(this.charges, 1);
     this.state = 'running';

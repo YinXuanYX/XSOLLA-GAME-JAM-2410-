@@ -1,19 +1,20 @@
 import { defineConfig } from 'vite';
 import race from './server/vite.js';
 
-// Build the module worker in the same Rollup graph as the page. Both then import
+// Build the module workers in the same Rollup graph as the page. Both then import
 // the same hashed files for Three, the course data and the scenery builders.
-function mapWorker() {
-  const name = 'virtual:map-worker';
+const WORKERS = { 'virtual:map-worker': '/src/world/maker.js', 'virtual:body-worker': '/src/actors/sewing.js' };
+function workers() {
   let serving;
   return {
-    name: 'map-worker',
+    name: 'workers',
     configResolved(config) { serving = config.command === 'serve'; },
-    resolveId(id) { if (id === name) return '\0' + name; },
+    resolveId(id) { if (WORKERS[id]) return '\0' + id; },
     load(id) {
-      if (id !== '\0' + name) return;
-      if (serving) return 'export default "/src/world/maker.js"';
-      const entry = this.emitFile({ type: 'chunk', id: './src/world/maker.js' });
+      const file = WORKERS[id.slice(1)];
+      if (id[0] !== '\0' || !file) return;
+      if (serving) return `export default ${JSON.stringify(file)}`;
+      const entry = this.emitFile({ type: 'chunk', id: `.${file}` });
       return `export default import.meta.ROLLUP_FILE_URL_${entry}`;
     },
   };
@@ -21,7 +22,7 @@ function mapWorker() {
 
 export default defineConfig({
   base: './',
-  plugins: [race(), mapWorker()],
+  plugins: [race(), workers()],
   server: {
     port: 3000,
     open: false,

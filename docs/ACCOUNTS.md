@@ -68,7 +68,7 @@ The page sends `soar-player: <id>` with everything but `GET /api/me`: the player
 - `player` is `{ id, name, color, look, settings, purse, runs }`. `name`, `color`, `look` and `settings` are null until the page has sent them once. The server cleans all four, so the page takes over what comes back. A name with nothing left after that is `bad`. A part of the look that they have not bought is not kept either: it stays what it was.
 - `purse` is `{ coins, owned, banner, daily, now }`, and `pay` what the run has brought. Both are described in [SHOP.md](SHOP.md#the-api).
 - `runs` has one entry for each course slot (`slotOf` in `save.js`): `{ best, splits, ghost, place, of }`. In Endless `ghost` is null. Slots of routes that were redrawn since can be among them.
-- `course` is a course id, `value` is seconds, or metres in Endless, and `ghost` is what `Recorder` made. Endless needs its ghost too, or nobody could check it.
+- `course` is a course id, `value` is seconds, or metres in Endless, and `ghost` is what `Recorder` made. Endless needs its ghost too, or nobody could check it. It can last for hours, so there the ghost is text (`packed` in `save.js`), and its `splits` are checked and not kept.
 - `better` says whether this run replaced the one on file. `best`, `place` and `of` are about the run on file afterwards.
 - `rows` are the first 100: `{ place, id, name, color, look, value, at }`, `at` in milliseconds. `me` is `{ place, value }` or null. `of` counts everyone on the board.
 - The answers under `/api/ranked/` are described in [RANKED.md](RANKED.md#module-contract). `solo` and `team` are the two ratings, `flights` the last 20 ranked races, `banners` all that the player owns. Only those who have flown their placements are on a ranked leaderboard.
@@ -123,9 +123,9 @@ What is on the page meets what is on the server each time the page opens, right 
 | Styles of the profile and the leaderboard | `src/ui/account.css` |
 
 - `ui.join({ profile, save, account, courses, friends })` hands the screens the owners from the table at the top. They listen, and draw only what changed.
-- The wardrobe has six parts on **Your look** (skin, crest, scarf, vapour, banner and colour) and the boot trail controls on **Trail**. Each opens on what is worn. Things from the shop that are not theirs have a price on them and lead there.
+- The wardrobe has an outfit and paint picker on **Skin**, five parts on **Details** (crest, scarf, vapour, banner and colour) and the boot trail controls on **Trail**. Each opens on what is worn. Things from the shop that are not theirs have a price on them and lead there.
 - `onProfile(action, data)` tells the game about the dressing room: `enter`, `leave`, `turn` with pixels dragged, `face` with the part that is looked at, `show` with one that was changed, and `fly` with whether the Trail tab is open. From the shop also `try`, a look to see on the courier without wearing it, and `cheer`.
-- The dressing room is the start platform of the map behind the menu. The flight waits meanwhile, with its own run, and goes on afterwards. The grass around the courier is cut short for as long as they stand there, see `PLAYER_UNIFORM`. The courier stands in the middle of `.showcase-room`, wherever the styles put that box, and is as big as it allows. `tests/wardrobe.test.mjs` checks for every map that nothing stands in the way of the camera.
+- Profile and Shop share a floating stage above the clouds, drawn by `src/game/room.js`. The camera frames the outfit in `.showcase-room`. The map pauses until the player leaves.
 - On the Trail tab the courier flies on the spot, a little to the side, and the air streams past. See [TRAILS.md](TRAILS.md).
 - `ui.visit(place)` goes to a place by its name in the address: `profile`, `shop`, `friends` or `board-3`. `main.js` does that for `?open=` and then cleans the address. `ranked` and `lobby` are places of the race, so `race.rank()` and `race.resume()` go there.
 - The leaderboard keeps the last answer for each map. News replaces it, a lost line does not.

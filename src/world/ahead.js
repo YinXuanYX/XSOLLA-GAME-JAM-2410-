@@ -3,15 +3,16 @@ import maker from 'virtual:map-worker';
 import baked from './bakes.js';
 
 // What every map is painted with. The page has it from the start, so the worker need not work it out again.
-const SHARED = ['detail', 'slopes', 'clouds', 'plants'];
+const SHARED = ['detail', 'slopes', 'clouds', 'plants', 'leaves', 'needles'];
 const here = new Set();
 // Low draws other shapes than the rest.
 const keyOf = (id, quality, chase = false) => `${chase ? 'chase ' : ''}${id} ${quality.light}`;
 let worker = null, job = null;
 
 // Starts the worker. Doing it before a map is picked saves a phone more than a second then. More workers do not help: a
-// phone puts them on its slow cores, where three together took longer than one.
-export function hire() {
+// phone puts them on its slow cores, where three together took longer than one. The one `before` it hands it what every map
+// is painted with. Copying that would hold up the page.
+export function hire(before = null) {
   if (worker) return;
   const fresh = worker = new Worker(maker, { type: 'module' });
   // If it breaks before it has a map to make, the next map starts a new one and hears about it.
@@ -20,7 +21,11 @@ export function hire() {
     if (job) job.fallback(event);
     else { fresh.terminate(); worker = null; }
   };
-  worker.postMessage({ start: packed({ only: SHARED }).things, clouds: !names().includes('clouds') });
+  if (before) {
+    const { port1, port2 } = new MessageChannel();
+    before.postMessage({ heir: port1, only: SHARED }, [port1]);
+    worker.postMessage({ from: port2 }, [port2]);
+  } else worker.postMessage({ start: packed({ only: SHARED }).things, clouds: !names().includes('clouds') });
 }
 
 // The page has built map `id` itself, so there is nothing left to make.
@@ -48,7 +53,12 @@ export function ahead(id, quality, chase = false) {
       hire();
       worker.onmessage = ({ data }) => {
         if (job !== mine) return;
-        try { receive(data); here.add(key); mine.end(); } catch (e) { fallback(e); }
+        try { receive(data); here.add(key); mine.end(); } catch (e) { return fallback(e); }
+        // Whatever it sent is gone over there, but the game's code in it still counts on that. So a worker makes one map only,
+        // and the next one comes up while there is time.
+        const before = worker;
+        worker = null;
+        try { hire(before); } catch { before.terminate(); }
       };
       mine.timer = setTimeout(() => fallback(new Error('map worker timed out')), 30000);
       worker.postMessage({ id, quality, line: baked[id], have: names(), chase });

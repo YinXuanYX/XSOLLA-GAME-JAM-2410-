@@ -11,46 +11,52 @@ import { FLIGHT } from '../src/core/constants.js';
 import { Pilot } from '../src/game/pilot.js';
 import { Run } from '../src/game/run.js';
 import { Chase } from '../src/world/chase/Chase.js';
-import { EYE, LIFT, SQUALL, TURN } from '../src/world/chase/plan.js';
+import { EYE, LIFT, LINE, SQUALL, TURN, follow, jointsOf } from '../src/world/chase/plan.js';
 import { COURSES } from '../src/world/courses.js';
 import { Level } from '../src/world/level.js';
 import { readBakes } from './bakes.mjs';
 
-const MAPS = [1, 2, 3, 5, 6, 7, 8, 9, 10, 11], VIEW = 420, LENGTHS = [860, 1060, 1340];
-// Metres from one stretch to the next. Most of the volcano is closed, so what is left of it is looked at more closely.
-const EVERY = { 6: 30 };
+const MAPS = [1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13], VIEW = 420, LENGTHS = [860, 1060, 1340];
+// Metres from one stretch to the next. Most of the volcano is closed, and much of Hourfall is swings that have to fit in whole,
+// so what is left of them is looked at more closely.
+const EVERY = { 6: 30, 12: 30 };
 // Stretches that need rules a chase does not have: the shaft that throws you up, the hand that slaps, the clash.
 const CLOSED = { 6: [[0, 420], [1840, 2620]], 10: [[0, 1240]], 11: [[1700, 2260]] };
+const SIGN = 100;   // metres of its stretch there have to be on either side of a sign
 const round = (v, n = 1) => Math.round(v * 10 ** n) / 10 ** n;
 const bakes = readBakes();
 
 function survey(id) {
   const course = COURSES[id], level = new Level(course, bakes[id]), { track } = level, spots = [];
   for (let s = 0; s <= track.length; s += 10) spots.push([s, track.at(s).clone()]);
-  const props = [], file = (piece, tilt, far) => {
+  const props = [], file = (piece, tilt, far, seen = null) => {
     const { center, radius } = piece.item.sphere, near = spots.filter(([, p]) => p.distanceTo(center) - radius < (far ? 1500 : VIEW));
-    if (near.length) props.push([piece.name, near[0][0], near.at(-1)[0], ...piece.position.toArray().map((v) => round(v)), round(piece.yaw, 3), round(tilt, 3), round(piece.scale, 3), round(piece.options.pitch ?? 0, 3), far ? 1 : 0]);
+    if (seen || near.length) props.push([piece.name, ...(seen ?? [near[0][0], near.at(-1)[0]]), ...piece.position.toArray().map((v) => round(v)), round(piece.yaw, 3), round(tilt, 3), round(piece.scale, 3), round(piece.options.pitch ?? 0, 3), far ? 1 : 0]);
   };
   // The marquee signs of Stormcrown are made to measure for their place, so they stay there.
   const signs = new Set(level.signs.flatMap((sign) => Object.values(sign))), SIGNS = id === 2 ? /^(brackets|posts|gantry|sling|portal|sign|arrow_)/ : /^$/;
   for (const p of level.placements) if (SIGNS.test(p.name) || signs.has(p)) continue; else if (!p.options.tunnel) file(p, p.options.tilt ?? 0); else props.push([p.name, p.options.tunnel[0] - VIEW, p.options.tunnel[1] + 40, 0, 0, 0, 0, 0, 1, 0, 0]);
-  for (const w of level.waymarks) file(w, w.roll && w.name.endsWith('arrow') ? w.roll : 0);
+  // A sign belongs to the way it stands on, so it comes with the stretches that go past it, however far it can be seen from.
+  for (const w of level.waymarks) file(w, w.roll && w.name.endsWith('arrow') ? w.roll : 0, false, [w.s + SIGN, w.s - SIGN]);
   for (const [name, s, r, u, scale = 3] of course.vistas ?? []) if (s < track.length) file(level.piece(name, track.place(s, r, u).clone(), s * 0.7, 0, scale), 0, true);
-  const shut = [...(CLOSED[id] ?? []), ...(course.turnovers ?? []).map((t) => [t.from - 40, t.to + 40]), ...track.leaps.map((l) => [l.s - 200, l.s + 200]),
-    ...course.lanterns.filter((l) => l.swing).map((l) => [l.s - 130, l.to + 60])];
+  const shut = [...(CLOSED[id] ?? []), ...track.leaps.map((l) => [l.s - 200, l.s + 200])];
+  // A swing comes whole, with room to take hold of it and to let go, or not at all.
+  const swings = course.lanterns.filter((l) => l.swing).map((l) => [l.s - 100, l.to + 60]), whole = (a, b) => swings.every(([x, y]) => (x >= a && y <= b) || x > b || y < a);
   const dug = course.props.filter((p) => p[4]?.tunnel).map((p) => p[4].tunnel);
   // A squall takes over from the line of the map here, so it must not dive there, and no cave may stick out of it.
   const clear = (s) => !dug.some(([a, b]) => s > a - 130 && s < b + 130), joint = (s) => Math.abs(track.tangent(s).y) < 0.36;
   const seam = (s, side) => clear(s) && joint(s + side * SQUALL.half);
   const wants = [];
   for (const long of LENGTHS) {
-    if (!CLOSED[id]?.some(([a]) => a === 0) && seam(long, -1)) wants.push({ map: id, a: 0, b: long });
+    if (!CLOSED[id]?.some(([a]) => a === 0) && seam(long, -1) && whole(0, long - SQUALL.half)) wants.push({ map: id, a: 0, b: long });
     for (let a = 60; a + long < track.length - 20; a += EVERY[id] ?? 80) {
       const b = a + long;
-      if (seam(a, 1) && seam(b, -1) && !shut.some(([x, y]) => x < b && y > a)) wants.push({ map: id, a, b });
+      if (seam(a, 1) && seam(b, -1) && !shut.some(([x, y]) => x < b && y > a) && whole(a + SQUALL.half, b - SQUALL.half)) wants.push({ map: id, a, b });
     }
   }
-  return { props, wants };
+  // What it looks like from above, for whoever plans a chase without building the map.
+  const line = Array.from({ length: Math.floor(track.length / LINE) + 1 }, (_, i) => { const p = track.at(i * LINE); return [round(p.x), round(p.z)]; });
+  return { props, wants, line };
 }
 
 // Every way the wind can hold you in the middle of a squall: [metres right, metres up] of its line at full speed, in a
@@ -98,13 +104,14 @@ function fly(level, which, options, way, ring = level.gates.findIndex((g) => Mat
 }
 
 const LEAD = { map: 1, a: 0, b: 560 }, TAIL = { map: 1, a: 1300, b: 1900 };
-function prove(leg, props) {
+function prove(want, props) {
+  const leg = { ...want, joints: jointsOf(want, bakes) };
   const first = leg.a === 0, flights = [];
   let rings = 0;
   // The squall you come out of is the one the way asks for, and the next one turns the other way.
   const levels = new Map(), levelFor = (way) => {
     const [, , turn, lift] = way ?? [0, 0, 0, 0], key = `${turn} ${lift}`, bend = (k) => ({ kind: 'whirl', turn: k * turn * TURN, lift: k * lift * LIFT, spin: 1, seed: 0.5 });
-    if (!levels.has(key)) levels.set(key, new Chase(first ? [leg, { ...TAIL, way: bend(1) }] : [LEAD, { ...leg, way: bend(1) }, { ...TAIL, way: bend(-1) }], { props }, bakes));
+    if (!levels.has(key)) levels.set(key, new Chase(follow(first ? [leg, { ...TAIL, way: bend(1) }] : [LEAD, { ...leg, way: bend(1) }, { ...TAIL, way: bend(-1) }], bakes), { props }, bakes));
     return levels.get(key);
   };
   for (const [name, skill, most, ways] of [['expert', 1, 0, WAYS], ['good', 0.7, 0, WAYS], ['casual', 0.4, 1, WAYS.slice(2, 5)], ['beginner', 0.1, 3, WAYS.slice(4)]]) {
@@ -156,8 +163,17 @@ if (!isMainThread) {
   console.log(`${good.reduce((n, r) => n + r.flights, 0)} flights through proven stretches, and ${good.reduce((n, r) => n + r.rings, 0)} on from their rings. In the middle of the next squall they were at most ${Math.max(...good.map((r) => r.side)).toFixed(1)} m to the side, ${Math.max(...good.map((r) => r.high)).toFixed(1)} m high or low, and never under ${Math.min(...good.map((r) => r.slow)).toFixed(0)} m/s`);
   console.log(`${((performance.now() - t0) / 1000).toFixed(0)} s`);
   if (!args.includes('--dry')) {
-    const legs = good.map((r) => r.leg), book = { maps: maps.filter((id) => legs.some((l) => l.map === id && l.a)), starts: legs.filter((l) => !l.a), legs: legs.filter((l) => l.a), props };
-    const text = Object.entries(book).map(([key, value]) => `  ${key}: ${key === 'props' ? `{\n${Object.entries(value).map(([id, list]) => `    ${id}: [${list.map((p) => `\n      ${JSON.stringify(p)}`).join(',')}],`).join('\n')}\n  }` : key === 'maps' ? JSON.stringify(value) : `[${value.map((l) => `\n    ${JSON.stringify(l)}`).join(',')}]`},`).join('\n');
-    writeFileSync(new URL('../src/world/chase/legs.js', import.meta.url), `// Made by tools/legs.mjs. Every leg in here has been flown.\nexport default {\n${text}\n};\n`);
+    const legs = good.map((r) => r.leg), rows = (list, deep) => `[${list.map((row) => `\n${deep}  ${JSON.stringify(row)}`).join(',')}]`, short = (list) => `${rows(list.map(({ map, a, b, pace, joints }) => [map, a, b, pace, ...joints.flat()]), '  ')}.map(leg)`;
+    const byMap = (of) => `{\n${maps.map((id, i) => `    ${id}: ${of(id, i)},`).join('\n')}\n  }`;
+    writeFileSync(new URL('../src/world/chase/legs.js', import.meta.url), `// Made by tools/legs.mjs. Every leg in here has been flown.
+const leg = ([map, a, b, pace, ...at]) => ({ map, a, b, pace, joints: [at.slice(0, 5), at.slice(5)] });
+export default {
+  maps: ${JSON.stringify(maps.filter((id) => legs.some((l) => l.map === id && l.a)))},
+  starts: ${short(legs.filter((l) => !l.a))},
+  legs: ${short(legs.filter((l) => l.a))},
+  lines: ${byMap((id, i) => JSON.stringify(surveys[i].line))},
+  props: ${byMap((id) => rows(props[id], '    '))},
+};
+`);
   }
 }

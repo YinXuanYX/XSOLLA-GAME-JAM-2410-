@@ -1,14 +1,16 @@
 import * as THREE from 'three';
-import { courierGeometry } from './courier.js';
-import { createSkeleton, PELVIS_Y, SHOULDER, ELBOW_Y, WRIST_Y, HIP, KNEE_Y, ANKLE_Y } from './skeleton.js';
+import { NOBODY, bodyOf } from './bodies.js';
+import { createSkeleton, rigUp, PELVIS_Y, SHOULDER, ELBOW_Y, WRIST_Y, HIP, KNEE_Y, ANKLE_Y } from './skeleton.js';
 import { createBodyMaterial, createClothMaterial, createGhostDepthMaterial, createGhostMaterial } from './materials.js';
 import { ACCENT } from './paint.js';
-import { OUTFITS } from './skins.js';
-import { SCARVES, VAPOURS, cleanLook, vapourOf } from '../net/looks.js';
+import { LIVERIES, inRace } from './skins.js';
+import { MODELS } from './models/index.js';
+import { Moves } from './moves.js';
+import { SCARVES, VAPOURS, cleanLook, outfitOf, vapourOf } from '../net/looks.js';
 import { COLORS } from '../net/protocol.js';
 import { Scarf } from './Scarf.js';
 import { AirTrails } from './AirTrails.js';
-import { CH, CHANNELS, POSES, mixPose, springPose } from './poses.js';
+import { CH, CHANNELS, HOVERS, POSES, STANCES, mixPose, springPose } from './poses.js';
 import { solveLimb } from './limbs.js';
 
 const { clamp, smoothstep, lerp } = THREE.MathUtils;
@@ -55,6 +57,7 @@ class Spring {
   }
 }
 
+// A courier has no body before the first wear(), so that nobody waits for one that is taken off at once.
 export class Avatar {
   // trail: the track in Trails that shows what this courier leaves behind. Whoever moves the courier feeds it.
   constructor({ ghost = false, rival = false, trail = null } = {}) {
@@ -67,18 +70,24 @@ export class Avatar {
     const { bones, skeleton } = createSkeleton();
     this.bones = bones;
     this.look = cleanLook();
+    this.dressed = false;
     this.own = this.team = null;
     this.cell = 0;
     this.near = false;
     this.bodyMaterial = ghost ? createGhostMaterial() : createBodyMaterial();
     this.clothMaterial = ghost ? this.bodyMaterial : createClothMaterial();
-    this.body = new THREE.SkinnedMesh(courierGeometry(), this.bodyMaterial);
+    this.body = new THREE.SkinnedMesh(NOBODY, this.bodyMaterial);
+    // Only the order of drawing asks for it, and working it out would move every point by its bones.
+    this.body.boundingSphere = NOBODY.boundingSphere;
     // The bones stand outside the scene, so a frame works them out once and the renderer never walks them.
     this.rig = new THREE.Group();
     this.stand = new THREE.Group();
     this.stand.position.y = -PELVIS_Y;
     this.rig.add(this.stand.add(bones.hips));
     this.bone = skeleton.bones;
+    this.skeleton = skeleton;
+    this.moves = new Moves(bones);
+    this.#fit();
     this.body.bind(skeleton, new THREE.Matrix4());
     this.body.frustumCulled = false;
     this.body.castShadow = !ghost;
@@ -91,6 +100,7 @@ export class Avatar {
       depth.position.copy(this.body.position);
       depth.frustumCulled = false;
       depth.renderOrder = 1;
+      depth.boundingSphere = NOBODY.boundingSphere;
       this.body.renderOrder = 2;
       this.object3D.add(depth);
     }
@@ -143,7 +153,6 @@ export class Avatar {
     }));
     // Per-frame motion summary, filled by simulate().
     this.m = { flat: 0, speed: 0, drop: 0, rise: 0, fast: 0, hooked: 0, crouch: 0, forwardAccel: 0, rightAccel: 0 };
-    this.bumpers = new Float32Array(BUMPERS.length * 4);
     this.anchors = [new THREE.Vector3(), new THREE.Vector3()];
     this.wrists = [new THREE.Vector3(), new THREE.Vector3()];
     this.right = new THREE.Vector3(1, 0, 0);
@@ -157,10 +166,7 @@ export class Avatar {
     this.cell = !q.light ? 0 : q.flat ? 0.038 : 0.019;
     this.#shape();
     // Coat tails hang still on Low.
-    for (const { bone } of this.tails) {
-      bone.matrixAutoUpdate = !q.light;
-      if (q.light) { bone.rotation.set(0, 0, 0); bone.updateMatrix(); }
-    }
+    this.#hang();
     this.scarves ??= new Map([[0, this.scarf]]);
     if (!this.scarves.has(segments)) this.scarves.set(segments, new Scarf(this.clothMaterial, { segments, cheap: true, coarse: this.rival }));
     const scarf = this.scarves.get(segments);
@@ -198,8 +204,9 @@ export class Avatar {
       t.lift.set(0);
       t.side.set(0);
     }
-    this.pose.set(POSES.stand);
+    this.pose.set(this.stance);
     this.poseVel.fill(0);
+    this.moves.reset();
     this.object3D.position.copy(position);
     this.elbowEase = 1;
     this.applyPose(NO_HOOKS);
@@ -212,15 +219,14 @@ export class Avatar {
 
   /** Puts on a look from cleanLook. `color` is an index into COLORS, worn on the accents and the scarf of a look without `duo`. */
   wear(look, color = 0) {
+    const other = outfitOf(look.skin) !== outfitOf(this.look.skin);
     this.look = look;
+    this.dressed = true;
+    if (other) { this.#fit(); this.applyPose(NO_HOOKS); }
     this.own = look.duo ? null : new THREE.Color(COLORS[color]?.hex ?? COLORS[0].hex);
     this.#shape();
     // A ghost is only an outline, so there is nothing to dye.
     if (this.ghost) return;
-    const { dye, finish, magic } = OUTFITS[look.skin], { uniforms } = this.bodyMaterial.userData;
-    uniforms.uDye.value = dye;
-    uniforms.uFinish.value = finish;
-    uniforms.uMagic.value = magic;
     this.clothMaterial.userData.uniforms.uWeave.value = SCARVES.findIndex((s) => s.id === look.scarf);
     const vapour = vapourOf(look);
     // A rival leaves a boot trail already, so they only get wrist lines when they wear more than vapour.
@@ -228,6 +234,9 @@ export class Avatar {
     this.vapour?.wear(vapour);
     this.#tint();
   }
+
+  /** Whether it has the body of this look already, so that wear() only has to dye it. */
+  fits({ skin, crest }) { return this.dressed && crest === this.look.crest && outfitOf(skin) === outfitOf(this.look.skin); }
 
   /** Puts a racer's colour over the look, or with null goes back to what the player chose. */
   setTeam(color) {
@@ -241,8 +250,33 @@ export class Avatar {
     this.#shape();
   }
 
+  // Another outfit may have wings, or its bones elsewhere.
+  #fit() {
+    const outfit = outfitOf(this.look.skin);
+    this.model = MODELS[outfit];
+    this.bumps = [...BUMPERS, ...(this.model.bumps ?? [])];
+    this.bumpers = new Float32Array(this.bumps.length * 4);
+    this.stance = STANCES[outfit] ?? POSES.stand;
+    this.hovers = HOVERS.has(outfit);
+    rigUp(this.bones, this.skeleton, this.model.rig);
+    this.moves.wear(this.model.moves);
+    this.#hang();
+  }
+
+  // Low spares the springs of a coat, but not those of tails, which are all there is to see of some outfits.
+  #hang() {
+    this.sways = !this.light || Boolean(this.model.moves?.tails);
+    for (const { bone } of this.tails ?? []) {
+      bone.matrixAutoUpdate = this.sways;
+      if (!this.sways) { bone.rotation.set(0, 0, 0); bone.updateMatrix(); }
+    }
+  }
+
   #shape() {
-    const shape = courierGeometry(this.look.crest, this.near ? 0 : this.cell);
+    if (!this.dressed) return;
+    const shape = bodyOf(this.look, this.near ? 0 : this.cell);
+    this.bodyMaterial.userData.suit?.(shape.userData.kinds);
+    this.tall = shape.userData.top ?? this.tall;
     for (const part of this.object3D.children) part.geometry = shape;
   }
 
@@ -250,7 +284,12 @@ export class Avatar {
     const color = this.team ?? this.own, body = this.bodyMaterial.userData.uniforms, hex = color?.getHex();
     this.trail?.dress(this.look, hex ?? ACCENT.L, hex ?? ACCENT.R);
     for (const { uTeam } of [body, this.clothMaterial.userData.uniforms]) color ? uTeam.value.set(color.r, color.g, color.b, 1) : uTeam.value.set(0, 0, 0, 0);
-    body.uWash.value = this.team ? OUTFITS[this.look.skin].wash : 0;
+    const { dye, finish, fx, wash, magic } = this.team ? inRace(this.look.skin, this.team) : LIVERIES[this.look.skin];
+    body.uDye.value = dye;
+    body.uFinish.value = finish;
+    body.uFx.value = fx;
+    body.uMagic.value = magic;
+    body.uWash.value = this.team ? wash : 0;
   }
 
   setVisible(on, vapour = on) {
@@ -282,7 +321,7 @@ export class Avatar {
     const body = this.bodyMaterial.userData.uniforms, cloth = this.clothMaterial.userData.uniforms;
     body.uGlow.value = 0.58 + 0.58 * flow + 0.08 * Math.sin(this.time * 3.1);
     cloth.uGlow.value = flow * flow;
-    body.uTime.value = cloth.uTime.value = this.time;
+    body.uTick.value = cloth.uTime.value = this.time;
   }
 
   /** Carries the last pose along to `position`, for frames that do not need a new one. */
@@ -377,6 +416,7 @@ export class Avatar {
 
     if (burst > this.prevBurst + 0.25) {
       this.spinGoal += this.bank.x > 0.02 || (left && !right) ? TAU : -TAU;
+      this.moves.stroke(1);
     }
     this.prevBurst = burst;
 
@@ -391,6 +431,7 @@ export class Avatar {
         this.poseVel[CH.arm[i]] += 3.2;
         this.poseVel[CH.arm[i] + 1] += 2.4;
         this.poseVel[CH.chest + 1] += i ? 1.6 : -1.6;
+        this.moves.stroke(0.45);
       }
       this.wasActive[i] = !!on;
       this.aim[i] += (on - this.aim[i]) * (1 - Math.exp(-(on ? 17 : 10) * dt));
@@ -411,7 +452,9 @@ export class Avatar {
       this.spin.x -= this.spinGoal;
       this.spinGoal = 0;
     }
-    if (!this.light) this.swayCoat(steps, h, velocity);
+    if (this.sways) this.swayCoat(steps, h, velocity);
+    m.bank = this.bank.x;
+    this.moves.step(dt, m, ground, this.time);
   }
 
   /** Writes the target pose for the current motion. */
@@ -423,7 +466,7 @@ export class Avatar {
     mixPose(t, POSES.swing, m.hooked * air);
     mixPose(t, POSES.dive, m.fast * (1 - 0.45 * m.hooked) * (1 - m.drop));
     const move = smoothstep(m.flat, 0.6, 4);
-    mixPose(t, POSES.stand, ground * (1 - move));
+    mixPose(t, this.stance, ground * (1 - move));
     mixPose(t, POSES.run, ground * move);
     mixPose(t, POSES.slide, m.crouch);
     const spinning = clamp(Math.abs(this.spinGoal - this.spin.x) / 1.4, 0, 1);
@@ -439,7 +482,7 @@ export class Avatar {
     t[CH.clav[0]] += (0.02 + breath * 0.025) * calm;
     t[CH.clav[1]] += (0.02 + breath * 0.025) * calm;
     t[CH.hipsPos] += Math.sin(time * 0.6) * 0.014 * calm;
-    t[CH.hipsPos + 1] += breath * 0.003 * calm;
+    t[CH.hipsPos + 1] += (breath * 0.003 + (this.hovers ? 0.028 * Math.sin(time * 1.3) : 0)) * calm;
     t[CH.spine + 2] -= Math.sin(time * 0.6) * 0.02 * calm;
     t[CH.head + 1] += (Math.sin(time * 0.37) + Math.sin(time * 0.83 + 1)) * 0.12 * calm;
     t[CH.head] += Math.sin(time * 0.51 + 2) * 0.04 * calm;
@@ -504,14 +547,16 @@ export class Avatar {
     const side = clamp(_w.x / (1 + pull), -0.6, 0.6);
     const flutter = 0.03 * calm + 0.16 * smoothstep(m.speed, 4, 40);
     const pace = 3 + 13 * smoothstep(m.speed, 4, 40);
+    // Tails of fur stand off the body by themselves, spread like a fan, and wag.
+    const { lift: stiff = 0, gain = 1, fan = 0, wag = 0 } = this.model.moves?.tails ?? {};
     for (let k = 0; k < this.tails.length; k++) {
       const tail = this.tails[k];
       const out = k < 6 ? -1 : 1;
       // The thigh pushes its own tail back and out of the way.
       _v.set(0, -1, 0).applyQuaternion(this.limbs[k < 6 ? 0 : 1].thigh.quaternion);
-      const back = Math.max(lift, Math.atan2(_v.z, Math.max(0.2, -_v.y)) + 0.1);
-      const away = out * Math.max(0, out * _v.x) * 0.8;
-      const wave = flutter * Math.sin(time * pace - tail.lag);
+      const back = Math.max(lift * gain + stiff, Math.atan2(_v.z, Math.max(0.2, -_v.y)) + 0.1);
+      const away = out * (Math.max(0, out * _v.x) * 0.8 + (Math.floor(k / 3) % 2 ? fan : fan * 0.3));
+      const wave = flutter * Math.sin(time * pace - tail.lag) + wag * Math.sin(time * 1.9 - tail.lag);
       for (let i = 0; i < steps; i++) {
         tail.lift.step(back * tail.share + wave, h);
         tail.side.step((side + away) * tail.share + wave * 0.4, h);
@@ -534,7 +579,7 @@ export class Avatar {
     turn(bones.chest, p, CH.chest, 1);
     turn(bones.neck, p, CH.head, 0.45);
     turn(bones.head, p, CH.head, 0.55);
-    if (!this.light) for (const tail of this.tails) tail.bone.rotation.set(-tail.lift.x, 0, tail.side.x);
+    if (this.sways) for (const tail of this.tails) tail.bone.rotation.set(-tail.lift.x, 0, tail.side.x);
     for (let i = 0; i < 2; i++) this.applyLeg(i);
     bones.chest.updateWorldMatrix(true, false);
     for (let i = 0; i < 2; i++) this.applyArm(i, hooks);
@@ -555,7 +600,7 @@ export class Avatar {
     foot.quaternion.setFromAxisAngle(AXIS_X, -p[CH.foot[i]]);
     _q.setFromAxisAngle(AXIS_Y, -side * (i ? 0.12 : 0.3));
     _q.premultiply(shinQ.invert());
-    foot.quaternion.slerp(_q, this.ground);
+    foot.quaternion.slerp(_q, this.hovers ? this.ground * clamp(this.m.flat, 0, 1) : this.ground);
   }
 
   applyArm(i, hooks) {
@@ -626,8 +671,8 @@ export class Avatar {
       if (!i) this.anchors[i].x = -SCARF_ROOT.x;
       this.anchors[i].applyMatrix4(this.bones.chest.matrixWorld).sub(position);
     }
-    for (let i = 0; i < BUMPERS.length; i++) {
-      const b = BUMPERS[i];
+    for (let i = 0; i < this.bumps.length; i++) {
+      const b = this.bumps[i];
       _v.set(b[1], b[2], b[3]).applyMatrix4(this.bones[b[0]].matrixWorld).sub(position);
       _v.toArray(this.bumpers, i * 4);
       this.bumpers[i * 4 + 3] = b[4];
