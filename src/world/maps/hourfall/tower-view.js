@@ -3,8 +3,6 @@ import { built, levels, reaches, solo, stretch } from './build.js';
 import { TAU, brass, iron } from './mason.js';
 import * as T from './tower.js';
 
-const INSIDE = 460;   // metres from which its works still show through the holes in its wall
-
 // The clock tower and everything that turns inside it.
 export class Tower {
   constructor() { Object.assign(this, { root: new THREE.Group(), herds: [], singles: [], wheels: [], hands: [], pointers: [] }); }
@@ -16,10 +14,10 @@ export class Tower {
     for (const [name, shape, at] of [['bay', T.bay, T.bays], ['corner', T.corner, T.corners]]) { keep(this.herds, see.herd(levels(name, shape, light), at, reaches([95, 330], light))); yield; }
     for (const [shapes, until, options] of [
       [levels('feet', T.feet, light), reaches([260, 900], light)], [levels('crown', T.crown, light), reaches([200, 700], light)], [[() => built('torn', T.torn)], []],
-      [[() => built('axle', (k) => T.axle(k, hubs))], []], [[() => built('works', T.works)], [], { far: INSIDE }], [levels('face', T.face, light), reaches([260, 800], light), { matrix: T.faceFrame() }],
+      [[() => built('axle', (k) => T.axle(k, hubs))], []], [[() => built('works', T.works)], []], [levels('face', T.face, light), reaches([260, 800], light), { matrix: T.faceFrame() }],
     ]) { keep(this.singles, see.single(shapes, until, options)); yield; }
     for (const w of T.WHEELS) {
-      if (!see.sees(w.at, w.R, INSIDE)) continue;
+      if (!see.sees(w.at, w.R)) continue;
       const holder = new THREE.Group(), mesh = solo(`wheel ${w.R}`, (k) => { brass(k, [0.86, 0.58, 0.25], w.R); k.cog(w.R, w.teeth, w.thick, { spokes: w.R > 20 ? 8 : w.R > 12 ? 6 : 5 }); });
       holder.position.copy(w.at);
       holder.rotation.set(w.lie, w.yaw, 0, 'YXZ');

@@ -190,7 +190,7 @@ export class ChaseScene {
     yield* place.raise(this.q);
     yield FRAME;
     place.doing = 'mirror';
-    place.env = this.atmosphere.environmentOf(place.mood);
+    this.#mirror(place, place.stretch.a);
     const env = place.env?.texture ?? null;
     yield FRAME;
     // It paints its skies and the like in its own weather, not in that of where you are now.
@@ -218,6 +218,18 @@ export class ChaseScene {
     }
   }
 
+  // What polished things mirror in a place, for somebody `s` metres along its map. Says whether that is another picture now.
+  #mirror(place, s) {
+    const now = place.mirrorAt?.(s);
+    if (place.env !== undefined && now?.step === place.mirrored) return false;
+    place.env?.dispose();
+    place.env = this.atmosphere.environmentOf(now?.mood() ?? place.mood);
+    place.mirrored = now?.step;
+    return true;
+  }
+
+  #hang({ layers: { scene, under, fx }, env }) { scene.environment = under.environment = fx.environment = this.atmosphere.scene.environment = env?.texture ?? null; }
+
   #close(i) { this.places.get(i)?.dispose(); this.places.delete(i); }
 
   #enter(leg) {
@@ -233,7 +245,7 @@ export class ChaseScene {
     const here = this.here = places.get(leg), { scene, under, fx } = here.layers;
     scene.add(sun, sun.target, hemi, atmosphere.sky);
     for (const layer of [under, fx]) if (!layer.children.includes(sun)) layer.children.push(sun, hemi);
-    scene.environment = under.environment = fx.environment = atmosphere.scene.environment = here.env?.texture ?? null;
+    this.#hang(here);
     here.wear();
   }
 
@@ -287,6 +299,7 @@ export class ChaseScene {
 
     const own = this.run, { flight } = own;
     own.s = s - here.stretch.at + here.stretch.a;
+    if (!this.lite && this.#mirror(here, own.s)) this.#hang(here);
     own.time = run.time;
     own.state = run.state;
     // The swing you hold, as the lantern it is on its own map.

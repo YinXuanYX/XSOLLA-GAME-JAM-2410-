@@ -10,7 +10,7 @@ import spots from '../waymarks/spots.js';
 import { Sight, stretch } from '../maps/hourfall/build.js';
 import { Decor } from '../maps/hourfall/decor.js';
 import { heat } from '../maps/hourfall/heavens.js';
-import { Sun, plain } from '../maps/hourfall/planets.js';
+import { Sun, plain, send } from '../maps/hourfall/planets.js';
 import { dial, glass, sand, veil } from '../maps/hourfall/portals.js';
 import { SQUALL, native } from './plan.js';
 
@@ -90,8 +90,7 @@ export function* clock(place, q) {
   let since = null;
   place.add({
     scene: decor.root, under, fx: decor.fx,
-    // One picture at a time.
-    *paint(renderer) { for (const texture of heavens.planets.flatMap((planet) => planet.skins)) { renderer.initTexture(texture); yield; } },
+    *paint(renderer) { for (const texture of heavens.planets.flatMap((planet) => planet.skins)) yield* send(renderer, texture); },
     update({ dt, time, run, eye, pipeline }) {
       // Its clocks show the hour they would show on the map when you come by there.
       since ??= run.s / DAY - run.time;
