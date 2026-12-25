@@ -95,6 +95,18 @@ export function lobbyNext(room, me) {
   return { ...button, text: text() };
 }
 
+// Which lines of the chat are new here. Every room and every party numbers its own from 1, and after a reconnect some come again.
+export class Lines {
+  #last = 0;
+  reset() { this.#last = 0; }
+  // `old` lines were said earlier. In a chat that is still empty they are what was said before you came, so nobody has to be told.
+  take(lines, old = false) {
+    const quiet = !this.#last && (old || lines.length > 1), fresh = lines.filter((line) => line.n > this.#last);
+    this.#last = Math.max(this.#last, ...lines.map((line) => line.n));
+    return { fresh, quiet };
+  }
+}
+
 // Everyone in the order the list shows them, people before bots, and how many seats are left over.
 export function seating({ players }) {
   const people = players.filter((p) => !p.bot);

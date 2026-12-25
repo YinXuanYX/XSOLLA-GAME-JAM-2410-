@@ -1,6 +1,6 @@
 # Race server
 
-One Node process that runs the multiplayer rooms: clock, votes, bots, relics, hits, results and chat. `docs/MULTIPLAYER.md` has the rules and every message. The same process keeps the accounts, the leaderboards and the ratings of Ranked, and `docs/ACCOUNTS.md` and `docs/RANKED.md` have those.
+One Node process that runs the multiplayer rooms: clock, votes, bots, relics, hits, results and chat. `docs/MULTIPLAYER.md` has the rules and every message. The same process keeps the accounts, the leaderboards, the ratings of Ranked, the purses of the shop and the friends, and `docs/ACCOUNTS.md`, `docs/RANKED.md`, `docs/SHOP.md` and `docs/FRIENDS.md` have those.
 
 ## Run it
 
@@ -17,7 +17,7 @@ It needs Node 20 or newer, and 22.16 or newer for accounts. On an older one the 
 | `PORT`, `HOST` | `8787`, `127.0.0.1` | Where to listen |
 | `RACE_ORIGINS` | empty | Sites that may connect, like `https://a.example,https://b.example`. Empty means the site it is served from. `*` means any |
 | `SOAR_ORIGIN` | empty | The address players see, like `https://play.example.com`. Sign-in is off without it. Plain http only works for this machine |
-| `STATE_DIRECTORY` | `.data` | Folder of the database `soar.db`. systemd sets it |
+| `STATE_DIRECTORY` | `.data` | Folder of the database `soar.db`, for `dev` and `preview` too. systemd sets it |
 | `CREDENTIALS_DIRECTORY` | | Folder with Google's keys in a file named `google`. systemd sets it. Without it they are read from `server/google.json` |
 
 `GET /race/health` answers `{ "ok": true, "rooms": 2, "players": 5 }`.
@@ -102,7 +102,9 @@ While developing no keys are needed. `npm run dev` lets everyone in without aski
 
 ### The database
 
-`/var/lib/soar-race/soar.db`, one SQLite file. It holds the players with their sessions, settings, best runs and ghosts, and for Ranked their ratings, levels, banners and the races of the last 180 days. A ranked race takes about half a KB.
+`/var/lib/soar-race/soar.db`, one SQLite file. It holds the players with their sessions, settings, best runs and ghosts, for Ranked their ratings, levels, banners and the races of the last 180 days, for the shop their Lumens, what they bought and what came and went in 180 days, and who is friends with whom. A ranked race takes about half a KB.
+
+A release that needs more tables adds them when it starts, all of it or nothing. The one with the shop also gives every player there is a friend code, 600 Lumens and the pay for the medals they have. For 5,000 players with 30,000 runs that takes about 2 s, once.
 
 Once a day it is copied next to itself, to `soar.db.copy0` up to `soar.db.copy6` in turn. `sudo ls -lt /var/lib/soar-race/` shows which is the newest. They are on the same disk, so keep one elsewhere too if the records matter.
 
@@ -138,7 +140,7 @@ From the smallest step to the largest. None of them loses a record, and after ea
 1. **Accounts misbehave.** Take the `/api/` block out of nginx, then `sudo nginx -t && sudo systemctl reload nginx`. No restart, so no race ends. The page plays on as if there were no accounts, and what players do meanwhile stays in their browsers and is sent once the block is back.
 2. **Only signing in misbehaves.** `sudo mv /etc/soar/google.json /etc/soar/google.json.off && sudo systemctl restart soar-race`. Nobody new gets in, and those who are signed in stay so.
 3. **The unit does not start.** Copy the old one back, `sudo systemctl daemon-reload && sudo systemctl restart soar-race`. Races run and sign-in is off.
-4. **The whole release.** Deploy the last release again with `tools/deploy.sh`, page and server together, because they have to agree on `VERSION`. It runs with the new unit too. It leaves `/var/lib/soar-race` alone and reads the saves the new page wrote. A release from before Ranked does not open a database that this one has used. The log says that it is version 2, accounts are off, and all of them are there again with the next release.
+4. **The whole release.** Deploy the last release again with `tools/deploy.sh`, page and server together, because they have to agree on `VERSION`. It runs with the new unit too. It leaves `/var/lib/soar-race` alone and reads the saves the new page wrote. A release from before the shop does not open a database that this one has used. The log says that it is version 3, accounts are off, and all of them are there again with the next release. So keep a copy of `soar.db` from before the first start if you may want to go back for good.
 5. **The database is damaged.** Go back to a copy, as above under The database.
 
 Install the unit from git and not from a folder on Windows, where it has Windows line endings: `git show HEAD:server/soar-race.service | ssh user@host 'sudo tee /etc/systemd/system/soar-race.service >/dev/null'`.
@@ -148,8 +150,8 @@ Install the unit from git and not from a folder on Windows, where it has Windows
 | What | What players notice | Afterwards |
 | --- | --- | --- |
 | Google | Signing in brings them back to the game with a line that it did not work. Nothing else, because sessions are ours | Nothing to do |
-| The database cannot be opened, or Node is too old | The server starts without accounts, one line in the log. Flying and custom lobbies work, Ranked says that it is off | Put it right and restart |
-| The database is held by another program | Saving fails and the page tries again later. A ranked race that ends then changes no rating. Reading and races go on, but each attempt to save holds the races up for half a second. So never leave a transaction open by hand | It goes on by itself |
+| The database cannot be opened, or Node is too old | The server starts without accounts, one line in the log. Flying and custom lobbies work, Ranked says that it is off, and in the shop everything can be tried on but not bought | Put it right and restart |
+| The database is held by another program | Saving fails and the page tries again later. A ranked race that ends then changes no rating, and no race pays. Reading and races go on, but each attempt to save holds the races up for half a second. So never leave a transaction open by hand | It goes on by itself |
 | The server or `/api/` | Everything but online races works, and results wait in the browser | The page tries again after 2 seconds, and at least every 5 minutes |
 
 ### Take a run off a board
@@ -178,7 +180,7 @@ Building the maps is what takes memory. With twelve race maps the live server ho
 
 ## Limits
 
-They are in `LIMITS` at the top of `Hub.js`, and those for `/api/` in `accounts.js`.
+They are in `LIMITS` at the top of `Hub.js`, those for `/api/` in `accounts.js`, and those for the line between friends in `Social.js`.
 
 - 239 people and 40 rooms at once. One address may hold 24 connections and 6 rooms, and enter 30 rooms at once and then one every 2 seconds.
 - A message is at most 1 KB. More than 12 a second, or 40 motion packets, are dropped, and a client that keeps at it is cut off.
@@ -186,3 +188,5 @@ They are in `LIMITS` at the top of `Hub.js`, and those for `/api/` in `accounts.
 - A connection that falls behind skips motion packets. One that has not answered for 16 seconds is closed.
 - Someone who has done nothing for 15 minutes is taken out of the room.
 - For `/api/`, one address may ask 400 times at once and then 20 times a second, and sign in 30 times at once and then once every 4 seconds. One player may ask 120 times at once and then twice a second, and send a run for every map twice over, plus 20, and then one every 2 seconds.
+- In the shop one player may buy or put on 30 things at once and then one every 2 seconds. Changing who is a friend goes 40 times at once and then every 2 seconds, looking for somebody 30 times at once and then once a second.
+- Every page of somebody who is signed in holds one more socket, for news of friends: 8 for each account, 80 for one address and 2,000 in all. Nginx passes it on with the block for `/race` above, and counts it twice against its `worker_connections`, which are 512 to 1,024 for each worker as installed. So raise those before hundreds are signed in at once. A page that finds no place asks again a minute later, and everything but the news works without.

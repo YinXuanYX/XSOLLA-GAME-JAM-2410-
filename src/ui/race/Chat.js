@@ -1,19 +1,22 @@
 import { CHAT, cleanChat, mayChat } from '../../net/protocol.js';
 import { calm } from '../Hud.js';
 import { keycap } from '../art.js';
+import { isEnter } from '../steer.js';
 import { colourOf, emoteRow, speech } from './art.js';
+import { Lines } from './logic.js';
 
 const FRESH_MS = 9000;   // how long a new line stays over the race
 const SLOW = 'One moment. You are sending lines too fast.';
 // Screens with room to keep the chat open next to everything else.
 const roomy = matchMedia('(orientation: landscape) and (min-width: 1000px) and (min-height: 501px)');
+const mouse = matchMedia('(pointer: fine)');
 
 // It has two views. `panel` is the whole chat. `feed` is only the newest lines, over a race or on a small screen.
 export class Chat {
   #host;
   #screen = null;
   #open = false;
-  #last = 0;
+  #lines = new Lines();
   #unread = 0;
   #sent = [];
   #muted = new Set();
@@ -30,10 +33,10 @@ export class Chat {
       <div class="chat-box">
         <header class="chat-head"><h3>Chat</h3><button class="link chat-close" data-act="chat-close"><span>Close</span></button></header>
         <ol class="chat-log" role="log" aria-live="polite"></ol>
-        <p class="chat-empty">Say hello. Everyone in the lobby can read this.</p>
+        <p class="chat-empty"></p>
         <div class="emotes" role="group" aria-label="Emotes">${emoteRow()}</div>
         <div class="chat-say">
-          <label class="field"><input type="text" name="chat" maxlength="${CHAT.length}" autocomplete="off" enterkeyhint="send" aria-label="Write to everyone in the lobby"></label>
+          <label class="field"><input type="text" name="chat" maxlength="${CHAT.length}" autocomplete="off" enterkeyhint="send"></label>
           <button class="link" data-act="chat-send"><span>Send</span></button>
         </div>
         <p class="chat-note" role="status"></p>
@@ -45,6 +48,7 @@ export class Chat {
     this.$note = $('.chat-note');
     this.$unread = $('.chat-unread');
     this.$latest = $('.chat-last');
+    this.$empty = $('.chat-empty');
 
     this.$input.addEventListener('keydown', (e) => this.#key(e));
     this.$input.addEventListener('input', () => { this.$note.textContent = ''; });
@@ -53,6 +57,11 @@ export class Chat {
     // On a mouse the hooks keep working while you type. On a touch screen a finger on the game means back to flying.
     addEventListener('pointerdown', (e) => { if (this.#flying && this.typing && e.pointerType === 'touch' && !this.el.contains(e.target)) this.close(); }, true);
     addEventListener('mousedown', (e) => { if (this.#flying && this.typing && !this.el.contains(e.target)) e.preventDefault(); }, true);
+    // Pressing Send or an emote does not take the line from whoever is writing: over a race it would close before it was sent,
+    // and in a lobby the next letters would be keys. It also keeps the keyboard of a phone up.
+    this.el.addEventListener('mousedown', (e) => { if (this.typing && !e.target.closest('input, .chat-log')) e.preventDefault(); });
+    // All of the bar is the field, not only the text in it.
+    $('.chat-say').addEventListener('click', (e) => { if (!e.target.closest('button')) this.$input.focus({ preventScroll: true }); });
     // A tap on a line shows what can be done with it. A mouse only has to point.
     this.$log.addEventListener('click', (e) => {
       const line = e.target.closest('li');
@@ -66,6 +75,8 @@ export class Chat {
   }
 
   get typing() { return document.activeElement === this.$input; }
+  // Whether pressing this leaves the focus with the line being written.
+  keeps(node) { return this.typing && this.el.contains(node); }
   // Whether a key belongs to the text. Up and down leave the field for the buttons around it, unless you are flying.
   owns(e) { return this.typing && (this.#flying || composing(e) || !['ArrowUp', 'ArrowDown'].includes(e.code)); }
   get docked() { return roomy.matches && !this.#flying; }
@@ -74,8 +85,8 @@ export class Chat {
   get items() { return this.el.dataset.view === 'panel' ? [...this.el.querySelectorAll('.emotes button, input, [data-act="chat-send"], .chat-close')] : [this.el.querySelector('.chat-open')]; }
 
   reset() {
-    this.#last = this.#unread = 0;
-    this.#sent.length = 0;
+    this.#lines.reset();
+    this.#unread = this.#sent.length = 0;
     this.#muted.clear();
     this.$log.textContent = this.$input.value = this.$note.textContent = '';
     this.#label();
@@ -91,6 +102,12 @@ export class Chat {
     this.#toEnd();
   }
 
+  // Who reads it: everyone in the `lobby`, the `party` or the `race`.
+  among(where) {
+    this.$empty.textContent = `Say hello. Everyone in the ${where} can read this.`;
+    this.$input.setAttribute('aria-label', `Write to everyone in the ${where}`);
+  }
+
   // `key` is the key that opened it. While it stays down it must not write itself.
   open(key = null) {
     this.#opener = key;
@@ -98,7 +115,7 @@ export class Chat {
     this.#paint();
     this.#toEnd();
     // Opening it in the lobby on a phone is for reading, so the keyboard waits for a tap on the field.
-    if (!this.typing && (this.#flying || matchMedia('(pointer: fine)').matches)) this.$input.focus({ preventScroll: true });
+    if (!this.typing && (this.#flying || mouse.matches)) this.$input.focus({ preventScroll: true });
   }
 
   // Returns whether there was anything to close.
@@ -111,15 +128,11 @@ export class Chat {
     return was;
   }
 
-  // Lines from the room. After a reconnect it repeats some, so the number decides what is new.
-  // `me` is my id. Returns true when somebody else said something new.
-  add(lines, me) {
-    const fresh = lines.filter((line) => line.n > this.#last);
-    // Several lines at once in an empty chat are what was said before you came. That is no news.
-    const history = !this.#last && lines.length > 1;
-    this.#last = Math.max(this.#last, ...lines.map((line) => line.n));
-    for (const line of fresh) this.#line(line, me, history);
-    if (history) return false;
+  // Lines from the room or the party, see `Lines`. `me` is my id. Returns true when somebody else said something new.
+  add(lines, me, old = false) {
+    const { fresh, quiet } = this.#lines.take(lines, old);
+    for (const line of fresh) this.#line(line, me, quiet);
+    if (quiet) return false;
     const theirs = fresh.filter((line) => line.id !== me && !this.#muted.has(line.id)).length;
     if (this.el.dataset.view === 'feed' && theirs) { this.#unread += theirs; this.#paint(); }
     return theirs > 0;
@@ -158,8 +171,10 @@ export class Chat {
     this.$log.querySelector(`[data-act="chat-unmute"][data-id="${id}"]`)?.closest('li').remove();
   }
 
+  // The one way out of the field, by Enter and by Send. Afterwards the next line can follow at once.
   send() {
     const text = cleanChat(this.$input.value);
+    if (!this.#flying && !this.typing && mouse.matches) this.$input.focus({ preventScroll: true });
     if (text && !mayChat(this.#sent, performance.now())) { this.$note.textContent = SLOW; return; }
     this.$input.value = this.$note.textContent = '';
     if (text) this.#host.send(text);
@@ -174,7 +189,7 @@ export class Chat {
     if (composing(e)) return;
     if (e.repeat && e.code === this.#opener) return e.preventDefault();
     this.#opener = null;
-    if (['Enter', 'NumpadEnter'].includes(e.code)) { e.preventDefault(); if (!e.repeat) this.send(); }
+    if (isEnter(e)) { e.preventDefault(); if (!e.repeat) this.send(); }
     else if (e.code === 'Escape') { e.preventDefault(); this.close(); }
     else if (e.code === 'Tab' && this.#flying) e.preventDefault();
   }

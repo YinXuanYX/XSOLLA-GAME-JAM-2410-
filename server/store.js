@@ -1,18 +1,20 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import * as sqlite from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { slotOf } from '../src/game/save.js';
+import { medalFor, slotOf } from '../src/game/save.js';
 import { DEFAULT_BANNER, bannersOf, cleanBanner, isBanner } from '../src/net/banners.js';
+import { MAX_ASKED, MAX_ASKING, MAX_FRIENDS, SEARCH, TAG_LENGTH, TAG_LETTERS, cleanTag, isTag } from '../src/net/friends.js';
 import { MODES, advance, fresh } from '../src/net/ranked.js';
-import { COURSES } from '../src/world/courses.js';
+import { BEST, DAILY, MEDAL_PAY, RACE, WELCOME, billFor, dayOf, isThing, medalsUpTo } from '../src/net/shop.js';
+import { COURSES, COURSE_LIST } from '../src/world/courses.js';
 import { SESSION_MS } from './limits.js';
 
 const DAY = 86400000;
 const COPIES = 7;
 const ROWS = 100;
-const HISTORY = 180 * DAY;   // how long a ranked race is remembered. What it did to a rating stays
+const HISTORY = 180 * DAY;   // how long ranked races, the ledger and unanswered requests are remembered. What a race did to a rating stays
 const SMALL = 4096;          // pages, 16 MB in all. Writing them anew takes about a tenth of a second
 
 // One step for each version of the file, in order. A step that has shipped is never edited, a change is a new one.
@@ -65,13 +67,80 @@ const STEPS = [`
     place INTEGER NOT NULL, time REAL, elo INTEGER NOT NULL, delta INTEGER NOT NULL, quit INTEGER NOT NULL, PRIMARY KEY (race, player)
   ) STRICT, WITHOUT ROWID;
   CREATE INDEX racers_of ON racers (player, race);
+`, `
+  -- the Lumens somebody has. How they came and went is in the ledger, which forgets, so this number is the one that counts
+  ALTER TABLE players ADD COLUMN coins INTEGER NOT NULL DEFAULT 0;
+  -- the last day that has paid for its first flight, counted from 1970
+  ALTER TABLE players ADD COLUMN flew_on INTEGER NOT NULL DEFAULT 0;
+  -- what friends type to find them, and when they were last here
+  ALTER TABLE players ADD COLUMN friend_code TEXT;
+  ALTER TABLE players ADD COLUMN seen_at INTEGER NOT NULL DEFAULT 0;
+  CREATE UNIQUE INDEX friend_codes ON players (friend_code);
+  -- the names by themselves, or a search would read through everybody's settings
+  CREATE INDEX players_named ON players (name);
+  -- what somebody has bought to wear. Banners are in their own table
+  CREATE TABLE items (
+    player TEXT NOT NULL REFERENCES players ON DELETE CASCADE, kind TEXT NOT NULL, item TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (player, kind, item)
+  ) STRICT, WITHOUT ROWID;
+  -- every Lumen earned and spent. why is one of welcome, medal, best, daily, ranked, race and buy, and what says which
+  CREATE TABLE ledger (
+    id INTEGER PRIMARY KEY, player TEXT NOT NULL REFERENCES players ON DELETE CASCADE, at INTEGER NOT NULL, amount INTEGER NOT NULL, why TEXT NOT NULL, what TEXT
+  ) STRICT;
+  CREATE INDEX ledger_of ON ledger (player, at);
+  CREATE INDEX ledger_at ON ledger (at);
+  -- medals that have paid, each once on each course
+  CREATE TABLE medals (
+    player TEXT NOT NULL REFERENCES players ON DELETE CASCADE, slot TEXT NOT NULL, medal TEXT NOT NULL, PRIMARY KEY (player, slot, medal)
+  ) STRICT, WITHOUT ROWID;
+  -- two rows for two friends, one each way round
+  CREATE TABLE friends (
+    player TEXT NOT NULL REFERENCES players ON DELETE CASCADE, friend TEXT NOT NULL REFERENCES players ON DELETE CASCADE, since INTEGER NOT NULL, PRIMARY KEY (player, friend)
+  ) STRICT, WITHOUT ROWID;
+  CREATE INDEX friends_of ON friends (friend);
+  CREATE TABLE requests (
+    sender TEXT NOT NULL REFERENCES players ON DELETE CASCADE, target TEXT NOT NULL REFERENCES players ON DELETE CASCADE, at INTEGER NOT NULL, PRIMARY KEY (sender, target)
+  ) STRICT, WITHOUT ROWID;
+  CREATE INDEX requests_to ON requests (target);
 `];
+
+// What a step does for the players who are there already, where SQL alone cannot. It is part of the step.
+const MOVES = {
+  // Everybody gets a friend code and what a newcomer gets, and is paid for the medals they have.
+  3(db, now) {
+    const taken = db.prepare('SELECT 1 FROM players WHERE friend_code = ?'), give = db.prepare('UPDATE players SET friend_code = ?, coins = coins + ? WHERE id = ?');
+    const book = db.prepare('INSERT INTO ledger (player, at, amount, why, what) VALUES (?, ?, ?, ?, ?)'), medal = db.prepare('INSERT INTO medals (player, slot, medal) VALUES (?, ?, ?)');
+    const runs = db.prepare('SELECT slot, mark FROM runs WHERE player = ?'), courses = new Map(COURSE_LIST.map((course) => [String(slotOf(course)), course]));
+    for (const { id } of db.prepare('SELECT id FROM players').all()) {
+      let coins = WELCOME;
+      book.run(id, now, WELCOME, 'welcome', null);
+      for (const { slot, mark } of runs.all(id)) {
+        const course = courses.get(slot), best = course ? medalFor(course, Math.abs(mark)) : 'none', won = medalsUpTo(best);
+        for (const m of won) medal.run(id, slot, m);
+        const due = won.reduce((sum, m) => sum + MEDAL_PAY[m], 0);
+        if (due) book.run(id, now, due, 'medal', `${best}:${course.id}`);
+        coins += due;
+      }
+      give.run(newTag((tag) => taken.get(tag)), coins, id);
+    }
+  },
+};
+
+// A friend code that nobody has.
+function newTag(taken) {
+  for (;;) {
+    const tag = Array.from({ length: TAG_LENGTH }, () => TAG_LETTERS[randomInt(TAG_LETTERS.length)]).join('');
+    if (!taken(tag)) return tag;
+  }
+}
 
 const AHEAD = '(mark, at, player) < (SELECT mark, at, player FROM runs WHERE player = $player AND slot = $slot)';
 const ABOVE = '(-elo, updated_at, player) < (SELECT -elo, updated_at, player FROM ratings WHERE player = $player AND mode = $mode)';
+// Somebody as their friends see them.
+const rankIn = (mode) => `(SELECT rank FROM ratings WHERE ratings.player = players.id AND mode = '${mode}')`;
+const FRIEND = `players.id, name, friend_code AS friendCode, color, look, banner, xp, ${rankIn('solo')} AS soloRank, ${rankIn('team')} AS teamRank`;
 const SQL = {
   known: 'SELECT id FROM players WHERE google = ?',
-  join: 'INSERT INTO players (id, google) VALUES (?, ?)',
+  join: 'INSERT INTO players (id, google, friend_code, coins, seen_at) VALUES (?, ?, ?, ?, ?)',
   player: 'SELECT id, name, color, look, settings FROM players WHERE id = ?',
   keep: 'UPDATE players SET name = $name, color = $color, look = $look, settings = $settings WHERE id = $id',
   erase: 'DELETE FROM players WHERE id = ?',
@@ -113,6 +182,32 @@ const SQL = {
   banners: 'SELECT banner FROM banners WHERE player = ?',
   grant: 'INSERT INTO banners (player, banner, at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING',
   wear: 'UPDATE players SET banner = ? WHERE id = ?',
+  purse: 'SELECT coins, banner, flew_on FROM players WHERE id = ?',
+  items: 'SELECT kind, item FROM items WHERE player = ?',
+  stock: 'INSERT INTO items (player, kind, item, at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING',
+  pay: 'UPDATE players SET coins = coins + ? WHERE id = ?',
+  spend: 'UPDATE players SET coins = coins - $price WHERE id = $id AND coins >= $price',
+  today: 'UPDATE players SET flew_on = $day WHERE id = $id AND flew_on < $day',
+  medal: 'INSERT INTO medals (player, slot, medal) VALUES (?, ?, ?) ON CONFLICT DO NOTHING',
+  book: 'INSERT INTO ledger (player, at, amount, why, what) VALUES (?, ?, ?, ?, ?)',
+  brought: 'SELECT coalesce(sum(amount), 0) AS n FROM ledger WHERE player = ? AND at >= ? AND why = ?',
+  entries: 'SELECT at, amount, why, what FROM ledger WHERE player = ? ORDER BY at DESC, id DESC LIMIT ?',
+  forget: 'DELETE FROM ledger WHERE at <= ?',
+  tag: 'SELECT friend_code AS tag FROM players WHERE id = ?',
+  tagged: 'SELECT id FROM players WHERE friend_code = ?',
+  seen: 'UPDATE players SET seen_at = ? WHERE id = ?',
+  named: `SELECT id FROM players WHERE name LIKE $any ESCAPE '\\' AND id <> $id ORDER BY name LIKE $start ESCAPE '\\' DESC, length(name), name, id LIMIT ${SEARCH.most}`,
+  friend: `SELECT ${FRIEND} FROM players WHERE id = ?`,
+  friends: `SELECT ${FRIEND}, seen_at AS seenAt, since FROM friends JOIN players ON players.id = friend WHERE player = ? ORDER BY name COLLATE NOCASE, players.id`,
+  incoming: `SELECT ${FRIEND}, at FROM requests JOIN players ON players.id = sender WHERE target = ? ORDER BY at DESC, players.id`,
+  outgoing: `SELECT ${FRIEND}, at FROM requests JOIN players ON players.id = target WHERE sender = ? ORDER BY at DESC, players.id`,
+  circle: `SELECT friend AS id, 'friend' AS as_ FROM friends WHERE player = $id UNION ALL SELECT sender, 'incoming' FROM requests WHERE target = $id
+    UNION ALL SELECT target, 'outgoing' FROM requests WHERE sender = $id`,
+  befriend: 'INSERT INTO friends (player, friend, since) VALUES (?, ?, ?)',
+  unfriend: 'DELETE FROM friends WHERE (player = $id AND friend = $other) OR (player = $other AND friend = $id)',
+  ask: 'INSERT INTO requests (sender, target, at) VALUES (?, ?, ?)',
+  unask: 'DELETE FROM requests WHERE (sender = $id AND target = $other) OR (sender = $other AND target = $id)',
+  stale: 'DELETE FROM requests WHERE at <= ?',
 };
 
 const hashOf = (token) => createHash('sha256').update(token).digest();
@@ -120,8 +215,10 @@ const markOf = (course, value) => (course.endless ? -value : value);
 const json = (value) => (value === null ? null : JSON.stringify(value));
 const parsed = (text) => (text === null ? null : JSON.parse(text));
 const pilotOf = ({ look, banner, ...rest }) => ({ ...rest, look: parsed(look), banner: cleanBanner(banner) });
+const midnight = (ms) => dayOf(ms) * DAY;
 
-// Players, their sessions, best runs, ratings and ranked races, in one SQLite file. Whoever calls has checked what goes in.
+// Players, their sessions, best runs, ratings, ranked races, Lumens and friends, in one SQLite file. Whoever calls has checked
+// what goes in.
 export class Store {
   #db;
   #sql;
@@ -146,7 +243,13 @@ export class Store {
   #climb() {
     const { user_version: from } = this.#db.prepare('PRAGMA user_version').get();
     if (from > STEPS.length) throw new Error(`the database is version ${from} and this server knows ${STEPS.length}`);
-    for (let v = from; v < STEPS.length; v++) this.#whole(() => this.#db.exec(`${STEPS[v]}; PRAGMA user_version = ${v + 1}`));
+    for (let v = from; v < STEPS.length; v++) {
+      this.#whole(() => {
+        this.#db.exec(STEPS[v]);
+        MOVES[v + 1]?.(this.#db, this.#now());
+        this.#db.exec(`PRAGMA user_version = ${v + 1}`);
+      });
+    }
   }
 
   // All of it or nothing.
@@ -169,7 +272,10 @@ export class Store {
     const token = randomBytes(32).toString('base64url');
     this.#whole(() => {
       let id = this.#sql.known.get(google)?.id;
-      if (!id) this.#sql.join.run(id = randomBytes(9).toString('base64url'), google);
+      if (!id) {
+        this.#sql.join.run(id = randomBytes(9).toString('base64url'), google, newTag((tag) => this.#sql.tagged.get(tag)), WELCOME, this.#now());
+        this.#sql.book.run(id, this.#now(), WELCOME, 'welcome', null);
+      }
       this.#sql.open.run(hashOf(token), id, this.#now() + SESSION_MS);
     });
     return token;
@@ -216,17 +322,23 @@ export class Store {
 
   // ---- runs ----
 
-  // Takes a run if it beats the one on file. Null when a run this good was taken off the board by hand.
+  // Takes a run if it beats the one on file, and pays for it either way, see `#pay`. Null when a run this good was taken off
+  // the board by hand.
   submit(id, course, { value, splits, ghost }) {
     const slot = String(slotOf(course)), mark = markOf(course, value);
     return this.#whole(() => {
       if (this.#sql.barred.get(id, slot, mark)) return null;
-      const old = this.#sql.run.get(id, slot), better = !old || mark < old.mark;
+      const at = this.#now(), old = this.#sql.run.get(id, slot), better = !old || mark < old.mark, medal = medalFor(course, value);
       if (better) {
-        this.#sql.write.run({ player: id, slot, mark, splits: json(splits), at: this.#now() });
+        this.#sql.write.run({ player: id, slot, mark, splits: json(splits), at });
         if (!course.endless) this.#sql.draw.run(id, slot, json(ghost));
       }
-      return { better, best: better ? value : Math.abs(old.mark), ...this.#standing(id, slot) };
+      const won = medalsUpTo(medal).filter((m) => this.#sql.medal.run(id, slot, m).changes > 0);
+      const pay = this.#pay(id, at, [
+        { why: 'medal', what: `${medal}:${course.id}`, amount: won.reduce((sum, m) => sum + MEDAL_PAY[m], 0) },
+        { why: 'best', what: String(course.id), amount: better ? Math.min(BEST.pay, this.#room(id, at, 'best', BEST.most)) : 0 },
+      ]);
+      return { better, best: better ? value : Math.abs(old.mark), ...this.#standing(id, slot), pay };
     });
   }
 
@@ -278,12 +390,13 @@ export class Store {
       if (!people.length) return changes;
       const field = racers.map(({ player, name, team, place }) => ({ place, team, ...(!player && { name }) }));
       const race = this.#sql.file.run({ mode, map, at, score: json(score), field: json(field) }).lastInsertRowid;
-      for (const { player, place, time, delta, won, podium, good, left, xp } of people) {
+      for (const { player, place, time, delta, won, podium, good, left, xp, coins = 0 } of people) {
         const had = this.#sql.pilot.get(player).xp, before = this.#rating(player, mode), after = advance(before, { delta, won, podium, good, left });
         this.#sql.enter.run({ race, player, place, time, elo: before.elo, delta: after.elo - before.elo, quit: left ? 1 : 0 });
         this.#sql.rate.run({ ...after, player, mode, at, held: Number(after.held) });
         this.#sql.earn.run(xp, player);
-        changes.set(player, { before, after, xp: { before: had, after: had + xp } });
+        const pay = left ? null : this.#pay(player, at, [{ why: 'ranked', what: String(map), amount: coins }]);
+        changes.set(player, { before, after, xp: { before: had, after: had + xp }, pay });
       }
       return changes;
     });
@@ -316,11 +429,139 @@ export class Store {
   // Returns whether they own it. Only then it is hung.
   wear(id, banner) { return this.banners(id).includes(banner) && this.#sql.wear.run(banner, id).changes > 0; }
 
+  // ---- the shop ----
+
+  // The keys of everything somebody has bought, as in src/net/shop.js. What everybody has is not among them.
+  owned(id) {
+    const banners = this.banners(id).filter((banner) => banner !== DEFAULT_BANNER).map((banner) => `banner:${banner}`);
+    return [...banners, ...this.#sql.items.all(id).filter(({ kind, item }) => isThing(kind, item)).map(({ kind, item }) => `${kind}:${item}`)];
+  }
+
+  // What somebody has to spend and to wear. `daily`: today's first flight is still to come and will pay. `now` tells the game
+  // which day it is, because the offers change with it.
+  purse(id) {
+    const { coins, banner, flew_on } = this.#sql.purse.get(id), now = this.#now();
+    return { coins, owned: this.owned(id), banner: cleanBanner(banner), daily: flew_on < dayOf(now), now };
+  }
+
+  // The last things that went in and out, the newest first.
+  ledger(id, n = 12) { return this.#sql.entries.all(id, n); }
+
+  // Takes the Lumens for a thing, or for whatever is missing of a set, and hands it over, all of it or nothing. `price` is what
+  // the player was shown: if it has gone up since, nothing happens. Returns { got }, or { no } with the reason: 'nothing' has
+  // that name, they have it already ('owned'), another 'price', or too few Lumens ('short').
+  buy(id, key, price) {
+    return this.#whole(() => {
+      const at = this.#now(), bill = billFor(key, this.owned(id), dayOf(at));
+      if (!bill) return { no: 'nothing' };
+      if (!bill.goods.length) return { no: 'owned' };
+      if (bill.price > price) return { no: 'price' };
+      if (!this.#sql.spend.run({ id, price: bill.price }).changes) return { no: 'short' };
+      for (const good of bill.goods) if (good.kind === 'banner') this.#sql.grant.run(id, good.id, at); else this.#sql.stock.run(id, good.kind, good.id, at);
+      this.#sql.book.run(id, at, -bill.price, 'buy', key);
+      return { got: bill.goods.map((good) => good.key) };
+    });
+  }
+
+  // Pays for a custom race that somebody flew to its end. Null when the account is gone.
+  raced(id, map, coins) {
+    return this.#whole(() => {
+      const at = this.#now();
+      return this.#sql.purse.get(id) ? this.#pay(id, at, [{ why: 'race', what: String(map), amount: Math.min(coins, this.#room(id, at, 'race', RACE.most)) }]) : null;
+    });
+  }
+
+  // How much more somebody can earn today with something that only pays `most` a day.
+  #room(id, at, why, most) { return Math.max(0, most - this.#sql.brought.get(id, midnight(at), why).n); }
+
+  // Pays for a flight and writes it down, with a bonus for the first of the day. Returns what it came to: { earned, parts, coins },
+  // where `coins` is everything they have now. A clock that is set back pays for no day twice.
+  #pay(id, at, parts) {
+    const due = parts.filter(({ amount }) => amount > 0);
+    if (this.#sql.today.run({ id, day: dayOf(at) }).changes) due.push({ why: 'daily', what: null, amount: DAILY });
+    for (const { why, what, amount } of due) this.#sql.book.run(id, at, amount, why, what);
+    const earned = due.reduce((sum, { amount }) => sum + amount, 0);
+    if (earned) this.#sql.pay.run(earned, id);
+    return { earned, parts: due, coins: this.#sql.purse.get(id).coins };
+  }
+
+  // ---- friends ----
+
+  tag(id) { return this.#sql.tag.get(id)?.tag ?? null; }
+  whoHas(tag) { return this.#sql.tagged.get(tag)?.id ?? null; }
+
+  // Somebody as their friends see them, or null when the account is gone.
+  friend(id) { const row = this.#sql.friend.get(id); return row ? pilotOf(row) : null; }
+
+  // Everybody somebody has to do with: { friends, incoming, outgoing }.
+  friends(id) { return Object.fromEntries(['friends', 'incoming', 'outgoing'].map((list) => [list, this.#sql[list].all(id).map(pilotOf)])); }
+
+  // The same as a map from their id to 'friend', 'incoming' or 'outgoing'.
+  circle(id) { return new Map(this.#sql.circle.all({ id }).map(({ id: other, as_ }) => [other, as_])); }
+
+  // Pilots by their code or by a part of their name, the closest first. Whoever asks is not among them.
+  find(id, words) {
+    const plain = words.replace(/[\\%_]/g, '\\$&'), tag = cleanTag(words), exact = isTag(tag) ? this.whoHas(tag) : null;
+    const ids = [exact, ...this.#sql.named.all({ id, any: `%${plain}%`, start: `${plain}%` }).map((row) => row.id)];
+    return [...new Set(ids)].filter((other) => other && other !== id).slice(0, SEARCH.most).map((other) => this.friend(other));
+  }
+
+  // Asks somebody to be friends. If they have asked already, the two are friends at once. Returns { done: 'sent' or 'friends' },
+  // or { no } with the reason.
+  ask(id, other) {
+    return this.#whole(() => {
+      if (id === other) return { no: 'self' };
+      if (!this.#sql.pilot.get(other)) return { no: 'nobody' };
+      const mine = this.circle(id), theirs = this.circle(other), count = (circle, as) => [...circle.values()].filter((v) => v === as).length;
+      if (mine.get(other) === 'friend') return { no: 'already' };
+      if (mine.get(other) === 'outgoing') return { no: 'asked' };
+      const no = this.#crowded(mine, theirs);
+      if (no) return { no };
+      if (mine.get(other) === 'incoming') return this.#befriend(id, other);
+      if (count(mine, 'outgoing') >= MAX_ASKED) return { no: 'many' };
+      if (count(theirs, 'incoming') >= MAX_ASKING) return { no: 'busy' };
+      this.#sql.ask.run(id, other, this.#now());
+      return { done: 'sent' };
+    });
+  }
+
+  // Says yes to somebody who has asked.
+  accept(id, other) {
+    return this.#whole(() => {
+      const mine = this.circle(id);
+      if (mine.get(other) !== 'incoming') return { no: mine.get(other) === 'friend' ? 'already' : 'nothing' };
+      const no = this.#crowded(mine, this.circle(other));
+      return no ? { no } : this.#befriend(id, other);
+    });
+  }
+
+  // Says no to somebody who has asked, or takes back one's own request. Returns whether there was one.
+  decline(id, other) { return this.#sql.unask.run({ id, other }).changes > 0; }
+
+  // Returns whether they were friends.
+  unfriend(id, other) { return this.#sql.unfriend.run({ id, other }).changes > 0; }
+
+  // Both need a free place.
+  #crowded(mine, theirs) {
+    const full = (circle) => [...circle.values()].filter((v) => v === 'friend').length >= MAX_FRIENDS;
+    return full(mine) ? 'full' : full(theirs) ? 'theirs' : null;
+  }
+
+  #befriend(id, other) {
+    this.#sql.unask.run({ id, other });
+    for (const [a, b] of [[id, other], [other, id]]) this.#sql.befriend.run(a, b, this.#now());
+    return { done: 'friends' };
+  }
+
+  // They were here until now.
+  left(id) { this.#sql.seen.run(this.#now(), id); }
+
   // ---- upkeep ----
 
   // Returns how many sessions had ended.
   sweep() {
-    this.#sql.fade.run(this.#now() - HISTORY);
+    const old = this.#now() - HISTORY;
+    for (const each of ['fade', 'forget', 'stale']) this.#sql[each].run(old);
     return Number(this.#sql.sweep.run(this.#now()).changes);
   }
 

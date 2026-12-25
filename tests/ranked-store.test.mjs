@@ -9,6 +9,7 @@ import { Store } from '../server/store.js';
 import { slotOf } from '../src/game/save.js';
 import { BANNERS, DEFAULT_BANNER } from '../src/net/banners.js';
 import { LEAST, floorOf, fresh, rankAt } from '../src/net/ranked.js';
+import { DAILY, WELCOME } from '../src/net/shop.js';
 import { COURSE_LIST } from '../src/world/courses.js';
 
 const DAY = 86400000, course = COURSE_LIST.find((c) => !c.endless);
@@ -89,9 +90,10 @@ test('a database from before Ranked climbs with everything in it, and everybody 
 
 test('a solo race moves the rating and the level of everybody who has an account', () => {
   const { store, ids: [ann, ben] } = open('Ann', 'Ben'), changes = store.settle(match([ann, '~Kestrel', '~Moth', ben, '~Pip', '~Wren']));
+  const pay = { earned: DAILY, parts: [{ why: 'daily', what: null, amount: DAILY }], coins: WELCOME + DAILY };   // the match says nothing about coins, but the day pays
   assert.deepEqual(changes, new Map([
-    [ann, { before: fresh(), after: { elo: 1024, peak: 1024, rank: null, held: false, games: 1, wins: 1, podiums: 1, streak: 1, placed: 1 }, xp: { before: 0, after: 110 } }],
-    [ben, { before: fresh(), after: { elo: 995, peak: 995, rank: null, held: false, games: 1, wins: 0, podiums: 0, streak: -1, placed: 1 }, xp: { before: 0, after: 80 } }],
+    [ann, { before: fresh(), after: { elo: 1024, peak: 1024, rank: null, held: false, games: 1, wins: 1, podiums: 1, streak: 1, placed: 1 }, xp: { before: 0, after: 110 }, pay }],
+    [ben, { before: fresh(), after: { elo: 995, peak: 995, rank: null, held: false, games: 1, wins: 0, podiums: 0, streak: -1, placed: 1 }, xp: { before: 0, after: 80 }, pay }],
   ]));
   for (const id of [ann, ben]) assert.deepEqual([store.card(id).solo, store.card(id).team, store.card(id).xp], [changes.get(id).after, fresh(), changes.get(id).xp.after], 'and that is what is kept');
   store.close();

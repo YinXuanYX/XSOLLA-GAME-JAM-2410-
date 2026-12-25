@@ -378,6 +378,34 @@ export class Effects {
     this.mixer.play('crowd', { gain: level, verb: 0.1 });
   }
 
+  // Lumens come in: a handful of coins, more of them for more.
+  paid(amount) {
+    const count = Math.min(7, 3 + Math.floor(Math.max(0, amount || 0) / 40));
+    this.run('glock', scale(this.music.key, 84, 110).slice(0, count), { kind: 'ui', every: 0.055, gain: 0.3, fade: 0.04, verb: 0.2, length: 0.4, release: 0.4 });
+  }
+
+  // Something from the shop is theirs. `rank` is how rare it is, from 0 to 3: a few notes up to a bell, and the rarer it is the
+  // more there is under it.
+  bought(rank) {
+    const r = Math.min(3, Math.max(0, Math.floor(rank) || 0)), notes = this.tones(65, r > 2 ? 3 : 4), top = this.now + 0.085 * notes.length;
+    this.run('marimba', notes, { kind: 'ui', every: 0.085, gain: 0.5, verb: 0.2 });
+    this.run('chime', [notes.at(-1) + 12], { kind: 'ui', delay: 0.085 * notes.length, gain: 0.6, verb: 0.4 });
+    if (r < 2) this.mixer.play('gust', { kind: 'ui', gain: 0.5 + 0.2 * r, rate: 1.25, pan: -0.5, panTo: 0.5, verb: 0.2 });
+    if (r > 0) this.mixer.play('glitter', { kind: 'ui', at: top, gain: 0.3 + 0.12 * r, verb: 0.3 });
+    if (r > 1) this.mixer.play('cymbal', { kind: 'ui', at: top, gain: 0.3 + 0.2 * r, verb: 0.3 });
+    if (r > 2) this.mixer.play('boom', { kind: 'ui', at: top, gain: 1, verb: 0.3 });
+  }
+
+  // A friend calls: two bells, a fourth apart, twice.
+  invited() {
+    const [low, , , high] = this.tones(77, 4);
+    this.run('chime', [low, high], { kind: 'ui', every: 0.13, gain: 0.62, verb: 0.35 });
+    this.run('chime', [low, high], { kind: 'ui', delay: 0.42, every: 0.13, gain: 0.44, verb: 0.4 });
+  }
+
+  // Other news of friends, softer.
+  news() { this.run('marimba', this.tones(77, 3), { kind: 'ui', every: 0.09, gain: 0.34, verb: 0.2 }); }
+
   uiMove() {
     this.mixer.play('tick', { kind: 'ui', gain: 0.1, rate: this.vary(0.03) });
   }

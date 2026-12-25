@@ -3,7 +3,7 @@ import { courierGeometry } from './courier.js';
 import { createSkeleton, PELVIS_Y, SHOULDER, ELBOW_Y, WRIST_Y, HIP, KNEE_Y, ANKLE_Y } from './skeleton.js';
 import { createBodyMaterial, createClothMaterial, createGhostDepthMaterial, createGhostMaterial } from './materials.js';
 import { OUTFITS } from './skins.js';
-import { SCARVES, cleanLook } from '../net/looks.js';
+import { SCARVES, TRAILS, cleanLook, trailOf } from '../net/looks.js';
 import { COLORS } from '../net/protocol.js';
 import { Scarf } from './Scarf.js';
 import { AirTrails } from './AirTrails.js';
@@ -213,10 +213,15 @@ export class Avatar {
     this.#shape();
     // A ghost is only an outline, so there is nothing to dye.
     if (this.ghost) return;
-    const { dye, finish } = OUTFITS[look.skin], { uniforms } = this.bodyMaterial.userData;
+    const { dye, finish, magic } = OUTFITS[look.skin], { uniforms } = this.bodyMaterial.userData;
     uniforms.uDye.value = dye;
     uniforms.uFinish.value = finish;
+    uniforms.uMagic.value = magic;
     this.clothMaterial.userData.uniforms.uWeave.value = SCARVES.findIndex((s) => s.id === look.scarf);
+    const trail = trailOf(look);
+    // A rival leaves a wake in their colour, so they only get lines when they wear more than vapour.
+    if (this.rival) this.trails = trail === TRAILS[0].id ? null : (this.lines ??= new AirTrails());
+    this.trails?.wear(trail);
     this.#tint();
   }
 
@@ -243,16 +248,17 @@ export class Avatar {
     body.uWash.value = this.team ? OUTFITS[this.look.skin].wash : 0;
   }
 
-  setVisible(on) {
+  setVisible(on, trails = on) {
     this.object3D.visible = on;
     this.scarf.mesh.visible = on;
     if (!this.trails) return;
-    this.trails.shown = on;
-    this.trails.mesh.visible = on && this.trails.strength > 0.01;
+    this.trails.shown = trails;
+    this.trails.mesh.visible = trails && this.trails.strength > 0.01;
   }
 
-  // `over` rolls the body onto its head, 0 to 1, where the world is turned over.
-  update(dt, { position, velocity, yaw, hooks = NO_HOOKS, grounded = false, flow = 0, burst = 0, cheer = 0, over = 0 }) {
+  // `over` rolls the body onto its head, 0 to 1, where the world is turned over. `wind` blows on the scarf and the trails of
+  // somebody who stands still.
+  update(dt, { position, velocity, yaw, hooks = NO_HOOKS, grounded = false, flow = 0, burst = 0, cheer = 0, over = 0, wind = null }) {
     this.cheer = cheer;
     this.over = over;
     dt = dt > 0 ? Math.min(dt, 0.1) : 0;
@@ -265,11 +271,13 @@ export class Avatar {
 
     this.scarf.mesh.position.copy(position);
     this.right.set(Math.cos(this.heading.x), 0, -Math.sin(this.heading.x));
-    this.scarf.update(dt, velocity, this.anchors, this.right, this.ghost ? null : this.bumpers, grounded ? -FOOT_DROP + 0.03 : -Infinity);
+    this.scarf.update(dt, wind ? _v.copy(velocity).sub(wind) : velocity, this.anchors, this.right, this.ghost ? null : this.bumpers, grounded ? -FOOT_DROP + 0.03 : -Infinity);
     if (this.ghost) return;
-    this.trails?.update(dt, this.m.speed, this.wrists[0], this.wrists[1]);
-    this.bodyMaterial.userData.uniforms.uGlow.value = 0.58 + 0.58 * flow + 0.08 * Math.sin(this.time * 3.1);
-    this.clothMaterial.userData.uniforms.uGlow.value = flow * flow;
+    this.trails?.update(dt, this.m.speed, this.wrists[0], this.wrists[1], wind);
+    const body = this.bodyMaterial.userData.uniforms, cloth = this.clothMaterial.userData.uniforms;
+    body.uGlow.value = 0.58 + 0.58 * flow + 0.08 * Math.sin(this.time * 3.1);
+    cloth.uGlow.value = flow * flow;
+    body.uTime.value = cloth.uTime.value = this.time;
   }
 
   /** Carries the last pose along to `position`, for frames that do not need a new one. */
@@ -279,6 +287,9 @@ export class Avatar {
     this.object3D.position.copy(position);
     this.rig.position.copy(position);
     this.scarf.mesh.position.copy(position);
+    if (!this.trails?.mesh.visible) return;
+    for (const wrist of this.wrists) wrist.add(_v);
+    this.trails.write(this.wrists[0], this.wrists[1]);
   }
 
   getMuzzle(side, out) {

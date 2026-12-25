@@ -21,6 +21,13 @@ const WEAVE = {
   checks: (at, c) => draw(c.deep, squares(1, at, at + 20)) + draw(PALE, squares(0, at, at + 20)),
   dots: (at) => draw(PALE, [[5, 7], [15, 7], [10, 16], [5, 25], [15, 25], [10, 34]].map(([x, y]) => disc(at + x, y)).join('')),
   flame: (at, c) => draw(c.hot, `M${at} 40V20q3 3 3 8 3-8 1-17 7 6 6 15 3-4 2-9 5 6 4 13 3-3 4-8v18z`) + draw(c.heart, `M${at + 1} 40q1-5 3-7 0 3 1 4 2-6 2-10 5 5 4 11 2-1 2-3 3 2 3 5z`),
+  chevrons: (at, c) => [6, 17, 28].map((y, i) => draw(i === 1 ? c.heart : PALE, `M${at} ${y}l10 6.5 10-6.5v5.4l-10 6.5-10-6.5z`)).join(''),
+  lightning: (at, c) => draw(c.deep, `M${at + 13} 0L${at + 2} 19H${at + 8.4}L${at + 3} 40H${at + 8.6}L${at + 18.6} 14.6H${at + 12.6}L${at + 19} 0z`) + draw(c.hot, `M${at + 14} 0L${at + 4} 17.6H${at + 10}L${at + 4.6} 40H${at + 7.4}L${at + 17} 15.8H${at + 10.8}L${at + 18} 0z`) + draw('#fffbe6', `M${at + 14.6} 0L${at + 6.6} 16.4H${at + 11.4}L${at + 6.2} 38 ${at + 15} 17H${at + 9.2}L${at + 16.4} 0z`),
+  starfield: (at, c) => draw(tone(0x140f3a, 0), `M${at} 9l20 6v25h-20z`) + draw(c.deep, `M${at} 9l20 6v5l-20-6z`)
+    + draw('#fffbe6', (at ? [[27, 25, 4.6], [35, 33, 2.8]] : [[12, 22, 3.4], [6, 33, 4.4]]).map(([x, y, r]) => `M${x} ${y - r}l${r * 0.24} ${r * 0.76} ${r * 0.76} ${r * 0.24} ${-r * 0.76} ${r * 0.24} ${-r * 0.24} ${r * 0.76} ${-r * 0.24} ${-r * 0.76} ${-r * 0.76} ${-r * 0.24} ${r * 0.76} ${-r * 0.24}z`).join(''))
+    + draw(c.heart, (at ? [[23, 34], [33, 21], [37, 26], [30, 38]] : [[4, 20], [16, 30], [12, 37], [18, 24]]).map(([x, y]) => disc(x, y, 0.8)).join('')),
+  // White goes into the glass, every colour comes out.
+  prism: (at) => draw('#fffbe6', `M${at + 9} 0h2v11h-2z`) + ['#ff4b5c', '#ff9a3d', '#ffe14a', '#52dd7a', '#3cc4ff', '#9b6bff'].map((color, i) => draw(color, `M${at + 7 + i} 18h1.1L${at + (i + 1) * (20 / 6)} 40h${-20 / 6}z`)).join('') + draw('#fffbe6', `M${at + 10} 7.6l6.2 11.4h-12.4z`) + draw('#bcd6ff', `M${at + 10} 7.6l6.2 11.4h-6.2z`),
 };
 
 /** The scarf of a look as a slanted swatch, in the colours that it has on the courier. */

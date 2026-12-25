@@ -6,7 +6,8 @@ import { scatterPoints } from './prefabs.js';
 import { tree, boulder } from './shapes.js';
 import { made } from '../core/made.js';
 
-export const PLAYER_UNIFORM = { value: new Float32Array(3) };
+// The soles of the courier, and 1 while they stand in the dressing room, where no blade may hide what they wear.
+export const PLAYER_UNIFORM = { value: new Float32Array(4) };
 
 function tuftGeometry(simple = false) {
   const pos = [], bend = [], idx = [], r = rng(5);
@@ -43,11 +44,12 @@ function grassMaterial() {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, surfaceUniforms, ATMOS, { uPlayer: PLAYER_UNIFORM });
     s.vertexShader = `${SURFACE_GLSL.replace('varying vec3 vW, vWN;', '')}
-      uniform vec3 uClock, uPlayer; attribute vec2 aBend; varying vec3 vTone; varying float vTip;
+      uniform vec3 uClock; uniform vec4 uPlayer; attribute vec2 aBend; varying vec3 vTone; varying float vTip;
       ${SWAY}
       ${s.vertexShader.replace('#include <begin_vertex>', /* glsl */ `
         vec4 root = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
         float gap = distance(root.xyz, cameraPosition), fade = (1.0 - smoothstep(uBlades * 0.65, uBlades + 5.0, gap)) * smoothstep(1.2, 5.0, gap);
+        fade *= 1.0 - uPlayer.w * 0.86 * (1.0 - smoothstep(2.0, 6.5, distance(root.xyz, uPlayer.xyz)));
         float id = fract(sin(dot(root.xz, vec2(12.9898, 78.233))) * 43758.5453);
         vec3 transformed = position * (0.7 + 0.75 * id) * fade;
         vec4 tone = texture2D(tDetail, root.xz * 0.011 + 0.37);
@@ -60,7 +62,7 @@ function grassMaterial() {
         vec4 world = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
         float k = aBend.x * aBend.x * fade;
         world.xyz += gust(root.xyz, uClock.x) * k;
-        vec3 away = world.xyz - uPlayer; float push = smoothstep(4.5, 0.6, length(away)) * k;
+        vec3 away = world.xyz - uPlayer.xyz; float push = smoothstep(4.5, 0.6, length(away)) * k;
         world.xyz += normalize(vec3(away.x, 0.05, away.z)) * push * 1.1; world.y -= push * 0.35;
         vec4 mvPosition = viewMatrix * world;
         gl_Position = projectionMatrix * mvPosition;

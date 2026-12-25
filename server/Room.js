@@ -97,6 +97,7 @@ export const PHASE = {
         p.points += gained;
         if (place === 1 && time !== null) p.wins++;
       }
+      room.flown(room);
     },
     // Nobody has to sit through it: once everyone is ready the vote opens.
     ends: (room) => Math.min(room.since + room.phases.results.ms, (room.readyAt ?? Infinity) + SKIP_MS),
@@ -106,9 +107,10 @@ export const PHASE = {
 const RACING = ['grid', 'race'];
 
 // In a race everyone wears their colour, so nobody else needs to know about `duo`.
-export const worn = (look) => { const { skin, crest, scarf } = cleanLook(look); return { skin, crest, scarf }; };
+export const worn = (look) => { const { duo, ...seen } = cleanLook(look); return seen; };
 
-// What people say to each other. `place` is a room, or a party in Ranked.
+// What people say to each other. `place` is a room, or a party in Ranked. A chat message carries the code of its place, because
+// the lines of each are numbered from 1 and a page can go from one to the other while something is on its way.
 export const TALK = {
   emote: {
     run(place, p, { index }, now) {
@@ -120,13 +122,15 @@ export const TALK = {
   // A line carries its writer's name and colour, because they may be gone by the time someone reads it.
   chat: {
     run(place, p, { text }, now) {
-      if (!mayChat(p.chatted, now, CHAT_SLACK_MS)) return place.send([p.id], { type: 'hush', text });
+      if (!mayChat(p.chatted, now, CHAT_SLACK_MS)) return place.send([p.id], { type: 'hush', code: place.code, text });
       const line = { n: ++place.lastLine, id: p.id, name: p.name, color: p.color, text };
       place.lines = [...place.lines, line].slice(-CHAT.keep);
-      place.toAll({ type: 'chat', lines: [line] });
+      place.toAll({ type: 'chat', code: place.code, lines: [line] });
     },
   },
 };
+// What was said so far, for somebody who has just come or is back. The game skips the lines it already has, by their number.
+export const recall = (place, id) => { if (place.lines.length) place.send([id], { type: 'chat', code: place.code, lines: place.lines, old: true }); };
 
 // What a player may say, and in which phases it means anything. Everything else is ignored.
 const HEARD = {
@@ -152,8 +156,9 @@ export class Room {
   #said = '';
 
   // `first` is the phase it begins with. A match seats its racers before it begins, so it leaves that to itself.
-  constructor({ code, open, levels, send, now, random = Math.random, phases = PHASES, first = 'lobby' }) {
-    Object.assign(this, { code, open, levels, send, now, random, phases });
+  // `flown(room)` hears of every race that is over.
+  constructor({ code, open, levels, send, now, random = Math.random, phases = PHASES, first = 'lobby', flown = () => {} }) {
+    Object.assign(this, { code, open, levels, send, now, random, phases, flown });
     this.players = new Map();   // people and bots by id, in the order they came
     this.round = 0;
     this.bots = 'mixed';
@@ -191,7 +196,7 @@ export class Room {
     this.joinedAt = this.now();
     this.crew();
     this.#sync();
-    this.#recall(id);
+    recall(this, id);
   }
 
   // The connection is lost, the seat is not.
@@ -208,12 +213,9 @@ export class Room {
     if (!p) return;
     p.online = true;
     if (!this.#sync()) this.send([id], this.state());
-    this.#recall(id);
+    recall(this, id);
     this.race?.back(id, this.now());
   }
-
-  // What was said so far. The game skips the lines it already has, by their number.
-  #recall(id) { if (this.lines.length) this.send([id], { type: 'chat', lines: this.lines }); }
 
   leave(id) {
     if (!this.players.delete(id)) return;

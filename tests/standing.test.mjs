@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CRESTS, SCARVES, SKINS, cleanLook } from '../src/net/looks.js';
+import { BANNERS } from '../src/net/banners.js';
+import { CRESTS, SCARVES, SKINS, TRAILS, cleanLook } from '../src/net/looks.js';
 import { COLORS } from '../src/net/protocol.js';
 import { cloth } from '../src/ui/cloth.js';
 import { accountLine, boardPitch, placeText, runLine } from '../src/ui/standing.js';
@@ -54,5 +55,9 @@ test('every scarf has a swatch of its own, in the colours it is worn in', () => 
   for (const svg of drawn) assert.ok(!/NaN|undefined| id=/.test(svg) && svg.includes('#dc1830') && svg.includes('#1a6fe0'), svg);
   const jade = cloth({ look: cleanLook({ scarf: 'stripes', duo: false }), color: 1 });
   assert.ok(jade.includes(`#${COLORS[1].hex.toString(16)}`) && !jade.includes('#dc1830'));
-  assert.ok(SKINS.length <= 8 && CRESTS.length <= 8 && SCARVES.length <= 8, 'a row on an upright phone has eight places');
+});
+
+test('everything there is to wear has a place on the smallest phone', () => {
+  // Two rows of each part fit there, see `.tiles` in src/ui/account.css.
+  for (const [part, list, wide] of [['skin', SKINS, 7], ['crest', CRESTS, 6], ['scarf', SCARVES, 5], ['trail', TRAILS, 5], ['banner', BANNERS, 5], ['colour', [null, ...COLORS], 5]]) assert.ok(list.length <= wide * 2, part);
 });

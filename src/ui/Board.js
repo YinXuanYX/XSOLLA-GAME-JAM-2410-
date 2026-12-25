@@ -1,5 +1,6 @@
 import { slotOf } from '../game/save.js';
 import { googleButton } from './art.js';
+import { markBond } from './bond.js';
 import { face } from './face.js';
 import { formatScore } from './format.js';
 import { arrow } from './race/art.js';
@@ -11,7 +12,7 @@ const REST = 180;     // ms on a map before its times are fetched, for someone w
 const SCROLL = 150;   // px for one press of an arrow key
 
 const rowHtml = ({ place, look, color, far }, mine) => `<li class="p${place}${mine ? ' is-me' : ''}${far ? ' is-far' : ''}"><b>${place}</b><i class="helm">${face({ look, color })}</i>
-  <span class="board-name"></span>${mine ? '<small>You</small>' : ''}<span class="board-value"></span></li>`;
+  <span class="board-name"></span>${mine ? '<small>You</small>' : ''}<span class="board-bond"></span><span class="board-value"></span></li>`;
 
 // The leaderboard of one map, a sheet like Settings. What it has shown once stays on it while it looks for news.
 export class Board {
@@ -21,6 +22,7 @@ export class Board {
   #busy = false;
   #timer = 0;
   #painted = null;
+  #shown = [];          // the rows on the sheet
 
   constructor(host) {
     this.host = host;
@@ -38,14 +40,15 @@ export class Board {
     [this.$map, this.$count, this.$list] = ['.board-map b', '.board-map small', '.board-list'].map((s) => this.el.querySelector(s));
   }
 
-  join({ account, profile, save, courses }) {
-    Object.assign(this, { account, profile, save, courses });
+  join({ account, friends, profile, save, courses }) {
+    Object.assign(this, { account, friends, profile, save, courses });
     account.listen((what) => { if (this.on && (what === 'state' || this.#moved())) this.#load(); });
+    friends.listen((what) => { if (this.on && what === 'lists') { this.#mark(); this.host.keep(); } });
   }
 
   get on() { return this.el.classList.contains('on'); }
   get items() { return [...this.el.querySelectorAll('button, .board-list')]; }
-  get first() { return this.$list.querySelector('button') ?? this.$list; }
+  get first() { return this.$list.querySelector('button:not(.bond)') ?? this.$list; }
 
   show(course) {
     this.course = course;
@@ -62,14 +65,16 @@ export class Board {
 
   retry() { this.#load({ again: true }); }
 
-  // Left and right change the map wherever the focus is. Up and down go through the list before they leave it.
+  // Left and right change the map wherever the focus is. Up and down go through the list before they leave it, and past the
+  // buttons in it, or a key too many would ask somebody to be friends.
   key(e, current) {
-    const way = WAYS[e.code];
+    const way = WAYS[e.code], { host, $list } = this;
     if (!way) return false;
     if (way === 'left' || way === 'right') this.turn(way === 'left' ? -1 : 1);
-    else if (current !== this.$list || !this.#scroll(way === 'up' ? -1 : 1)) {
-      const next = neighbour(this.host.items(), current, way);
-      if (next) this.host.focus(next);
+    else if ($list.contains(current) && this.#scroll(way === 'up' ? -1 : 1)) host.focus($list);
+    else {
+      const next = neighbour(host.items().filter((n) => !n.matches('.bond')), current.matches('.bond') ? $list : current, way);
+      if (next) host.focus(next);
     }
     return true;
   }
@@ -135,6 +140,9 @@ export class Board {
     return run?.ghost?.length && !run.auto ? run.best : null;
   }
 
+  // Who of them is a friend, and who could be asked.
+  #mark() { [...this.$list.querySelectorAll('.board-bond')].forEach((node, i) => { const row = this.#shown[i]; if (row?.id) markBond(node, this.friends.bondOf(row.id), { id: row.id, name: row.name, act: 'friend-add' }); }); }
+
   // Names come from other players, so they are only ever set as text.
   #rows({ rows, me }) {
     const { profile, account, course, $list } = this, all = rows.map((row) => [row, row.id === account.id]);
@@ -144,5 +152,7 @@ export class Board {
       node.querySelector('.board-name').textContent = all[i][0].name;
       node.querySelector('.board-value').textContent = formatScore(course, all[i][0].value);
     });
+    this.#shown = all.map(([row]) => row);
+    this.#mark();
   }
 }

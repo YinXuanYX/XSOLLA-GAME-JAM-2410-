@@ -10,8 +10,9 @@ export const BOT_NAMES = [
   'Hopper', 'Maple', 'Zuzu', 'Dash', 'Pepper', 'Quill', 'Bramble', 'Tully', 'Odette', 'Gizmo', 'Swift', 'Clover',
 ];
 
-// `pick` takes one of a list.
-export const dressBot = (pick) => ({ skin: pick(SKINS).id, crest: pick(CRESTS).id, scarf: pick(SCARVES).id });
+// `pick` takes one of a list. Bots wear what everybody has, so whatever comes from the shop is on somebody who bought it.
+const [skins, crests, scarves] = [SKINS, CRESTS, SCARVES].map((list) => list.filter(({ price }) => !price));
+export const dressBot = (pick) => ({ skin: pick(skins).id, crest: pick(crests).id, scarf: pick(scarves).id });
 
 // Ranges run from the slowest bot in a field to the fastest.
 // effort: how hard it flies when nobody is near, `top`: the most it ever gives. hands: Pilot skill.

@@ -3,15 +3,15 @@
 //   view=game|back|front|side|left|three|top|face|pack|feet   t=seconds simulated before freezing   fps=60
 //   sheet=pose,pose&views=view,view   contact sheet      mood=day|storm|night   ghost=1   flow=0..1
 //   fov=75  yaw=degrees  dist=metres  bg=sky|cloud|grass  turntable=1
-//   skin=midnight  crest=horns  scarf=dots  color=0..7  own (their colour, not red and blue)  team=0..7 (dressed for a race)
-//   over=skin,crest,scarf,team   one tile for each of them   cols=tiles in a row   plain (no names on the tiles)
+//   skin=midnight  crest=horns  scarf=dots  trail=ember  color=0..7  own (their colour, not red and blue)  team=0..7 (dressed for a race)
+//   over=skin,crest,scarf,trail,team   one tile for each of them   cols=tiles in a row   plain (no names on the tiles)
 //   air=dawn|storm|night|<a map's biome>  the game's own light, sky and picture   quality=ultra|high|medium|low|ultraLow
 //   settle=frames drawn for each tile, 24 unless given
 //   crowd=metres,metres   seven rivals as a race draws them, that far ahead
 //   faces   the flat drawing of every skin and crest, large and as small as in a list   ground=css colour behind them
 import * as THREE from 'three';
 import { Avatar } from '../src/actors/Avatar.js';
-import { CRESTS, SCARVES, SKINS, cleanLook } from '../src/net/looks.js';
+import { CRESTS, SCARVES, SKINS, TRAILS, cleanLook } from '../src/net/looks.js';
 import { COLORS, packMotion, unpackMotion } from '../src/net/protocol.js';
 import { Rivals } from '../src/race/Rivals.js';
 import { MOODS as AIRS, Atmosphere } from '../src/render/atmosphere.js';
@@ -90,7 +90,7 @@ for (const mesh of [avatar.body, avatar.scarf.mesh]) setLightMaterial(mesh, qual
 scene.add(avatar.object3D, avatar.scarf.mesh);
 if (avatar.trails) (pipeline?.fx ?? scene).add(avatar.trails.mesh);
 
-const wanted = cleanLook({ skin: params.get('skin'), crest: params.get('crest'), scarf: params.get('scarf'), duo: !params.has('own') });
+const wanted = cleanLook({ skin: params.get('skin'), crest: params.get('crest'), scarf: params.get('scarf'), trail: params.get('trail'), duo: !params.has('own') });
 function dress({ team, ...look }) {
   avatar.wear({ ...wanted, ...look }, num('color', 0));
   avatar.setTeam(team === undefined ? null : new THREE.Color(COLORS[team].hex));
@@ -246,7 +246,7 @@ const resize = (w, h) => (pipeline ? pipeline.resize(w, h) : renderer.setSize(w,
 // Every look in every pose from every view, each drawn by itself and then put on one sheet.
 function sheet() {
   const list = (key, d) => (params.get(key) || d).split(','), poses = list('sheet', 'dive'), views = list('views', 'game,back,three,side,front');
-  const over = { skin: SKINS.map(({ id }) => ({ skin: id })), crest: CRESTS.map(({ id }) => ({ crest: id })), scarf: SCARVES.map(({ id }) => ({ scarf: id })), team: COLORS.map(({ id }) => ({ team: id })) };
+  const over = { skin: SKINS.map(({ id }) => ({ skin: id })), crest: CRESTS.map(({ id }) => ({ crest: id })), scarf: SCARVES.map(({ id }) => ({ scarf: id })), trail: TRAILS.map(({ id }) => ({ trail: id })), team: COLORS.map(({ id }) => ({ team: id })) };
   const looks = params.has('over') && !far ? list('over').reduce((all, key) => all.flatMap((a) => over[key].map((b) => ({ ...a, ...b }))), [race]) : [race];
   const each = poses.length * views.length, tiles = looks.length * each, cols = num('cols', views.length > 1 ? views.length : Math.min(4, tiles)), rows = Math.ceil(tiles / cols);
   const w = Math.floor(innerWidth / cols), h = Math.floor(innerHeight / rows), page = document.createElement('canvas'), g = page.getContext('2d');

@@ -51,13 +51,20 @@ export class Link {
     this.#become('offline');
   }
 
+  // Calls again in the same seat. The server learns who somebody is when they call, so whoever has signed in since has to.
+  redial() { if (this.state === 'online') this.#redial(); }
+
+  // A socket that is closing drops what it is given without a word, a moment before the page is told.
+  get #up() { return this.state === 'online' && !(this.socket.readyState > 1); }
+
+  // Whatever cannot be sent now goes out as soon as there is a line again.
   send(type, data = {}) {
-    if (this.state === 'online') this.socket.send(JSON.stringify({ type, ...data }));
+    if (this.#up) this.socket.send(JSON.stringify({ type, ...data }));
     else if (this.wanted) this.queue.push([type, data]);
   }
 
   move(snap) {
-    if (this.state === 'online' && this.socket.bufferedAmount < 4096) this.socket.send(packMotion(MOTION.up, [snap]));
+    if (this.#up && this.socket.bufferedAmount < 4096) this.socket.send(packMotion(MOTION.up, [snap]));
   }
 
   #become(state) {
@@ -108,7 +115,7 @@ export class Link {
     // A phone that changes networks leaves a socket that looks open and says nothing.
     const ping = () => {
       if (local() - this.heardAt > SILENCE) return this.#redial();
-      this.send('ping', { t: local() });
+      if (this.#up) this.send('ping', { t: local() });
     };
     clearInterval(this.pinger);
     ping();

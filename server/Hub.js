@@ -1,11 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import { SEATS, VERSION } from '../src/net/protocol.js';
+import { dressed, racePay } from '../src/net/shop.js';
 import { newCode } from './codes.js';
 import { bucket, take } from './limits.js';
 import { readMessage } from './messages.js';
 import { AWAY } from './Race.js';
 import { Ranked } from './Ranked.js';
 import { Room } from './Room.js';
+import { Social } from './Social.js';
 
 // Ids travel in one byte. People get 1 to 239 across the whole server, every room numbers its bots from 240.
 const LAST_ID = 239;
@@ -40,12 +42,14 @@ const SHARING = 180; // seconds: on a phone, sending the invite in another app c
 const RETURN = 60;   // seconds to come back to a ranked race
 const CROSSING = 1500; // ms after a match in which a `leave` still is about that match: it was on its way, or somebody pressed twice
 
-// Everyone who is connected, and every room. A `client` is one socket, a `person` is a seat that outlives it.
-// `store` has the accounts, for Ranked, or is null.
+// Everyone who is connected, and every room. A `client` is one socket, a `person` is a seat that outlives it. The `pilot` of a
+// person is the id of the account that came with their last socket, or null for a guest.
+// `store` has the accounts, for Ranked, for friends and for pay, or is null.
 export class Hub {
   constructor({ levels, now = steady, random = Math.random, log = console.log, phases, limits = {}, store = null, queue }) {
-    Object.assign(this, { levels, now, random, log, phases, limits: { ...LIMITS, ...limits } });
+    Object.assign(this, { levels, now, random, log, phases, store, limits: { ...LIMITS, ...limits } });
     this.ranked = new Ranked({ hub: this, store, queue });
+    this.social = store && new Social({ hub: this, store, limits: limits.social });
     this.clients = new Set();
     this.people = new Map();  // by token
     this.byId = new Map();
@@ -91,7 +95,10 @@ export class Hub {
       const own = DOOR[message.type];
       if (own) own(this, person, message);
       else {
-        if (message.type === 'profile') Object.assign(person, { name: message.name || person.name, color: message.color, look: message.look });
+        if (message.type === 'profile') {
+          message.look = this.#theirs(client, message.look);
+          Object.assign(person, { name: message.name || person.name, color: message.color, look: message.look });
+        }
         person.room?.message(person.id, message);
         // The lobby of Ranked goes on behind a match, but what is said in the match stays there.
         if (!person.room || message.type === 'profile') this.ranked.message(person, message);
@@ -129,8 +136,11 @@ export class Hub {
     const kept = this.people.get(token);
     // A seat in Ranked is the account's. Whoever has the browser by now does not get it.
     const theirs = kept?.account && kept.account.id !== client.account?.id;
-    this.#seat(client, kept && !theirs ? kept : this.#newPerson(client.address), { name, color, look });
+    this.#seat(client, kept && !theirs ? kept : this.#newPerson(client.address), { name, color, look: this.#theirs(client, look) });
   }
+
+  // A look without anything that the account of this page has not bought, whatever the page says.
+  #theirs({ account }, look) { return dressed(look, account && this.store ? this.store.owned(account.id) : []); }
 
   #seat(client, person, face) {
     const old = person?.client;
@@ -158,12 +168,33 @@ export class Hub {
       this.#hangUp(client, 1013);
       return false;
     }
-    Object.assign(person, { client, name: name || person.name || `Flyer ${person.id}`, color, look, activeAt: this.now() });
+    Object.assign(person, { client, name: name || person.name || `Flyer ${person.id}`, color, look, pilot: client.account?.id ?? null, activeAt: this.now(), faces: '' });
     if (person.account) person.account = client.account;
     this.tell(client, { type: 'welcome', id: person.id, token: person.token, v: VERSION, ...(person.room && { room: person.room.code }) });
     this.ranked.back(person);
     person.room?.back(person.id);
+    // What the race that they are back in has brought them, in case it was said while nobody listened.
+    if (person.earned && person.earned.room === person.room) this.tell(client, person.earned.message);
     return true;
+  }
+
+  // Tells somebody what a race has brought them. It is for them alone: what others own is nobody's business.
+  earned(person, room, why, pay) {
+    if (!pay?.earned) return;
+    const message = { type: 'earned', why, ...pay };
+    person.earned = { room, message };
+    if (person.client) this.tell(person.client, message);
+  }
+
+  // A custom race is over. Whoever is home and signed in is paid, and more for each person they have beaten.
+  #flown(room) {
+    const { store } = this, home = room.results.filter(({ time }) => time !== null), people = room.results.map(({ id }) => this.byId.get(id)?.room === room);
+    if (store) for (const { id, place } of home) {
+      const person = this.byId.get(id), beaten = people.filter((is, i) => is && room.results[i].place > place).length;
+      if (person?.room !== room || !person.pilot) continue;
+      // Whatever goes wrong with the books, the race goes on.
+      try { this.earned(person, room, 'race', store.raced(person.pilot, room.map, racePay({ home: true, beaten }))); } catch (error) { this.oops('paying for a race', error); }
+    }
   }
 
   // Seats count against an address, not sockets, or cutting the line would be a way to hold many.
@@ -172,7 +203,7 @@ export class Hub {
     for (const p of this.people.values()) if (p.address === address) same++;
     const id = same < this.limits.sockets ? this.#newId() : 0;
     if (!id) return null;
-    const person = { id, token: randomBytes(18).toString('base64url'), client: null, room: null, party: null, account: null, address, chatted: [], sentHome: -Infinity };
+    const person = { id, token: randomBytes(18).toString('base64url'), client: null, room: null, party: null, account: null, pilot: null, earned: null, address, chatted: [], sentHome: -Infinity };
     this.people.set(person.token, person);
     this.byId.set(id, person);
     return person;
@@ -290,7 +321,7 @@ export class Hub {
       return null;
     }
     this.levels.warm();
-    const room = new Room({ ...this.kit, code: this.newCode(), open });
+    const room = new Room({ ...this.kit, code: this.newCode(), open, flown: (r) => this.#flown(r) });
     room.owner = address;
     this.rooms.set(room.code, room);
     return room;
@@ -335,6 +366,7 @@ export class Hub {
       if (room.over) this.#close(room);
     }
     try { this.ranked.tick(); } catch (error) { this.oops('the queue', error); }
+    try { this.social?.tick(); } catch (error) { this.oops('the friends', error); }
     for (const seen of [this.guesses, this.entries]) for (const [address, { at }] of seen) if (now - at > 120000) seen.delete(address);
     for (const client of [...this.clients]) if (!client.person && now - client.since > hello) this.#hangUp(client, 1008);
     for (const person of [...this.people.values()]) {
@@ -349,6 +381,7 @@ export class Hub {
   #patience(room) { return !room || (!room.open && room.phase === 'lobby') ? SHARING : room.ranked ? RETURN : AWAY; }
 
   stop() {
+    this.social?.stop();
     for (const client of [...this.clients]) {
       if (client.person?.room || client.person?.party) this.tell(client, { type: 'gone', reason: 'closed' });
       this.#hangUp(client, 1001);
@@ -386,4 +419,6 @@ const DOOR = {
   mode: (hub, person, message) => hub.ranked.mode(person, message),
   door: (hub, person, message) => hub.ranked.door(person, message),
   kick: (hub, person, message) => hub.ranked.kick(person, message),
+  invite: (hub, person, { to }) => hub.social?.invite(person, to),
+  befriend: (hub, person, { id }) => hub.social?.befriend(person, id),
 };

@@ -14,6 +14,11 @@ html {
   --gold: #ffc66b;
   --ahead: #7cf0cf;
   --behind: #ffab90;
+  /* How rare something from the shop is. */
+  --standard: #cfd9ee;
+  --rare: #5cb8ff;
+  --epic: #c98bff;
+  --legendary: #ffb63f;
   --out: cubic-bezier(.12, .8, .2, 1);
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
@@ -93,6 +98,9 @@ html {
   transition: opacity .25s;
 }
 .soar-ui .screen:not(.on) button { pointer-events: none; }
+/* Nor does a view of the menu that is on its way out, or a quick click lands on what lay there a moment ago. This names what can
+   be pressed, because a star here would have every shape of every picture looked at again whenever the view changes. */
+.soar-ui :is(.menu:not([data-view="profile"]) .dresser, .menu:not([data-view="shop"]) .shopper, .menu:not([data-view="race"]) .race-home) :is(button, a, input, .field, .panel, .room, .shop-stage) { pointer-events: none; }
 
 .soar-ui .scrim { position: absolute; }
 
@@ -123,6 +131,20 @@ html {
 .soar-ui .mouse-right { fill: var(--blue); }
 
 .soar-ui .icon { width: 1.5em; height: 1.5em; fill: none; stroke: currentColor; stroke-width: 2; }
+
+/* An amount of Lumens, and what only a reader of the screen is told. */
+.soar-ui .lumens { display: inline-flex; align-items: center; gap: .32em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.soar-ui .lumens b { font-weight: inherit; }
+.soar-ui .coin { flex: none; width: 1em; height: 1em; }
+/* What a flight has paid: the sum in gold, and small beside it what it is made of. */
+.soar-ui .pay { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .9rem; font: 600 1.12rem/1.1 var(--face); font-variant-numeric: tabular-nums; }
+.soar-ui .pay:empty { display: none; }
+.soar-ui .pay .lumens { font: italic 700 1.75rem/1 var(--face); color: var(--gold); }
+.soar-ui .pay-parts { display: flex; flex-wrap: wrap; gap: .2rem .9rem; }
+.soar-ui .pay-parts i { font-style: normal; white-space: nowrap; opacity: .9; }
+.soar-ui .pay-parts b { font-weight: 700; }
+@keyframes pay-in { from { opacity: 0; transform: scale(1.6); } 60% { opacity: 1; } }
+.soar-ui .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .soar-ui .legend { display: flex; flex-wrap: wrap; gap: .6rem 2.1rem; font-size: .92rem; }
 .soar-ui .legend li { display: flex; align-items: center; gap: .6em; }
@@ -207,8 +229,7 @@ html {
 .soar-ui .main.is-focus { opacity: 1; transform: translateX(1.5rem); }
 .soar-ui .main.is-focus::before { transform: skewX(-12deg); }
 .soar-ui .main kbd { flex: none; font-size: 1.05rem; font-style: normal; }
-.soar-ui .main.is-soon :is(kbd, .main-name) { opacity: .74; }
-.soar-ui .main-soon { padding: .32em .7em; background: rgb(var(--ink) / .6); box-shadow: inset 0 0 0 .1rem var(--gold); color: var(--gold); font: 600 1.05rem/1 "Barlow Condensed", sans-serif; transform: skewX(-12deg); }
+
 .soar-ui .main-line { min-height: 1.4em; margin-top: .9rem; font-size: 1.2rem; }
 .soar-ui .flying { position: absolute; right: var(--edge-r); bottom: calc(var(--safe-b) + 3.4rem); text-align: right; transition: opacity .25s; }
 .soar-ui .flying:has(b:empty) { visibility: hidden; }
@@ -217,7 +238,9 @@ html {
 .soar-ui .fine { position: absolute; right: var(--edge-r); bottom: calc(var(--safe-b) + .8rem); display: flex; gap: 1.2rem; font-size: .95rem; line-height: 1; transition: opacity .25s; }
 .soar-ui .fine a { padding: .5rem 0; color: inherit; opacity: .8; text-underline-offset: .2em; pointer-events: auto; }
 .soar-ui .fine a:hover { opacity: 1; }
-.soar-ui .to-settings { position: absolute; right: var(--edge-r); top: calc(var(--safe-t) + 2.9rem); }
+.soar-ui .corner { position: absolute; right: var(--edge-r); top: calc(var(--safe-t) + 2.4rem); display: flex; align-items: center; gap: 2.2rem; min-height: 3rem; }
+.soar-ui .menu[data-view="shop"] .to-shop { display: none; }
+.soar-ui .menu:not([data-view="courses"]) .to-board { display: none; }
 .soar-ui .turn { display: none; }
 
 .soar-ui .courses {
@@ -672,7 +695,7 @@ html {
     & .course { container-type: inline-size; }
     & .course-name { font-size: min(3rem, 15.5cqi); }
     & .course.is-focus .course-name { transform: scale(1.08); }
-    & .course-best { flex-wrap: wrap; column-gap: .3rem; }
+    & .course-best { flex-wrap: wrap; column-gap: .3rem; font-size: min(1.18rem, 17cqi); }
   }
   .soar-ui .courses:has(.course:nth-child(13)) { grid-template-columns: repeat(7, minmax(0, 1fr)); column-gap: 1.6vw; }
 }
@@ -693,7 +716,7 @@ html {
   .soar-ui .main { height: 3.7rem; font-size: 2.8rem; }
   .soar-ui .flying { display: none; }
   .soar-ui .fine { right: auto; left: var(--edge-l); bottom: calc(var(--safe-b) - .3rem); }
-  .soar-ui .to-settings { top: calc(var(--safe-t) + .9rem); }
+  .soar-ui .corner { top: calc(var(--safe-t) + .4rem); gap: 1.6rem; }
   .soar-ui .gpu-notice { top: calc(var(--safe-t) + 12rem); bottom: auto; }
   .soar-ui .scrim-title { background: linear-gradient(to top, rgb(var(--ink) / .7), rgb(var(--ink) / .5) 34%, rgb(var(--ink) / .1) 54%, transparent); }
   .soar-ui .scrim-menu { height: 100%; background: linear-gradient(to top, rgb(var(--ink) / .76), rgb(var(--ink) / .6) 45%, rgb(var(--ink) / .5) 75%, transparent); }
@@ -773,7 +796,7 @@ html {
   .soar-ui .flying { bottom: calc(var(--safe-b) + 3rem); }
   .soar-ui .fine { bottom: calc(var(--safe-b) + .3rem); }
   .soar-ui .flying b { font-size: 1.7rem; }
-  .soar-ui .to-settings { top: calc(var(--safe-t) + .8rem); }
+  .soar-ui .corner { top: calc(var(--safe-t) + .3rem); }
   .soar-ui .gpu-notice { top: calc(var(--safe-t) + 5rem); bottom: auto; }
   .soar-ui .courses { gap: .9rem 2rem; }
   .soar-ui .course-top { height: 2.8rem; }
@@ -916,6 +939,7 @@ html {
   .soar-ui *, .soar-ui *::before, .soar-ui *::after {
     animation-duration: .01ms !important;
     animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
     transition-duration: .01ms !important;
     transition-delay: 0s !important;
   }

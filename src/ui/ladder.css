@@ -14,7 +14,7 @@
 .soar-ui .ladder .board-list li { height: 3.5rem; }
 .soar-ui .ladder-who { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, max-content) 1fr; align-items: baseline; }
 .soar-ui .ladder .ladder-record { grid-column: 1 / -1; margin: .1rem 0 0; }
-.soar-ui .ladder .crest { flex: none; width: 5.4rem; margin: 0 .5rem; }
+.soar-ui .ladder .crest { flex: none; width: 3.3rem; margin: 0 .6rem; }
 .soar-ui .ladder .board-value { flex: none; width: 5.4rem; margin: 0; padding: 0; text-align: right; }
 .soar-ui .ladder .board-value small { display: block; margin: .25rem 0 0; }
 
@@ -53,17 +53,17 @@
 /* The climb goes up into the light. */
 .soar-ui .how .sheet-in::before { content: ""; position: absolute; left: 1rem; top: -1rem; z-index: -1; width: 24rem; height: 19rem; background: radial-gradient(closest-side, rgb(255 198 107 / .4), rgb(255 170 90 / .16) 50%, transparent); }
 .soar-ui .how-line { margin-bottom: .9rem; font-size: 1.08rem; }
-.soar-ui .how-in { display: grid; grid-template-columns: 31.4rem minmax(0, 1fr); gap: 0 2.6rem; min-height: 0; margin: 0 -1.4rem; padding: 0 1.4rem; overflow: hidden auto; scrollbar-width: thin; pointer-events: auto; outline: 0; }
+.soar-ui .how-in { display: grid; grid-template-columns: 29rem minmax(0, 1fr); gap: 0 2.6rem; min-height: 0; margin: 0 -1.4rem; padding: 0 1.4rem; overflow: hidden auto; scrollbar-width: thin; pointer-events: auto; outline: 0; }
 .soar-ui .how-in.is-focus { box-shadow: inset .3rem 0 #fff; }
 .soar-ui .how .row-done { flex: none; }
 
-/* The climb leans like every other shape, and both the wings and the names grow on the way up. The line is thick as far as
+/* The climb leans like every other shape, and both the crests and the names grow on the way up. The line is thick as far as
    the pilot has come. */
-.soar-ui .rungs { --lean: 8deg; --wings: 9.2rem; align-self: start; position: relative; width: 25.6rem; font-family: var(--face); transform: skewX(calc(-1 * var(--lean))); transform-origin: 0 100%; }
+.soar-ui .rungs { --lean: 8deg; --wings: 5.4rem; align-self: start; position: relative; width: 23.2rem; font-family: var(--face); transform: skewX(calc(-1 * var(--lean))); transform-origin: 0 100%; }
 .soar-ui .rungs::before { content: ""; position: absolute; left: .13rem; top: 0; bottom: 0; width: .1rem; background: rgb(255 255 255 / .5); }
 .soar-ui .rung { position: relative; display: grid; grid-template-columns: var(--wings) 1fr auto; align-items: center; height: calc(3.1rem + var(--i) * .22rem); padding-left: 1rem; }
 .soar-ui .rung > * { transform: skewX(var(--lean)); }
-.soar-ui .rung .crest { width: calc(4.9rem + var(--i) * .5rem); justify-self: center; }
+.soar-ui .rung .crest { width: calc(3rem + var(--i) * .27rem); justify-self: center; }
 .soar-ui .rung p { padding-left: .9rem; }
 .soar-ui .rung p + p { text-align: right; }
 .soar-ui .rung b { display: block; font: italic 700 calc(1.45rem + var(--i) * .1rem)/1 var(--face); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -120,9 +120,8 @@
 
   .soar-ui .sheet.how { background: linear-gradient(to top, rgb(var(--ink) / .92), rgb(var(--ink) / .8)); }
   .soar-ui .how-in { grid-template-columns: minmax(0, 1fr); gap: 2rem; }
-  .soar-ui .rungs { --lean: 5deg; --wings: 6.4rem; width: min(25.6rem, 100% - 4.2rem); }
+  .soar-ui .rungs { --lean: 5deg; --wings: 5rem; width: min(25.6rem, 100% - 4.2rem); }
   .soar-ui .rung { padding-left: .8rem; }
-  .soar-ui .rung .crest { width: calc(4rem + var(--i) * .36rem); }
   .soar-ui .rung.is-me b { font-size: 1.6rem; }
   .soar-ui .rung.is-me small { font-size: .96rem; }
   .soar-ui .rung.is-me::after { left: calc(var(--wings) + .9rem); }
@@ -138,7 +137,7 @@
   .soar-ui .ladder .ladder-who small { grid-row: 2; margin: .1rem .5rem 0 0; }
   .soar-ui .ladder .ladder-who .ladder-record { grid-column: auto; }
   .soar-ui .ladder-who .ladder-record:nth-child(2) { grid-column: 1 / -1; }
-  .soar-ui .ladder .crest { width: 3.1rem; margin: 0 .3rem 1.2rem .2rem; }
+  .soar-ui .ladder .crest { width: 2.3rem; margin: 0 .5rem 1.1rem .2rem; }
   .soar-ui .ladder .board-value { width: auto; min-width: 2.7rem; font-size: 1.5rem; }
   .soar-ui .ladder .board-value small { margin-left: -4rem; }
   .soar-ui .flight { font-size: 1.3rem; }
@@ -153,9 +152,9 @@
   .soar-ui[data-input="touch"] .how .sheet-in { grid-template: "title head done" auto "list list list" minmax(0, 1fr) / auto 1fr auto; }
   .soar-ui .how-line { margin: 0 0 0 2rem; font-size: 1rem; line-height: 1.25; text-wrap: balance; }
   .soar-ui .how-in { padding-top: .5rem; }
-  .soar-ui .rungs { --wings: 6.8rem; position: sticky; top: 0; }
+  .soar-ui .rungs { --wings: 4rem; position: sticky; top: 0; }
   .soar-ui .rung { height: calc(2.3rem + var(--i) * .1rem); }
-  .soar-ui .rung .crest { width: calc(3.8rem + var(--i) * .3rem); }
+  .soar-ui .rung .crest { width: calc(2.2rem + var(--i) * .16rem); }
   .soar-ui .rung b { font-size: calc(1.2rem + var(--i) * .07rem); }
   .soar-ui .rung.is-me { height: 3.7rem; }
   .soar-ui .rung.is-me b { font-size: 1.6rem; }
