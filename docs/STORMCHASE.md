@@ -18,7 +18,7 @@ Where bots fly slower it is slower too. The best bot flies 76 m/s through a stre
 
 It always comes from behind. On a lap round a tower or a planet a storm that stood on the course would be beside you or in your way, so there it comes round with you (`Storm.update` in `storm.js`).
 
-**A fall costs 180 m of that at most.** The way back to the last ring can be 500 m long. Before this rule nearly every chase of people who fly like people ended within three seconds of one fall.
+**A fall costs 180 m of that at most.** The way back to the last ring can be 500 m long. Before this rule nearly every chase of bots that fly like people ended within three seconds of one fall. Whoever falls before the first ring starts afresh, 220 m ahead of the storm.
 
 | Medal | Metres |
 | --- | --- |

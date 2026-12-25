@@ -122,6 +122,12 @@ test('the storm gains on you, but never gets faster than a good flight', () => {
 
 test('a fall costs no more of your lead than it should, wherever the last ring was', () => {
   const level = chaseOf(seeds[2], bakes), run = new Run(level), pilot = new Pilot(run, { skill: 1, seed: 3 });
+  // Before the first ring it is a fresh start.
+  while (run.s < 60) { run.step(FLIGHT.STEP, pilot.step(FLIGHT.STEP)); run.drain(); }
+  assert.equal(run.checkpoint, -1);
+  run.reset();
+  while (run.state === 'dead') run.step(FLIGHT.STEP, pilot.step(FLIGHT.STEP));
+  assert.deepEqual([run.s, run.wall], [0, -220]);
   // Two rings can be 500 m apart, so there is time to get to the next one in between.
   for (let tried = 0; tried < 24; tried++) {
     for (let k = 0; k < 1100 + tried * 37 || run.state !== 'running'; k++) { run.wall = run.s - 330; run.step(FLIGHT.STEP, pilot.step(FLIGHT.STEP)); run.drain(); }
