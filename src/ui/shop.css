@@ -318,6 +318,15 @@
   .soar-ui .ware-acts { margin-top: .5rem; }
 }
 
+/* With browser controls on both sides, keep room for the outfit above the purchase button. */
+@media (orientation: landscape) and (max-height: 300px) {
+  .soar-ui .shop-stage { padding-block: calc(var(--safe-t) + 3.3rem) var(--safe-b); }
+  .soar-ui .shop-stage .showcase-room { bottom: 0; }
+  .soar-ui .ware { padding-block: .2rem; }
+  .soar-ui .ware-kind { display: none; }
+  .soar-ui .ware-acts { margin-top: .2rem; }
+}
+
 /* ---- touch ---- */
 
 .soar-ui[data-input="touch"] {

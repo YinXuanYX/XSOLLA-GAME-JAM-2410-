@@ -10,7 +10,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANNERS } from '../src/net/banners.js';
 import { PLACES } from '../src/net/friends.js';
-import { CRESTS, SCARVES, SKINS, VAPOURS } from '../src/net/looks.js';
+import { CRESTS, OUTFITS, SCARVES, SKINS, VAPOURS } from '../src/net/looks.js';
 import { COLORS } from '../src/net/protocol.js';
 import { GOODS, SETS, WELCOME, offersOn } from '../src/net/shop.js';
 
@@ -161,36 +161,56 @@ async function profile(p) {
   await p.press('Digit4');
   await p.until(() => document.querySelector('.pick').checkVisibility({ visibilityProperty: true, opacityProperty: true }));
   check('4 opens it, and the courier comes', await p.view() === 'profile' && (await p.reports('enter')).length === 1);
-  check('the look comes first, with the focus on its tab', (await p.focus()).tab === 'look' && (await p.focus()).marked && await p.shown('.pick'), await p.focus());
+  check('the skins come first, with the focus on their tab', (await p.focus()).tab === 'skin' && (await p.focus()).marked && await p.shown('.pick'), await p.focus());
   await p.press('Escape');
   check('Esc goes back to the entry it came from', await p.view() === 'title' && (await p.reports('leave')).length === 1 && (await p.focus()).act === 'profile', await p.focus());
   await p.press('Enter');
   check('Enter opens it too', await p.view() === 'profile');
 
   // Lays out one part of the look and returns the name of what is worn there.
-  const lay = async (part) => { await p.see((id) => document.querySelector(`.part[data-id="${id}"]`).focus(), part); await p.press('Enter'); return p.text('[data-tab="look"] .pick b'); };
+  const lay = async (part) => {
+    await p.click(part === 'skin' ? '.tabs [data-tab="skin"]' : '.tabs [data-tab="look"]');
+    if (part !== 'skin') {
+      await p.see((id) => document.querySelector(`.part[data-id="${id}"]`).focus(), part);
+      await p.press('Enter');
+    }
+    return p.text('[data-tab="look"] .pick b');
+  };
   const on = (part, wear) => p.see((a, b) => document.querySelector(`.tiles[data-part="${a}"] [data-wear="${b}"]`).focus(), part, wear), pick = async (part, wear) => { await on(part, wear); await p.press('Enter'); };
   const worn = (part) => p.see((a) => [...document.querySelectorAll(`[data-part="${a}"] [aria-checked="true"]`)].map((n) => n.dataset.wear).join(), part), tiles = (part, what) => p.see((a, b) => [...document.querySelectorAll(`.tiles[data-part="${a}"]:not([hidden]) .tile`)].filter((n) => n.firstChild.querySelector(b)).length, part, what);
   const names = [];
   for (const part of ['skin', 'crest', 'scarf', 'vapour', 'banner', 'colour']) names.push(await lay(part));
   check('it shows what is worn by name', names.join() === 'Midnight,Horns,Checks,Vapour,First Flight,Red and blue', names);
   check('with red and blue it says what others see', await p.text('[data-tab="look"] .pick-note') === 'Online everyone wears one colour. Yours is Jade.', await p.text('[data-tab="look"] .pick-note'));
-  for (const [part, list, what] of [['skin', SKINS, '.face'], ['crest', CRESTS, '.face'], ['scarf', SCARVES, '.cloth'], ['vapour', VAPOURS, 'svg'], ['banner', BANNERS, '.good-sky'], ['colour', ['duo', ...COLORS], 'i']]) {
+  for (const [part, list, what] of [['skin', OUTFITS[0].skins, 'i'], ['crest', CRESTS, '.face'], ['scarf', SCARVES, '.cloth'], ['vapour', VAPOURS, 'svg'], ['banner', BANNERS, '.good-sky'], ['colour', ['duo', ...COLORS], 'i']]) {
     await lay(part);
     const shown = await p.see(() => document.querySelectorAll('[data-tab="look"] .tiles:not([hidden])').length), drawn = await tiles(part, what), walk = await p.walk('.dresser :is(button, input, a), .corner button', '.part');
     check(`${part}: everything there is has its picture, and nothing else is laid out`, shown === 1 && drawn === list.length, { shown, drawn });
-    check(`${part}: arrows reach everything a guest has`, walk.count === list.length + 15 && !walk.missed.length && !walk.lost.length, walk);
+    check(`${part}: arrows reach everything a guest has`, walk.count === list.length + (part === 'skin' ? OUTFITS.length + 10 : 15) && !walk.missed.length && !walk.lost.length, walk);
   }
-  await lay('skin');
+  await lay('crest');
   const parts = [];
-  for (let i = 0; i < 6; i++) { parts.push(await p.see(() => document.querySelector('[data-tab="look"] .tiles:not([hidden])').dataset.part)); await p.press('ArrowRight'); }
-  check('the arrows go through the parts and lay each of them out', parts.join() === 'skin,crest,scarf,vapour,banner,colour', parts);
+  for (let i = 0; i < 5; i++) { parts.push(await p.see(() => document.querySelector('[data-tab="look"] .tiles:not([hidden])').dataset.part)); await p.press('ArrowRight'); }
+  check('the arrows go through the parts and lay each of them out', parts.join() === 'crest,scarf,vapour,banner,colour', parts);
   await lay('crest');
   const before = await p.see(() => document.querySelector('.tiles[data-part="crest"] .tile span').innerHTML);
   await lay('skin');
   await pick('skin', 'cinder');
   check('Enter on a skin puts it on', (await p.me()).look.skin === 'cinder' && await p.text('.pick b') === 'Cinder' && await worn('skin') === 'cinder' && (await p.reports('show')).at(-1) === 'skin');
   check('the focus stays where it was', (await p.focus()).wear === 'cinder' && (await p.focus()).marked);
+  const card = (outfit) => p.see((id) => document.querySelector(`.card[data-outfit="${id}"]`).focus(), outfit), shown = () => p.see(() => document.querySelector('.card[aria-checked="true"]').dataset.outfit);
+  await card('shogun');
+  check('what the focus is on is made ready', (await p.reports('fit')).at(-1)?.skin === 'shogun', (await p.reports('fit')).at(-1));
+  await p.press('Enter');
+  check('Enter on a card puts the outfit on, with its own crest', (await p.me()).look.skin === 'shogun' && (await p.me()).look.crest === 'wings' && await p.text('.pick b') === 'Crimson' && await shown() === 'shogun' && await p.text('.who b') === 'Shogun', await p.me());
+  await pick('skin', 'shogun-snow');
+  check('its paints take the place of the others', await p.see(() => document.querySelectorAll('.tiles[data-part="skin"] .tile').length) === 3 && /shogun-snow/.test(await p.see(() => document.querySelector('.card[data-outfit="shogun"] img').src)));
+  await p.click('[data-tab="look"]');
+  check('its crest has a name of its own', await p.text('.pick b') === 'Crescent', await p.text('.pick b'));
+  await p.click('[data-tab="skin"]');
+  await card('courier');
+  await p.press('Enter');
+  check('an outfit is found as it was left', (await p.me()).look.skin === 'cinder' && (await p.me()).look.crest === 'horns', await p.me());
   await lay('crest');
   check('and the crests are shown on that helmet', before !== await p.see(() => document.querySelector('.tiles[data-part="crest"] .tile span').innerHTML));
   await lay('scarf');
@@ -437,6 +457,7 @@ async function friends(p) {
   await p.open('screen=title&all&as=guest');
   await p.press('KeyF');
   check('F opens the list of friends', await p.sheet() === 'Friends');
+  await p.until(() => document.querySelector('.crew .google')?.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
   check('a guest reads what it is for and has the Google button', /up to 30 friends/.test(await p.text('.crew-list')) && await p.shown('.crew .google') && (await p.focus()).act === 'sign-in', { text: await p.text('.crew-list'), ...await p.focus() });
   await p.press('Enter');
   check('which comes back to the list', (await p.calls('signIn'))[0] === 'friends');
@@ -685,7 +706,13 @@ async function touch(p) {
     await wait(350);
     check(`a tap opens the profile on ${where}`, await p.view() === 'profile');
     for (const [part, wear] of [['skin', 'blossom'], ['crest', 'halo'], ['scarf', 'dots'], ['colour', '7']]) {
-      await p.tap(`.part[data-id="${part}"]`);
+      if (part === 'skin') {
+        await p.tap('.card[data-outfit="shogun"]');
+        await p.tap('.card[data-outfit="courier"]');
+      } else {
+        if (part === 'crest') await p.tap('.tabs [data-tab="look"]');
+        await p.tap(`.part[data-id="${part}"]`);
+      }
       await p.tap(`.tiles[data-part="${part}"] [data-wear="${wear}"]`);
     }
     const { look, color } = await p.me();
@@ -700,7 +727,7 @@ async function touch(p) {
     await wait(400);
     check(`the last map can be reached and opened on ${where}`, await p.sheet() === 'Leaderboard' && await p.text('.board-map b') === last.name, await p.text('.board-map b'));
     await p.tap('[data-step="1"]');
-    check(`the arrows of the board take a finger on ${where}`, await p.text('.board-map b') === 'Hourfall', await p.text('.board-map b'));
+    check(`the arrows of the board take a finger on ${where}`, await p.text('.board-map b') === await p.see(() => preview.courses[0].name), await p.text('.board-map b'));
     await p.tap('.board [data-act="close"]');
     await p.tap('.profile .back');
     check(`and the way back on ${where}`, await p.view() === 'title');
@@ -779,6 +806,7 @@ async function game(p) {
   check('the courier stands in the free part of the screen while the flight waits', room.open && Math.abs(room.x) < 40 && Math.abs(room.y) < 60 && room.s >= flying.s, room);
   await p.shot('real-profile');
   await page.click('[data-wear="gilded"]');
+  await page.click('.tabs [data-tab="look"]');
   await page.click('.part[data-id="scarf"]');
   await page.click('[data-wear="stripes"]');
   await wait(1300);

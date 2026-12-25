@@ -1,39 +1,37 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PerspectiveCamera, Vector3 } from 'three';
+import { Color, Group, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { Trails, WIDTH } from '../src/actors/Trails.js';
-import { BESIDE, EYE, FAR, NEAR, Wardrobe, landing } from '../src/game/wardrobe.js';
+import { SKIES, skyOf } from '../src/game/room.js';
+import { EYE, HOME, NEAR, Wardrobe } from '../src/game/wardrobe.js';
 import { Run } from '../src/game/run.js';
-import { cleanLook } from '../src/net/looks.js';
-import { COURSES, COURSE_LIST } from '../src/world/courses.js';
+import { SKINS, cleanLook } from '../src/net/looks.js';
+import { MOODS } from '../src/render/atmosphere.js';
+import { COURSES } from '../src/world/courses.js';
 import { Level } from '../src/world/level.js';
 import { readBakes } from '../tools/bakes.mjs';
 
 const bakes = readBakes(), build = (id) => new Level(COURSES[id], bakes[id]);
-const dawn = build(1), storm = build(2);
+const dawn = build(1);
 
-for (const { id, name, endless } of COURSE_LIST) {
-  if (endless) continue;   // its storm never stands behind the menu
-  test(`the courier can be shown on ${name}`, () => {
-    const level = id === 1 ? dawn : build(id), { flight } = landing(level), hit = { point: new Vector3(), normal: new Vector3() };
-    assert.ok(flight.grounded && flight.speed < 1, 'has landed on the platform');
-    assert.ok(flight.position.distanceTo(level.spawn) < 5, 'and is where a run starts');
-    for (const far of [NEAR, FAR]) for (let turn = 0; turn < 24; turn++) {
-      const at = level.spawnYaw + BESIDE + turn * Math.PI / 12, way = new Vector3(-Math.sin(at) * far, EYE, -Math.cos(at) * far), length = way.length();
-      assert.equal(level.solids.raycast(flight.position, way.normalize(), length + 0.4, hit), null, `nothing in front of the camera at ${turn * 15} degrees and ${far} m`);
-    }
-  });
-}
+test('every skin has a sky, as complete as that of a map', () => {
+  for (const { id } of SKINS) for (const [key, value] of Object.entries(MOODS.dawn)) assert.equal(skyOf(id)[key]?.length, value.length, `${id}: ${key}`);
+  assert.ok(Object.keys(SKIES).every((id) => SKINS.some((s) => s.id === id)), 'and no sky is for nobody');
+});
 
 const room = (left, top, width, height) => ({ left, top, width, height });
-function open(level = dawn, box = room(616, 0, 664, 720), [wide, high] = [1280, 720], still = false) {
+function open(box = room(616, 0, 664, 720), [wide, high] = [1280, 720], still = false) {
   Object.assign(globalThis, { innerWidth: wide, innerHeight: high });
-  const camera = new PerspectiveCamera(62, wide / high, 0.3, 6000), log = [], run = new Run(level), avatar = {
+  const level = dawn, camera = new PerspectiveCamera(62, wide / high, 0.3, 6000), log = [], run = new Run(level), lamps = { value: 0 }, avatar = {
+    look: { skin: 'courier' }, bodyMaterial: { userData: { uniforms: { uStudio: lamps, uFx: { value: [new Color(1, 0.5, 0.2)] } } } },
     reset: (position, yaw) => log.push(['reset', position.clone(), yaw]), setVisible: (on) => log.push(['visible', on]), update: (dt, now) => { avatar.now = { ...now, position: now.position.clone(), velocity: now.velocity.clone() }; }, closeUp: (on) => { avatar.near = on; },
     tread: (at, side) => { side.set(Math.cos(avatar.now.yaw), 0, -Math.sin(avatar.now.yaw)); return at.copy(avatar.now.position); },
   };
-  const state = { level, run, pilot: null }, effects = { root: { visible: true }, fx: { visible: true } }, drawn = new Vector3(), trails = new Trails(), trail = trails.own;
-  const wardrobe = new Wardrobe({ state, avatar, trail, effects, camera, drawn, room: () => box, calm: { matches: still } });
+  const shown = () => ({ root: { visible: true }, fx: { visible: true } });
+  const state = { level, run, pilot: null, view: shown() }, effects = shown(), drawn = new Vector3(), trails = new Trails(), trail = trails.own;
+  const airs = [], atmosphere = { mood: MOODS.dawn, shadowRadius: 150, sun: { shadow: { normalBias: 0.09 } }, envScene: new Scene(), setMood(mood, { environment = true } = {}) { this.mood = mood; airs.push([mood, environment]); }, setShadowQuality(size, radius) { this.shadowRadius = radius; } };
+  const pipeline = { quality: { shadow: 3072, radius: 150 }, setMood() {}, setCourse(track) { this.track = track; } }, stage = { root: new Group(), lamps: new Group(), place() {}, glow() {} };
+  const wardrobe = new Wardrobe({ state, avatar, trail, effects, camera, drawn, atmosphere, pipeline, stage, box: () => box, calm: { matches: still }, outside: () => { atmosphere.setMood(MOODS.dawn); atmosphere.setShadowQuality(3072, 150); } });
   wardrobe.enter();
   const wait = (seconds) => { for (let t = 0; t < seconds; t += 1 / 60) wardrobe.update(1 / 60); };
   wait(0.05);
@@ -41,7 +39,7 @@ function open(level = dawn, box = room(616, 0, 664, 720), [wide, high] = [1280, 
   const seen = (y = 0) => { camera.updateMatrixWorld(); const p = drawn.clone().setY(drawn.y + y).project(camera); return { x: (p.x + 1) / 2 * wide, y: (1 - p.y) / 2 * high }; };
   // 1 when the camera looks the courier in the face, -1 when it stands behind them.
   const facing = () => { const { yaw } = avatar.now, x = camera.position.x - drawn.x, z = camera.position.z - drawn.z; return (-Math.sin(yaw) * x - Math.cos(yaw) * z) / Math.hypot(x, z); };
-  return { wardrobe, state, avatar, trails, trail, effects, camera, drawn, log, wait, seen, facing };
+  return { wardrobe, state, avatar, lamps, airs, atmosphere, stage, trails, trail, effects, camera, drawn, log, wait, seen, facing };
 }
 
 test('the courier stands in the middle of the free part of any screen and fits it', () => {
@@ -49,7 +47,7 @@ test('the courier stands in the middle of the free part of any screen and fits i
     ['720p', [1280, 720], room(616, 0, 664, 720)], ['wide', [2560, 1080], room(850, 0, 1710, 1080)], ['phone on its side', [844, 390], room(519, 0, 325, 390)],
     ['small phone on its side', [568, 320], room(485, 0, 83, 320)], ['phone', [390, 844], room(0, 47, 390, 200)], ['tablet', [820, 1180], room(0, 60, 820, 480)],
   ]) {
-    const { seen } = open(dawn, box, size), middle = seen(), feet = seen(-1), top = seen(0.95), slack = size[1] * 0.02;
+    const { seen } = open(box, size), middle = seen(), feet = seen(-1), top = seen(0.95), slack = size[1] * 0.02;
     assert.ok(Math.abs(middle.x - box.left - box.width / 2) < slack, `${name}: beside the middle by ${middle.x - box.left - box.width / 2}`);
     assert.ok(Math.abs((feet.y + top.y) / 2 - box.top - box.height / 2) < slack * 2, `${name}: above the middle`);
     assert.ok(top.y > box.top - slack && feet.y < box.top + box.height + slack, `${name}: from ${top.y} to ${feet.y}`);
@@ -58,7 +56,7 @@ test('the courier stands in the middle of the free part of any screen and fits i
 
 test('the picture of 720p is the one from the design', () => {
   const { camera, drawn } = open();
-  assert.ok(Math.abs(camera.fov - 38) < 0.5);
+  assert.ok(Math.abs(camera.fov - 36.9) < 0.5);
   assert.ok(Math.abs(camera.position.distanceTo(drawn) - Math.hypot(NEAR, EYE)) < 1e-6);
 });
 
@@ -121,14 +119,14 @@ test('whoever has bought something throws their arms up, and brings them down ag
   assert.ok(avatar.now.cheer === 1 && avatar.now.burst > 0.5);
   wait(2);
   assert.equal(avatar.now.cheer, 0);
-  const calm = open(dawn, undefined, undefined, true);
+  const calm = open(undefined, undefined, true);
   calm.wardrobe.cheer();
   calm.wait(0.1);
   assert.equal(calm.avatar.now.cheer, 0, 'not for people who want no motion');
 });
 
 test('without motion there is no spin and no swing', () => {
-  const { wardrobe, wait, facing, avatar } = open(dawn, undefined, undefined, true);
+  const { wardrobe, wait, facing, avatar } = open(undefined, undefined, true);
   wardrobe.show('crest');
   wait(0.02);
   assert.equal(avatar.now.burst, 0);
@@ -138,28 +136,54 @@ test('without motion there is no spin and no swing', () => {
 });
 
 test('leaving goes on with the flight', () => {
-  const { wardrobe, state, avatar, effects, log, wait } = open(), { flight } = state.run, at = flight.position.clone(), { clock } = state.run;
-  assert.ok(!effects.root.visible && !effects.fx.visible, 'its ropes are put away');
+  const { wardrobe, state, avatar, atmosphere, stage, lamps, effects, drawn, log, wait } = open(), { flight } = state.run, at = flight.position.clone(), { clock } = state.run;
+  const all = () => [effects, state.view].flatMap((each) => [each.root.visible, each.fx.visible]);
+  assert.deepEqual(all(), [false, false, false, false], 'the map and the ropes are out of sight');
+  assert.ok(stage.root.visible && lamps.value === 1 && stage.lamps.parent === atmosphere.envScene);
+  assert.ok(atmosphere.shadowRadius < 5 && atmosphere.sun.shadow.normalBias < 0.02, 'with shadows as fine as the armour');
   assert.equal(avatar.near, true, 'and the courier has all its parts');
   wait(2);
   assert.ok(state.run.clock === clock && flight.position.equals(at), 'the flight waits');
-  assert.ok(wardrobe.run.clock > 3.9, 'while the world goes on');
   wardrobe.leave();
-  assert.ok(effects.root.visible && effects.fx.visible && !wardrobe.open && !wardrobe.run && !avatar.near);
+  assert.deepEqual(all(), [true, true, true, true]);
+  assert.ok(!stage.root.visible && lamps.value === 0 && !stage.lamps.parent && !wardrobe.open && !avatar.near);
+  assert.deepEqual([atmosphere.mood, atmosphere.shadowRadius, atmosphere.sun.shadow.normalBias], [MOODS.dawn, 150, 0.09]);
   assert.deepEqual(log.at(-1), ['visible', true]);
-  assert.ok(log.at(-2)[1].equals(at) && avatar.now.position.equals(at));
+  assert.ok(log.at(-2)[1].equals(at) && avatar.now.position.equals(at) && drawn.equals(at));
   state.run.state = 'dead';
   wardrobe.enter();
   wardrobe.leave();
   assert.deepEqual(log.at(-1), ['visible', false], 'nobody is there between a fall and the way back');
 });
 
-test('a map that comes up behind the menu meanwhile takes over', () => {
-  const { wardrobe, state, drawn, wait } = open();
-  Object.assign(state, { level: storm, run: new Run(storm) });
+test('a map that comes up behind the menu meanwhile stays out of sight', () => {
+  const { state, atmosphere, drawn, wait } = open();
+  Object.assign(state, { view: { root: { visible: true }, fx: { visible: true } } });
+  atmosphere.setMood(MOODS.storm);
+  atmosphere.setShadowQuality(3072, 150);
   wait(0.02);
-  assert.equal(wardrobe.run.level, storm);
-  assert.ok(drawn.distanceTo(storm.spawn) < 5);
+  assert.ok(!state.view.root.visible && !state.view.fx.visible);
+  assert.equal(atmosphere.mood, skyOf('courier'));
+  assert.ok(atmosphere.shadowRadius < 5 && drawn.equals(HOME));
+});
+
+test('another skin brings its own sky, step by step', () => {
+  const { avatar, atmosphere, airs, wait } = open();
+  assert.equal(atmosphere.mood, skyOf('courier'), 'there at once for whoever comes in');
+  airs.length = 0;
+  avatar.look = { skin: 'shogun' };
+  wait(0.3);
+  assert.ok(airs.length > 5 && airs.every(([mood, mirrored]) => mood !== skyOf('shogun') && !mirrored), 'on the way there');
+  wait(1);
+  assert.deepEqual([atmosphere.mood, airs.at(-1)[1]], [skyOf('shogun'), true], 'and mirrored once it stands still');
+  const count = airs.length;
+  wait(0.5);
+  assert.equal(airs.length, count, 'nothing is worked out again after that');
+
+  const still = open(undefined, undefined, true);
+  still.avatar.look = { skin: 'shogun' };
+  still.wait(0.02);
+  assert.equal(still.atmosphere.mood, skyOf('shogun'), 'without motion it is there at once');
 });
 
 test('for a trail they take off, and it streams away behind them', () => {
@@ -182,7 +206,7 @@ test('for a trail they take off, and it streams away behind them', () => {
   wardrobe.show('tint');
   wait(0.1);
   assert.ok(avatar.now.burst > 0.7, 'a new colour comes with a roll');
-  assert.ok(Math.abs(avatar.now.yaw - dawn.spawnYaw - Math.PI) < 1e-6, 'and leaves them the way they were turned');
+  assert.ok(Math.abs(avatar.now.yaw - Math.PI) < 1e-6, 'and leaves them the way they were turned');
   wardrobe.fly(false);
   wait(4);
   assert.ok(avatar.now.grounded && avatar.now.position.equals(drawn) && !trail.shown, 'back on the platform');
@@ -193,7 +217,7 @@ test('for a trail they take off, and it streams away behind them', () => {
 });
 
 test('without motion they are in the air at once and hold still', () => {
-  const { wardrobe, avatar, wait } = open(dawn, undefined, undefined, true);
+  const { wardrobe, avatar, wait } = open(undefined, undefined, true);
   wardrobe.fly(true);
   wait(0.02);
   const at = avatar.now.position.clone();

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { detailTexture } from '../render/textures.js';
+import { FABRIC_GLSL, FABS, needs } from './fabrics.js';
 import { PART, PARTS } from './paint.js';
-import { OUTFITS } from './skins.js';
+import { LIVERIES } from './skins.js';
 
 const AMBIENT = /* glsl */ `
   // Without an environment map, metal and glass reflect the hemisphere light as a simple sky.
@@ -52,7 +54,6 @@ export const DRESS_GLSL = /* glsl */ `
 // part: how much of the shell, the fittings and the suit is here. Red and blue are left alone, they belong to the hooks.
 const MAGIC = /* glsl */ `
   uniform int uMagic;
-  uniform float uTime;
   varying vec3 vKind;
   float lot(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
   void enchant(inout vec3 paint, inout vec3 light, vec3 at, vec3 part, float facing) {
@@ -68,36 +69,36 @@ const MAGIC = /* glsl */ `
       paint = mix(paint, candy, smoothstep(0.17 + w, 0.17 - w, size) * step(0.22, b) * part.x);
     } else if (uMagic == 2) {
       // A pulse runs up everything that is lit, and wakes fine lines on the black shell as it passes.
-      float beat = smoothstep(0.55, 1.0, sin(at.y * 5.5 - uTime * 3.4)), line = at.y * 85.0, w = fwidth(line);
+      float beat = smoothstep(0.55, 1.0, sin(at.y * 5.5 - uTick * 3.4)), line = at.y * 85.0, w = fwidth(line);
       light *= 1.0 + part.y * (1.7 * beat - 0.35);
       light += vec3(1.0, 0.10, 0.72) * (0.10 + 1.1 * beat) * smoothstep(0.12 + w, 0.12 - w, abs(fract(line) - 0.5)) * (1.0 - smoothstep(0.25, 0.7, w)) * part.x * 0.75;
     } else if (uMagic == 3) {
       // Small lamps in the skin, as fish of the deep have them. Each breathes in its own time.
       vec3 q = at * 30.0, cell = floor(q);
       float a = lot(cell), size = length(fract(q) - 0.5 - 0.25 * (vec3(a, lot(cell + 5.0), lot(cell + 9.0)) - 0.5));
-      float lamp = step(0.62, a) * (0.25 + 0.75 * pow(0.5 + 0.5 * sin(uTime * (0.7 + a) + a * 40.0), 2.0));
+      float lamp = step(0.62, a) * (0.25 + 0.75 * pow(0.5 + 0.5 * sin(uTick * (0.7 + a) + a * 40.0), 2.0));
       light += vec3(0.10, 1.0, 0.72) * (1.6 * smoothstep(0.20, 0.06, size) + 0.30 * smoothstep(0.42, 0.10, size)) * lamp * (part.x + part.z);
       light += vec3(0.02, 0.42, 0.36) * rim * (part.x + part.z);
     } else if (uMagic == 4) {
       // Glass from a volcano. Something still glows in the cracks.
       vec3 q = at * vec3(9.0, 7.0, 9.0) + 0.55 * sin(at.yzx * 23.0) + 0.25 * sin(at.zxy * 51.0);
-      float crack = min(abs(sin(q.x + 1.7 * sin(q.y))), abs(sin(q.y * 1.3 + 1.9 * sin(q.z)))), heat = 0.55 + 0.45 * sin(uTime * 1.3 + at.y * 7.0);
+      float crack = min(abs(sin(q.x + 1.7 * sin(q.y))), abs(sin(q.y * 1.3 + 1.9 * sin(q.z)))), heat = 0.55 + 0.45 * sin(uTick * 1.3 + at.y * 7.0);
       light += (vec3(1.0, 0.05, 0.07) * smoothstep(0.16, 0.0, crack) * 0.30 + vec3(1.0, 0.24, 0.08) * smoothstep(0.045, 0.0, crack)) * heat * part.x;
       light += vec3(0.55, 0.03, 0.07) * rim * (part.x + part.z);
     } else if (uMagic == 5) {
       // The coat goes from noon at the shoulders to sunset at the hem. The suit under it boils like the face of a star, and
       // every few seconds the sun comes up once more.
-      float low = smoothstep(1.30, 0.62, at.y) * part.x, dawn = smoothstep(0.16, 0.0, abs(at.y - mix(-0.5, 2.6, fract(uTime * 0.21))));
+      float low = smoothstep(1.30, 0.62, at.y) * part.x, dawn = smoothstep(0.16, 0.0, abs(at.y - mix(-0.5, 2.6, fract(uTick * 0.21))));
       paint = mix(paint, mix(vec3(0.74, 0.15, 0.006), vec3(0.34, 0.010, 0.004), smoothstep(1.00, 0.70, at.y)), low);
-      vec3 q = at * vec3(16.0, 12.0, 16.0) + vec3(0.0, -uTime * 0.35, 0.0);
-      q += 0.9 * sin(q.yzx * 1.3 + uTime * 0.25);
+      vec3 q = at * vec3(16.0, 12.0, 16.0) + vec3(0.0, -uTick * 0.35, 0.0);
+      q += 0.9 * sin(q.yzx * 1.3 + uTick * 0.25);
       vec3 near = abs(sin(q));
       float seam = min(near.x, min(near.y, near.z));
       light += (vec3(0.50, 0.07, 0.004) * (0.35 + 0.65 * smoothstep(0.55, 0.0, seam)) + vec3(1.0, 0.50, 0.09) * smoothstep(0.11, 0.0, seam)) * part.z;
       light += vec3(0.95, 0.20, 0.012) * low * 0.42 + vec3(1.0, 0.34, 0.05) * rim * 0.8 * (part.x + part.y) + vec3(1.0, 0.72, 0.30) * dawn * 0.65 * (part.x + part.y);
     } else if (uMagic == 6) {
       // A film as thin as on a soap bubble: which colour comes back depends on where you stand.
-      vec3 film = 0.5 + 0.5 * cos(6.2832 * (facing * 1.1 + at.y * 0.75 + at.x * 0.5 + vec3(0.0, 0.33, 0.67) + 0.04 * sin(uTime * 0.7)));
+      vec3 film = 0.5 + 0.5 * cos(6.2832 * (facing * 1.1 + at.y * 0.75 + at.x * 0.5 + vec3(0.0, 0.33, 0.67) + 0.04 * sin(uTick * 0.7)));
       float coat = part.x + part.y;
       paint = mix(paint, film * 1.05, 0.62 * coat);
       light += film * (0.06 + 0.55 * rim) * coat;
@@ -112,58 +113,121 @@ export const WORN_GLSL = /* glsl */ `
 `;
 const noTeam = () => ({ value: new THREE.Vector4(0, 0, 0, 0) });
 
-/** Body material. aSurf carries roughness, metalness, glow and baked occlusion per vertex, aPart what to dye it as. */
+// A clear layer on top of whatever is below, and lamps that only shine on couriers.
+const LAYERS = /* glsl */ `
+  float coat = 0.0, sheen = 0.0;
+  vec3 coatNormal, coatLight = vec3(0.0);
+  void lit(const in IncidentLight light, const in vec3 at, const in vec3 n, const in vec3 view, const in vec3 clear, const in PhysicalMaterial material, inout ReflectedLight reflected) {
+    RE_Direct_Physical(light, at, n, view, clear, material, reflected);
+    if (coat < 0.01) return;
+    vec3 between = normalize(light.direction + view);
+    float nl = saturate(dot(coatNormal, light.direction)), nv = saturate(dot(coatNormal, view)), f = 0.04 + 0.96 * pow(1.0 - saturate(dot(view, between)), 5.0);
+    coatLight += light.color * nl * f * V_GGX_SmithCorrelated(0.012, nl, nv) * min(D_GGX(0.012, saturate(dot(coatNormal, between))), 60.0);
+  }
+  #undef RE_Direct
+  #define RE_Direct lit
+`;
+
+/** Body material. aSurf carries roughness, metalness, glow and baked occlusion per vertex, aPart what to dye it as, aFab what it is made of. */
 export function createBodyMaterial() {
-  const { dye, finish, magic } = OUTFITS.courier;
+  const { dye, finish, fx } = LIVERIES.courier;
   const uniforms = {
     uGlow: { value: 1 }, uRim: { value: 0.5 }, uDetail: { value: 0 }, uTeam: noTeam(), uAura: { value: 0 }, uWash: { value: 0 }, uDye: { value: dye }, uFinish: { value: finish },
-    uMagic: { value: magic }, uTime: { value: 0 },
+    uMagic: { value: 0 }, uFx: { value: fx }, uTick: { value: 0 }, uStudio: { value: 0 }, tGrain: { value: null },
   };
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 });
   material.onBeforeCompile = (shader) => {
+    uniforms.tGrain.value ??= detailTexture();
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec4 aSurf;\nvarying vec4 vSurf, vRest;\nvarying vec3 vKind;\nuniform vec3 uFinish[${PARTS.length}];\n${WORN_GLSL + DRESS_GLSL}`)
+      .replace('#include <common>', `#include <common>\nattribute vec4 aSurf, aFab;\nvarying vec4 vSurf, vRest, vFab;\nvarying vec3 vRestN, vKind;\nuniform vec3 uFinish[${PARTS.length}];\n${WORN_GLSL + DRESS_GLSL}`)
       .replace('#include <color_vertex>', `
         vColor = dressed(color);
         // Cloth stays cloth under any finish, so a golden coat keeps its folds.
         vRest = vec4(position, smoothstep(0.45, 0.7, aSurf.x) * (1.0 - aSurf.y));
+        vRestN = normal;
+        vFab = aFab;
         int worn = int(aPart);
         vKind = vec3(worn == ${PART.shell}, worn == ${PART.metal} || worn == ${PART.trim}, worn == ${PART.suit});
         vec3 finish = uFinish[worn];
         vSurf = vec4(aSurf.x * finish.x, clamp(aSurf.y + finish.y, 0.0, 1.0), aSurf.z * finish.z + shine, aSurf.w);`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec4 vSurf, vRest;\nuniform vec4 uTeam;\nuniform float uGlow, uRim, uDetail, uAura;')
-      .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${AMBIENT}\n${WRINKLES}\n${MAGIC}`)
+      .replace('#include <common>', `#include <common>\nvarying vec4 vSurf, vRest;\nuniform vec4 uTeam;\nuniform float uGlow, uRim, uDetail, uAura, uStudio;\n${FABRIC_GLSL}`)
+      .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${AMBIENT}\n${WRINKLES}\n${LAYERS}\n${MAGIC}`)
+      .replace('#include <roughnessmap_fragment>', `
+        int kind = int(vFab.z + 0.001);
+        float twist = fract(vFab.z + 0.001);
+        vec3 at = vRest.xyz;
+        qx = dFdx(vFab.xy); qy = dFdy(vFab.xy); ax = dFdx(at); ay = dFdy(at);
+        lay = abs(vRestN); lay *= lay * lay; lay *= lay; lay /= lay.x + lay.y + lay.z + 1e-5;
+        // A pixel, counted in cells of the pattern.
+        float cell = max(length(vec2(qx.x, qy.x)), length(vec2(qx.y, qy.y)));
+        vec4 broad = grain(at, 2.6);
+        float fine = grain(at + 0.2, 11.0).b;
+        float folds = vRest.w * float(${['plain', 'cloth', 'knit', 'cosmos'].map((name) => `kind == ${FABS[name].id}`).join(' || ')}) * (1.0 + 0.55 * uDetail);
+        // The slope is taken from one pixel on, not from the next pixel's answer, or relief would come in blocks of four.
+        float hx = 0.0, hy = 0.0, h = 0.0;
+        for (int i = 0; i < 3; i++) {
+          vec3 p = at + (i == 0 ? ax : i == 1 ? ay : vec3(0.0));
+          float high = relief(kind, twist, vFab.xy + (i == 0 ? qx : i == 1 ? qy : vec2(0.0)), p, cell) + creases(p) * folds;
+          if (i == 0) hx = high; else if (i == 1) hy = high; else h = high;
+        }
+        Stuff stuff = Stuff(diffuseColor.rgb, vec3(0.0), vSurf.x, vSurf.y, 0.0, 0.0, 0.0);
+        vec3 through = inverseTransformDirection(-normalize(vViewPosition), viewMatrix);
+        dressUp(kind, twist, vFab.xy, at, broad, fine, vFab.w, vSurf.w, normalize(through + vRestN * 0.16), stuff);
+        diffuseColor.rgb = stuff.color;
+        float cloth = vRest.w;
+        float mottle = broad.r * 2.0 - 1.0;
+        float roughnessFactor = clamp(stuff.rough, 0.04, 1.0);`)
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = stuff.metal;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        float h = creases(vRest.xyz) * cloth * (1.0 + 0.55 * uDetail);
-        h += weave * cloth * uDetail * 0.00013;
+        coat = stuff.coat; sheen = stuff.sheen; coatNormal = normal;
         vec3 px = dFdx(-vViewPosition);
         vec3 py = dFdy(-vViewPosition);
         vec3 rx = cross(py, normal);
         vec3 ry = cross(normal, px);
         float det = dot(px, rx);
-        normal = normalize(abs(det) * normal - sign(det) * (dFdx(h) * rx + dFdy(h) * ry));`)
-      .replace('#include <roughnessmap_fragment>', `
-        float weave = sin(vRest.x * 900.0) * sin(vRest.y * 900.0) * sin(vRest.z * 900.0);
-        float mottle = sin(vRest.x * 61.0 + sin(vRest.y * 47.0) * 2.0) * sin(vRest.z * 53.0 + vRest.y * 39.0);
-        float cloth = vRest.w;
-        diffuseColor.rgb *= 1.0 + cloth * (0.05 * weave + 0.035 * mottle);
-        float roughnessFactor = clamp(vSurf.x + 0.05 * mottle, 0.04, 1.0);`)
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y;')
+        normal = normalize(abs(det) * normal - sign(det) * ((hx - h) * rx + (hy - h) * ry));
+        coatNormal = normalize(mix(coatNormal, normal, 0.35));`)
       .replace('#include <emissivemap_fragment>', `
         // Only the visor is this smooth. It darkens toward the brow and glows from the cheeks up.
         float glass = 1.0 - smoothstep(0.08, 0.13, vSurf.x);
         float brow = smoothstep(1.61, 1.71, vRest.y);
         diffuseColor.rgb *= mix(1.0, mix(1.0, 0.22, brow), glass);
-        totalEmissiveRadiance += diffuseColor.rgb * vSurf.z * mix(uGlow, 1.0, glass);
+        totalEmissiveRadiance += diffuseColor.rgb * vSurf.z * mix(uGlow, 1.0, glass) + stuff.glow * (0.45 + 0.75 * uGlow);
         if (uMagic > 0) enchant(diffuseColor.rgb, totalEmissiveRadiance, vRest.xyz, vKind, saturate(dot(normal, normalize(vViewPosition))));`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        if (stuff.shift > 0.0) {
+          // Thin layers take one colour out of the light after the other as they are seen more from the side.
+          float turn = saturate(dot(normal, normalize(vViewPosition)));
+          vec3 film = 0.5 + 0.5 * cos(TAU * (turn * 0.9 + vec3(0.05, 0.38, 0.70)));
+          material.specularColor = mix(material.specularColor, material.specularColor * 0.6 + film * (0.10 + 0.55 * diffuseColor.rgb), stuff.shift);
+          material.diffuseColor *= mix(vec3(1.0), 0.72 + 0.62 * film, stuff.shift * (1.0 - turn));
+        }`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        #if NUM_DIR_LIGHTS > 0 && defined(HAS_MEMBRANE)
+          // Light from behind comes through thin skin.
+          if (kind == ${FABS.membrane.id}) reflectedLight.directDiffuse += diffuseColor.rgb * diffuseColor.rgb * directionalLights[0].color * saturate(dot(-normal, directionalLights[0].direction)) * 0.55;
+        #endif
+        // The dressing room has lamps of its own: one before the courier, and two behind that draw the outline.
+        if (uStudio > 0.0) {
+          directLight.visible = true;
+          directLight.direction = vec3(-0.4224, 0.5531, 0.7180); directLight.color = vec3(1.0, 0.95, 0.88) * 0.32 * uStudio;
+          RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+          directLight.direction = vec3(0.8165, 0.3170, -0.4826); directLight.color = vec3(0.72, 0.86, 1.0) * 1.9 * uStudio;
+          RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+          directLight.direction = vec3(-0.7596, 0.4120, -0.5032); directLight.color = vec3(1.0, 0.80, 0.62) * 1.5 * uStudio;
+          RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+        }`)
       .replace('#include <aomap_fragment>', `
         float ao = vSurf.w;
         vec3 aoTint = mix(vec3(ao), vec3(1.0), diffuseColor.rgb * (1.0 - ao) * 0.5);
-        float facing = saturate(dot(normal, geometryViewDir));
-        #ifndef USE_ENVMAP
-          vec3 bounce = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
+        float facing = saturate(dot(normal, geometryViewDir)), slant = 1.0 - saturate(dot(coatNormal, geometryViewDir));
+        vec3 bounce = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix), polish;
+        #ifdef USE_ENVMAP
+          polish = coat > 0.01 ? getIBLRadiance(geometryViewDir, coatNormal, 0.09) : vec3(0.0);
+        #else
+          polish = skyTint(inverseTransformDirection(reflect(-geometryViewDir, coatNormal), viewMatrix));
           reflectedLight.indirectSpecular += skyTint(bounce) * (EnvironmentBRDF(normal, geometryViewDir, material.specularColor, material.specularF90, material.roughness)
             + glass * (0.22 + 0.7 * pow(1.0 - facing, 3.0)));
         #endif
@@ -175,23 +239,34 @@ export function createBodyMaterial() {
         float edge = pow(1.0 - facing, 3.0);
         float lum = dot(material.diffuseColor, vec3(0.3, 0.6, 0.1));
         vec3 worldN = inverseTransformDirection(normal, viewMatrix);
-        outgoingLight *= 1.0 - edge * 0.42 * smoothstep(0.35, 0.8, lum);
+        outgoingLight *= 1.0 - edge * 0.42 * smoothstep(0.35, 0.8, lum) * (1.0 - sheen * 0.8);
         outgoingLight += skyTint(worldN) * edge * uRim * ao * (1.0 - smoothstep(0.3, 0.75, lum)) * (0.65 + 0.35 * worldN.y);
+        // Fine hairs stand out against the light behind them.
+        outgoingLight += (material.diffuseColor * 0.8 + 0.05) * (irradiance + iblIrradiance + reflectedLight.directDiffuse * 1.5) * pow(1.0 - facing, 2.2) * sheen * 0.42 * ao;
+        float gloss = coat * (0.04 + 0.96 * pow(slant, 5.0));
+        outgoingLight = outgoingLight * (1.0 - gloss) + polish * gloss * ao + coatLight * coat * mix(1.0, ao, 0.5);
         // Rivals carry a lit outline in their colour, stronger the smaller they get, so they stay people and not name tags.
         outgoingLight += uTeam.rgb * uAura * (pow(1.0 - facing, 1.6) * 1.5 + 0.10) * smoothstep(12.0, 70.0, length(vViewPosition));
         if (uDetail > 0.5) {
-          vec3 ray = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
+          vec3 ray = bounce;
           float horizon = exp(-abs(ray.y - 0.08) * 14.0);
           float glint = pow(max(dot(ray, normalize(vec3(0.38, 0.48, -0.78))), 0.0), 110.0);
           vec3 reflection = skyTint(ray) * (0.12 + 0.32 * horizon + 0.35 * edge);
           outgoingLight += glass * (reflection + vec3(1.8, 1.55, 1.1) * glint);
           outgoingLight += skyTint(worldN) * (cloth * pow(1.0 - facing, 1.8) * 0.24 + 0.16 * vSurf.y);
-          outgoingLight *= 1.0 + cloth * (0.07 * mottle + 0.05 * weave);
+          outgoingLight *= 1.0 + cloth * 0.07 * mottle;
         }
         #include <opaque_fragment>`);
   };
   material.customProgramCacheKey = () => 'courier-body';
   material.userData.uniforms = uniforms;
+  /** Tells the shader what the body is made of. */
+  material.userData.suit = (kinds) => {
+    const defines = { STANDARD: '', ...needs(kinds) };
+    if (Object.keys(defines).join() === Object.keys(material.defines).join()) return;
+    material.defines = defines;
+    material.needsUpdate = true;
+  };
   return material;
 }
 

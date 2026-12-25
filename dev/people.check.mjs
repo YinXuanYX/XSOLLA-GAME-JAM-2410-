@@ -503,6 +503,7 @@ async function shop() {
   // What is locked in the profile leads to its place in the shop.
   await ann.press('Escape', 'Digit4');
   await ann.until('is in the profile', () => document.querySelector('.menu').dataset.view === 'profile');
+  await ann.hit('.tabs [data-tab="look"]');
   await ann.hit('.part[data-id="crest"]');
   const locked = await ann.see(() => { const tile = document.querySelector('.tiles:not([hidden]) .tile.is-locked'); return tile?.dataset.key; });
   need('a crest from the shop is locked', locked);

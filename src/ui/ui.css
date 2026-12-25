@@ -100,6 +100,7 @@ html {
 .soar-ui .screen:not(.on) button { pointer-events: none; }
 /* Nor does a view of the menu that is on its way out, or a quick click lands on what lay there a moment ago. This names what can
    be pressed, because a star here would have every shape of every picture looked at again whenever the view changes. */
+.soar-ui .menu:not([data-view="title"]) :is(.main, .fine a),
 .soar-ui :is(.menu:not([data-view="profile"]) .dresser, .menu:not([data-view="shop"]) .shopper, .menu:not([data-view="race"]) .race-home) :is(button, a, input, .field, .panel, .room, .shop-stage) { pointer-events: none; }
 
 .soar-ui .scrim { position: absolute; }

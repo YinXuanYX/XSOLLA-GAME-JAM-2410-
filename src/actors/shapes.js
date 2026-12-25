@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 
-// A part is { pos: number[], idx: number[] }. Normals are smooth across shared vertices, so
-// hard edges are made by duplicating rows.
+// A part is { pos: number[], idx: number[], uv: number[], span: [m, m], twin: number[] }. Normals are smooth across shared
+// vertices, so hard edges are made by duplicating rows. uv runs from 0 to 1 over a part that is `span` metres across and
+// along, and `twin` lists pairs of points on both ends of a seam that are one on the surface.
 
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
@@ -82,7 +83,7 @@ export class Loft {
     const wrap = a1 - a0 > Math.PI * 2 - 1e-4;
     const part = grid(nu, nv, (u, v, out) => this.point(a0 + (a1 - a0) * u, ks[Math.round(v * nv)], offset, out), wrap);
     if (capStart) cap(part, 0, nu, true);
-    if (capEnd) cap(part, nv * nu, nu, false);
+    if (capEnd) cap(part, nv, nu, false);
     return part;
   }
 
@@ -112,45 +113,60 @@ export class Loft {
 const _n = new THREE.Vector3();
 
 /**
- * Grid surface from fn(u, v, out). With wrap the last column reuses the first.
+ * Grid surface from fn(u, v, out). With wrap it closes on itself.
  * A row that closes to a point becomes one shared vertex, which keeps its shading round.
  */
 export function grid(nu, nv, fn, wrap = false) {
   const pos = [];
   const idx = [];
-  const cols = wrap ? nu : nu + 1;
+  const uv = [];
+  const twin = [];
+  const cols = nu + 1;
   const p = new THREE.Vector3();
   const rows = [];
+  const span = [0, 0];
+  let wide = 0;
   for (let j = 0; j <= nv; j++) {
     const start = pos.length / 3;
-    let spread = 0;
+    let spread = 0, length = 0;
     for (let i = 0; i < cols; i++) {
-      fn(i / nu, j / nv, p);
+      // The last column of a closed grid lies on the first, and only says that the pattern has come round once.
+      if (wrap && i === nu) p.fromArray(pos, start * 3); else fn(i / nu, j / nv, p);
       pos.push(p.x, p.y, p.z);
+      uv.push(i / nu, j / nv);
+      const at = (start + i) * 3;
       spread += Math.abs(p.x - pos[start * 3]) + Math.abs(p.y - pos[start * 3 + 1]) + Math.abs(p.z - pos[start * 3 + 2]);
+      if (i) length += Math.hypot(pos[at] - pos[at - 3], pos[at + 1] - pos[at - 2], pos[at + 2] - pos[at - 1]);
     }
     const point = wrap && spread < 1e-5;
-    if (point) pos.length = (start + 1) * 3;
+    if (point) { pos.length = (start + 1) * 3; uv.length = (start + 1) * 2; uv[start * 2] = 0.5; }
+    else {
+      if (wrap) twin.push(start, start + nu);
+      span[0] += length;
+      wide++;
+    }
     rows.push([start, point ? 0 : 1]);
   }
+  span[0] /= wide || 1;
   for (let j = 0; j < nv; j++) {
     const [r0, s0] = rows[j];
     const [r1, s1] = rows[j + 1];
     for (let i = 0; i < nu; i++) {
-      const n = (i + 1) % cols;
       const a = r0 + i * s0;
-      const b = r0 + n * s0;
+      const b = r0 + (i + 1) * s0;
       const c = r1 + i * s1;
-      const d = r1 + n * s1;
+      const d = r1 + (i + 1) * s1;
       if (s0) idx.push(a, c, b);
       if (s1) idx.push(b, c, d);
+      span[1] += Math.hypot(pos[a * 3] - pos[c * 3], pos[a * 3 + 1] - pos[c * 3 + 1], pos[a * 3 + 2] - pos[c * 3 + 2]) / nu;
     }
   }
-  return { pos, idx };
+  return { pos, idx, uv, span, twin, rows };
 }
 
-function cap(part, start, count, flip) {
-  const { pos, idx } = part;
+// Closes row `row` of a part, which has `count` points.
+function cap(part, row, count, flip) {
+  const { pos, idx, uv } = part, start = part.rows[row][0];
   const centre = [0, 0, 0];
   const first = pos.length / 3;
   for (let i = 0; i < count; i++) {
@@ -158,8 +174,10 @@ function cap(part, start, count, flip) {
       centre[c] += pos[(start + i) * 3 + c] / count;
       pos.push(pos[(start + i) * 3 + c]);
     }
+    uv.push(uv[(start + i) * 2], uv[(start + i) * 2 + 1]);
   }
   pos.push(...centre);
+  uv.push(0.5, uv[start * 2 + 1]);
   for (let i = 0; i < count; i++) {
     const a = first + i;
     const b = first + ((i + 1) % count);
@@ -190,7 +208,7 @@ export function tube(points, radius, { sides = 6, steps = 16, closed = false, up
   }, true);
   if (caps && !closed) {
     cap(part, 0, sides, true);
-    cap(part, steps * sides, sides, false);
+    cap(part, steps, sides, false);
   }
   return part;
 }
@@ -229,11 +247,26 @@ export function plate(place, { height = 0.008, dome = 0, corner = 5, seg = 16, s
     const r = 0.93 * (1 - i / inner);
     rows.push([r, height + dome * (1 - r * r)]);
   }
-  return grid(seg, rows.length - 1, (u, v, out) => {
+  const flat = [];
+  const part = grid(seg, rows.length - 1, (u, v, out) => {
     const [r, lift] = rows[Math.round(v * (rows.length - 1))];
-    const a = u * Math.PI * 2;
-    place(signedPow(Math.cos(a), 2 / corner) * r, signedPow(Math.sin(a), 2 / corner) * r, lift, out);
+    const a = u * Math.PI * 2, s = signedPow(Math.cos(a), 2 / corner) * r, t = signedPow(Math.sin(a), 2 / corner) * r;
+    if (Math.round(u * seg) === 0) flat.push([]);
+    flat[flat.length - 1].push(s / 2 + 0.5, t / 2 + 0.5);
+    place(s, t, lift, out);
   }, true);
+  // Seen from above, a pattern lies straight across the pad and does not run round it.
+  part.rows.forEach(([start, wide], j) => { for (let i = 0; i <= (wide ? seg : 0); i++) for (let c = 0; c < 2; c++) part.uv[(start + i) * 2 + c] = flat[j][(i % seg) * 2 + c]; });
+  part.span = [reach((x, out) => place(x, 0, 0, out)), reach((x, out) => place(0, x, 0, out))];
+  return part;
+}
+
+// How far it is over a surface from -1 to 1.
+function reach(at) {
+  let length = 0;
+  at(-1, _a);
+  for (let i = 1; i <= 8; i++) { at(i / 4 - 1, _b); length += _a.distanceTo(_b); _a.copy(_b); }
+  return length;
 }
 
 /** Plate mapping for a loft: centre angle and k, half sizes, optional skew. */
@@ -250,7 +283,7 @@ export function strap(loft, path, width, height = 0.006, steps = 20, lift = 0) {
   const tangent = new THREE.Vector3();
   const normal = new THREE.Vector3();
   const side = new THREE.Vector3();
-  return grid(profile.length - 1, steps, (u, v, out) => {
+  const part = grid(profile.length - 1, steps, (u, v, out) => {
     const i = Math.round(v * steps);
     const [w, h] = profile[Math.round(u * (profile.length - 1))];
     loft.point(uv[Math.max(0, i - 1)].x, uv[Math.max(0, i - 1)].y, 0, q);
@@ -260,6 +293,9 @@ export function strap(loft, path, width, height = 0.006, steps = 20, lift = 0) {
     loft.point(uv[i].x, uv[i].y, lift, p);
     out.copy(p).addScaledVector(side, w * (typeof width === 'number' ? width : width(v))).addScaledVector(normal, h);
   });
+  for (let i = 0; i < part.uv.length; i += 2) part.uv[i] = profile[Math.round(part.uv[i] * (profile.length - 1))][0] + 0.5;
+  part.strap = true;
+  return part;
 }
 
 /** Superellipsoid block centred on the origin. e near 0.3 is a rounded box, 1 an ellipsoid. */

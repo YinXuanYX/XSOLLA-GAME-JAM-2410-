@@ -17,7 +17,7 @@ Twenty-six things in five kinds, 27,950 Lumens together.
 | | Everybody has | In the shop |
 | --- | --- | --- |
 | Banners | First Flight | Cinder Maw 300, Frosting Kingdom 500, Gilded Horizon 550, Neon Meridian 900, Aurora Moonwake 900, Abyssal Crown 950, Nebula Dreadnought 1,900, Stormcrown Sovereign 2,400 |
-| Skins | The eight from before | Sugar Rush 600, Cyberneon 1,100, Abyssal 1,100, Obsidian 1,900, Solaris 2,200, Prismatic 2,400 |
+| Skins | Eight Courier paints and three for each of the nine new outfits | Sugar Rush 600, Cyberneon 1,100, Abyssal 1,100, Obsidian 1,900, Solaris 2,200, Prismatic 2,400 |
 | Crests | The seven from before | Antlers 500, Dragon 900, Valkyrie 1,000, Starlight 1,800 |
 | Scarves | The six from before | Chevrons 250, Lightning 450, Starfield 850, Prism 950 |
 | Vapours | Vapour | Embers 300, Neon 550, Aurora 900, Stardust 1,800 |

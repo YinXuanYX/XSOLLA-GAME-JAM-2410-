@@ -1,7 +1,8 @@
 import { ACCENT } from '../actors/paint.js';
 import { swatches } from '../actors/skins.js';
-import { cleanLook } from '../net/looks.js';
+import { cleanLook, outfitOf } from '../net/looks.js';
 import { COLORS } from '../net/protocol.js';
+import { HELMETS } from './helmets/index.js';
 
 const css = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
 // Towards white above 0, towards black below.
@@ -9,7 +10,7 @@ export const tone = (hex, by) => {
   const to = by > 0 ? 255 : 0, k = Math.abs(by);
   return css([16, 8, 0].reduce((all, at) => { const c = (hex >> at) & 255; return all | (Math.round(c + (to - c) * k) << at); }, 0));
 };
-// The visor shines from within, so in flight it is brighter than its paint.
+// What shines from within is brighter in flight than its paint.
 const lit = (hex) => [16, 8, 0].reduce((all, at) => all | (Math.min(255, Math.round(((hex >> at) & 255) * 1.35)) << at), 0);
 const mirror = (art) => `<g transform="matrix(-1 0 0 1 64 0)">${art}</g>`;
 const fill = (color, d) => `<path fill="${color}" d="${d}"/>`;
@@ -51,14 +52,23 @@ export function dyes({ look = null, color = 0 } = {}, over = 0) {
   const shell = { light: tone(dye.shell, 0.12), dark: tone(dye.shell, -0.2) }, metal = tone(dye.metal, 0.1), line = tone(dye.suit, -0.55);
   // On a ground of their own colour the accents need more light and more shade to stand out.
   const side = (hex) => ({ ...shell, metal, line, tip: tone(hex, duo ? 0.1 : over || 0.45), shade: tone(hex, duo ? -0.3 : -0.4) });
-  return { crest, scarf, dye, own, metal, line, shell, rim: tone(dye.metal, -0.28), glass: lit(dye.visor), left: side(duo ? ACCENT.L : own), right: side(duo ? ACCENT.R : own) };
+  return { outfit: outfitOf(skin), crest, scarf, dye, own, metal, line, shell, rim: tone(dye.metal, -0.28), glass: css(lit(dye.visor)), left: side(duo ? ACCENT.L : own), right: side(duo ? ACCENT.R : own) };
 }
 
-// The helmet alone, in a box of 64 by 64, with nothing behind it. `back`, `front` and `brow` go on top of each other, and
-// the crest is in the first and the last.
-export function helmet({ crest, dye, metal, line, shell, rim, glass, left, right }) {
+// The head alone, in a box of 64 by 64, with nothing behind it.
+export function helmet(paint) {
+  const { outfit, crest, dye, metal, line, shell, rim, left, right } = paint, glass = lit(dye.visor), art = HELMETS[outfit];
   const cup = (c) => fill(line, 'M48.5 31H52.5A3 3 0 0 1 55.5 34V41A3 3 0 0 1 52.5 44H48.5z') + fill(metal, 'M49 32.5H51.6A2.4 2.4 0 0 1 54 34.9V40.1A2.4 2.4 0 0 1 51.6 42.5H49z') + fill(c.tip, 'M50.4 35H52.4V40H50.4z');
-  const halves = (draw) => draw(left) + mirror(draw(right)), brow = BROW[crest];
+  const halves = (draw) => draw(left) + mirror(draw(right));
+  const brow = BROW[crest], band = brow ? `<g stroke="${line}" stroke-width="2.4" stroke-linejoin="round">${halves(brow)}</g>${halves(brow)}` : '';
+  if (art) {
+    const pen = { fill, tone, both: halves }, own = crest === 'wings' && art.crest, top = own ? halves((side) => art.crest(paint, pen, side)) : halves(CREST[crest]);
+    // What comes with an outfit stands before its head. The courier's crests grow out from behind it.
+    const fitted = (piece) => art.fit && piece ? `<g transform="${art.fit}">${piece}</g>` : piece;
+    const on = own ? top : fitted(top);
+    return own ? { back: art.back(paint, pen), front: art.front(paint, pen), brow: `<g stroke="${line}" stroke-width="1.6" stroke-linejoin="round">${on}</g>${on}` }
+      : { back: `<g stroke="${line}" stroke-width="3" stroke-linejoin="round">${on}</g>${on}${art.back(paint, pen)}`, front: art.front(paint, pen), brow: fitted(band) };
+  }
   return { back: `<g stroke="${line}" stroke-width="3" stroke-linejoin="round">${halves(CREST[crest])}</g>
     ${halves(CREST[crest])}
     ${fill(line, 'M32 12.5C44 12.5 51 21 51 34 51 44 48 52 42.5 55.5H21.5C16 52 13 44 13 34 13 21 20 12.5 32 12.5z')}`,
@@ -74,7 +84,7 @@ export function helmet({ crest, dye, metal, line, shell, rim, glass, left, right
     ${fill(tone(glass, -0.42), 'M22 27.5H42C45 27.5 46 29.6 46 33L18 35.5C17.9 34.7 18 33.9 18 33 18 29.6 19 27.5 22 27.5z')}
     ${fill(tone(glass, 0.62), 'M24 27.5H28.5L23.5 35H19z')}
     ${fill(tone(dye.boots, -0.2), 'M27 47.5H37V50.5H27z')}
-    `, brow: brow ? `<g stroke="${line}" stroke-width="2.4" stroke-linejoin="round">${halves(brow)}</g>${halves(brow)}` : '' };
+    `, brow: band };
 }
 
 /** The helmet of a courier from the front, on the racer's colour. No ids inside, because many of these share a page. */

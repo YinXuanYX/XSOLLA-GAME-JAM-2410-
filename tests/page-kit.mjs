@@ -163,10 +163,10 @@ export function browser({ accounts = false, ...options } = {}) {
       if (account) page.wallet.take(account, s.store.purse?.(account) ?? { coins: s.store.all.get(account).coins, owned: [], daily: true });
       const load = () => {
         const real = api && owners(page), game = {
-          ui: { input: 'mouse', race: screens(page) }, state: {}, avatar: { setTeam: nothing }, home: nothing, attract: nothing, takeOver: nothing,
+          ui: { input: 'mouse', race: screens(page) }, state: {}, avatar: { setTeam: nothing, closeUp: nothing }, home: nothing, attract: nothing, takeOver: nothing,
           audio: new Proxy({}, { get: (_, sound) => () => page.sounds.push(sound) }),
           // The map never arrives, so nobody has to fly.
-          ready: () => never,
+          ready: () => never, fit: nothing,
           profile: { wire: { name, color, look: null }, listen: nothing, change: nothing },
           account: { id: account, state: account ? 'in' : 'out', wallet: page.wallet, listen: nothing, ranked: async () => null, signIn: nothing, sync: nothing },
           ...real,

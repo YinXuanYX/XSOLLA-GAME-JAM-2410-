@@ -3,11 +3,11 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { rng } from '../src/core/noise.js';
 import { Avatar } from '../src/actors/Avatar.js';
-import { courierGeometry } from '../src/actors/courier.js';
+import { CELLS as SIZES, bodyOf } from '../src/actors/bodies.js';
 import { CROWNS } from '../src/actors/crests.js';
 import { createClothMaterial } from '../src/actors/materials.js';
 import { PART, PARTS } from '../src/actors/paint.js';
-import { OUTFITS } from '../src/actors/skins.js';
+import { LIVERIES, inRace } from '../src/actors/skins.js';
 import { Trails } from '../src/actors/Trails.js';
 import { CRESTS, REACHES, SCARVES, SKINS, TINTS, TRAILS, cleanLook } from '../src/net/looks.js';
 import { COLORS, MOTION, SEATS, VERSION, packMotion, unpackMotion } from '../src/net/protocol.js';
@@ -19,19 +19,19 @@ import { face } from '../src/ui/face.js';
 import { Hub } from '../server/Hub.js';
 import { levels, table } from './server-kit.mjs';
 
-const CELLS = [0, 0.019, 0.021, 0.038, 0.055, 0.07, 0.12];   // every size of triangle a preset or a distance asks for
+const CELLS = [0, ...SIZES];
 const OLD = { skin: 'courier', crest: 'wings', scarf: 'bands', duo: true, trail: 'streaks', tint: 'own', reach: 'medium' };
 const LISTS = { skin: SKINS, crest: CRESTS, scarf: SCARVES, trail: TRAILS, tint: TINTS, reach: REACHES };
 const known = (look) => Object.entries(LISTS).every(([part, list]) => list.some(({ id }) => id === look[part]));
 
 test('every id has something to wear', () => {
   for (const { id } of SKINS) {
-    const { dye, finish, wash } = OUTFITS[id];
+    const { dye, finish, wash } = LIVERIES[id];
     assert.equal(dye.length, PARTS.length * 4, id);
     assert.equal(finish.length, PARTS.length * 3, id);
     assert.ok([...dye, ...finish, wash].every(Number.isFinite), id);
   }
-  assert.equal(new Set(SKINS.map(({ id }) => OUTFITS[id].dye.join())).size, SKINS.length, 'no two skins are the same');
+  assert.equal(new Set(SKINS.map(({ id, outfit }) => outfit + LIVERIES[id].dye.join())).size, SKINS.length, 'no two skins are the same');
   assert.deepEqual(Object.keys(CROWNS).sort(), CRESTS.map((c) => c.id).filter((id) => id !== 'none').sort());
   const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
   createClothMaterial().onBeforeCompile(shader);
@@ -41,12 +41,16 @@ test('every id has something to wear', () => {
 
 test('the first of each list is the courier of old', () => {
   assert.deepEqual(cleanLook(), OLD);
-  const { dye, finish } = OUTFITS.courier;
+  const { dye, finish } = LIVERIES.courier;
   for (let i = 0; i < PARTS.length; i++) {
     assert.equal(dye[i * 4 + 3], 0, `${PARTS[i]} keeps its paint`);
     assert.deepEqual([...finish.slice(i * 3, i * 3 + 3)], [1, 0, 1]);
   }
-  assert.equal(new Avatar().body.geometry, courierGeometry('wings'));
+  const avatar = new Avatar();
+  assert.ok(!avatar.fits(OLD) && avatar.body.geometry.index.count === 0, 'nobody is there before the first wear');
+  avatar.wear(cleanLook(), 0);
+  assert.ok(avatar.fits(OLD));
+  assert.equal(avatar.body.geometry, bodyOf({ crest: 'wings' }));
 });
 
 test('any bad look becomes a good one', () => {
@@ -59,7 +63,7 @@ test('any bad look becomes a good one', () => {
 
 test('every vertex has a part, whatever the crest and the detail', () => {
   for (const { id } of CRESTS) for (const cell of CELLS) {
-    const { aPart, position } = courierGeometry(id, cell).attributes;
+    const { aPart, position } = bodyOf({ crest: id }, cell).attributes;
     assert.equal(aPart.count, position.count);
     assert.ok(aPart.array.every((p) => PARTS[p]), `${id} at ${cell}`);
     if (cell < 0.06) for (const side of ['left', 'right']) assert.ok(aPart.array.includes(PART[side]), `${id} at ${cell} has lost its ${side} colour`);
@@ -68,7 +72,7 @@ test('every vertex has a part, whatever the crest and the detail', () => {
 
 test('red and blue stay on their own side', () => {
   for (const { id } of CRESTS) {
-    const { aPart, position, color } = courierGeometry(id).attributes;
+    const { aPart, position, color } = bodyOf({ crest: id }).attributes;
     let left = 0, right = 0;
     for (let i = 0; i < aPart.count; i++) {
       if (position.getY(i) < 1.83) continue;   // the crest, above the helmet
@@ -81,9 +85,9 @@ test('red and blue stay on their own side', () => {
 
 test('a crest comes after the body, which stays as it was', () => {
   for (const cell of CELLS) {
-    const bare = courierGeometry('none', cell), at = ({ attributes: { position: p }, index }, k) => [0, 1, 2].map((c) => p.array[index.array[k] * 3 + c]).join();
+    const bare = bodyOf({ crest: 'none' }, cell), at = ({ attributes: { position: p }, index }, k) => [0, 1, 2].map((c) => p.array[index.array[k] * 3 + c]).join();
     for (const { id } of CRESTS) {
-      const whole = courierGeometry(id, cell);
+      const whole = bodyOf({ crest: id }, cell);
       for (let k = 0; k < bare.index.count; k++) if (at(whole, k) !== at(bare, k)) assert.fail(`${id} at ${cell} moves the body`);
       if (id !== 'none' && cell < 0.06) assert.ok(whole.index.count > bare.index.count, `${id} is gone at ${cell}`);
     }
@@ -94,8 +98,8 @@ test('a courier wears the look, a race paints over it, and the look comes back',
   const avatar = new Avatar(), body = avatar.bodyMaterial.userData.uniforms, cloth = avatar.clothMaterial.userData.uniforms, hue = () => [...body.uTeam.value].map((v) => Number(v.toFixed(3)));
   const paint = (hex) => [...new THREE.Color(hex).toArray(), 1].map((v) => Number(v.toFixed(3)));
   avatar.wear(cleanLook({ skin: 'gilded', crest: 'horns', scarf: 'flame' }), 2);
-  assert.equal(avatar.body.geometry, courierGeometry('horns'));
-  assert.equal(body.uDye.value, OUTFITS.gilded.dye);
+  assert.equal(avatar.body.geometry, bodyOf({ crest: 'horns' }));
+  assert.equal(body.uDye.value, LIVERIES.gilded.dye);
   assert.equal(SCARVES[cloth.uWeave.value].id, 'flame');
   assert.deepEqual(hue(), [0, 0, 0, 0], 'red and blue');
   avatar.wear(cleanLook({ skin: 'gilded', duo: false }), 2);
@@ -104,7 +108,7 @@ test('a courier wears the look, a race paints over it, and the look comes back',
   assert.equal(body.uWash.value, 0, 'only a race washes the pale cloth');
   avatar.setTeam(COLORS[5].hex);
   assert.deepEqual(hue(), paint(COLORS[5].hex));
-  assert.equal(body.uWash.value, OUTFITS.gilded.wash);
+  assert.equal(body.uWash.value, LIVERIES.gilded.wash);
   avatar.wear(cleanLook({ skin: 'frost' }), 1);
   assert.deepEqual(hue(), paint(COLORS[5].hex), 'a new look does not take the race colour off');
   avatar.setTeam(null);
@@ -123,7 +127,7 @@ for (const [n, field] of fields.entries()) test(`whatever shape a rival takes in
   rivals.seat(field, 0);
   const ready = new Set(rivals.shapes.children.map((m) => m.geometry)), worn = new Set();
   let clock = 0;
-  for (const far of [6, 60, 200]) for (let n = 0; n < 3; n++) {
+  for (const far of [6, 20, 60, 200]) for (let n = 0; n < 3; n++) {
     clock += 50;
     const at = { x: 0, y: 0, z: -far };
     rivals.push(unpackMotion(packMotion(MOTION.down, field.map(({ id }) => ({ id, t: clock, flags: 0, position: at, velocity: { x: 0, y: 0, z: 0 }, yaw: 0, s: 0, flow: 0, left: at, right: at }))), MOTION.down), clock);
@@ -131,7 +135,7 @@ for (const [n, field] of fields.entries()) test(`whatever shape a rival takes in
     rivals.draw(0.05, camera);
     for (const { body } of rivals.list) worn.add(body.avatar.body.geometry);
   }
-  assert.equal(worn.size, field.length * 3, 'each crest at three distances');
+  assert.equal(worn.size, field.length * 4, 'each look at four distances');
   for (const shape of worn) assert.ok(ready.has(shape));
 });
 
@@ -178,7 +182,7 @@ for (const [n, field] of fields.entries()) test(`rivals on Low share one mesh th
     assert.ok(aPart.array.every((p) => PARTS[p]));
     for (let k = 0; k < index.count; k += 3) assert.equal(new Set([0, 1, 2].map((c) => aCrest.getX(index.getX(k + c)))).size, 1, 'a triangle belongs to one crest');
   }
-  for (let i = 0; i < field.length; i++) assert.deepEqual(crowd.dyes.slice(i * PARTS.length * 4, (i + 1) * PARTS.length * 4), OUTFITS[field[i].look.skin].dye);
+  for (let i = 0; i < field.length; i++) assert.deepEqual(crowd.dyes.slice(i * PARTS.length * 4, (i + 1) * PARTS.length * 4), inRace(field[i].look.skin, new THREE.Color(COLORS[field[i].color].hex)).dye);
   assert.ok(crowd.scarves.geometry.attributes.aPart.array.every((p) => p === PART.left || p === PART.right));
 });
 
@@ -194,9 +198,9 @@ test('on Low your own scarf has its pattern, and up close you have all your part
   avatar.setQuality(low);
   const rough = avatar.body.geometry;
   avatar.closeUp(true);
-  assert.equal(avatar.body.geometry, courierGeometry('wings'));
+  assert.equal(avatar.body.geometry, bodyOf({ crest: 'wings' }));
   avatar.wear(cleanLook({ crest: 'halo' }), 0);
-  assert.equal(avatar.body.geometry, courierGeometry('halo'), 'also after a change of crest');
+  assert.equal(avatar.body.geometry, bodyOf({ crest: 'halo' }), 'also after a change of crest');
   avatar.wear(cleanLook(), 0);
   avatar.closeUp(false);
   assert.equal(avatar.body.geometry, rough);
