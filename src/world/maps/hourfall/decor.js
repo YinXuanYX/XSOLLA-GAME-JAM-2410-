@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Sight } from './build.js';
 import { Heavens } from './heavens.js';
 import { own } from './masonry.js';
 import { S } from './route.js';
@@ -22,10 +23,17 @@ export class Decor {
 
   setQuality(q) {
     const kind = q.light ? 'light' : 'full';
-    this.parts = this.made[kind] ??= [Tower, Town, Heavens, Stage].map((Part) => new Part(this.level, Boolean(q.light)));
+    if (!this.made[kind]) for (const step of this.building(new Sight(Boolean(q.light)))) void step;
+    this.parts = this.made[kind];
     this.root.clear();
     this.fx.clear();
     for (const p of this.parts) { this.root.add(p.root); if (p.fx) this.fx.add(p.fx); }
+  }
+
+  // Builds what `see` lets anybody see, see build.js, in small steps for those who fly meanwhile.
+  *building(see) {
+    const parts = this.made[see.light ? 'light' : 'full'] = [Tower, Town, Heavens, Stage].map((Part) => new Part());
+    for (const part of parts) yield* part.build(this.level, see);
   }
 
   prepare() { return Promise.all(this.parts.map((part) => part.ready)); }

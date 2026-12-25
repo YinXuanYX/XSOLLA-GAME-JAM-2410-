@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { made } from '../../../core/made.js';
 import { ATMOS } from '../../../render/atmosphere.js';
 import { NOISE } from './planet-noise.js';
 import { SKIN } from './body.js';
@@ -13,7 +14,7 @@ export function preload({ light }, request) {
 
 // Keep the material's shader the same while its picture loads. A missing file leaves a tinted globe.
 const COLORS = { mars: '#c58a6b', jove: '#c6a787', saturn: '#cbb590', earth: '#4172ad', moon: '#858480' };
-function skin(name, kind) {
+function skin(name, kind, aside) {
   const pixel = document.createElement('canvas');
   pixel.width = pixel.height = 1;
   const ctx = pixel.getContext('2d');
@@ -22,7 +23,8 @@ function skin(name, kind) {
   const texture = new THREE.Texture(pixel);
   Object.assign(texture, { wrapS: THREE.RepeatWrapping, anisotropy: 8, flipY: false, needsUpdate: true });
   const url = skinUrl(name, kind);
-  const ready = new THREE.ImageLoader().loadAsync(url).then((image) => {
+  const image = () => new THREE.ImageLoader().loadAsync(url), ready = (aside ? unpack(url).catch(image) : image()).then((image) => {
+    if (texture.userData.gone) return image.close?.();
     // The placeholder may already have immutable 1x1 storage on the GPU.
     texture.dispose();
     texture.image = image;
@@ -31,20 +33,54 @@ function skin(name, kind) {
   return { texture, ready };
 }
 
+// Unpacks a picture aside from the page. A plain image is unpacked by the upload, which would stop whoever is flying.
+// Alpha is the roughness here. A browser that does not ask how to treat it would darken the colours with it.
+async function unpack(url) {
+  let asked = false;
+  const image = await createImageBitmap(await (await fetch(url)).blob(), { get premultiplyAlpha() { asked = true; return 'none'; }, colorSpaceConversion: 'none' });
+  if (!asked) throw new Error('unknown alpha');
+  return image;
+}
+
+// Sends a picture to the graphics card, a big one in strips. All of it at once would hold the page up for 8 ms.
+const STRIP = 256;
+export function* send(renderer, texture) {
+  const { image } = texture, { width, height } = image, gl = renderer.getContext();
+  if (height <= STRIP || !(image instanceof ImageBitmap)) { renderer.initTexture(texture); yield; return; }
+  // Three only makes room for a texture of this kind and leaves it to us to fill it.
+  texture.isFramebufferTexture = true;
+  renderer.initTexture(texture);
+  delete texture.isFramebufferTexture;
+  const bind = () => renderer.state.bindTexture(gl.TEXTURE_2D, renderer.properties.get(texture).__webglTexture);
+  for (let y = 0; y < height; y += STRIP) {
+    yield;
+    bind();
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, width, Math.min(STRIP, height - y), gl.RGBA, gl.UNSIGNED_BYTE, image);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+  }
+  bind();
+  gl.generateMipmap(gl.TEXTURE_2D);
+  yield;
+}
+
+const globe = (radius, fine) => made(`hf globe ${radius} ${fine}`, () => new THREE.SphereGeometry(radius, ...(fine ? [96, 64] : [36, 24])));
+
 // How Low draws one: its picture, the sun on it and the light from all round.
-const plain = () => new THREE.ShaderMaterial({
+export const plain = () => new THREE.ShaderMaterial({
   uniforms: { ...ATMOS, map: { value: null } },
   vertexShader: 'varying vec2 vUv; varying vec3 vLit; uniform vec3 uSunDir, uSunCol, uFillSky, uFillGround; void main() { vUv = uv; vec3 n = normalize(mat3(modelMatrix) * normal); vLit = mix(uFillGround, uFillSky, n.y * 0.5 + 0.5) + max(0.0, dot(n, uSunDir)) * uSunCol * 0.31; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: 'varying vec2 vUv; varying vec3 vLit; uniform sampler2D map; void main() { vec3 c = texture2D(map, vUv).rgb; gl_FragColor = vec4(c * c * vLit, 1.0); }',
 });
 
-// Baked by tools/hourfall-planets.mjs. Only the clouds and the sun change during flight.
+// Baked by tools/hourfall-planets.mjs. Only the clouds and the sun change during flight. A `small` one is only ever seen
+// from afar, where the picture that Low has will do. `aside`: somebody is flying while it is made.
 export class Planet {
-  constructor(name, radius, { spin = 0.03, tilt = 0.4, light = false } = {}) {
+  constructor(name, radius, { spin = 0.03, tilt = 0.4, light = false, small = false, aside = false } = {}) {
     this.spin = spin;
     this.root = new THREE.Group();
     this.root.rotation.z = tilt;
-    const m = light ? plain() : new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
+    const rough = light || small, m = light ? plain() : new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
     m.userData.planet = name;
     if (!light) m.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader
@@ -54,21 +90,22 @@ export class Planet {
         .replace('#include <opaque_fragment>', `outgoingLight += vec3(${name === 'earth' ? '0.16, 0.36, 0.72' : '0.10, 0.09, 0.08'}) * pow(1.0 - abs(dot(normalize(vViewPosition), normal)), ${name === 'earth' ? '3.0' : '4.0'}) * max(0.0, dot(normalize(vNormal), normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz)) * 0.75 + 0.35) * (uHorizon + 0.35);\n#include <opaque_fragment>`);
     };
     if (!light) m.customProgramCacheKey = () => `hf-planet-${name === 'earth' ? 1 : 0}`;
-    this.ball = new THREE.Mesh(light ? new THREE.SphereGeometry(radius, 36, 24) : new THREE.SphereGeometry(radius, 96, 64), m);
+    this.ball = new THREE.Mesh(globe(radius, !rough), m);
     this.ball.castShadow = this.ball.receiveShadow = true;
     this.root.add(this.ball);
     // The geometry worker never draws. Start the image requests only on the page.
     this.skins = [];
     if (typeof document !== 'undefined') {
-      const color = skin(name, light ? 'low' : 'color');
+      const color = skin(name, rough ? 'low' : 'color', aside);
       this.skins.push(color.texture);
       this.ready = color.ready;
       if (light) m.uniforms.map.value = color.texture;
       else {
         m.map = color.texture;
-        if (name !== 'saturn') {
-          const normal = skin(name, 'normal');
+        if (name !== 'saturn' && !small) {
+          const normal = skin(name, 'normal', aside);
           this.skins.push(normal.texture);
+          if (aside) this.ready = Promise.all([color.ready, normal.ready]);
           m.normalMap = normal.texture;
           m.normalScale.set(0.9, 0.9);
         }
@@ -100,7 +137,7 @@ export class Planet {
   }
 
   dispose() {
-    for (const texture of this.skins) texture.dispose();
+    for (const texture of this.skins) { texture.userData.gone = true; texture.dispose(); texture.image.close?.(); }
     this.root.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
   }
 }
@@ -110,7 +147,7 @@ export class Sun {
   constructor(radius, [x, y, z]) {
     this.root = new THREE.Group();
     this.root.position.set(x, y, z);
-    this.ball = new THREE.Mesh(new THREE.SphereGeometry(radius, 96, 64), new THREE.ShaderMaterial({
+    this.ball = new THREE.Mesh(globe(radius, true), new THREE.ShaderMaterial({
       uniforms: { ...ATMOS },
       vertexShader: 'varying vec3 vD, vN, vV; void main() { vD = normalize(position); vec4 w = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal); vV = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: `varying vec3 vD, vN, vV; uniform vec3 uClock; ${NOISE}

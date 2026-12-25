@@ -27,17 +27,23 @@ function whole(id, bakes) {
 // Moods leave out what they do not need. To blend any two, both have to say everything.
 export const complete = (mood) => { const clouds = mood.clouds === 0 ? 0 : 1; return { ...mood, clouds, cloudFade: clouds && (mood.cloudFade ?? 1), cloudLift: mood.cloudLift ?? 0, fogBase: mood.fogBase ?? SEA_Y }; };
 
+// Between which two hours of its day map `id` is at distance `s`, and how much of that has gone by.
+function hourAt(id, s) {
+  const { hours } = LOOKS[COURSES[id].biome], i = Math.max(0, hours.findLastIndex((h) => s >= h.s)), a = hours[i], b = hours[i + 1] ?? a;
+  return { i, a, b, t: a.mood === b.mood ? 0 : Math.min(1, Math.max(0, (s - a.s) / (b.s - a.s))) };
+}
 // The weather of map `id` at distance `s` along it. Most have one, some run through a day.
 export function moodAt(id, s) {
-  const { biome } = COURSES[id], hours = LOOKS[biome]?.hours;
-  if (!hours) return MOODS[biome];
-  const i = Math.max(0, hours.findLastIndex((h) => s >= h.s)), a = hours[i], b = hours[i + 1] ?? a;
-  return a === b ? a.mood : blendMood(a.mood, b.mood, Math.min(1, Math.max(0, (s - a.s) / (b.s - a.s))));
+  const { biome } = COURSES[id];
+  if (!LOOKS[biome]?.hours) return MOODS[biome];
+  const { a, b, t } = hourAt(id, s);
+  return t ? blendMood(a.mood, b.mood, t) : a.mood;
 }
 const HOUR = 20;   // metres to the next step of a day
 
 // What the shape of a piece looks like, for maps that keep that apart from what you bump into.
 function lookOf(name, light) {
+  if (name.startsWith('way_clock')) return null;   // clock.js puts them up only where they point the way
   const p = prefab(name);
   if (p.meshes.length || light) return p.meshes.length ? p : null;
   return name.startsWith('cd_') ? sweetOf(name.slice(3)) : name.startsWith('cs_') ? shapeOf(name.slice(3)) : null;
@@ -48,7 +54,7 @@ function lookOf(name, light) {
 export class Place {
   constructor(level, index) {
     const stretch = level.stretches[index], course = COURSES[stretch.map];
-    Object.assign(this, { level, index, stretch, course, biome: course.biome, mood: complete(moodAt(stretch.map, (stretch.a + stretch.b) / 2)), name: `${stretch.map}:${stretch.a}-${stretch.b}`, parts: [], range: null, floor: -1e5, airAt: null, ready: false });
+    Object.assign(this, { level, index, stretch, course, biome: course.biome, mood: complete(moodAt(stretch.map, (stretch.a + stretch.b) / 2)), name: `${stretch.map}:${stretch.a}-${stretch.b}`, parts: [], range: null, floor: -1e5, airAt: null, mirrorAt: null, ready: false });
     this.layers = Object.fromEntries(LAYERS.map((name) => { const scene = new THREE.Scene(); scene.fog = FOG; return [name, scene]; }));
     // From here to there: `out` is the way from its own map into the chase.
     this.out = new THREE.Matrix4().makeRotationY(stretch.turn).setPosition(...stretch.shift);
@@ -56,7 +62,11 @@ export class Place {
     this.track = native(stretch.map, level.bakes).track;
     // Its air where the eye is at height `y` and distance `s` of its own map, if that is not the same everywhere: a `step`
     // that changes with it and the mood then.
-    if (LOOKS[course.biome]?.hours) this.airAt = (y, s) => { const step = Math.round(s / HOUR); return { step, mood: () => moodAt(stretch.map, step * HOUR) }; };
+    if (LOOKS[course.biome]?.hours) {
+      this.airAt = (y, s) => { const step = Math.round(s / HOUR); return { step, mood: () => moodAt(stretch.map, step * HOUR) }; };
+      // What polished things mirror is dear to redo, so it follows the day in bigger steps.
+      this.mirrorAt = (s) => { const { i, a, b, t } = hourAt(stretch.map, s), part = Math.round(t * 4); return { step: `${i}:${part}`, mood: () => complete(blendMood(a.mood, b.mood, part / 4)) }; };
+    }
   }
 
   get own() { return whole(this.stretch.map, this.level.bakes); }
