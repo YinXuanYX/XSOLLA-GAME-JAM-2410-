@@ -63,6 +63,7 @@ export class Rivals {
 
   clear() {
     for (const { body: { avatar } } of this.list) {
+      avatar.closeUp(false);
       this.#leave(avatar);
       avatar.trail.cut();
     }
@@ -80,6 +81,7 @@ export class Rivals {
     this.lines.reset();
     this.close = true;
     this.#place();
+    for (const { body: { avatar } } of this.list) avatar.closeUp(true);
   }
 
   // Low draws everyone together, the other presets one by one.

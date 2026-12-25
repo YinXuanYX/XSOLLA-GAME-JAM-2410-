@@ -10,7 +10,7 @@ import { SCARVES, cleanLook, outfitOf } from '../net/looks.js';
 import { COLORS } from '../net/protocol.js';
 import { Scarf } from './Scarf.js';
 import { AirTrails } from './AirTrails.js';
-import { CH, CHANNELS, POSES, mixPose, springPose } from './poses.js';
+import { CH, CHANNELS, HOVERS, POSES, STANCES, mixPose, springPose } from './poses.js';
 import { solveLimb } from './limbs.js';
 
 const { clamp, smoothstep, lerp } = THREE.MathUtils;
@@ -205,7 +205,7 @@ export class Avatar {
       t.lift.set(0);
       t.side.set(0);
     }
-    this.pose.set(POSES.stand);
+    this.pose.set(this.stance);
     this.poseVel.fill(0);
     this.moves.reset();
     this.object3D.position.copy(position);
@@ -249,7 +249,10 @@ export class Avatar {
 
   // Another outfit may have wings, or its bones elsewhere.
   #fit() {
-    this.model = MODELS[outfitOf(this.look.skin)];
+    const outfit = outfitOf(this.look.skin);
+    this.model = MODELS[outfit];
+    this.stance = STANCES[outfit] ?? POSES.stand;
+    this.hovers = HOVERS.has(outfit);
     rigUp(this.bones, this.skeleton, this.model.rig);
     this.moves.wear(this.model.moves);
     this.#hang();
@@ -452,7 +455,7 @@ export class Avatar {
     mixPose(t, POSES.swing, m.hooked * air);
     mixPose(t, POSES.dive, m.fast * (1 - 0.45 * m.hooked) * (1 - m.drop));
     const move = smoothstep(m.flat, 0.6, 4);
-    mixPose(t, POSES.stand, ground * (1 - move));
+    mixPose(t, this.stance, ground * (1 - move));
     mixPose(t, POSES.run, ground * move);
     mixPose(t, POSES.slide, m.crouch);
     const spinning = clamp(Math.abs(this.spinGoal - this.spin.x) / 1.4, 0, 1);
@@ -468,7 +471,7 @@ export class Avatar {
     t[CH.clav[0]] += (0.02 + breath * 0.025) * calm;
     t[CH.clav[1]] += (0.02 + breath * 0.025) * calm;
     t[CH.hipsPos] += Math.sin(time * 0.6) * 0.014 * calm;
-    t[CH.hipsPos + 1] += breath * 0.003 * calm;
+    t[CH.hipsPos + 1] += (breath * 0.003 + (this.hovers ? 0.028 * Math.sin(time * 1.3) : 0)) * calm;
     t[CH.spine + 2] -= Math.sin(time * 0.6) * 0.02 * calm;
     t[CH.head + 1] += (Math.sin(time * 0.37) + Math.sin(time * 0.83 + 1)) * 0.12 * calm;
     t[CH.head] += Math.sin(time * 0.51 + 2) * 0.04 * calm;
@@ -586,7 +589,7 @@ export class Avatar {
     foot.quaternion.setFromAxisAngle(AXIS_X, -p[CH.foot[i]]);
     _q.setFromAxisAngle(AXIS_Y, -side * (i ? 0.12 : 0.3));
     _q.premultiply(shinQ.invert());
-    foot.quaternion.slerp(_q, this.ground);
+    foot.quaternion.slerp(_q, this.hovers ? this.ground * clamp(this.m.flat, 0, 1) : this.ground);
   }
 
   applyArm(i, hooks) {

@@ -409,6 +409,7 @@ export class RaceMode {
     this.itemFx?.reset();
     if (this.podium) this.podium.root.visible = false;
     game.avatar.setTeam(null);
+    game.avatar.closeUp(false);
     game.audio.setMood('menu');
     game.attract();
   }
@@ -802,6 +803,7 @@ export class RaceMode {
     game.effects.reset();
     game.release();
     this.rivals.stage();
+    game.avatar.closeUp(true);
     this.stand = room.results.map(({ id, place }) => {
       const mine = id === this.id, rival = this.rivals.byId.get(id), body = mine ? game.avatar : rival?.body.avatar;
       if (!body) return null;
