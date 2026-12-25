@@ -8,6 +8,7 @@ import { Run, stormAt } from '../src/game/run.js';
 import { chaseOf } from '../src/world/chase/index.js';
 import book from '../src/world/chase/legs.js';
 import { SEEDS, SQUALL, codeOf, draw, seedOf } from '../src/world/chase/plan.js';
+import { Storm } from '../src/world/chase/storm.js';
 import { COURSE_LIST } from '../src/world/courses.js';
 import { showSigns } from '../src/world/waymarks/index.js';
 import { readBakes } from '../tools/bakes.mjs';
@@ -148,4 +149,19 @@ test('a stretch brings the signs that stand on it, and one that does not point y
     assert.equal(solid.off, !there, 'what you cannot see, you cannot bump into');
   }
   assert.deepEqual(drawn.data, sign.matrix.elements);
+});
+
+test('the storm comes from behind you, however the way winds, and is never nearer than the bar says', () => {
+  for (const seed of seeds.slice(0, 2)) for (const lead of [120, 320]) {
+    const level = chaseOf(seed, bakes, { props: false }), storm = new Storm(), gap = new Vector3();
+    for (let s = lead + 10, n = 0; level.legAt(s) < 26; s += 80 / 60, n++) {
+      level.enter(s);
+      const you = level.track.at(s), way = level.track.tangent(s).clone(), { uAt, uWay } = storm.uniforms;
+      storm.update(1 / 60, level.track, s - lead, 0.5, you, s);
+      if (n < 60 || Math.abs(way.y) > 0.85) continue;
+      const where = `${level.stretches[level.leg].map} at ${Math.round(s - level.stretches[level.leg].at + level.stretches[level.leg].a)} with ${lead} m`;
+      assert.ok(gap.subVectors(you, uAt.value).setY(0).dot(uWay.value) > lead * 0.8, `too near on map ${where}`);
+      assert.ok(way.setY(0).normalize().dot(uWay.value) > 0, `in front on map ${where}`);
+    }
+  }
 });

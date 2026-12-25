@@ -271,6 +271,7 @@ export class Storm {
       uSeam: { value: new THREE.Vector3(0, -1e5, 0) }, uAlong: { value: new THREE.Vector3(0, 0, -1) }, uBend: { value: Array.from({ length: 17 }, () => new THREE.Vector2()) },
       uLit: { value: pair() }, uShade: { value: pair() }, uGlow: { value: pair() }, uVein: { value: new THREE.Vector2() }, uLook: { value: new THREE.Vector4() }, uShow: { value: 0 },
     };
+    this.was = new THREE.Vector3();   // where on the course it stood last
     this.seam = null;
     this.flash = 0;
     this.on = false;
@@ -285,17 +286,30 @@ export class Storm {
     this.lay = new Pass(LAY, { tStorm: null, tDepth: null, uLow: new THREE.Vector2() }, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
   }
 
-  // `s` is where on the course the front stands.
-  update(dt, track, s, threat, you) {
-    const { uAt, uWay, uThreat, uYou } = this.uniforms, over = Math.min(0, s), on = Math.max(0, s);
-    // From afar it looks at you, so it stands behind you however the course winds. Close by, the course leads it, or it
-    // would swing about with every move you make.
+  // `s` is where on the course the front stands, `yours` where you are at `you`.
+  update(dt, track, s, threat, you, yours) {
+    const { uAt, uWay, uThreat, uYou } = this.uniforms, over = Math.min(0, s), on = Math.max(0, s), lead = yours - on;
+    // From afar it looks at you. Close by, the course leads it, or it would swing about with every move you make.
     track.at(on, _a);
     _way.subVectors(track.at(on + 60, _b), track.at(Math.max(0, on - 60), _c)).setY(0).normalize();
     _b.subVectors(you, _a).setY(0);
-    const far = _b.length(), jumped = !this.on || uAt.value.distanceToSquared(_a) > 150 * 150;
+    const far = _b.length(), jumped = !this.on || this.was.distanceToSquared(_a) > 150 * 150;
+    this.was.copy(_a);
     _way.lerp(_b.multiplyScalar(1 / (far || 1)), smoothstep(70, 190, far)).normalize();
-    uWay.value.lerp(_way, jumped ? 1 : 1 - Math.exp(-dt * 1.4)).normalize();
+    // Where the course winds round something, a front that stands on it would be beside you or in your way. The shorter the
+    // straight way back to it is against the way you have flown, or the more you are heading for it, the more it just comes
+    // from behind you.
+    _b.subVectors(track.at(yours + 15, _b), track.at(Math.max(0, yours - 45), _c)).setY(0);
+    if (_b.lengthSq() < 25) _b.copy(uWay.value);
+    const wound = lead < 40 ? 0 : Math.max(smoothstep(0.06, 0.30, 1 - far / lead), smoothstep(0.80, 0.30, _b.normalize().dot(_way)));
+    // It turns slowly, unless it has fallen behind in a bend.
+    const late = lead < 40 ? 0 : smoothstep(0.80, 0.40, _b.dot(uWay.value));
+    _way.lerp(_b, wound).normalize();
+    uWay.value.lerp(_way, jumped ? 1 : 1 - Math.exp(-dt * (1.4 + 4 * wound + 8 * late))).normalize();
+    _a.lerp(_b.copy(you).addScaledVector(uWay.value, -lead), wound);
+    // Nor is it ever much nearer than the bar on the screen says.
+    const near = lead * 0.85 - _b.subVectors(you, _a).setY(0).dot(uWay.value);
+    if (lead > 40 && near > 0) _a.addScaledVector(uWay.value, -near);
     _a.addScaledVector(uWay.value, over);
     if (!jumped) _a.y += (uAt.value.y - _a.y) * Math.exp(-dt * 0.8);
     uAt.value.copy(_a);

@@ -360,7 +360,7 @@ export class ChaseScene {
     storm.lead(dt, level.track, stretches[next] ? seam : null, seam - s, camera.position, () => [moodOf(stretches[next - 1], stretches[next - 1].b), moodOf(stretches[next], stretches[next].a), stretches[next].way]);
     storm.crackle(dt, s - (storm.seam ?? Infinity));
     storm.uniforms.uFloor.value = here.floor + here.stretch.shift[1];
-    this.bolt = storm.update(dt, level.track, run.wall, clamp(run.threat, 0, 1), run.flight.position);
+    this.bolt = storm.update(dt, level.track, run.wall, clamp(run.threat, 0, 1), run.flight.position, s);
     this.off = s - (storm.seam ?? Infinity);
     this.lite?.update(level.track, this.off, pipeline);
     this.camera = camera;
