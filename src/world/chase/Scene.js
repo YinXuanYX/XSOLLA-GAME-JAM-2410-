@@ -250,8 +250,15 @@ export class ChaseScene {
 
   #close(i) { this.places.get(i)?.dispose(); this.places.delete(i); }
 
+  // Lets go of a place that is still being built when nobody is on the way to it any more.
+  #drop(leg) {
+    const [i, last] = [...this.places].at(-1) ?? [];
+    if (this.job && !last?.ready && (i < leg || i > leg + 2)) { this.job = null; this.waiting = false; this.#close(i); }
+  }
+
   #enter(leg) {
     const { places, sun, hemi, atmosphere } = this;
+    this.#drop(leg);
     if (!places.get(leg)?.ready) {
       // It is needed now, finished or not.
       if (!this.job || !places.has(leg)) { for (const [i, p] of [...places]) if (!p.ready) this.#close(i); this.job = this.#build(leg); }
@@ -292,9 +299,9 @@ export class ChaseScene {
     const { level, places, storm, eye, sun, hemi, atmosphere } = this, { s } = run, leg = level.legAt(s), { stretches } = level;
     if (leg !== this.leg) this.#enter(leg);
     const { here } = this, { from, to } = stretches[leg], deep = Math.abs(level.squallAt(s)), { back } = here;
-    // The next place, and the one after it while you still have plenty of time.
+    // The next place, and the one after it while you still have plenty of time. The first one stays for whoever starts over.
     if (!this.job && s - from > SQUALL.half + 30) {
-      for (const i of [...places.keys()]) if (i < leg) this.#close(i);
+      for (const i of [...places.keys()]) if (i && (i < leg || i > leg + 2)) this.#close(i);
       const next = [leg + 1, leg + 2].find((i) => i < stretches.length && !places.has(i));
       if (next) this.job = this.#build(next);
     }
