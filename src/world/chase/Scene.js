@@ -27,7 +27,7 @@ const outside = (mood, { cos, sin, shift }) => { const [x, y, z] = mood.sunDir; 
 const moodOf = (stretch, s = (stretch.a + stretch.b) / 2) => outside(complete(moodAt(stretch.map, s)), stretch);
 
 // A phone builds one shader after the other and stands still meanwhile, so it does that before you start.
-const PHONE = matchMedia('(hover: none) and (pointer: coarse)').matches;
+const PHONE = globalThis.matchMedia?.('(hover: none) and (pointer: coarse)').matches;
 
 // Where things go onto the graphics card before anybody sees them: a scene as light as any other, in a picture of a few dots.
 // There is one for all chases, because what it has built stays.
