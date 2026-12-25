@@ -19,7 +19,7 @@ const check = (name, ok, detail) => { if (ok) passes++; else { failures++; conso
 
 const borrowed = process.env.CHROME_URL, browser = borrowed ? await puppeteer.connect({ browserURL: borrowed }) : await puppeteer.launch({ executablePath: chrome, headless: 'new', args: ['--mute-audio'] });
 const page = await browser.newPage(), cdp = await page.createCDPSession();
-page.on('pageerror', (e) => check(`no page errors`, false, e.message));
+page.on('pageerror', (e) => check(`no page errors`, false, String(e.stack ?? e.message).split('\n').slice(0, 6)));
 
 // `query` belongs to dev/race.html, or with `ranked:` in front to dev/ranked.html.
 async function open(query, [width, height] = DESK, touch = false) {
@@ -37,6 +37,8 @@ const reports = (action) => page.evaluate((a) => preview.log.filter(([name]) => 
 const focused = () => page.evaluate(() => { const n = document.activeElement; return { act: n.dataset.act ?? n.name, map: n.dataset.map, shown: n.checkVisibility({ visibilityProperty: true }), marked: Boolean(n.closest('.is-focus')) }; });
 const text = (selector) => page.evaluate((s) => document.querySelector(s)?.innerText.trim(), selector);
 const seen = (selector) => page.evaluate((s) => Boolean(document.querySelector(s)?.checkVisibility({ visibilityProperty: true, opacityProperty: true })), selector);
+// Waits until `selector` is on screen, which on a busy computer can take a while. Returns whether it came.
+const comes = async (selector, ms = 4000) => { for (let t = 0; t < ms; t += 50) { if (await seen(selector)) return true; await wait(50); } return false; };
 const screen = () => page.evaluate(() => document.querySelector('.soar-ui').dataset.screen);
 const typed = () => page.evaluate(() => document.querySelector('.chat input').value);
 const typing = () => page.evaluate(() => document.activeElement === document.querySelector('.chat input'));
@@ -65,23 +67,23 @@ const unreached = (inside = '.lobby') => page.evaluate((inside) => {
 
 async function keys() {
   await open('screen=title');
-  const menu = await page.evaluate(() => [...document.querySelectorAll('.menu .main')].filter((n) => n.checkVisibility({ visibilityProperty: true })).map((n) => [n.querySelector('.main-name').textContent, Boolean(n.querySelector('.main-soon'))]));
-  check('the title has five entries and says which are not ready', JSON.stringify(menu) === JSON.stringify([['Play', false], ['Ranked', false], ['Custom lobby', false], ['Profile', false], ['Shop', true]]), menu);
+  const menu = await page.evaluate(() => [...document.querySelectorAll('.menu .main')].filter((n) => n.checkVisibility({ visibilityProperty: true })).map((n) => n.innerText.replace(/\s+/g, ' ').trim()));
+  check('the title has five entries, and all of them lead somewhere', menu.join() === '1 Play,2 Ranked,3 Custom lobby,4 Profile,5 Shop', menu);
   const entry = () => page.evaluate(() => document.activeElement.querySelector?.('.main-name')?.textContent), view = () => page.evaluate(() => document.querySelector('.menu').dataset.view);
   check('Play has the focus', await entry() === 'Play');
   await page.mouse.click(DESK[0] * 0.62, DESK[1] * 0.45);
   await press('KeyR');
   check('a click on the sky or R goes nowhere', await view() === 'title' && !(await seen('.race-home')) && !(await seen('.course')) && (await page.evaluate(() => preview.log.length)) === 0);
-  for (const [key, name] of [['Digit5', 'Shop']]) {
-    await press(key);
-    const line = await text('.main-line');
-    check(`${key} goes to ${name}, which stays on the title and says why`, await entry() === name && await view() === 'title' && await screen() === 'menu' && await seen('.main-line') && /still being built/.test(line), { entry: await entry(), line });
-    await press('Enter');
-    await page.click(`.main[data-main="${Number(key.at(-1)) - 1}"]`);
-    check(`Enter and a click on ${name} go nowhere either`, await view() === 'title' && (await page.evaluate(() => preview.log.length)) === 0);
-  }
+  await press('Digit5');
+  check('5 opens the shop', await comes('.shopper .good') && await view() === 'shop' && await screen() === 'menu');
+  await press('Escape');
+  await wait(300);
+  check('Esc comes back to its entry, which says what is there', await view() === 'title' && await entry() === 'Shop' && (await text('.main-line')).length > 10, { entry: await entry(), line: await text('.main-line') });
+  await press('ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp');
   await press('Digit1');
-  check('1 opens the courses', await view() === 'courses' && await seen('.course'));
+  check('1 opens the courses', await comes('.course') && await view() === 'courses');
+  await press('ArrowRight');
+  check('the course that is looked at opens behind them', (await reports('preview')).length === 1, await reports('preview'));
   await press('Escape');
   check('Esc comes back to Play', await view() === 'title' && await entry() === 'Play');
   const walked = [await entry()];
@@ -90,6 +92,7 @@ async function keys() {
   await press('Digit2');
   check('2 asks for Ranked', (await reports('ranked')).length === 1 && await entry() === 'Ranked');
   await press('Digit3');
+  await wait(400);
   check('3 opens the custom lobby', await seen('.race-home') && (await reports('open')).length === 1);
   check('Create has the focus', (await focused()).act === 'race-create' && (await focused()).marked);
   await press('Escape');
@@ -133,7 +136,14 @@ async function keys() {
     check(`${door} opens a lobby`, (await reports(action)).length === 1 && await screen() === 'lobby');
   }
 
-  await open('screen=lobby&fresh&solo&private');
+  // A seat has a number, and so has a course.
+  await open('screen=lobby&players=5&as=in');
+  const marks = await page.$$('.lobby button.bond');
+  for (const mark of marks) { await mark.hover(); await wait(60); }
+  check('pointing at whoever could be a friend opens no course behind the lobby', marks.length === 2 && (await focused()).act === 'befriend' && (await reports('preview')).length === 0, { marks: marks.length, ...await focused(), opened: await reports('preview') });
+
+  // Taller than the desk, because the cards need the room to say who has voted.
+  await open('screen=lobby&fresh&solo&private', [1600, 1100]);
   check('the first map has the focus', (await focused()).map === '5');
   const wall = await page.evaluate(() => [...document.querySelectorAll('.map')].map((n) => { const r = n.getBoundingClientRect(); return { map: n.dataset.map, x: r.x, y: r.y }; })), beside = wall[1], under = wall.find((m) => m.y > beside.y + 1 && Math.abs(m.x - beside.x) < beside.x - wall[0].x);
   await press('ArrowRight');
@@ -142,6 +152,7 @@ async function keys() {
   check('down goes to the map below', (await focused()).map === under.map, await focused());
   await page.focus('.map[data-map="2"]');
   await press('Enter');
+  await wait(600);
   check('Enter votes for it', (await reports('vote'))[0]?.map === 2 && await seen('.map[data-map="2"] .map-votes .chip'));
   check('my vote is marked with words, not only colour', (await text('.map[data-map="2"]')).includes('Your vote'));
   check('the leader is named', (await text('.map[data-map="2"]')).includes('Leading'));
@@ -151,6 +162,7 @@ async function keys() {
   await page.evaluate(() => { preview.people[0].vote = null; preview.send(); });
   await page.focus('.map[data-map="random"]');
   await press('Enter');
+  await wait(600);
   check('Enter on Random votes random and shows chip, Your vote, and Leading',
     (await reports('vote')).at(-1)?.map === 'random'
     && await seen('.map[data-map="random"] .map-votes .chip')
@@ -285,10 +297,12 @@ const audit = (insets, touch) => page.evaluate(({ left = 0, right = 0, top = 0, 
     const range = document.createRange();
     range.selectNodeContents(walk.currentNode);
     // Lines that scrolled out of the chat or of a list are not on screen.
-    const log = node.closest('.chat-log, .board-list, .how-in')?.getBoundingClientRect();
+    const list = node.closest('.chat-log, .board-list, .how-in'), log = list?.getBoundingClientRect(), own = node.closest('.is-me') ? null : list?.querySelector('.is-me')?.getBoundingClientRect();
     const clip = node.getBoundingClientRect(), clips = getComputedStyle(node).overflow !== 'visible';
     for (const r of range.getClientRects()) {
       if (r.width < 1 || (log && (r.bottom > log.bottom + 1 || r.top < log.top - 1))) continue;
+      // Your own row lies over the others at the edge of a leaderboard.
+      if (own && r.bottom > own.top && r.top < own.bottom) continue;
       // A line's box is taller than its letters, most of all in huge type.
       const box = { left: clips ? Math.max(r.left, clip.left) : r.left, right: clips ? Math.min(r.right, clip.right) : r.right, top: r.top + r.height * 0.22, bottom: r.bottom - r.height * 0.16 };
       leaves.push({ text, node, box, height: box.bottom - box.top });
@@ -306,8 +320,10 @@ const audit = (insets, touch) => page.evaluate(({ left = 0, right = 0, top = 0, 
   if (touch) {
     for (const b of root.querySelectorAll('button, .field')) {
       if (!shown(b) || b.closest('[inert]')) continue;
-      const r = b.getBoundingClientRect();
-      if (r.height < 43.5 || r.width < 43.5) bad.push(`"${b.textContent.trim() || b.ariaLabel || b.querySelector('input')?.ariaLabel}" is only ${Math.round(r.width)} by ${Math.round(r.height)}`);
+      // Small ones reach further than they look, with an empty ::after around them.
+      const r = b.getBoundingClientRect(), more = getComputedStyle(b, '::after'), reach = (a, z) => (more.content === '""' && more.position === 'absolute' ? Math.max(0, -parseFloat(more[a])) + Math.max(0, -parseFloat(more[z])) : 0);
+      const w = r.width + reach('left', 'right'), h = r.height + reach('top', 'bottom');
+      if (h < 43.5 || w < 43.5) bad.push(`"${b.textContent.trim() || b.ariaLabel || b.querySelector('input')?.ariaLabel}" is only ${Math.round(w)} by ${Math.round(h)}`);
     }
     for (const k of root.querySelectorAll('kbd')) if (shown(k)) bad.push(`shows the key ${k.textContent}`);
   }
@@ -686,6 +702,7 @@ async function ranked() {
   check('arrows reach every button of a solo pilot', walk.count > 6 && !walk.missed.length && !walk.lost.length, walk);
   await page.evaluate(() => document.querySelector('.ranked-go').focus());
   await press('KeyR');
+  await wait(400);
   check('R begins the search', (await reports('ready'))[0]?.on === true && (await go()).says === 'In queue' && await seen('.seek') && /0:0\d/.test(await text('.seek-time')) && /1 of 6 pilots, within 150 points/.test(await text('.seek-more')), await go());
   await press('Escape');
   check('Esc calls it off and stays in the lobby', (await reports('ready'))[1]?.on === false && await screen() === 'ranked' && (await go()).says === 'Find match');
@@ -702,7 +719,7 @@ async function ranked() {
   const tab = () => text('.ladder [aria-selected="true"]');
   await open('ranked:screen=solo&rows=30&mine=12');
   await press('KeyL');
-  await wait(150);
+  await wait(500);
   check('L opens the leaderboard of the mode, with the pilot marked', await seen('.sheet.ladder.on') && await tab() === 'Solo' && await text('.ladder-head small') === '30 pilots' && /Swift Heron/.test(await text('.ladder .is-me')) && /1168/.test(await text('.ladder .is-me')), await text('.ladder-head'));
   await press('ArrowRight');
   await wait(400);
@@ -731,8 +748,13 @@ async function ranked() {
   await open('ranked:screen=team&with=0&closed');
   check('a team lobby has two free places beside the leader', await page.evaluate(() => [...document.querySelector('.stand').children].map((n) => n.classList.contains('flag')).join()) === 'false,true,false');
   await page.click('.flag-slot');
+  await wait(400);
+  check('a plus shows which friends could come, and leaves the door shut', await seen('.sheet.crew.on') && /Invite/.test(await text('.crew-list')) && (await reports('door')).length === 0, await text('.crew-list'));
+  await page.click('.crew-here [data-act="ranked-invite"]');
   await wait(80);
-  check('a plus opens a closed party before it hands out the invite', (await reports('door'))[0]?.on === true && /KITE/.test(await text('.flag-slot')));
+  check('the link to a closed party opens it before it is handed out', (await reports('door'))[0]?.on === true && await text('.crew-code') === 'KITE', await text('.crew-here'));
+  await press('Escape');
+  await wait(400);
   await page.click('.door-switch');
   check('the door shuts again', (await reports('door'))[1]?.on === false && /Closed party/.test(await text('.door-switch')));
   await page.click('[name="party"]');
@@ -751,6 +773,9 @@ async function ranked() {
   check('company has a chat, and solo is out of reach', await seen('.chat') && await page.evaluate(() => document.querySelector('.modes [data-mode="solo"]').disabled));
   walk = await unreached('.ranked');
   check('arrows reach every button of a leader', walk.count > 9 && !walk.missed.length && !walk.lost.length, walk);
+  await page.hover('.flag-kick[data-id="3"]');
+  await wait(60);
+  check('pointing at the button that does it opens no course behind the lobby', (await focused()).act === 'ranked-kick' && (await reports('preview')).length === 0, { ...await focused(), opened: await reports('preview') });
   await page.evaluate(() => document.querySelector('.flag-kick[data-id="3"]').click());
   await wait(80);
   check('the leader can take somebody out', (await reports('kick'))[0]?.id === 3 && await page.evaluate(() => document.querySelectorAll('.stand .flag').length) === 2 && /Juno left/.test(await text('.chat-log')));

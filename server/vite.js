@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const near = (path) => fileURLToPath(new URL(path, import.meta.url));
@@ -5,8 +6,9 @@ const near = (path) => fileURLToPath(new URL(path, import.meta.url));
 const load = (path) => import(new URL(path, import.meta.url).href);
 
 // Runs the race server and the accounts inside `npm run dev` and `npm run preview`, on the same port as the game.
-// `file` and `keys` are there for tests.
-export default function race({ file = near('../.data/soar.db'), keys = near('google.json') } = {}) {
+// The database lies where server/index.js looks for it, so STATE_DIRECTORY moves it here as well. `file` and `keys` are there
+// for tests.
+export default function race({ file = join(process.env.STATE_DIRECTORY || near('../.data'), 'soar.db'), keys = near('google.json') } = {}) {
   // Vite calls whatever a hook returns, so this returns nothing.
   function listen({ httpServer, middlewares, config }) {
     const log = (line) => config.logger.info(line);

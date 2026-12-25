@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { rng } from '../src/core/noise.js';
 import { CHAT, COLORS, MOTION, PHASES, VERDICT_MS, packMotion } from '../src/net/protocol.js';
 import { COOLDOWN, FIELD, POOL, START, TEAMS, fresh, rankAt, soloElo, teamElo, xpFor } from '../src/net/ranked.js';
+import { rankedPay } from '../src/net/shop.js';
 import { level, levels } from './server-kit.mjs';
 import { pretendStore, service } from './ranked-kit.mjs';
 
@@ -217,8 +218,13 @@ test('a party stays together through a race, and whoever joins meanwhile waits f
   const other = s.pilot('Eve', { mode: 'team' });
   ben.say('ranked', { code: other.party.code });
   assert.deepEqual([errors(ben), names(ben)], [['no-party', 'racing'], ['Ann', 'Ben', 'Cat']], 'nobody changes parties in a race');
-  ann.say('leave');
-  assert.deepEqual([lines(ann).at(-1), ann.me.racing, ann.party.members[1].racing], ['1 Cat: good luck', false, true], 'what was said is there when they are back');
+  const { token } = ann.last('welcome');
+  ann.cut();
+  const back = s.player('Ann', { token });
+  assert.deepEqual(back.heard('chat').map((m) => [m.code, m.old, m.lines.length]), [[ann.match.code, true, 1]], 'also when a line comes back in the middle of the race');
+  back.say('leave');
+  assert.deepEqual([lines(back).at(-1), back.me.racing, back.party.members[1].racing], ['1 Cat: good luck', false, true], 'what was said is there when they are back');
+  assert.deepEqual([back.last('chat').code, back.last('chat').old], [cat.party.code, true]);
 });
 
 // ---- ready, and the search ----
@@ -579,7 +585,30 @@ test('a solo race is settled by who came home when, and filed once', () => {
   const [{ racers, ...match }, ...more] = s.store.filed;
   assert.deepEqual([match, more], [{ mode: 'solo', map, score: null }, []]);
   assert.deepEqual(racers.map((r) => r.player), SIX);
-  assert.deepEqual(racers[0], { player: 'Ann', name: 'Ann', team: null, place: 1, time: results[0].time, elo: 1000, delta: deltas.get(ann.id), won: true, podium: true, good: true, left: false, xp: 140 });
+  assert.deepEqual(racers[0], { player: 'Ann', name: 'Ann', team: null, place: 1, time: results[0].time, elo: 1000, delta: deltas.get(ann.id), won: true, podium: true, good: true, left: false, xp: 140, coins: rankedPay({ place: 1, home: true, won: true }) });
+});
+
+test('what a race has paid is for the pilot alone, also when their line is down at the end', () => {
+  const s = service(), all = SIX.map((name) => s.pilot(name)), [ann, ben] = all;
+  s.find(...all);
+  s.start(...all);
+  const token = ben.last('welcome').token, cat = all[2];
+  s.home(ann);
+  s.home(ben);
+  s.pass(200);
+  ben.cut();
+  s.home(cat);
+  s.until('the verdict', () => ann.match.phase === 'results');
+  const pay = rankedPay({ place: 1, home: true, won: true });
+  assert.deepEqual(ann.heard('earned'), [{ type: 'earned', why: 'ranked', earned: pay, parts: [{ why: 'ranked', what: null, amount: pay }], coins: pay }]);
+  assert.deepEqual(s.store.filed[0].racers.map((r) => r.coins), [1, 2, 3, 4, 5, 6].map((place) => rankedPay({ place, home: place <= 3, won: place === 1 })));
+  for (const c of all) assert.ok(!c.got.some((m) => m.type === 'room' && /coins/.test(JSON.stringify(m))), 'nobody sees what the others have');
+  const back = s.player('Ben', { token });
+  assert.deepEqual(back.heard('earned').map((m) => m.earned), [rankedPay({ place: 2, home: true })], 'whoever comes back in time still hears of it');
+  back.say('leave');
+  s.pass(3000);
+  back.cut();
+  assert.deepEqual(s.player('Ben', { token: back.last('welcome').token }).heard('earned'), [], 'and once they have left that race it is over');
 });
 
 test('a team race is settled by the points of both sides', () => {

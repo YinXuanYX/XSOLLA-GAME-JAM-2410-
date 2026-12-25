@@ -8,12 +8,15 @@ import './ui.css';
 import './touch.css';
 import './pad.css';
 import { Board } from './Board.js';
+import { FriendList } from './Friends.js';
 import { Guide } from './Guide.js';
 import { Hud } from './Hud.js';
 import { HudDemo } from './HudDemo.js';
+import { Knocks } from './Knocks.js';
 import { Ladder } from './Ladder.js';
 import { Profile } from './Profile.js';
 import { Settings } from './Settings.js';
+import { Shop } from './Shop.js';
 import { Touch } from './Touch.js';
 import { LayoutEditor } from './LayoutEditor.js';
 import { RaceUI } from './RaceUI.js';
@@ -22,8 +25,10 @@ import { normalise } from './layout.js';
 import { runLine } from './standing.js';
 import { normaliseBinds, primaryCode } from '../game/binds.js';
 import { slotOf } from '../game/save.js';
-import { logo, medal, keycap, codeCap, setKeyDisplay, slidersIcon, cloudBank } from './art.js';
+import { logo, medal, keycap, codeCap, setKeyDisplay, crewIcon, slidersIcon, cloudBank } from './art.js';
+import { lumens } from './coin.js';
 import { onPad } from './pad-art.js';
+import { payHtml } from './pay.js';
 import { formatTime, formatScore, formatMetres, formatDelta, medalName, MEDALS, escapeHtml } from './format.js';
 
 function legend(binds = normaliseBinds(null)) {
@@ -45,22 +50,23 @@ function legend(binds = normaliseBinds(null)) {
     .map(([keys, label, only, on]) => `<li${only ? ` data-only="${only}"` : ''}${on ? ` data-on="${on}"` : ''}><span class="keys">${keys}</span>${label}</li>`).join('')}</ul>`;
 }
 
-// The title's menu, in the order of its number keys. An entry marked `soon` is not built yet and only says so.
+// The title's menu, in the order of its number keys.
 const MENU = [
   { act: 'courses', name: 'Play', line: 'Fly a course alone, beat your time and earn medals.' },
   { act: 'ranked', name: 'Ranked', line: 'One race for your rank, alone or three against three.' },
   { act: 'race-open', name: 'Custom lobby', line: 'Race friends online, up to eight people.' },
   { act: 'profile', name: 'Profile', line: 'Your look, your trail, your best runs and your account.' },
-  { act: 'soon', name: 'Shop', soon: true, line: 'The shop is still being built.' },
+  { act: 'shop', name: 'Shop', line: 'Banners, skins and more, for the Lumens you earn by flying.' },
 ];
-const mainHtml = ({ act, name, soon }, i) => `<button class="main${soon ? ' is-soon' : ''}" data-act="${act}" data-main="${i}">
-  ${keycap(String(i + 1))}<span class="main-name">${name}</span>${soon ? '<i class="main-soon">Soon</i>' : ''}</button>`;
+const mainHtml = ({ act, name }, i) => `<button class="main" data-act="${act}" data-main="${i}">${keycap(String(i + 1))}<span class="main-name">${name}</span></button>`;
 
 // Keys still held from flight must not press a button on the results screen.
 const RESULTS_GUARD_MS = 450;
 const WIPE_MS = 250;
 
 const SCREENS = { menu: '.menu', game: '.hud', pause: '.pause', results: '.results', lobby: '.lobby', stage: '.stage', table: '.table', ranked: '.ranked', faceoff: '.faceoff', verdict: '.verdict' };
+// Where somebody flies or is about to, and where the list of friends can be opened.
+const FLYING = ['game', 'stage', 'faceoff'], RESTING = ['menu', 'lobby', 'ranked', 'results', 'table', 'verdict'];
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const portrait = matchMedia('(orientation: portrait)');
@@ -81,6 +87,7 @@ export class UI {
   #opener = null;
   #sheet = null;
   #led = 'courses';
+  #door = null;
   #editFrom = null;
   #courseId = null;
   #hint = null;
@@ -115,11 +122,23 @@ export class UI {
     this.root = document.createElement('div');
     this.root.className = 'soar-ui';
     this.race = new RaceUI(this.#raceHost());
-    const host = { items: () => this.#items(), focus: (item) => this.#focus(item), keep: () => this.#keep(), emit: (action, data) => handlers.onProfile?.(action, data) };
+    const host = { items: () => this.#items(), focus: (item) => this.#focus(item), keep: () => this.#keep(), emit: (action, data) => handlers.onProfile?.(action, data), sound: (name, data) => handlers.onSound?.(name, data) };
     this.profile = new Profile(host);
+    this.shop = new Shop(host);
     this.board = new Board(host);
     this.ladder = new Ladder(host);
     this.guide = new Guide(host);
+    const ui = this;
+    Object.assign(host, {
+      here: () => this.race.here,
+      race: (action, data) => handlers.onRace?.(action, data),
+      close: () => this.#closeSheet(),
+      note: (text) => this.knocks.note(text),
+      listed: () => this.crew.listed,
+      get touch() { return ui.input === 'touch'; },
+    });
+    this.crew = new FriendList(host);
+    this.knocks = new Knocks(host);
     this.root.innerHTML = `
       <section class="screen menu" data-view="title">
         <div class="scrim scrim-top"></div><div class="scrim scrim-menu"></div><div class="scrim scrim-title"></div>
@@ -131,8 +150,12 @@ export class UI {
         <p class="flying"><small>Now flying</small><b></b></p>
         <p class="fine"><a href="/privacy.html" target="_blank" rel="noopener">Privacy</a><a href="/terms.html" target="_blank" rel="noopener">Terms</a></p>
         <p class="turn" data-on="touch">Turn your phone sideways for a wider view.</p>
-        <button class="link to-board" data-act="board">${keycap('L')}<span>Leaderboard</span></button>
-        <button class="link to-settings" data-act="settings">${slidersIcon()}<span>Settings</span></button>
+        <div class="corner">
+          <button class="purse to-shop" data-act="shop" hidden><span></span></button>
+          <button class="link to-board" data-act="board">${keycap('L')}<span>Leaderboard</span></button>
+          <button class="link to-friends" data-act="friends" aria-label="Friends">${crewIcon()}<span>Friends</span><b class="crew-online"></b><i class="badge" hidden></i></button>
+          <button class="link to-settings" data-act="settings" aria-label="Settings">${slidersIcon()}<span>Settings</span></button>
+        </div>
         <nav class="courses" aria-label="Courses"></nav>
         <div class="foot" data-on="mouse pad">${legend()}<span class="go">${keycap('Enter')}Fly</span></div>
       </section>
@@ -158,8 +181,8 @@ export class UI {
       <div class="veil">${cloudBank()}<i></i></div>`;
     this.root.prepend(this.hud.el, this.race.hud.el, this.touch.el, this.race.hud.top);
     this.race.mount(this.root);
-    this.root.querySelector('.menu .logo').before(this.profile.el);
-    this.root.querySelector('.veil').before(this.settings.el, this.board.el, this.ladder.el, this.guide.el, this.editor.el);
+    this.root.querySelector('.menu .logo').before(this.profile.el, this.shop.el);
+    this.root.querySelector('.veil').before(this.settings.el, this.board.el, this.ladder.el, this.guide.el, this.crew.el, this.editor.el, this.knocks.el);
     this.$ = (selector) => this.root.querySelector(selector);
     this.$padNotice = this.$('.pad-notice');
     this.$padNotice.addEventListener('click', () => { this.$padNotice.hidden = true; });
@@ -169,7 +192,7 @@ export class UI {
     this.root.addEventListener('click', (e) => {
       const button = e.target.closest('[data-act]');
       if (!button || this.editor.el.contains(button)) return;
-      if (this.#items().includes(button)) this.#focus(button, true);
+      if (!this.race.chat.keeps(button) && this.#items().includes(button)) this.#focus(button, true);
       this.#act(button);
     });
     this.root.addEventListener('pointermove', (e) => {
@@ -231,11 +254,15 @@ export class UI {
 
   // Whose account, name and best runs the screens are about: src/game/{account,profile,save}.js, and every course there is.
   join(owners) {
-    this.account = owners.account;
-    this.profile.join(owners);
-    this.board.join(owners);
-    this.ladder.join(owners);
-    owners.account.listen(() => this.#paintPlace());
+    const { account, friends } = owners, { wallet } = account;
+    this.account = account;
+    this.friends = friends;
+    for (const each of [this.profile, this.shop, this.board, this.ladder, this.crew, this.knocks, this.race]) each.join(owners);
+    account.listen(() => this.#paintPlace());
+    wallet.listen(() => this.#paintPurse());
+    friends.listen((what) => { if (what !== 'news') this.#paintCrew(); });
+    this.#paintPurse();
+    this.#paintCrew();
   }
 
   showMenu({ courses, records = {}, settings }) {
@@ -251,11 +278,14 @@ export class UI {
     else this.#showTitle();
   }
 
-  // Goes to a place by its name in the address: `profile`, or `board-3` for the leaderboard of map 3.
+  // Goes to a place by its name in the address: `profile`, `shop`, `friends`, or `board-3` for the leaderboard of map 3.
   visit(place) {
     const course = this.courses.find(({ id }) => place === `board-${id}`);
-    if (course) { this.#courseId = course.id; this.#showCourses(); this.#openBoard(course); } else if (place === 'profile') this.#showProfile();
+    if (course) { this.#courseId = course.id; this.#showCourses(); this.#openBoard(course); } else ({ profile: () => this.#showProfile(), shop: () => this.#showShop(), friends: () => this.#openCrew() })[place]?.();
   }
+
+  // The part of the screen that is the courier's, while they are in the dressing room.
+  get box() { return (this.#dresser ?? this.profile).box; }
 
   // Best runs can change at any time, by signing in for one.
   showRecords(records) {
@@ -308,7 +338,12 @@ export class UI {
     this.$('.results').innerHTML = resultsHtml(result);
     this.hud.hint(null);
     this.#paintPlace();
-    result.placed?.then((answer) => { result.answer = answer; this.#paintPlace(); });
+    result.placed?.then((answer) => {
+      result.answer = answer;
+      if (this.result !== result) return;
+      this.#paintPlace();
+      this.#paintPay(answer?.pay);
+    });
     this.#go('results', RESULTS_GUARD_MS);
     this.#focus(this.$('.actions button'), true);
   }
@@ -353,13 +388,43 @@ export class UI {
     line.querySelector('span').textContent = text ?? '';
   }
 
+  // What it has brought in, once the server has said so.
+  #paintPay(pay) {
+    const node = this.$('.res-pay'), html = payHtml(pay);
+    if (!node || !html) return;
+    node.innerHTML = html;
+    if (this.#screen === 'results') this.handlers.onSound?.('paid', pay.earned);
+  }
+
+  // What they have to spend, in the corner of the title screen. A guest has nothing yet.
+  #paintPurse() {
+    const { coins } = this.account.wallet, node = this.$('.to-shop');
+    node.hidden = coins === null;
+    node.firstChild.innerHTML = coins === null ? '' : lumens(coins);
+    this.#keep();
+  }
+
+  // How many friends are here, and how many wait for an answer, on every button that leads to them.
+  #paintCrew() {
+    const { online, waiting } = this.friends;
+    for (const button of this.root.querySelectorAll('.to-friends')) {
+      const badge = button.querySelector('.badge'), count = button.querySelector('.crew-online');
+      badge.hidden = !waiting;
+      badge.textContent = waiting;
+      if (!count) continue;
+      count.textContent = online || '';
+      button.setAttribute('aria-label', `Friends${online ? `, ${online} here now` : ''}${waiting ? `, ${waiting} waiting for an answer` : ''}`);
+    }
+  }
+
   get #editing() { return this.root.classList.contains('editing'); }
-  get #dresser() { return this.#screen === 'menu' && this.#menuView === 'profile' ? this.profile : null; }
+  // The two views with the courier at their side.
+  get #dresser() { return this.#screen === 'menu' ? { profile: this.profile, shop: this.shop }[this.#menuView] ?? null : null; }
 
   #go(screen, guard = 0) {
     if (this.#editing) this.editor.cancel();
     this.#closeSheet(false);
-    if (screen !== 'menu' && this.#menuView === 'profile') this.#view('title');
+    if (screen !== 'menu' && this.#dresser) this.#view('title');
     this.touch.release();
     this.#screen = screen;
     this.screenVersion++;
@@ -369,35 +434,33 @@ export class UI {
     this.root.dataset.screen = screen;
     for (const [name, selector] of Object.entries(SCREENS)) this.$(selector).classList.toggle('on', name === screen);
     this.race.chat.show(screen);
+    this.knocks.at(FLYING.includes(screen) || (screen === 'pause' && this.race.on));
     this.#setInert();
   }
 
   // Only the layer on top takes input: the editor, then an open sheet, then the screen.
   #setInert() {
     const editing = this.#editing, sheet = Boolean(this.#sheet);
-    for (const each of [this.settings, this.board, this.ladder, this.guide]) each.el.inert = this.#sheet !== each || editing;
+    for (const each of [this.settings, this.board, this.ladder, this.guide, this.crew]) each.el.inert = this.#sheet !== each || editing;
     this.race.chat.el.inert = sheet || editing;
+    this.knocks.el.inert = editing;
     for (const node of this.root.querySelectorAll('.screen')) node.inert = sheet || editing || !node.classList.contains('on');
   }
 
-  // The courier is only in the dressing room while the Profile screen is up.
+  // The courier stays in the dressing room on the way from Profile to the shop and back.
   #view(view) {
-    const { dataset } = this.$('.menu'), was = dataset.view;
+    const { dataset } = this.$('.menu'), was = dataset.view, dressed = (name) => name === 'profile' || name === 'shop';
     this.#menuView = dataset.view = view;
-    if (was !== view) this.screenVersion++;
-    if (was !== view && [was, view].includes('profile')) this.handlers.onProfile?.(view === 'profile' ? 'enter' : 'leave');
+    if (was === view) return;
+    this.screenVersion++;
+    if (dressed(was)) this[was].leave();
+    if (dressed(was) !== dressed(view)) this.handlers.onProfile?.(dressed(view) ? 'enter' : 'leave');
   }
 
   // Coming back from a place puts the focus on the entry that led there.
   #showTitle() {
     this.#view('title');
     this.#focus(this.$(`.main[data-act="${this.#led}"]`), true);
-  }
-
-  #soon(button) {
-    const nudge = calm.matches ? [{ opacity: 0.4 }, { opacity: 1 }] : [0, -0.5, 0.4, -0.2, 0].map((x) => ({ transform: `translateX(${x}rem)` }));
-    button.querySelector('.main-soon').animate(nudge, { duration: 260 });
-    this.$('.main-line').animate([{ color: 'var(--gold)' }, { color: 'var(--gold)', offset: 0.6 }, {}], { duration: 1600 });
   }
 
   #showCourses() {
@@ -414,12 +477,22 @@ export class UI {
     this.#focus(this.race.homeFirst, true);
   }
 
-  #showProfile() {
+  #showProfile(key) {
     this.#led = 'profile';
-    this.profile.enter();
     this.#view('profile');
-    this.#focus(this.profile.first, true);
+    this.#focus(this.profile.enter(key), true);
   }
+
+  // `key` is something to go straight to. Whoever followed one from their profile goes back to where they found it.
+  #showShop(key) {
+    this.#door = this.#menuView === 'profile' ? key : null;
+    this.#led = 'shop';
+    this.#view('shop');
+    this.shop.enter(key);
+    this.#focus(this.shop.first, true);
+  }
+
+  #back() { if (this.#menuView === 'shop' && this.#door) this.#showProfile(this.#door); else this.#showTitle(); }
 
   // What the race screens may ask of the rest of the interface.
   #raceHost() {
@@ -439,6 +512,9 @@ export class UI {
       fly: (course) => { if (course) this.showGame(course); },
       biome: (name) => { this.root.dataset.biome = name ?? ''; },
       pauseLine: (text) => this.#pauseLine(text),
+      // The place where friends could be brought to is another one, or the words on the button with its link are.
+      moved: () => this.crew.moved(),
+      link: (text) => this.crew.link(text),
       menu: (view) => {
         if (this.#screen !== 'menu') { this.root.dataset.biome = ''; this.#go('menu'); }
         if (view === 'race') this.#showRace(); else this.#showTitle();
@@ -481,6 +557,14 @@ export class UI {
     this.#openSheet(this.board);
   }
 
+  // The friends come over whatever else is open.
+  #openCrew(tab) {
+    if (this.#sheet === this.crew) return this.#closeSheet();
+    this.#closeSheet();
+    this.crew.show(tab);
+    this.#openSheet(this.crew);
+  }
+
   // News from the server or another tab can draw what had the focus anew, or take it away.
   #keep() {
     const items = this.#items(), was = this.#current;
@@ -512,18 +596,21 @@ export class UI {
     handlers.onSelect?.();
     switch (button.dataset.act) {
       case 'courses': return this.#showCourses();
-      case 'soon': return this.#soon(button);
       case 'profile': return this.#showProfile();
-      case 'back': return this.#showTitle();
+      case 'shop': return this.#showShop(button.dataset.key);
+      case 'back': return this.#back();
       case 'settings': this.settings.demo.over(this.#courseId ?? 1); return this.#openSheet(this.settings);
       case 'set-tab': this.settings.turn(button.dataset.tab); return this.#focus(button, true);
+      // A button to invite somebody names the list. The one in the corner leads to whatever waits.
+      case 'friends': return this.#openCrew(button.dataset.tab);
       case 'close': return this.#closeSheet();
       case 'board': return this.#openBoard(this.#boardOf(button));
       case 'board-turn': return this.board.turn(Number(button.dataset.step));
       case 'board-retry': return this.board.retry();
       case 'ranked-ladder': case 'ranked-races': this.ladder.show(button.dataset.act === 'ranked-races' ? 'flights' : this.race.pilot.mode); return this.#openSheet(this.ladder);
       case 'ranked-guide': this.guide.show(this.race.pilot.rating, this.race.pilot.mode); return this.#openSheet(this.guide);
-      case 'sign-in': return this.#screen === 'ranked' ? handlers.onRace?.('ranked-sign-in') : this.account.signIn(this.#sheet === this.board ? `board-${this.board.course.id}` : 'profile');
+      // Google may open in this tab, so each of these says where to be afterwards.
+      case 'sign-in': return this.#screen === 'ranked' ? handlers.onRace?.('ranked-sign-in') : this.#sheet === this.crew ? handlers.onRace?.('crew-sign-in') : this.account.signIn(this.#sheet === this.board ? `board-${this.board.course.id}` : this.#dresser === this.shop ? 'shop' : 'profile');
       case 'layout': return this.#openEditor();
       case 'reset-binds': return this.settings.resetBinds();
       case 'start': return this.#start(Number(button.dataset.id));
@@ -533,7 +620,7 @@ export class UI {
       case 'to-courses': this.#menuView = 'courses'; return handlers.onMenu?.();
       case 'to-title': this.#menuView = 'title'; return handlers.onMenu?.();
       case 'ranked': this.#led = 'ranked'; return this.race.act('ranked', button);
-      default: (button.dataset.act.startsWith('me-') ? this.profile : button.dataset.act.startsWith('ladder-') ? this.ladder : this.race).act(button.dataset.act, button);
+      default: ({ me: this.profile, shop: this.shop, ladder: this.ladder, friend: this.crew, knock: this.knocks }[button.dataset.act.split('-')[0]] ?? this.race).act(button.dataset.act, button);
     }
   }
 
@@ -548,9 +635,9 @@ export class UI {
     if (this.#editing) return [];
     if (this.#sheet) return this.#sheet.items.filter(displayed);
     const race = this.race.items(this.#screen, this.#menuView);
-    if (race) return race.filter(displayed);
+    if (race) return [...race, ...(this.#screen === 'menu' ? this.root.querySelectorAll('.corner button') : [])].filter(displayed);
     const selector = {
-      menu: { title: '.main, .to-settings', courses: '.to-board, .to-settings, .course', profile: '.dresser :is(button, input, a), .to-settings' }[this.#menuView],
+      menu: { title: '.main, .corner button', courses: '.corner button, .course', profile: '.dresser :is(button, input, a), .corner button', shop: '.shopper button, .corner button' }[this.#menuView],
       pause: '.entry',
       results: '.res-place, .actions button',
     }[this.#screen];
@@ -573,7 +660,8 @@ export class UI {
     }
     this.#setCurrent(item);
     item.focus({ preventScroll: true });
-    if (!silent) this.handlers.onHover?.(item.dataset.id ? Number(item.dataset.id) : undefined);
+    // The number of a course opens that course behind the menu. Other buttons have the number of a seat, or of anything else.
+    if (!silent) this.handlers.onHover?.(item.matches('.course') ? Number(item.dataset.id) : undefined);
   }
 
   #move(step) {
@@ -595,13 +683,15 @@ export class UI {
   #key(e) {
     if (this.#screen === null || e.ctrlKey || e.metaKey || e.altKey || this.race.chat.owns(e)) return;
     if (this.#screen === 'game') { if (this.race.flightKey(e)) e.preventDefault(); return; }
+    const typing = e.target.matches?.('input[type="text"]');
+    if (!typing && !this.#editing && !this.#veil.on && this.knocks.key(e)) { this.handlers.onSelect?.(); return e.preventDefault(); }
     if (this.#editing) {
       if (e.code === 'Escape') { e.preventDefault(); this.handlers.onSelect?.(); this.editor.cancel(); }
       return;
     }
     const sheet = this.#sheet;
     if ((sheet ?? this.#dresser)?.key?.(e, this.#current)) return e.preventDefault();
-    if (this.#dresser && e.target.matches?.('input[type="text"]')) return;
+    if ((sheet || this.#dresser) && typing) return;
     if (!sheet && this.race.items(this.#screen, this.#menuView)) {
       if (this.race.key(e, this.#current)) return e.preventDefault();
       if (e.target.matches?.('input')) return;
@@ -636,11 +726,12 @@ export class UI {
       if (e.repeat) return false;
       if (e.code === 'Escape') {
         if (sheet) { this.handlers.onSelect?.(); this.#closeSheet(); return true; }
-        if (inCourses || this.#dresser) { this.handlers.onSelect?.(); this.#showTitle(); return true; }
+        if (inCourses || this.#dresser) { this.handlers.onSelect?.(); this.#back(); return true; }
         if (this.#screen === 'pause') return press('[data-act="resume"]');
         if (this.#screen === 'results') return press('.actions [data-act="to-courses"]');
         return false;
       }
+      if (e.code === 'KeyF' && (!sheet || sheet === this.crew) && RESTING.includes(this.#screen)) { this.handlers.onSelect?.(); this.#openCrew(); return true; }
       if (sheet) return false;
       if (e.code === 'KeyL' && inCourses) return press('.to-board');
       if (e.code === 'KeyL' && this.#screen === 'results') return press('.res-place:not([hidden])');
@@ -705,7 +796,7 @@ function resultsHtml(result) {
       <h2 class="res-course">${escapeHtml(course.name)}</h2>
       <p class="res-time">${big}</p>
       <p class="res-compare">${compare}</p>
-      <button class="link res-place" data-act="board" hidden>${keycap('L')}<span role="status"></span></button>
+      <div class="res-news"><button class="link res-place" data-act="board" hidden>${keycap('L')}<span role="status"></span></button><p class="res-pay pay" role="status"></p></div>
       <dl class="stats">${stats.map(([name, value], i) => `<div style="--i:${i}"><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl>
     </div>
     <div class="res-side">

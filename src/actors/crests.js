@@ -120,4 +120,120 @@ function ears(b) {
   });
 }
 
-export const CROWNS = { wings, horns, plume, fin, halo, ears };
+// ---- from the shop ----
+
+// A stag's antlers in dark carbon. Every point ends in light, and the crown of them stands clear of the scarf.
+function antlers(b) {
+  b.both((side) => {
+    const beam = [[-0.066, 1.742, 0.004], [-0.108, 1.782, 0.02], [-0.158, 1.838, 0.05], [-0.186, 1.908, 0.07], [-0.176, 1.982, 0.066]];
+    // Each point: where it leaves the beam, where it goes, how thick it begins.
+    const points = [
+      [beam, 0.0215],
+      [[[-0.122, 1.796, 0.028], [-0.142, 1.822, -0.012], [-0.146, 1.868, -0.046]], 0.0165],
+      [[[-0.17, 1.86, 0.058], [-0.214, 1.882, 0.076], [-0.246, 1.932, 0.082]], 0.0155],
+      [[[-0.187, 1.915, 0.07], [-0.176, 1.944, 0.112], [-0.168, 1.99, 0.132]], 0.014],
+    ];
+    for (const [path, thick] of points) {
+      const curve = new THREE.CatmullRomCurve3(path.map((p) => new THREE.Vector3(...p)), false, 'centripetal'), long = path === beam, lit = long ? 0.7 : 0.42;
+      const cut = (from, to, n) => Array.from({ length: n }, (_, i) => curve.getPointAt(from + ((to - from) * i) / (n - 1)).toArray());
+      const at = (t) => thick * (1 - 0.62 * t);
+      b.add(tube(cut(0, lit, long ? 7 : 4), (t) => [at(t * lit), at(t * lit) * 0.86], { sides: 7, steps: long ? 12 : 5, up: BACK, caps: false }), M.boot, 'head');
+      b.add(tube(cut(lit, 1, 4), (t) => { const r = at(lit + (1 - lit) * t) * 1.12 * Math.sqrt(Math.max(0.01, 1 - t ** 3)); return [r, r * 0.86]; }, { sides: 7, steps: 6, up: BACK, caps: false }), accent(side, 1, 0.35, 0, 1.6), 'head');
+      const [x, y, z] = curve.getTangentAt(lit).toArray();
+      b.add(collar(curve.getPointAt(lit).toArray(), [x, y, z], at(lit) * 1.14, 0.0045), M.bronze, 'head');
+    }
+    b.add(collar([-0.082, 1.757, 0.009], [-0.042, 0.04, 0.016], 0.0265, 0.009), M.bronze, 'head');
+  });
+}
+
+// A dragon's head: long horns laid back by the wind, a short pair under them, and a row of spines between.
+function dragon(b, helmet) {
+  b.both((side) => {
+    const horn = (path, thick, rings, from, to) => tube(path, (t) => {
+      const r = (thick * (1 - t) ** 0.75 + 0.0018) * (1 + 0.09 * (1 - t) * Math.max(0, Math.sin(t * rings)));
+      return [r * 0.8, r];
+    }, { sides: 8, steps: 24, up: UP, caps: false });
+    b.add(horn([[-0.066, 1.744, -0.026], [-0.108, 1.792, 0.004], [-0.138, 1.846, 0.066], [-0.15, 1.888, 0.146], [-0.142, 1.92, 0.226], [-0.12, 1.968, 0.292]], 0.036, 58), tipped(side, (v) => smooth(v.z, 0.106, 0.108), { rough: 0.35, scale: 0.95 }), 'head');
+    b.add(horn([[-0.104, 1.7, 0.012], [-0.15, 1.708, 0.05], [-0.186, 1.734, 0.106], [-0.2, 1.782, 0.158]], 0.022, 40), tipped(side, (v) => smooth(v.z, 0.078, 0.08), { rough: 0.35, scale: 0.95 }), 'head');
+    b.add(collar([-0.086, 1.764, -0.012], [-0.042, 0.048, 0.03], 0.0375, 0.008), M.bronze, 'head');
+    b.add(collar([-0.119, 1.701, 0.024], [-0.046, 0.008, 0.038], 0.0225, 0.006), M.bronze, 'head');
+  });
+  // The spines grow toward the back of the head and shrink again down the neck. The left half of each is the left colour.
+  const root = new THREE.Vector3(), up = new THREE.Vector3(), hub = new THREE.Vector3(0, 1.672, 0.004);
+  [[0, 1.772, 0.036], [0, 1.798, 0.058], [PI, 1.806, 0.078], [PI, 1.786, 0.078], [PI, 1.752, 0.064], [PI, 1.712, 0.046]].forEach(([a, k, tall]) => {
+    helmet.point(a, k, 0.002, root);
+    up.copy(root).sub(hub).normalize();
+    const lean = new THREE.Vector3(0, up.z, -up.y).multiplyScalar(-1), foot = root.clone(), tip = root.clone().addScaledVector(up, tall).addScaledVector(lean, tall * 0.85);
+    b.both((side) => {
+      const half = grid(2, 3, (u, v, to) => {
+        const along = (u - 0.5) * 2 * tall * 0.42 * (1 - v);
+        to.copy(foot).addScaledVector(lean, along).lerp(tip, v);
+        to.x = -0.0135 * (1 - v) * (1 - Math.abs(u - 0.5) * 1.7);
+      });
+      b.add(half, accent(side, 0.92, 0.4, 0.05, 0.12), 'head');
+    });
+  });
+}
+
+// The raised wing of a shieldmaiden: three blades on each side, from tall to low, on a band of metal with a point over the brow.
+function valkyrie(b, helmet) {
+  const p = new THREE.Vector3(), out = new THREE.Vector3();
+  b.both((side) => {
+    [[[-0.106, 1.716, 0.0], [-0.15, 1.82, 0.03], [-0.186, 1.93, 0.086], [-0.19, 2.026, 0.16], 0.062],
+      [[-0.11, 1.7, 0.016], [-0.166, 1.782, 0.062], [-0.216, 1.862, 0.134], [-0.232, 1.93, 0.216], 0.056],
+      [[-0.112, 1.684, 0.03], [-0.166, 1.73, 0.086], [-0.216, 1.776, 0.16], [-0.236, 1.812, 0.236], 0.046]].forEach(([a, c, d, e, wide], i) => {
+      const blade = (grow, thick) => tube([a, c, d, e], (t) => {
+        const w = wide * grow * (0.62 + 0.75 * t - 0.72 * t * t) * Math.sqrt(Math.max(0.003, 1 - t ** 4));
+        return [w * 0.5, thick * (1 - 0.72 * t)];
+      }, { sides: 8, steps: 12, up: UP, caps: false });
+      b.add(blade(1, 0.0085), tipped(side, (v) => smooth(v.z + (v.y - 1.7) * 0.5, 0.122 - i * 0.008, 0.124 - i * 0.008), { rough: 0.34, metal: 0.1, scale: 0.95 }), 'head');
+      // A rib of metal down the middle of each.
+      b.add(tube([a, c, d, e].map(([x, y, z]) => [x - 0.004, y, z]), (t) => [0.0062 * (1 - 0.8 * t), 0.0112 * (1 - 0.7 * t)], { sides: 5, steps: 12, up: UP, caps: false }), M.bronze, 'head');
+    });
+    b.add(place(lathe([[0.034, -0.01], [0.037, 0], [0.031, 0.013], [0.016, 0.019], [0, 0.022]], 14), [-0.108, 1.702, 0.012], [0, 0, PI / 2]), M.bronze, 'head');
+    b.add(place(lathe([[0.0155, 0.014], [0.013, 0.0225], [0, 0.0265]], 12), [-0.108, 1.702, 0.012], [0, 0, PI / 2]), accent(side, 1, 0.3, 0.1, 0.9), 'head');
+    // Half of the band over the brow.
+    const band = Array.from({ length: 6 }, (_, i) => helmet.point(-0.05 - i * 0.3, 1.748 - i * 0.0085, 0.004, p).toArray());
+    b.add(tube(band, () => [0.0085, 0.0055], { sides: 6, steps: 14, up: UP }), M.bronze, 'head');
+  });
+  helmet.point(0, 1.75, 0.004, p);
+  helmet.normal(0, 1.75, out);
+  b.add(tube([p.toArray(), [0, 1.812, p.z - 0.006], [0, 1.884, p.z + 0.03]], (t) => [0.0075 * (1 - 0.7 * t), 0.021 * (0.7 + 0.6 * t - 1.25 * t * t) + 0.001], { sides: 6, steps: 8, up: BACK, caps: false }), M.ivory, 'head');
+}
+
+// A crown of cut light on a hoop of metal, and over it a star that nothing holds.
+function starlight(b, helmet) {
+  const p = new THREE.Vector3(), q = new THREE.Vector3(), hub = new THREE.Vector3(0, 1.6, 0.012);
+  // An upright crystal: six sides, widest a third of the way up.
+  const crystal = (at, way, tall, wide) => {
+    const turn = new THREE.Quaternion().setFromUnitVectors(UP, q.set(...way).normalize());
+    return map(lathe([[wide * 0.55, 0], [wide, tall * 0.34], [wide, tall * 0.34], [0, tall]], 5), (v) => v.applyQuaternion(turn).add(_at.set(...at)));
+  };
+  const rim = (a) => helmet.point(a, 1.772, 0.005, p).toArray();
+  b.add(tube(Array.from({ length: 17 }, (_, i) => rim((i / 16) * PI * 2)).slice(0, 16), 0.0078, { sides: 6, steps: 34, closed: true }), M.bronze, 'head');
+  b.both((side) => {
+    // The light grows toward the back, where everybody else sees it.
+    [[-0.42, 0.062, 0.0105], [-0.95, 0.078, 0.0125], [-1.5, 0.098, 0.0145], [-2.08, 0.122, 0.016], [-2.68, 0.148, 0.0175]].forEach(([a, tall, wide], i) => {
+      const foot = rim(a), way = _at.set(...foot).sub(hub).multiply(q.set(0.9, 1, 0.9)).normalize().toArray();
+      b.add(crystal(foot, way, tall, wide), i % 2 ? accent(side, 1, 0.12, 0.1, 1.1) : M.core, 'head');
+      b.add(collar(foot, way, wide * 0.78, 0.006), M.bronze, 'head');
+    });
+  });
+  const front = rim(0), back = rim(PI);
+  b.add(crystal(front, [0, 1, -0.1], 0.082, 0.0135), M.core, 'head');
+  b.add(crystal(back, [0, 1, 0.42], 0.13, 0.0155), M.core, 'head');
+  // The star: four long rays and four short ones round a heart, flat enough to flash as the head turns.
+  const centre = [0, 1.962, 0.06], rays = 8;
+  b.both((side) => {
+    for (const face of [-1, 1]) {
+      const half = grid(rays / 2, 1, (u, v, to) => {
+        const k = Math.round(u * (rays / 2)), a = (k / rays) * PI * 2, reach = k % 2 ? 0.024 : k % 4 ? 0.058 : 0.078;
+        to.set(-Math.sin(a) * reach * (1 - v), Math.cos(a) * reach * (1 - v), face * 0.017 * v).add(_at.set(...centre));
+      });
+      if (face > 0) for (let i = 0; i < half.idx.length; i += 3) [half.idx[i + 1], half.idx[i + 2]] = [half.idx[i + 2], half.idx[i + 1]];
+      b.add(half, accent(side, 1.05, 0.2, 0.1, 2), 'head');
+    }
+  });
+}
+
+export const CROWNS = { wings, horns, plume, fin, halo, ears, antlers, dragon, valkyrie, starlight };

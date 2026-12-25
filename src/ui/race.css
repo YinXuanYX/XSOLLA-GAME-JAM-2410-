@@ -313,8 +313,14 @@
 .soar-ui .table-champ::before { content: ""; position: absolute; inset: -4rem 10%; z-index: -1; background: radial-gradient(closest-side, rgb(var(--ink) / .66), rgb(var(--ink) / .4) 50%, transparent); }
 .soar-ui .table[data-step="champion"] .table-champ { opacity: 1; visibility: visible; }
 .soar-ui .table[data-step="champion"] .table-mine { opacity: 0; transition: opacity .25s; }
+.soar-ui .table-pay { margin: -.7rem 0 1.4rem; }
+.soar-ui .table-pay:empty { display: none; }
+/* Eight names and what it has paid leave less height for the place. */
+.soar-ui .table-race:has(.lumens) .table-place { font-size: min(12.5rem, (100dvh - var(--safe-t) - var(--safe-b) - var(--row) * var(--count, 8) - 19.4rem) / .8); }
+.soar-ui .table:is([data-step="race"], [data-step="champion"]) .table-pay { opacity: 0; }
+.soar-ui .table[data-step="points"] .table-pay .lumens { animation: pay-in .45s var(--out) both; }
 .soar-ui .champ-over { font: italic 600 2rem/1 var(--face); color: var(--gold); }
-.soar-ui .champ-name { margin-top: .5rem; font: italic 700 9rem/.92 var(--face); white-space: nowrap; }
+.soar-ui .champ-name { width: calc(100vw - 2 * (max(var(--edge-l), var(--edge-r)) + var(--talk) + 1.2rem)); margin: .5rem auto 0; font: italic 700 calc(var(--size, 9rem) * var(--fit, 1))/.92 var(--face); white-space: nowrap; }
 .soar-ui .champ-line { margin-top: .5rem; font: 600 1.5rem/1 var(--face); }
 .soar-ui .table[data-step="champion"] .champ-name { animation: race-champ .7s cubic-bezier(.2, .9, .2, 1) both; }
 .soar-ui .table[data-step="champion"] :is(.champ-over, .champ-line) { animation: soar-rise .5s .3s var(--out) both; }
@@ -354,11 +360,14 @@
   .soar-ui .stage[data-view="reel"] .stage-name { font-size: min(6rem, 18vw); }
 
   .soar-ui .table { --edge: 1.2rem; --row: 1.95rem; --race-w: 13rem; --cup-w: 11rem; }
-  .soar-ui .table-scrim { background: linear-gradient(to top, rgb(var(--ink) / .92), rgb(var(--ink) / .8) 30%, transparent 48%, transparent 72%, rgb(var(--ink) / .7) 86%); }
+  /* Dark as far up as the names go. */
+  .soar-ui .table-scrim { --names: calc(var(--safe-b) + var(--row) * var(--count, 8)); background: linear-gradient(to top, rgb(var(--ink) / .92), rgb(var(--ink) / .8) calc(var(--names) + 5rem), transparent calc(var(--names) + 14rem), transparent 64%, rgb(var(--ink) / .7) 82%); }
   .soar-ui :is(.table-race, .table-cup) { bottom: calc(var(--safe-b) + 5rem); }
   .soar-ui .table-mine { position: fixed; left: var(--edge-l); right: var(--edge-r); top: calc(var(--safe-t) + 1.2rem); display: grid; grid-template-columns: auto 1fr; column-gap: 1.2rem; align-items: end; }
   .soar-ui .table-course { grid-column: 1 / -1; font-size: 1.6rem; }
-  .soar-ui .table-place { font-size: 7.4rem; }
+  .soar-ui .table-pay { position: fixed; right: var(--edge-r); top: calc(var(--safe-t) + 1.1rem); margin: 0; }
+  .soar-ui .table-pay .pay-parts { display: none; }
+  .soar-ui .table-race:is(*, :has(.lumens)) .table-place { font-size: 7.4rem; }
   .soar-ui .table-awards { position: fixed; left: var(--edge-l); top: calc(var(--safe-t) + 12.4rem); bottom: auto; }
   .soar-ui .table-story { display: none; }
   .soar-ui .table-winner { font-size: 4rem; }
@@ -377,7 +386,7 @@
   .soar-ui .tr-total { font-size: 1.4rem; }
   .soar-ui .tr-place { font-size: 1.2rem; }
   .soar-ui .table-champ { top: calc(var(--safe-t) + 1.6rem); }
-  .soar-ui .champ-name { font-size: min(7rem, 16vw); }
+  .soar-ui .champ-name { --size: min(7rem, 16vw); width: calc(100vw - var(--edge-l) - var(--edge-r)); }
   .soar-ui .table .foot { bottom: calc(var(--safe-b) + .8rem); }
 }
 
@@ -403,11 +412,14 @@
   .soar-ui .stage[data-view="reel"] .stage-name { font-size: 6.4rem; }
   .soar-ui .stage[data-view="reel"] .stage-line { display: none; }
 
-  .soar-ui .table { --edge: 1.4rem; --row: 1.72rem; --race-w: 16.4rem; --cup-w: 12.8rem; }
+  .soar-ui .table { --edge: 1.4rem; --row: min(1.72rem, (100dvh - var(--safe-t) - var(--safe-b) - 12.9rem) / 8); --race-w: 16.4rem; --cup-w: 12.8rem; }
   .soar-ui :is(.table-race, .table-cup) { bottom: calc(var(--safe-b) + 3.7rem); }
   .soar-ui .table-mine { display: grid; grid-template-columns: auto 1fr; column-gap: 1.2rem; align-items: end; margin-bottom: .8rem; }
   .soar-ui .table-course { grid-column: 1 / -1; font-size: 1.4rem; }
-  .soar-ui .table-place { margin-top: .5rem; font-size: 5.8rem; }
+  .soar-ui .table-pay { position: absolute; right: 0; top: 0; margin: 0; }
+  .soar-ui .table-pay .lumens { font-size: 1.45rem; }
+  .soar-ui .table-pay .pay-parts { display: none; }
+  .soar-ui .table-race:is(*, :has(.lumens)) .table-place { margin-top: .5rem; font-size: 5.8rem; }
   .soar-ui .table-winner { font-size: 3rem; }
   .soar-ui .table-time { flex-direction: column; gap: .3rem; margin: 0; font-size: 1.15rem; white-space: normal; }
   .soar-ui .table-time b { font-size: 2.1rem; }
@@ -424,7 +436,7 @@
   .soar-ui .table .foot { bottom: calc(var(--safe-b) + .1rem); }
   .soar-ui .table-champ { top: calc(var(--safe-t) + .8rem); }
   .soar-ui .champ-over { font-size: 1.4rem; }
-  .soar-ui .champ-name { margin-top: .2rem; font-size: 5.4rem; }
+  .soar-ui .champ-name { --size: 5.4rem; width: calc(100vw - var(--edge-l) - var(--edge-r)); margin-top: .2rem; }
   .soar-ui .champ-line { margin-top: .2rem; font-size: 1.15rem; }
 }
 

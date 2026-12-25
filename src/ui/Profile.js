@@ -1,33 +1,43 @@
 import { slotOf } from '../game/save.js';
-import { CRESTS, REACHES, SCARVES, SKINS, TINTS, TRAILS } from '../net/looks.js';
+import { BANNERS } from '../net/banners.js';
+import { CRESTS, REACHES, SCARVES, SKINS, TINTS, TRAILS, VAPOURS, vapourOf } from '../net/looks.js';
 import { COLORS, NAME_LENGTH } from '../net/protocol.js';
+import { COIN, goodOf, priceOn } from '../net/shop.js';
+import { Showcase } from './Showcase.js';
 import { googleButton, keycap, medal } from './art.js';
-import { cloth } from './cloth.js';
-import { face } from './face.js';
+import { amount, lumens } from './coin.js';
 import { escapeHtml, formatScore } from './format.js';
-import { colourOf } from './race/art.js';
+import { picture } from './picture.js';
+import { colourOf, tick } from './race/art.js';
+import { NOT_HUNG } from './shop-logic.js';
 import { accountLine, placeText } from './standing.js';
-import { WAYS, neighbour } from './steer.js';
+import { WAYS, dragged, isEnter, neighbour } from './steer.js';
 import { inkArt, reachArt, trailArt } from './trail.js';
 
 const DUO = { id: 'duo', name: 'Red and blue' };
 const SURE_MS = 3000;
 const KEY_TURN = 45;   // px of dragging that one press of Q or E stands for
 
-// The rows on each tab of the wardrobe: what is on offer, what `me` wears of it, and the picture of one choice.
-const ROWS = {
-  look: [
-    { part: 'skin', label: 'Skin', list: SKINS, worn: ({ look }) => look.skin, art: (skin, { look, color }) => face({ look: { ...look, skin }, color }) },
-    { part: 'crest', label: 'Crest', list: CRESTS, worn: ({ look }) => look.crest, art: (crest, { look, color }) => face({ look: { ...look, crest }, color }) },
-    { part: 'scarf', label: 'Scarf', list: SCARVES, worn: ({ look }) => look.scarf, art: (scarf, { look, color }) => cloth({ look: { ...look, scarf }, color }) },
-    { part: 'colour', label: 'Colour', list: [DUO, ...COLORS], worn: ({ look, color }) => (look.duo ? 'duo' : color), art: (id) => `<i${id === 'duo' ? '' : ` style="--c:${colourOf(id)}"`}></i>` },
-  ],
-  trail: [
-    { part: 'trail', label: 'Style', list: TRAILS, worn: ({ look }) => look.trail, art: trailArt },
-    { part: 'tint', label: 'Colours', list: TINTS, worn: ({ look }) => look.tint, art: inkArt },
-    { part: 'reach', label: 'Length', list: [...REACHES].sort((a, b) => a.seconds - b.seconds), worn: ({ look }) => look.reach, art: reachArt },
-  ],
-};
+// What a look is made of. Everything but the colour can also come from the shop, under the key `part:id`.
+const PARTS = [
+  { part: 'skin', label: 'Skin', list: SKINS },
+  { part: 'crest', label: 'Crest', list: CRESTS },
+  { part: 'scarf', label: 'Scarf', list: SCARVES },
+  { part: 'vapour', label: 'Vapour', list: VAPOURS },
+  { part: 'banner', label: 'Banner', list: BANNERS },
+  { part: 'colour', label: 'Colour', list: [DUO, ...COLORS] },
+];
+const TRAIL_ROWS = [
+  { part: 'trail', label: 'Style', list: TRAILS, worn: ({ look }) => look.trail, art: trailArt },
+  { part: 'tint', label: 'Colours', list: TINTS, worn: ({ look }) => look.tint, art: inkArt },
+  { part: 'reach', label: 'Length', list: [...REACHES].sort((a, b) => a.seconds - b.seconds), worn: ({ look }) => look.reach, art: reachArt },
+];
+const wornOf = (part, { look, color, banner }) => ({ vapour: vapourOf(look), banner, colour: look.duo ? DUO.id : color })[part] ?? look[part];
+const artOf = (part, id, who) => (part === 'colour' ? `<i${id === DUO.id ? ' class="is-duo"' : ` style="--c:${colourOf(id)}"`}></i>` : picture(part, id, who));
+
+const partHtml = ({ part, label }) => `<button class="part" role="tab" data-act="me-part" data-id="${part}"><span></span><b>${label}</b></button>`;
+const pickHtml = ({ part, label, list }) => `<div class="tiles" data-part="${part}" style="--count:${list.length}" role="radiogroup" aria-label="${label}">${list.map(({ id }) =>
+  `<button class="tile" role="radio" data-wear="${id}"><span></span><small></small></button>`).join('')}</div>`;
 const rowHtml = ({ part, label, list }) => `<div class="pick" data-part="${part}"><p><small>${label}</small><b></b></p>
   <div class="tiles" role="radiogroup" aria-label="${label}">${list.map(({ id, name }) =>
     `<button class="tile" role="radio" data-act="me-wear" data-wear="${id}" aria-label="${name}"><span></span></button>`).join('')}</div></div>`;
@@ -39,16 +49,17 @@ const NOTES = {
   look: ({ look, color }) => (look.duo ? `Online everyone wears one colour. Yours is ${nameOf(color)}.` : ''),
   trail: ({ look, color }) => (look.trail === 'none' ? 'In a race you still leave a thin one, because others can fly in it.' : `From far off, others see it in your race colour, ${nameOf(color)}.`),
 };
-const panelHtml = ([tab, rows]) => `<div class="panel" data-tab="${tab}">${rows.map(rowHtml).join('')}<p class="pick-note" role="status"></p></div>`;
 
-// The Profile screen, the fourth view of the title screen: who the player is to others, their best runs and their account.
-// The free part of it, `room`, is where the courier stands. See src/game/wardrobe.js.
+// The Profile screen, the fourth view of the title screen: who the player is to others, their trail, their best runs and their account.
+// Beside it is where the courier stands. See Showcase.js and src/game/wardrobe.js.
 export class Profile {
   #tab = 'look';
+  #part = 'skin';       // the part of the look that is laid out
   #drawn = new Map();   // what each node shows, so that only what changed is drawn again
   #sure = 0;
   #busy = false;
   #said = null;
+  #hitch = false;       // the server did not take the last banner
 
   constructor(host) {
     this.host = host;
@@ -62,7 +73,9 @@ export class Profile {
           <label class="field name"><span class="field-label">Your name</span>
             <input type="text" name="name" maxlength="${NAME_LENGTH}" autocomplete="off" spellcheck="false" enterkeyhint="done" aria-label="Your name"></label>
           <div class="tabs" role="tablist">${TABS.map(([id, name]) => `<button class="link" role="tab" data-act="me-tab" data-tab="${id}"><span>${name}</span></button>`).join('')}</div></header>
-        ${Object.entries(ROWS).map(panelHtml).join('')}
+        <div class="panel" data-tab="look"><div class="parts" role="tablist" aria-label="Your look">${PARTS.map(partHtml).join('')}</div>
+          <p class="pick"><b></b><span></span></p>${PARTS.map(pickHtml).join('')}<p class="pick-note" role="status"></p></div>
+        <div class="panel" data-tab="trail">${TRAIL_ROWS.map(rowHtml).join('')}<p class="pick-note" role="status"></p></div>
         <ol class="panel runs" data-tab="runs"></ol>
         <footer><div class="keep"></div>
           <button class="link back" data-act="back">${keycap('Esc')}<span>Back</span></button>
@@ -70,26 +83,29 @@ export class Profile {
       </section>`;
     const $ = (selector) => this.el.querySelector(selector);
     this.$name = $('.name input');
+    this.$pick = $('[data-tab="look"] .pick');
+    this.$note = $('[data-tab="look"] .pick-note');
+    this.$trailNote = $('[data-tab="trail"] .pick-note');
     this.$runs = $('.runs');
     this.$keep = $('.keep');
-    this.$room = $('.room');
+    this.showcase = new Showcase();
+    $('.room').prepend(this.showcase.el);
 
     this.$name.addEventListener('focus', () => this.$name.select());
     this.$name.addEventListener('change', () => this.me.change({ name: this.$name.value }));
     this.$name.addEventListener('blur', () => { this.$name.value = this.me.name; });
-    let from = null;
-    this.$room.addEventListener('pointerdown', (e) => { this.$room.setPointerCapture(e.pointerId); from = e.clientX; });
-    this.$room.addEventListener('pointermove', (e) => { if (from === null) return; host.emit('turn', e.clientX - from); from = e.clientX; });
-    for (const type of ['pointerup', 'pointercancel']) this.$room.addEventListener(type, () => { from = null; });
+    for (const type of ['focusin', 'focusout']) this.el.addEventListener(type, () => this.#paintPick());
+    dragged($('.room'), (px) => host.emit('turn', px));
   }
 
   join({ profile, save, account, courses }) {
-    Object.assign(this, { me: profile, save, account });
+    Object.assign(this, { me: profile, save, account, wallet: account.wallet });
     this.courses = courses;
     this.$runs.innerHTML = courses.map((c) => `<li><button class="run" data-act="board" data-board="${Number(c.id)}"></button></li>`).join('');
     this.$runs.style.setProperty('--count', courses.length);
     this.runs = [...this.$runs.querySelectorAll('.run')];
     profile.listen(() => this.#paintLook());
+    account.wallet.listen(() => this.#paintLook());
     save.listen(() => this.#paintRuns());
     account.listen((what) => {
       if (what === 'state') this.#said = null;
@@ -97,26 +113,38 @@ export class Profile {
       this.#paintAccount();
     });
     this.#show(this.#tab);
-    this.#paintLook();
     this.#paintRuns();
     this.#paintAccount();
   }
 
-  get box() { return this.$room.getBoundingClientRect(); }
+  get box() { return this.showcase.box; }
   get items() { return [...this.el.querySelectorAll('button, input, a')]; }
-  get first() { return this.el.querySelector('[role="tab"][aria-selected="true"]'); }
+  get first() { return this.el.querySelector('.tabs [aria-selected="true"]'); }
 
-  // A new visit starts with the look, and without what was said during the last one.
-  enter() {
+  // A new visit starts with the skins, and without what was said during the last one. Whoever comes back from the shop, where
+  // the tile of `key` has led them, is still where they were. Returns what gets the focus.
+  enter(key = null) {
+    this.open = true;
+    this.showcase.keep();
     this.#said = null;
     this.#calmDown();
     this.#show('look');
+    this.#open(key ? this.#part : 'skin');
+    return (key && this.el.querySelector(`.tile[data-wear="${key.split(':')[1]}"]:not([hidden] *)`)) || this.first;
   }
 
-  act(act, { dataset, parentElement }) {
+  leave() {
+    this.open = false;
+    this.host.emit('fly', false);
+    this.showcase.empty(() => { for (const node of this.el.querySelectorAll('.part, .tile')) this.#draw(node.firstChild, ''); });
+  }
+
+  act(act, node) {
+    const { dataset } = node;
     switch (act) {
       case 'me-tab': return this.#show(dataset.tab);
-      case 'me-wear': return this.#wear(parentElement.parentElement.dataset.part, dataset.wear);
+      case 'me-part': return this.#open(dataset.id);
+      case 'me-wear': return this.#wear(node.closest('[data-part]')?.dataset.part ?? this.#part, dataset.wear);
       case 'me-retry': return this.#retry();
       case 'me-sign-out': this.#calmDown(); return this.account.signOut();
       case 'me-erase': return this.#erase();
@@ -127,12 +155,20 @@ export class Profile {
   key(e, current) {
     const way = WAYS[e.code], typing = e.target === this.$name;
     if (typing) {
-      if (['Escape', 'Enter', 'NumpadEnter'].includes(e.code)) { this.host.focus(this.first); return true; }
+      if (e.code === 'Escape' || isEnter(e)) { this.host.focus(this.first); return true; }
       if (!e.code.startsWith('Arrow') || way === 'left' || way === 'right') return false;
     }
     if (way) {
-      const next = neighbour(this.host.items(), current, way);
-      if (next) { this.host.focus(next); next.scrollIntoView({ block: 'nearest' }); }
+      const isPart = (node) => node?.matches('.part');
+      let next = neighbour(this.host.items(), current, way);
+      // From below or above it goes to the part that is laid out, not to the one that happens to be there.
+      if (isPart(next) && !isPart(current)) next = this.el.querySelector('.part[aria-selected="true"]');
+      // And up from the parts are the tabs, also where the name is nearer.
+      if (isPart(current) && way === 'up') next = this.first;
+      if (!next) return true;
+      this.host.focus(next);
+      next.scrollIntoView({ block: 'nearest' });
+      if (isPart(next) && isPart(current)) this.#open(next.dataset.id);
       return true;
     }
     if (e.code !== 'KeyQ' && e.code !== 'KeyE') return false;
@@ -146,37 +182,99 @@ export class Profile {
     this.#tab = tab;
     for (const node of this.el.querySelectorAll('.tabs button')) { node.setAttribute('aria-selected', node.dataset.tab === tab); node.classList.toggle('is-on', node.dataset.tab === tab); }
     for (const node of this.el.querySelectorAll('.panel')) node.hidden = node.dataset.tab !== tab;
-    this.host.emit('fly', tab === 'trail');
+    if (this.open) this.host.emit('fly', tab === 'trail');
+    this.#paintFlag();
+  }
+
+  // Lays out all there is of one part, with the courier turned to where it can be seen.
+  #open(part) {
+    this.#part = part;
+    this.#hitch = false;
+    for (const node of this.el.querySelectorAll('.part')) { const on = node.dataset.id === part; node.classList.toggle('is-on', on); node.setAttribute('aria-selected', on); }
+    for (const node of this.el.querySelectorAll('[data-tab="look"] .tiles')) node.hidden = node.dataset.part !== part;
+    if (part === 'banner') this.showcase.meet(this.account).then(() => this.#paintFlag());
+    this.host.emit('face', part);
+    this.#paintLook();
   }
 
   #wear(part, id) {
     const { me } = this, { look } = me;
+    if (part === 'banner') return this.#hang(id);
     if (part !== 'colour') me.change({ look: { ...look, [part]: id } });
-    else if (id === 'duo') me.change({ look: { ...look, duo: true } });
+    else if (id === DUO.id) me.change({ look: { ...look, duo: true } });
     else me.change({ color: Number(id), look: { ...look, duo: false } });
     this.host.emit('show', part);
   }
 
-  #draw(node, html) {
-    if (this.#drawn.get(node) === html) return false;
-    this.#drawn.set(node, html);
-    node.innerHTML = html;
-    return true;
+  // Which banner is up is a matter for the server. A guest only has the one, so there is nothing to ask.
+  async #hang(id) {
+    if (id !== this.wallet.banner) this.#hitch = !(await this.account.wear(id));
+    this.#paintLook();
   }
 
+  #draw(node, html, what = html) {
+    if (this.#drawn.get(node) === what) return false;
+    this.#drawn.set(node, what);
+    node.innerHTML = typeof html === 'function' ? html() : html;
+    return true;
+  }
+  // No two pictures of a banner are written alike, so what tells one from another is what it shows.
+  #drawArt(node, part, id, who) { this.#draw(node, () => artOf(part, id, who), JSON.stringify([part, id, who.look, who.color])); }
+
+  get #who() { const { me, wallet } = this; return { name: me.name, color: me.color, look: me.look, banner: wallet.banner }; }
+
   #paintLook() {
-    const { me } = this;
+    if (!this.open) return;
+    const { me, wallet } = this, who = this.#who;
     if (document.activeElement !== this.$name) this.$name.value = me.name;
     this.el.style.setProperty('--c', colourOf(me.color));
-    for (const { part, list, worn, art } of Object.values(ROWS).flat()) {
-      const row = this.el.querySelector(`.pick[data-part="${part}"]`), id = worn(me);
+    for (const { part, label, list } of PARTS) {
+      const id = wornOf(part, who), slot = this.el.querySelector(`.part[data-id="${part}"]`);
+      slot.setAttribute('aria-label', `${label}: ${list.find((o) => o.id === id).name}`);
+      this.#drawArt(slot.firstChild, part, id, who);
+      if (part !== this.#part) continue;
+      this.el.querySelectorAll(`.tiles[data-part="${part}"] .tile`).forEach((tile, i) => this.#paintTile(tile, part, list[i], id, who));
+    }
+    this.$note.textContent = this.#hitch ? NOT_HUNG : this.#part === 'colour' ? NOTES.look(me) : '';
+    for (const { part, list, worn, art } of TRAIL_ROWS) {
+      const row = this.el.querySelector(`[data-tab="trail"] .pick[data-part="${part}"]`), id = worn(me);
       row.querySelector('b').textContent = list.find((o) => o.id === id).name;
       [...row.querySelectorAll('.tile')].forEach((tile, i) => {
         tile.setAttribute('aria-checked', list[i].id === id);
         this.#draw(tile.firstChild, art(list[i].id, me));
       });
     }
-    for (const [tab, note] of Object.entries(NOTES)) this.el.querySelector(`.panel[data-tab="${tab}"] .pick-note`).textContent = note(me);
+    this.$trailNote.textContent = NOTES.trail(me);
+    this.#paintPick();
+    this.#paintFlag();
+  }
+
+  // What is not theirs is there too, darker and with its price, and leads to its place in the shop.
+  #paintTile(tile, part, { id, name }, worn, who) {
+    const good = goodOf(`${part}:${id}`), locked = Boolean(good) && !this.wallet.has(part, id), price = locked ? priceOn(good, this.wallet.day) : 0;
+    tile.className = `tile${good ? ` is-${good.rarity}` : ''}${locked ? ' is-locked' : ''}${tile.matches('.is-focus') ? ' is-focus' : ''}`;
+    tile.dataset.act = locked ? 'shop' : 'me-wear';
+    if (good) tile.dataset.key = good.key;
+    tile.setAttribute('aria-checked', id === worn);
+    tile.setAttribute('aria-label', locked ? `${name}, ${amount(price)} ${COIN.many} in the shop` : name);
+    this.#drawArt(tile.firstChild, part, id, who);
+    this.#draw(tile.lastChild, locked ? lumens(price) : '');
+  }
+
+  // The name of what they are at, or of what they have on.
+  #paintPick() {
+    if (!this.me) return;
+    const at = document.activeElement?.closest(`.tiles[data-part="${this.#part}"] .tile`), { list } = PARTS.find(({ part }) => part === this.#part), worn = wornOf(this.#part, this.#who);
+    const { id, name } = list.find((o) => String(o.id) === (at?.dataset.wear ?? String(worn))), good = goodOf(`${this.#part}:${id}`);
+    const locked = good && !this.wallet.has(this.#part, id);
+    this.#draw(this.$pick.firstChild, name);
+    this.$pick.className = `pick${good ? ` is-${good.rarity}` : ''}`;
+    this.#draw(this.$pick.lastChild, locked ? `${lumens(priceOn(good, this.wallet.day))}in the shop` : id === worn ? `${tick()}On` : good ? 'Yours' : '');
+  }
+
+  #paintFlag() {
+    if (!this.open) return;
+    this.showcase.hang(this.#who, this.#tab === 'look' && this.#part === 'banner' ? this.wallet.banner : null);
   }
 
   #paintRuns() {

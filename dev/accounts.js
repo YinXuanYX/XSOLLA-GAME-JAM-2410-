@@ -3,10 +3,17 @@
 //   &as=guest|in|asking|back|lost|cut|none|failed|ended   how the account stands. back: signed in and asking. cut: signed in without a line
 //   &rows=0..100  &mine=3|400|0 (not on it)   the leaderboard   &wait=ms or never (how slow it is)   &mute (it does not answer)
 //   &fresh (no runs yet)   &duo=0 (wears one colour)   &long (long names)   &elo=1168 (the rating in both modes of Ranked)
+//   &coins=600   &owned=all or skin:sugar,crest:dragon   &banner=neon-meridian (up, and theirs)   &flown (today's first flight is paid)
+//   &pay=170 (what the flight on the results has paid, see payOf)
+// dev/friends.js has the options for their friends.
 import { Profile } from '../src/game/profile.js';
 import { Save, slotOf } from '../src/game/save.js';
+import { Wallet } from '../src/game/wallet.js';
+import { DEFAULT_BANNER } from '../src/net/banners.js';
 import { CRESTS, SCARVES, SKINS } from '../src/net/looks.js';
 import { PLACEMENTS, POOL, fresh, rankAt, teamScore, teamWinner } from '../src/net/ranked.js';
+import { DAILY, GOODS, BEST as NEW_BEST, billFor, goodOf } from '../src/net/shop.js';
+import { makeFriends } from './friends.js';
 
 export const AS = {
   guest: ['out'], in: ['in', 'p3'], asking: ['asking'], back: ['asking', 'p3'], lost: ['lost'], cut: ['lost', 'p3'], none: ['none'], failed: ['out', null, 'google'], ended: ['out', null, 'ended'],
@@ -20,16 +27,23 @@ const box = (first) => { const kept = new Map(Object.entries(first)); return { g
 class Pretend {
   #ears = new Set();
   calls = [];
+  clock = { now: () => Date.now(), set: (run, ms) => setTimeout(run, ms), clear: (timer) => clearTimeout(timer) };
 
   constructor({ profile, save, courses, params }) {
     const [state, id = null, why = null] = AS[params.get('as')] ?? AS.guest;
     Object.assign(this, { profile, save, courses, state, id, why, rows: Number(params.get('rows') ?? 8), mine: Number(params.get('mine') ?? 3), wait: Number(params.get('wait') ?? 0), mute: params.has('mute'), names: params.has('long') ? LONG : NAMES });
     Object.assign(this, { elo: Number(params.get('elo') ?? 1168), unflown: params.has('fresh') });
+    const banner = params.get('banner') ?? DEFAULT_BANNER, owned = params.get('owned') === 'all' ? GOODS.map((g) => g.key) : [...(params.get('owned')?.split(',') ?? []), `banner:${banner}`].filter(goodOf);
+    this.purse = { coins: Number(params.get('coins') ?? 600), owned, banner, daily: !params.has('flown') };
+    this.history = [...owned.map((what) => ({ at: Date.now() - 6e6, amount: -goodOf(what).price, why: 'buy', what })), { at: Date.now() - 9e7, amount: 600, why: 'welcome', what: null }];
+    this.wallet = new Wallet({ storage: box({}) });
+    this.#count();
   }
 
-  listen(ear) { this.#ears.add(ear); }
+  listen(ear) { this.#ears.add(ear); return () => this.#ears.delete(ear); }
   tell(what) { for (const ear of this.#ears) ear(what); }
-  become(as) { [this.state, this.id = null, this.why = null] = AS[as]; this.tell('state'); if (as === 'in') this.tell('places'); }
+  #count() { if (this.id) this.wallet.take(this.id, structuredClone(this.purse)); else this.wallet.turn(null); }
+  become(as) { [this.state, this.id = null, this.why = null] = AS[as]; this.#count(); this.tell('state'); if (as === 'in') this.tell('places'); }
   after(ms, run) { return new Promise((done) => setTimeout(() => done(run()), ms)); }
 
   get of() { return Math.max(this.rows, this.mine); }
@@ -47,6 +61,28 @@ class Pretend {
     return this.after(this.wait, () => (this.mute || this.state !== 'in' ? null : answer()));
   }
   board(course) { return this.ask(['board', course.id], () => this.answer(course)); }
+
+  // What src/game/friends.js asks for.
+  async request(method, path, body) { return await this.ask([method, path, body], () => this.crowd.answer(method, path, body)) ?? { no: this.id ? 'lost' : 'guest' }; }
+
+  // The shop, as server/accounts.js keeps it.
+  books() { return this.ask(['books'], () => { this.#count(); return structuredClone(this.history); }); }
+  async wear(banner) { return Boolean(await this.ask(['wear', banner], () => { this.purse.banner = banner; this.#count(); return true; })); }
+  async buy(item, price) {
+    const { purse, history, wallet } = this, answer = await this.ask(['buy', item, price], () => {
+      const bill = billFor(item, purse.owned, wallet.day), no = !bill ? 'nothing' : !bill.goods.length ? 'owned' : bill.price !== price ? 'price' : bill.price > purse.coins ? 'short' : null;
+      if (no) return { no };
+      const got = bill.goods.map((g) => g.key);
+      purse.coins -= price;
+      purse.owned.push(...got);
+      history.unshift({ at: Date.now(), amount: -price, why: 'buy', what: item });
+      this.#count();
+      return { got };
+    });
+    return answer ?? { no: 'lost' };
+  }
+  // A flight has paid.
+  earn(pay) { this.purse.coins += pay.earned; this.wallet.earn({ ...pay, coins: this.purse.coins }); }
 
   // The answers of server/accounts.js about Ranked.
   ladder(mode) {
@@ -66,7 +102,7 @@ class Pretend {
         const team = i % 2 ? i % 4 === 1 ? 0 : 1 : null, field = Array.from({ length: 6 }, (_, at) => ({ place: at + 1, name: at === 4 ? null : at + 1 === place ? this.profile.name : this.names[(i + at) % this.names.length], team: team === null ? null : (at + 1 === place ? team : at % 2), ai: at === 3 && place !== 4, mine: at + 1 === place }));
         return { mode: team === null ? 'solo' : 'team', map: POOL[i % POOL.length], at: Date.now() - (i ** 3 * 11 + 1) * 60000, score: team === null ? null : teamScore(field), place, time: i === 3 ? null : 58 + place * 1.7, team, elo: this.elo, delta: team === null || i === 3 ? delta : teamWinner(field) === team ? 21 : -21, left: i === 3, field };
       });
-      return { xp: 1240, banner: 'first-flight', banners: ['first-flight'], solo: rating, team: rating, flights };
+      return { xp: 1240, banner: this.purse.banner, banners: [DEFAULT_BANNER, ...this.purse.owned.filter((key) => key.startsWith('banner:')).map((key) => key.slice(7))], solo: rating, team: rating, flights };
     });
   }
 
@@ -82,10 +118,18 @@ class Pretend {
   }
 }
 
+// What a flight has paid, as the server tells it. Whatever is more than the bonus for the first flight of a day is for `why`.
+export function payOf(params, why) {
+  const earned = Number(params.get('pay') ?? 0), rest = earned > DAILY ? earned - DAILY : earned;
+  const best = NEW_BEST.pay, main = why === 'best' && rest > best ? [{ why: 'medal', what: 'gold:1', amount: rest - best }, { why, what: '1', amount: best }] : [{ why, what: '5', amount: rest }];
+  return earned ? { earned, parts: [...main, ...(rest < earned ? [{ why: 'daily', what: null, amount: DAILY }] : [])] } : null;
+}
+
 export function makeOwners(params, courses) {
   const color = 1, look = { skin: 'midnight', crest: 'horns', scarf: 'checks', duo: params.get('duo') !== '0' };
   const records = params.has('fresh') ? {} : Object.fromEntries(Object.entries(BEST).map(([slot, [best, medal]]) => [slot, { best, medal, splits: [], ghost: [0, 0, 0] }]));
   const profile = new Profile(box({ 'soar.racer': JSON.stringify({ name: params.has('long') ? 'Mmmmmmmmmmmmmm' : 'Swift Heron', color, look }) }));
   const save = new Save(box({ 'soar.v5': JSON.stringify({ settings: {}, records }) }));
-  return { profile, save, courses, account: new Pretend({ profile, save, courses, params }) };
+  const account = new Pretend({ profile, save, courses, params });
+  return { params, profile, save, courses, account, ...makeFriends({ account, params, names: account.names }) };
 }

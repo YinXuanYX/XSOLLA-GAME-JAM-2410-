@@ -26,7 +26,7 @@
 .soar-ui .emotes small { position: absolute; right: .35rem; bottom: .22rem; font: 600 .8rem/1 var(--face); opacity: .8; }
 .soar-ui .chat .emotes { display: flex; flex: none; margin: .5rem 0 0; }
 
-.soar-ui .chat-say { flex: none; display: flex; align-items: center; gap: 1rem; margin-top: .5rem; padding: 0 .9rem; background: rgb(255 255 255 / .14); box-shadow: inset 0 -.14rem rgb(255 255 255 / .6); transition: background .15s, box-shadow .15s; }
+.soar-ui .chat-say { flex: none; display: flex; align-items: center; gap: 1rem; margin-top: .5rem; padding: 0 .9rem; pointer-events: auto; cursor: text; background: rgb(255 255 255 / .14); box-shadow: inset 0 -.14rem rgb(255 255 255 / .6); transition: background .15s, box-shadow .15s; }
 .soar-ui .chat-say:focus-within { background: rgb(var(--ink) / .7); box-shadow: inset 0 -.2rem #fff, inset 0 0 0 1px #fff; }
 .soar-ui .chat-say .field { flex: 1; min-width: 0; }
 .soar-ui .chat-say input { width: 100%; height: 3rem; padding: 0; font: 500 1.08rem/1 Barlow, sans-serif; }
@@ -48,7 +48,7 @@
 
 .soar-ui[data-screen="lobby"] .chat { top: calc(var(--safe-t) + var(--lobby-top)); bottom: calc(var(--safe-b) + var(--lobby-low)); }
 .soar-ui[data-screen="stage"] .chat { top: calc(var(--safe-t) + 5.4rem); height: 16.4rem; }
-.soar-ui[data-screen="table"] .chat { top: calc(var(--safe-t) + 2rem); height: 13.6rem; }
+.soar-ui[data-screen="table"] .chat { top: calc(var(--safe-t) + 1.4rem); height: 12.6rem; }
 .soar-ui[data-screen="table"] .chat .emotes { display: none; }
 .soar-ui[data-screen="pause"] .chat { top: calc(var(--safe-t) + 8rem); height: 27rem; }
 

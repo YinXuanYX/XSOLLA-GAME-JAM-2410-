@@ -1,0 +1,329 @@
+/* The Shop: the shelves at the left, and at the right the courier, the banner and what can be said and done about the ware
+   they look at. Tokens come from ui.css and race.css, the tabs, the panel and the Google button from account.css, the flag
+   from ranked.css. */
+
+.soar-ui :is(.good, .ware, .shop-burst, .tile) { --rarity: var(--standard); }
+.soar-ui :is(.good, .ware, .shop-burst, .tile).is-rare { --rarity: var(--rare); }
+.soar-ui :is(.good, .ware, .shop-burst, .tile).is-epic { --rarity: var(--epic); }
+.soar-ui :is(.good, .ware, .shop-burst, .tile).is-legendary { --rarity: var(--legendary); }
+
+.soar-ui .shopper { position: absolute; inset: 0; display: grid; grid-template: minmax(0, 1fr) / calc(var(--edge-l) + 37rem) minmax(0, 1fr); opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s; }
+.soar-ui .menu.on[data-view="shop"] .shopper { opacity: 1; visibility: visible; transition-delay: 0s; }
+.soar-ui .menu[data-view="shop"] .scrim-menu { opacity: 0; }
+.soar-ui .shopper > .scrim { inset: 0; background: linear-gradient(90deg, rgb(var(--ink) / .88), rgb(var(--ink) / .78) 36%, rgb(var(--ink) / .32) 54%, transparent 68%); }
+
+/* ---- what you have ---- */
+
+.soar-ui .purse { position: relative; display: inline-flex; align-items: center; justify-content: center; height: 2.7rem; padding: 0 1.2rem; font: italic 700 1.65rem/1 var(--face); isolation: isolate; }
+.soar-ui .purse::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(100deg, rgb(255 198 107 / .26), rgb(var(--ink) / .5) 70%); box-shadow: inset 0 0 0 .1rem rgb(255 198 107 / .6); transform: skewX(var(--slant)); transition: background .15s, box-shadow .15s; }
+.soar-ui .purse.is-on::before { box-shadow: inset 0 0 0 .16rem var(--gold); }
+.soar-ui .purse.is-focus::before { background: rgb(255 255 255 / .24); box-shadow: inset 0 0 0 .16rem #fff; }
+.soar-ui .purse.is-more .coin { animation: shop-spin .8s var(--out); }
+@keyframes shop-spin { from { transform: scale(1.5) rotateY(720deg); } }
+
+/* ---- the shelves ---- */
+
+.soar-ui .shelves { grid-area: 1 / 1; position: relative; isolation: isolate; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: calc(var(--safe-t) + 8.4rem) 0 calc(var(--safe-b) + 2.4rem) var(--edge-l); }
+.soar-ui .shelves header { flex: none; display: grid; grid-template: "title purse" auto "tabs tabs" auto / 1fr auto; align-items: center; }
+.soar-ui .shelves h2 { grid-area: title; margin-top: .4rem; font: italic 700 4rem/.9 var(--face); }
+.soar-ui .shelves .purse { grid-area: purse; }
+.soar-ui .shelves .tabs { justify-content: space-between; gap: 1rem; }
+.soar-ui .shelves .panel { margin-top: .9rem; padding-block: .3rem 1.4rem; -webkit-mask-image: linear-gradient(#000 calc(100% - 1.6rem), transparent); mask-image: linear-gradient(#000 calc(100% - 1.6rem), transparent); }
+.soar-ui .shelves h3 { margin: 1.3rem 0 .7rem; font: italic 700 1.75rem/1 var(--face); }
+.soar-ui .shelves .panel > h3:first-child { margin-top: .2rem; }
+.soar-ui .shelves footer { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 1.4rem; margin-top: auto; padding-top: .5rem; }
+.soar-ui .shop-day { font: 600 1.2rem/1 var(--face); font-variant-numeric: tabular-nums; opacity: .9; }
+.soar-ui .shop-day b { margin-left: .2em; font: italic 700 1.1em/1 var(--face); color: var(--gold); }
+
+/* A shelf grows with the screen, up to a point. Below that it scrolls. */
+.soar-ui .goods { --low: 11.8rem; --high: 15rem; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .9rem; }
+.soar-ui .goods[data-count] { height: 100%; grid-auto-rows: minmax(var(--low), var(--high)); align-content: start; }
+.soar-ui .goods[data-count="8"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.soar-ui .goods[data-count="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.soar-ui .goods.is-sets { grid-template-columns: minmax(0, 1fr); }
+
+/* A card with two corners cut off: the edge behind, in the colour of how rare it is, and a dark field over it. */
+.soar-ui .good { --cut: .95rem; --edge-w: .12rem; --shape: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut))); position: relative; display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; padding: 0 1rem .95rem; isolation: isolate; text-shadow: none; transition: transform .2s var(--out); }
+.soar-ui .good::before, .soar-ui .good::after { content: ""; position: absolute; clip-path: var(--shape); }
+.soar-ui .good::before { inset: 0; z-index: -3; background: linear-gradient(155deg, var(--rarity), color-mix(in srgb, var(--rarity) 34%, rgb(var(--night))) 46%, color-mix(in srgb, var(--rarity) 78%, rgb(var(--night)))); }
+.soar-ui .good::after { inset: var(--edge-w); z-index: -2; background: radial-gradient(80% 62% at 50% 34%, color-mix(in srgb, var(--rarity) 34%, rgb(var(--night))), rgb(var(--night)) 88%); }
+.soar-ui .good.is-seen { --edge-w: .2rem; }
+.soar-ui .good.is-seen::before { background: var(--rarity); }
+.soar-ui .good.is-focus { transform: translateY(-.22rem); }
+.soar-ui .good.is-focus::before { background: #fff; }
+.soar-ui .good:active { transform: none; }
+
+.soar-ui .good-art { display: block; }
+.soar-ui .good > .good-art { --by: 5.2rem; position: absolute; z-index: -1; left: 50%; top: 1rem; height: calc(100% - var(--by)); aspect-ratio: 1; translate: -50% 0; transition: transform .35s var(--out); }
+.soar-ui .good:is(.is-focus, .is-seen) > .good-art { transform: scale(1.08); }
+.soar-ui .good-art .face { display: block; width: 100%; height: 100%; overflow: visible; }
+.soar-ui .good-art:is([data-kind="scarf"], [data-kind="vapour"]) { overflow: hidden; transform: skewX(var(--slant)); }
+.soar-ui .good:is(.is-focus, .is-seen) > .good-art:is([data-kind="scarf"], [data-kind="vapour"]) { transform: skewX(var(--slant)) scale(1.06); }
+
+/* A banner is its own picture, so it fills the card and only its foot is dark. */
+.soar-ui .good > .good-art[data-kind="banner"] { inset: var(--edge-w); height: auto; aspect-ratio: auto; translate: none; clip-path: var(--shape); transform: none; }
+.soar-ui .good > .good-art[data-kind="banner"]::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgb(var(--night) / .95), rgb(var(--night) / .82) 26%, transparent 58%), linear-gradient(150deg, rgb(var(--night) / .85), transparent 34%); }
+.soar-ui .good-sky { position: absolute; inset: 0; overflow: hidden; transition: transform .35s var(--out); }
+.soar-ui .good:is(.is-focus, .is-seen) .good-sky { transform: scale(1.06); }
+
+.soar-ui .gems { display: inline-flex; gap: .3rem; }
+.soar-ui .gems i { width: .56rem; height: .56rem; background: linear-gradient(135deg, color-mix(in srgb, var(--rarity) 40%, #fff), var(--rarity) 55%); box-shadow: 0 0 0 .1rem rgb(var(--night) / .55); transform: rotate(45deg); }
+.soar-ui .good > .gems { position: absolute; left: .95rem; top: .95rem; }
+.soar-ui .good-off { position: absolute; right: 1.15rem; top: .6rem; padding: .22em .5em; background: var(--gold); color: rgb(var(--night)); font: italic 700 1.15rem/1 var(--face); transform: skewX(var(--slant)); }
+
+.soar-ui .good-text { display: grid; gap: .4rem; }
+.soar-ui .good-name { font: italic 700 1.42rem/.96 var(--face); text-wrap: balance; }
+.soar-ui [data-count="8"] .good { padding-inline: .8rem .6rem; }
+.soar-ui [data-count="8"] .good-name { font-size: 1.3rem; }
+.soar-ui .good-line { font-size: 1.02rem; line-height: 1.3; opacity: .92; }
+.soar-ui :is(.good-cost, .good-have) { display: flex; align-items: center; gap: .5rem; font: 600 1.22rem/1 var(--face); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.soar-ui :is(.good-cost, .ware) s { opacity: .72; font-size: .86em; text-decoration-thickness: .1em; }
+.soar-ui .good-have { gap: .4rem; color: var(--ahead); }
+.soar-ui .good-have .mark { width: .82em; height: .82em; }
+
+/* Four to a shelf leaves room at the side of the picture. */
+.soar-ui [data-count="4"] .good { justify-content: center; padding-right: 9rem; }
+.soar-ui [data-count="4"] .good > .good-art { left: auto; right: 1.4rem; top: 50%; height: 6.6rem; translate: 0 -50%; }
+.soar-ui [data-count="4"] .good::after { background: radial-gradient(60% 90% at 76% 50%, color-mix(in srgb, var(--rarity) 36%, rgb(var(--night))), rgb(var(--night)) 90%); }
+.soar-ui [data-count="4"] .good-name { font-size: 1.7rem; }
+.soar-ui [data-count="4"] .good > :is([data-kind="scarf"], [data-kind="vapour"]) { right: 1.9rem; }
+
+/* The spotlight of the day. */
+.soar-ui .good.is-wide { grid-column: 1 / -1; justify-content: center; height: 11rem; padding: 0 15rem 0 1.6rem; }
+.soar-ui .good.is-wide::after { background: radial-gradient(50% 110% at 74% 50%, color-mix(in srgb, var(--rarity) 48%, rgb(var(--night))), rgb(var(--night)) 92%); }
+.soar-ui .good.is-wide > .good-art { --by: 1.5rem; left: auto; right: 3.2rem; top: .75rem; translate: none; }
+.soar-ui .good.is-wide > .good-art[data-kind="banner"] { inset: var(--edge-w) var(--edge-w) var(--edge-w) 46%; clip-path: polygon(2.4rem 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%); }
+.soar-ui .good.is-wide > .good-art[data-kind="banner"]::after { background: linear-gradient(90deg, rgb(var(--night) / .5), transparent 30%); }
+.soar-ui .good.is-wide > .gems { left: 1.6rem; top: 1.25rem; }
+.soar-ui .good.is-wide > .good-off { font-size: 1.5rem; }
+.soar-ui .is-wide .good-text { gap: .5rem; padding-top: .9rem; }
+.soar-ui .is-wide .good-name { font-size: 2.5rem; }
+.soar-ui .is-wide .good-cost { margin-top: .2rem; font-size: 1.55rem; }
+.soar-ui .is-today .good:not(.is-wide) { height: 9.8rem; }
+.soar-ui .is-today .good:not(.is-wide) > .good-art:not([data-kind="banner"]) { --by: 4.8rem; top: .9rem; }
+
+/* A set is a row with everything that is in it. */
+.soar-ui .good.is-set { flex-direction: row-reverse; align-items: center; justify-content: space-between; gap: 1rem; height: 6.9rem; padding: 0 1.3rem 0 1.5rem; }
+.soar-ui .good.is-set::after { background: linear-gradient(100deg, rgb(var(--night)) 34%, color-mix(in srgb, var(--rarity) 34%, rgb(var(--night)))); }
+.soar-ui .is-set .good-parts { flex: none; display: flex; align-items: center; gap: .5rem; }
+.soar-ui .good-parts .good-art { position: relative; width: 4rem; height: 4rem; }
+.soar-ui .good-parts .good-art:is([data-kind="scarf"], [data-kind="vapour"]) { width: 3rem; height: 3.6rem; margin-inline: .35rem; }
+.soar-ui .good-parts .good-art[data-kind="banner"] { width: 3.1rem; height: 4.8rem; clip-path: polygon(0 0, 100% 0, 100% 84%, 50% 100%, 0 84%); }
+.soar-ui .good.is-set > .gems { left: 1.5rem; top: .9rem; }
+.soar-ui .good.is-set > .good-off { right: auto; left: 6.2rem; top: .62rem; font-size: 1rem; }
+.soar-ui .is-set .good-text { min-width: 0; padding-top: 1.1rem; }
+.soar-ui .is-set .good-name { font-size: 1.6rem; }
+.soar-ui .is-set .good-line { display: none; }
+
+.soar-ui .shop-hello { position: relative; display: flex; align-items: center; gap: .8rem; height: 2.9rem; margin: 0 .3rem .8rem; padding: 0 1.2rem; font: 600 1.2rem/1.1 var(--face); isolation: isolate; }
+.soar-ui .shop-hello::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgb(255 198 107 / .36), rgb(255 198 107 / .1)); box-shadow: inset .3rem 0 var(--gold); transform: skewX(var(--slant)); }
+.soar-ui .shop-hello .coin { width: 1.7rem; height: 1.7rem; }
+.soar-ui .shop-hello b { flex: none; font: italic 700 1.4rem/1.1 var(--face); color: var(--gold); }
+.soar-ui .shop-hello + .goods .good.is-wide { height: 9.4rem; }
+.soar-ui .shop-hello + .goods .good:not(.is-wide) { height: 9.2rem; }
+
+/* ---- behind the purse: what flying brings in, and what came and went ---- */
+
+.soar-ui .book li { display: flex; align-items: center; gap: 1rem; min-height: 2.9rem; padding: .3rem 0; border-top: 1px solid rgb(255 255 255 / .16); font: 600 1.25rem/1.15 var(--face); }
+.soar-ui .book li:first-child { border-color: transparent; }
+.soar-ui .book li > span { min-width: 0; margin-right: auto; }
+.soar-ui .book span b { display: block; font: italic 700 1.4rem/1.1 var(--face); }
+.soar-ui .book-earn li > span { font: 500 1.02rem/1.3 Barlow, sans-serif; }
+.soar-ui .book small { flex: none; font: 500 1rem/1 Barlow, sans-serif; opacity: .8; }
+.soar-ui .book li > i { flex: none; display: flex; align-items: center; gap: .45rem; font: italic 700 1.5rem/1 var(--face); font-variant-numeric: tabular-nums; }
+.soar-ui .book .is-in { min-width: 3.6rem; justify-content: flex-end; color: var(--gold); }
+.soar-ui .book .is-out { min-width: 3.6rem; justify-content: flex-end; opacity: .85; }
+.soar-ui .book li > .book-medals { gap: .8rem; font-size: 1.3rem; }
+.soar-ui .book-medals i { display: grid; justify-items: center; gap: .15rem; font: inherit; }
+.soar-ui .book-medals .medal { width: 2.7rem; }
+.soar-ui .book-today { margin-top: .7rem; padding: .7rem 1rem; background: rgb(255 255 255 / .1); font-size: 1.05rem; }
+.soar-ui .book-today b { font: italic 700 1.1em/1 var(--face); font-variant-numeric: tabular-nums; color: var(--gold); }
+
+/* ---- the stage ---- */
+
+/* The room for the courier ends where the words about the ware begin, however many they are. */
+.soar-ui .shop-stage { grid-area: 1 / 2; position: relative; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); min-width: 0; padding: calc(var(--safe-t) + 5.4rem) var(--edge-r) calc(var(--safe-b) + 2.4rem) 2.6rem; pointer-events: auto; cursor: grab; touch-action: none; }
+.soar-ui .shop-stage:active { cursor: grabbing; }
+.soar-ui .shop-stage .showcase { grid-area: 1 / 1; }
+.soar-ui .shop-stage .showcase-room { bottom: .8rem; }
+.soar-ui .shop-stage .room-turn { position: static; grid-area: 1 / 1; place-self: end; margin: 0 .2rem 1.2rem; font-size: 1.15rem; pointer-events: none; }
+
+.soar-ui .ware { grid-area: 2 / 1; position: relative; justify-self: center; display: grid; grid-template: "kind note" auto "name note" auto "line line" auto "parts parts" minmax(.2rem, 1fr) "acts acts" auto / minmax(0, 1fr) auto; width: min(100%, 44rem); min-height: 13.6rem; padding: 1.15rem 2.5rem 1.35rem 2.9rem; cursor: auto; isolation: isolate; }
+.soar-ui .ware:empty { visibility: hidden; }
+.soar-ui .ware::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, var(--rarity) .34rem, transparent 0), linear-gradient(100deg, color-mix(in srgb, var(--rarity) 26%, rgb(var(--night) / .9)), rgb(var(--night) / .86) 58%); transform: skewX(var(--slant)); }
+.soar-ui .ware-kind { grid-area: kind; display: flex; align-items: center; gap: .8rem; padding-left: 1.5rem; font: 600 1.15rem/1 var(--face); color: color-mix(in srgb, var(--rarity) 62%, #fff); }
+.soar-ui .ware h3 { grid-area: name; margin: .4rem 0 0 .9rem; font: italic 700 2.9rem/.98 var(--face); text-wrap: balance; }
+.soar-ui .ware-line { grid-area: line; margin: .45rem 0 0 .5rem; font-size: 1.08rem; line-height: 1.35; }
+.soar-ui .ware-parts { grid-area: parts; align-self: start; display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; margin: .5rem 0 0 .3rem; font: 600 1.15rem/1.1 var(--face); }
+.soar-ui .ware-parts li { display: flex; align-items: baseline; gap: .4em; }
+.soar-ui .ware-parts small { font-size: .86em; opacity: .74; }
+.soar-ui .ware-parts .is-mine { color: var(--ahead); }
+.soar-ui .ware-parts .mark { width: .72em; height: .72em; }
+.soar-ui .ware-acts { grid-area: acts; display: flex; align-items: center; gap: 1.8rem; min-height: 3.3rem; margin-top: .7rem; }
+.soar-ui .ware .slab { height: 3.3rem; min-width: 11rem; padding: 0 1.8rem; font-size: 1.95rem; }
+.soar-ui .ware .slab > span { display: inline-flex; align-items: center; gap: .5em; }
+.soar-ui .slab.is-gold::before { background: linear-gradient(100deg, #ffbe52, #ffe3a0 60%, #ffd27a); }
+.soar-ui .ware .slab[disabled] { opacity: .7; cursor: default; }
+.soar-ui .ware-price { display: inline-flex; align-items: baseline; gap: .5em; font: italic 700 2rem/1 var(--face); }
+.soar-ui .ware .link { white-space: nowrap; }
+.soar-ui .ware-note { grid-area: note; align-self: start; max-width: 13rem; padding-left: 1.4rem; font: 600 1.12rem/1.25 var(--face); text-align: right; text-wrap: balance; }
+.soar-ui .ware.is-new .ware-note { color: var(--ahead); }
+.soar-ui .ware.is-sure::before { box-shadow: inset 0 0 0 .14rem var(--gold); }
+.soar-ui .ware.is-new::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, transparent 30%, rgb(255 255 255 / .5) 50%, transparent 70%) -120% 0 / 60% 100% no-repeat; transform: skewX(var(--slant)); animation: shop-gleam .9s .1s ease-out; }
+@keyframes shop-gleam { to { background-position-x: 260%; } }
+
+/* Something is theirs: two diamonds that open, and splinters in the colour of how rare it is. */
+.soar-ui .shop-burst { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+.soar-ui .has-flag .shop-burst { left: 24.5%; }
+.soar-ui .shop-burst :is(b, i) { position: absolute; display: block; }
+.soar-ui .shop-burst b { left: -10rem; top: -10rem; width: 20rem; height: 20rem; border: .5rem solid var(--rarity); animation: shop-open .9s var(--out) both; }
+.soar-ui .shop-burst b + b { border-color: #fff; border-width: .2rem; animation: shop-open 1.1s .1s var(--out) both; }
+@keyframes shop-open { from { opacity: 1; transform: rotate(45deg) scale(.1); } to { opacity: 0; transform: rotate(45deg) scale(1.25); } }
+.soar-ui .shop-burst i { left: -.22rem; top: -1.5rem; width: .44rem; height: 3rem; background: linear-gradient(#fff, var(--rarity) 60%); animation: shop-fly 1.15s var(--late) cubic-bezier(.12, .7, .3, 1) both; }
+.soar-ui .shop-burst i:nth-of-type(3n) { background: #fff; width: .24rem; }
+@keyframes shop-fly { from { opacity: 0; transform: rotate(var(--a)) translateY(-2rem) scaleY(.3); } 12% { opacity: 1; } 55% { opacity: 1; } to { opacity: 0; transform: rotate(var(--a)) translateY(calc(var(--far) * -19rem)) scaleY(.5); } }
+
+/* ---- upright: the courier above, the shelves below ---- */
+
+@media (orientation: portrait) {
+  .soar-ui .shopper { grid-template: minmax(0, 1fr) minmax(0, 52%) / minmax(0, 1fr); }
+  .soar-ui .shopper > .scrim { background: linear-gradient(to top, rgb(var(--ink) / .92), rgb(var(--ink) / .84) 44%, rgb(var(--ink) / .3) 54%, transparent 62%); }
+  .soar-ui .shop-stage { grid-area: 1 / 1; padding: calc(var(--safe-t) + 4.4rem) var(--edge-r) .6rem var(--edge-l); }
+  .soar-ui .shelves { grid-area: 2 / 1; padding: .8rem var(--edge-r) calc(var(--safe-b) + 1.2rem) var(--edge-l); }
+  .soar-ui .shelves h2 { font-size: 3.2rem; }
+  .soar-ui .goods { --low: 9.4rem; }
+  .soar-ui .good > .good-art { --by: 4.4rem; top: .8rem; }
+}
+/* The purse goes to the last line, so that the shelves have the rest. */
+@media (orientation: portrait) and (max-width: 600px) {
+  .soar-ui .menu[data-view="shop"] { --edge-l: 1.2rem; --edge-r: 1.2rem; }
+  .soar-ui .shopper { grid-template-rows: minmax(0, 1fr) minmax(0, 47%); }
+  .soar-ui .shelves { padding: .3rem var(--edge-r) calc(var(--safe-b) + .5rem) var(--edge-l); }
+  .soar-ui .shelves header { display: block; }
+  .soar-ui .shelves h2 { display: none; }
+  .soar-ui .shelves .tabs { gap: .4rem; margin: 0; }
+  .soar-ui .shelves .tabs .link { font-size: min(1.32rem, 4.6vw); }
+  .soar-ui .shelves .panel { margin-top: .2rem; }
+  .soar-ui .shelves footer { justify-content: flex-start; min-height: 44px; padding: .2rem 0 0; }
+  .soar-ui .shelves .purse { position: absolute; right: var(--edge-r); bottom: calc(var(--safe-b) + .5rem); height: 40px; }
+  .soar-ui .shop-day { font-size: 1.1rem; }
+  .soar-ui .goods { --low: 8.6rem; --high: 10rem; gap: .6rem; }
+  .soar-ui .good { --cut: .75rem; padding: 0 .75rem .7rem; }
+  .soar-ui .good > .good-art { --by: 4rem; top: .7rem; }
+  .soar-ui .good > .gems { left: .75rem; top: .75rem; }
+  .soar-ui .good-text { gap: .3rem; }
+  .soar-ui [data-count="8"] .good { padding-inline: .6rem .4rem; }
+  .soar-ui [data-count="8"] .good-off { right: .5rem; top: 1.7rem; font-size: 1rem; }
+  .soar-ui [data-count="8"] .good-name { font-size: 1.12rem; }
+  .soar-ui .good-name { font-size: 1.28rem; }
+  .soar-ui :is(.good-cost, .good-have) { font-size: 1.12rem; gap: .35rem; }
+  .soar-ui [data-count="4"] .good { padding-right: 5.6rem; }
+  .soar-ui [data-count="4"] .good > .good-art { right: .6rem; height: 4.9rem; }
+  .soar-ui [data-count="4"] .good > :is([data-kind="scarf"], [data-kind="vapour"]) { right: 1.1rem; height: 4.4rem; }
+  .soar-ui [data-count="4"] .good-name { font-size: 1.4rem; }
+  .soar-ui .good.is-wide, .soar-ui .shop-hello + .goods .good.is-wide { height: 9.4rem; padding: 0 9.6rem 0 1.1rem; }
+  .soar-ui .good.is-wide > .good-art { --by: 1.4rem; right: 1.1rem; top: .7rem; }
+  .soar-ui .good.is-wide > .gems { left: 1.1rem; top: .95rem; }
+  .soar-ui .is-wide .good-name { font-size: 1.9rem; }
+  .soar-ui .is-wide .good-line { font-size: .95rem; line-height: 1.25; }
+  .soar-ui .is-wide .good-cost { font-size: 1.3rem; }
+  .soar-ui .is-today .good:not(.is-wide) { height: 8.6rem; }
+  .soar-ui .is-today .good:not(.is-wide) > .good-art:not([data-kind="banner"]) { --by: 4.2rem; top: .7rem; }
+  .soar-ui .good.is-set { height: 6.4rem; padding: 0 .8rem 0 1.1rem; gap: .4rem; }
+  .soar-ui .good.is-set > .gems { left: 1.1rem; }
+  .soar-ui .good.is-set > .good-off { left: 5.4rem; }
+  .soar-ui .is-set .good-parts { gap: .15rem; }
+  .soar-ui .good-parts .good-art { width: 2.9rem; height: 2.9rem; }
+  .soar-ui .good-parts .good-art:is([data-kind="scarf"], [data-kind="vapour"]) { width: 2.1rem; height: 2.6rem; margin-inline: .3rem; }
+  .soar-ui .good-parts .good-art[data-kind="banner"] { width: 2.3rem; height: 3.6rem; }
+  .soar-ui .is-set .good-name { font-size: 1.35rem; }
+
+  .soar-ui .shop-stage { padding-top: calc(var(--safe-t) + 3.7rem); padding-bottom: .4rem; }
+  .soar-ui .ware { grid-template: "kind note" auto "name name" auto "line line" auto "parts parts" minmax(.1rem, 1fr) "acts acts" auto / auto minmax(0, 1fr); min-height: 10.6rem; padding: .8rem 1.6rem .8rem 1.9rem; }
+  .soar-ui .ware-kind { padding-left: 1.1rem; font-size: 1.08rem; }
+  .soar-ui .ware h3 { margin: .3rem 0 0 .7rem; font-size: 2.2rem; }
+  .soar-ui .ware-line { margin: .25rem 0 0 .4rem; font-size: 1rem; line-height: 1.25; }
+  .soar-ui .ware-parts { gap: .15rem .9rem; margin: .3rem 0 0 .3rem; font-size: 1.05rem; }
+  .soar-ui .ware-parts small { display: none; }
+  .soar-ui .ware-acts { gap: 1.3rem; margin-top: .45rem; }
+  .soar-ui .ware .slab { min-width: 9.4rem; padding: 0 1.4rem; font-size: 1.75rem; }
+  .soar-ui .ware-acts:has(.google) s { display: none; }
+  .soar-ui .ware-note { max-width: none; padding-left: 1rem; font-size: 1.05rem; line-height: 1.15; }
+}
+/* On a short one the shelves give a little to the courier. */
+@media (orientation: portrait) and (max-width: 600px) and (max-height: 660px) {
+  .soar-ui .shopper { grid-template-rows: minmax(0, 1fr) minmax(0, 43%); }
+}
+
+/* ---- phone on its side: the tabs on the line of the logo, the purse on the last one ---- */
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .soar-ui .shopper { grid-template-columns: min(var(--edge-l) + 5.8rem + 396px, 57vw) minmax(0, 1fr); }
+  .soar-ui .shelves { padding: calc(var(--safe-t) + .7rem) 0 calc(var(--safe-b) + .3rem) var(--edge-l); }
+  .soar-ui .shelves header { display: block; margin-left: 10.6rem; }
+  .soar-ui .shelves h2 { display: none; }
+  /* On a small phone they reach over the sky beside the shelves. */
+  .soar-ui .shelves .tabs { gap: .6rem; min-width: 27rem; height: 44px; align-items: center; margin: 0; }
+  .soar-ui .shelves .tabs .link { font-size: 1.32rem; }
+  .soar-ui .shelves .purse { position: absolute; right: 0; bottom: calc(var(--safe-b) + .3rem); height: 40px; }
+  .soar-ui .shelves .panel { margin-top: .2rem; }
+  .soar-ui .shelves footer { justify-content: flex-start; gap: 2.4rem; min-height: 44px; padding-top: .2rem; }
+  .soar-ui .goods { --low: 9.8rem; --high: 12rem; gap: .7rem; }
+  .soar-ui .good > .good-art { --by: 4.6rem; top: .8rem; }
+  .soar-ui .good.is-wide { height: 10rem; }
+  .soar-ui .is-wide .good-name { font-size: 1.9rem; }
+  .soar-ui .is-wide .good-line { font-size: 1rem; line-height: 1.2; }
+  .soar-ui .is-wide .good-cost { font-size: 1.4rem; }
+  .soar-ui .is-today .good:not(.is-wide) { height: 9rem; }
+  .soar-ui .is-today .good:not(.is-wide) > .good-art:not([data-kind="banner"]) { --by: 4.4rem; top: .7rem; }
+
+  .soar-ui .shop-stage { padding: calc(var(--safe-t) + 3.9rem) var(--edge-r) calc(var(--safe-b) + .7rem) 1.8rem; }
+  .soar-ui .shop-stage .room-turn { display: none; }
+  .soar-ui .ware { grid-template: "kind note" auto "name name" auto "parts parts" minmax(.1rem, 1fr) "acts acts" auto / auto minmax(0, 1fr); min-height: 9rem; padding: .7rem 1.7rem .8rem 1.9rem; }
+  .soar-ui .ware-line { display: none; }
+  .soar-ui .ware-kind { padding-left: .9rem; }
+  .soar-ui .ware h3 { margin: .25rem 0 0 .6rem; font-size: 1.8rem; }
+  .soar-ui .ware-parts { gap: .1rem .8rem; margin: .2rem 0 0 .4rem; font-size: 1.02rem; }
+  .soar-ui .ware-parts small { display: none; }
+  .soar-ui .ware-acts { gap: 1.2rem; min-height: 44px; margin-top: .4rem; }
+  .soar-ui .ware .slab { min-width: 9rem; height: 44px; padding: 0 1.3rem; font-size: 1.7rem; }
+  .soar-ui .ware-price { font-size: 1.7rem; }
+  .soar-ui .ware-price s { display: none; }
+  .soar-ui .ware .link { font-size: 1.32rem; }
+  .soar-ui .ware-note { max-width: none; padding-left: 1rem; font-size: 1.02rem; line-height: 1.15; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 600px) {
+  .soar-ui .shelves .tabs { gap: .4rem; min-width: 24.6rem; }
+  .soar-ui .shelves .tabs .link { font-size: 1.22rem; }
+  .soar-ui .shelves footer { gap: .9rem; }
+  .soar-ui .shop-day { font-size: 1.08rem; }
+  .soar-ui [data-count="8"] .good { padding-inline: .7rem .4rem; }
+  .soar-ui [data-count="8"] .good-name { font-size: 1.15rem; }
+  .soar-ui [data-count="4"] .good-cost s { display: none; }
+  .soar-ui .ware .slab { min-width: 6.4rem; }
+  .soar-ui .ware .slab s { display: none; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 700px) {
+  .soar-ui [data-count="4"] .good { padding-right: 5.6rem; }
+  .soar-ui [data-count="4"] .good > .good-art { right: .6rem; height: 4.9rem; }
+  .soar-ui [data-count="4"] .good > :is([data-kind="scarf"], [data-kind="vapour"]) { right: 1.1rem; height: 4.4rem; }
+  .soar-ui [data-count="4"] .good-name { font-size: 1.4rem; }
+}
+/* With the bars of the browser in view there is no room for more than the name and what can be done. A note stands under the
+   name, because beside it the card would grow into the room of the courier. */
+@media (orientation: landscape) and (max-height: 345px) {
+  .soar-ui :is(.ware-parts, .is-wide .good-line, .ware-acts:has(.google) .ware-price) { display: none; }
+  .soar-ui .ware { grid-template: "kind" auto "name" auto "note" auto "acts" auto / minmax(0, 1fr); min-height: 0; padding-block: .6rem .5rem; }
+  .soar-ui .ware-note { margin-top: .2rem; padding-left: .45rem; text-align: left; }
+  .soar-ui .ware-acts { margin-top: .5rem; }
+}
+
+/* ---- touch ---- */
+
+.soar-ui[data-input="touch"] {
+  & .shelves .purse { min-height: 40px; }
+  & .purse::after { content: ""; position: absolute; inset: calc((100% - 44px) / 2) 0; }
+  & .ware .slab { min-height: 44px; }
+  & .shelves .tabs .link { justify-content: center; min-width: 44px; }
+  & .shop-stage { touch-action: pan-y; }
+}

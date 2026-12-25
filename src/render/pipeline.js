@@ -377,9 +377,9 @@ export class Pipeline {
 
   // Builds what the picture goes through after the world is drawn. The last pass draws on the screen itself, and a program
   // depends on that too.
-  compile() {
+  compile(built) {
     const { renderer, camera, clouds, light } = this;
-    const make = (to, passes) => { renderer.setRenderTarget(to); return renderer.compileAsync(rack(passes), camera); };
+    const make = (to, passes) => { renderer.setRenderTarget(to); return built(rack(passes), camera); };
     return Promise.all([
       make(this.a, light ? [] : [this.depthPass, this.aoPass, this.aoBlur, this.merge, this.prefilter, this.down, this.up, this.shafts, this.final, clouds.march, clouds.resolve]),
       make(null, [light ? this.finish : this.smooth]),

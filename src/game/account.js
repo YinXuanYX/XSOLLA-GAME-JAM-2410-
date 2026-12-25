@@ -1,5 +1,7 @@
 import { Kept } from './owned.js';
 import { slotOf } from './save.js';
+import { Wallet } from './wallet.js';
+import { dressed } from '../net/shop.js';
 
 const GATHER = 1500;                 // ms to wait for more changes before sending them
 const PATIENCE = 20000;              // ms until a request counts as lost
@@ -16,7 +18,7 @@ class Cut extends Error {
   }
 }
 
-// The only one who talks to /api/. It carries facts between the server and their owners, Profile and Save, and always
+// The only one who talks to /api/. It carries facts between the server and their owners, Profile, Save and Wallet, and always
 // works out what to carry from what both sides hold, so it may run twice, stop halfway or run in two tabs.
 //
 // `state` is one of
@@ -37,9 +39,9 @@ export class Account extends Kept {
   #due = null;
 
   // mouse: whether the player uses one. page: the window. fetch, clock and storage are there for tests.
-  constructor({ save, profile, courses, mouse = () => true, page = globalThis, fetch = (...args) => globalThis.fetch(...args), clock = CLOCK, storage }) {
+  constructor({ save, profile, courses, mouse = () => true, page = globalThis, fetch = (...args) => globalThis.fetch(...args), clock = CLOCK, storage, wallet = new Wallet({ storage, now: clock.now }) }) {
     super('soar.account', storage);
-    Object.assign(this, { save, profile, courses, mouse, page, fetch, clock });
+    Object.assign(this, { save, profile, courses, mouse, page, fetch, clock, wallet });
     this.channel = page.BroadcastChannel ? new page.BroadcastChannel('soar') : null;
   }
 
@@ -116,7 +118,43 @@ export class Account extends Kept {
   ranked() { return this.#ask('GET', '/ranked/me'); }
 
   // Hangs a banner. Resolves to whether the server took it.
-  async wear(banner) { return Boolean(await this.#ask('PUT', '/ranked/me', { banner })); }
+  async wear(banner) {
+    const { id } = this, hung = await this.#ask('PUT', '/ranked/me', { banner });
+    if (hung && id === this.id) this.wallet.edit((all) => { all.banner = hung.banner; });
+    return Boolean(hung);
+  }
+
+  // Whatever else a page may ask, with the reason when the answer is no: { said }, or { no, said }. `no` is a word from the
+  // server, 'guest' when nobody is signed in, or 'lost' when the server could not be reached.
+  async request(method, path, body) {
+    if (!(await this.#known())) return { no: this.state === 'lost' ? 'lost' : 'guest' };
+    const { id } = this;
+    try {
+      const { status, said } = await this.#call(method, path, { body, id });
+      if (id !== this.id) return { no: 'guest' };
+      return status === 200 ? { said } : { no: said?.error ?? 'lost', said };
+    } catch (error) {
+      this.#cut(error);
+      return { no: { 401: 'guest', 429: 'often' }[error.status] ?? 'lost' };
+    }
+  }
+
+  // The last lines of the books, newest first. Null when nobody could be asked. The purse is up to date afterwards.
+  async books() {
+    const { said } = await this.request('GET', '/shop');
+    if (said) this.wallet.take(this.id, said);
+    return said?.history ?? null;
+  }
+
+  // Buys `item`, a key from src/net/shop.js, for the price it was shown with. Resolves to { got } with the keys of what is
+  // theirs now, or to { no } with the reason.
+  async buy(item, price) {
+    const { said, no } = await this.request('POST', '/shop/buy', { item, price });
+    if (Array.isArray(said?.owned)) this.wallet.take(this.id, said);
+    if (no) return { no };
+    this.channel?.postMessage('turned');
+    return { got: said.got };
+  }
 
   // ---- keeping in step ----
 
@@ -155,6 +193,7 @@ export class Account extends Kept {
     if (!leaving) {
       if (this.#owner !== before) this.channel?.postMessage('turned');
       this.places = Object.fromEntries(Object.entries(player.runs ?? {}).map(([slot, { place, of }]) => [slot, { place, of }]));
+      this.wallet.take(id, player.purse);
       this.#become('in');
       this.tell('places');
     }
@@ -189,6 +228,7 @@ export class Account extends Kept {
     }
     if (id === this.id) {
       this.places = { ...this.places, [slotOf(course)]: { place: said.place, of: said.of } };
+      this.wallet.earn(said.pay);
       this.tell('places');
     }
     return said;
@@ -211,7 +251,7 @@ export class Account extends Kept {
   #told(message) {
     if (message === 'not-signed-in') { if (this.state === 'out') this.#become('out', 'google'); return; }
     if (message === 'signed-in') { this.#part(null); if (this.state !== 'in') this.#become('asking'); }
-    else for (const each of [this.save, this.profile]) each.refresh();
+    else for (const each of [this.save, this.profile, this.wallet]) each.refresh();
     this.sync();
   }
 
@@ -237,7 +277,7 @@ export class Account extends Kept {
 
   #give(id) {
     const before = this.#owner;
-    for (const each of [this.save, this.profile]) each.turn(id, this.courses);
+    for (const each of [this.save, this.profile, this.wallet]) each.turn(id, this.courses);
     if (before === id) return;
     this.places = {};
     this.channel?.postMessage('turned');
@@ -245,6 +285,9 @@ export class Account extends Kept {
 
   #erased() {
     for (const each of [this.save, this.profile]) each.disown();
+    this.wallet.turn(null);
+    // What came from the shop went with the account.
+    this.profile.change({ look: dressed(this.profile.look) });
     this.places = {};
     this.channel?.postMessage('turned');
     this.#become('out');

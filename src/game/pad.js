@@ -34,13 +34,16 @@ const DIR_CODES = ['', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 const TURN_CODES = ['', 'KeyQ', 'KeyE'];
 const KEY_MAP = {
   ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight',
-  Enter: 'Enter', Escape: 'Escape', KeyR: 'r', KeyL: 'l', KeyQ: 'q', KeyE: 'e',
+  Enter: 'Enter', Escape: 'Escape', KeyR: 'r', KeyL: 'l', KeyQ: 'q', KeyE: 'e', KeyN: 'n', KeyY: 'y', KeyF: 'f',
 };
 const MENU_BTNS = [
   [0, 'Enter'],
   [1, 'Escape'],
   [2, 'KeyR'],
   [3, 'KeyL'],
+  [6, 'KeyN'],   // no and yes to a friend who calls
+  [7, 'KeyY'],
+  [8, 'KeyF'],   // the friends
 ];
 // D-pad buttons 12..15 -> race emotes 0..3 (Up, Down, Left, Right).
 const DPAD_EMOTES = [12, 13, 14, 15];

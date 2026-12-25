@@ -2,6 +2,7 @@ import { AWARDS, EMOTES, PHASES } from '../../net/protocol.js';
 import { calm, onChange } from '../Hud.js';
 import { keycap } from '../art.js';
 import { escapeHtml, formatTime } from '../format.js';
+import { payHtml } from '../pay.js';
 import { chip, colourOf, crown } from './art.js';
 import { cupTicks } from './Lobby.js';
 import { cupRows, cupStory, ordinal, plural, raceRows, secondsLeft } from './logic.js';
@@ -27,19 +28,22 @@ export class Table {
   #totals = new Map();
   #step = null;
   #share = null;
+  pay = null;   // what the race has paid: { earned, parts }
 
-  constructor() {
+  // cue(name, amount): Lumens have come in, for a sound.
+  constructor({ cue = () => {} } = {}) {
+    this.cue = cue;
     this.el = document.createElement('section');
     this.el.className = 'screen table';
     this.el.setAttribute('aria-label', 'Race results');
     this.el.innerHTML = `
       <div class="scrim table-scrim"></div><div class="scraps" aria-hidden="true"></div>
       <div class="table-champ"><p class="champ-over"></p><h2 class="champ-name"></h2><p class="champ-line"></p></div>
-      <div class="table-race"><div class="table-mine"></div><ol class="trs"></ol><ul class="table-awards"></ul></div>
+      <div class="table-race"><div class="table-mine"></div><p class="table-pay pay"></p><ol class="trs"></ol><ul class="table-awards"></ul></div>
       <div class="table-cup"><header><h3></h3><span class="cup-ticks"></span></header><ol class="trs"></ol><p class="table-story"></p></div>
       <footer class="foot table-foot"><button class="link" data-act="race-leave">${keycap('Esc')}<span>Leave</span></button><button class="link table-next" data-act="race-ready" aria-pressed="false">${keycap('R')}<span>Continue</span></button><p class="when"><span class="when-text"></span><b></b></p></footer>`;
     this.$ = (selector) => this.el.querySelector(selector);
-    this.set = { seconds: onChange((value) => { this.$('.when b').textContent = value ?? ''; }) };
+    this.set = { seconds: onChange((value) => { this.$('.when b').textContent = value ?? ''; }), pay: onChange((html) => { this.$('.table-pay').innerHTML = html; }) };
   }
 
   get items() { return [this.$('[data-act="race-ready"]'), this.$('[data-act="race-leave"]')]; }
@@ -68,6 +72,8 @@ export class Table {
     this.#totals.get(lead?.id)?.classList.toggle('is-champion', cup.over);
     this.#order(this.#race, rows);
     this.#order(this.#totals, cupRows(rows, 'before'));
+    this.el.style.setProperty('--count', rows.length);
+    this.#fit();
     this.$('.table-awards').innerHTML = (room.awards ?? []).filter((a) => AWARDS[a.kind]).map(({ id, kind }) => `<li>${chip(playerOf(id))}<b>${AWARDS[kind]}</b><span>${escapeHtml(playerOf(id).name)}</span><i>+1</i></li>`).join('');
     const story = cupStory(rows, me, cup);
     this.$('.table-story').innerHTML = story ? `${story.text} <b>${escapeHtml(playerOf(story.rival).name)}</b>. ${story.when}.` : '';
@@ -76,6 +82,7 @@ export class Table {
 
   tick(now) {
     this.set.seconds(secondsLeft(this.#endsAt, now));
+    this.set.pay(payHtml(this.pay));
     const elapsed = this.#endsAt === null ? LENGTH : LENGTH - (this.#endsAt - now) / 1000;
     const step = STEPS.filter(([at, name]) => at <= Math.max(0, elapsed) && (name !== 'champion' || this.#cup.over)).at(-1)[1];
     if (step !== this.#step) this.#enter(step);
@@ -92,19 +99,27 @@ export class Table {
 
   #list(selector, rows, html, playerOf) {
     const list = this.$(selector);
-    list.style.setProperty('--count', rows.length);
     list.innerHTML = places(rows) + rows.map((r) => html(r, playerOf(r.id))).join('');
     return new Map([...list.querySelectorAll('.tr')].map((node) => [Number(node.dataset.id), node]));
   }
 
   #order(nodes, rows) { rows.forEach((r, i) => nodes.get(r.id)?.style.setProperty('--at', i)); }
 
+  // The name of a champion is as big as it can be without running into the chat.
+  #fit() {
+    const node = this.$('.champ-name');
+    node.style.removeProperty('--fit');
+    node.style.setProperty('--fit', Math.min(1, node.clientWidth / (node.scrollWidth || 1)) || 1);
+  }
+
   #enter(step) {
-    const live = this.#step !== null && !calm.matches;
+    const seen = this.#step !== null, live = seen && !calm.matches;
     this.#step = step;
     this.el.dataset.step = step;
     if (step === 'points' && live) this.#fly();
+    if (step === 'points' && seen && this.pay?.earned) this.cue('paid', this.pay.earned);
     if (step === 'cup' || step === 'champion') this.#order(this.#totals, cupRows(this.#rows));
+    if (step === 'champion') this.#fit();
     this.$('.scraps').innerHTML = step === 'champion' && !calm.matches ? Array.from({ length: SCRAPS }, (_, i) =>
       `<i style="--c:${colourOf(i % 8)};--x:${(i * 61) % 100}%;--d:${((i * 37) % 23) / 10}s;--s:${0.7 + ((i * 13) % 9) / 10};--t:${2.6 + ((i * 7) % 11) / 5}s"></i>`).join('') : '';
   }

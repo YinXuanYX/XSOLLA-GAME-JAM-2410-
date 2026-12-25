@@ -2,13 +2,15 @@ import { EMOTES, VERDICT_MS } from '../../net/protocol.js';
 import { PLACEMENTS, TEAMS, climb, levelAt, rankAt, rankName } from '../../net/ranked.js';
 import { calm, onChange } from '../Hud.js';
 import { keycap } from '../art.js';
+import { markBond } from '../bond.js';
 import { escapeHtml, formatTime } from '../format.js';
+import { payHtml } from '../pay.js';
 import { crest, rankTone, teamMark } from '../ranked-art.js';
 import { chip } from './art.js';
 import { ordinal, plural, secondsLeft } from './logic.js';
 
 // What is told when, by seconds since the race was over. A late arrival joins at the right moment.
-const STEPS = [[0, 'race'], [1.7, 'score'], [3.2, 'rating'], [5.6, 'level']];
+const STEPS = [[0, 'race'], [1.7, 'score'], [3.2, 'rating'], [5.6, 'level'], [6.7, 'pay']];
 const CLIMB = 1.9, FILL = 0.9;       // seconds the rating and the level take to move
 const SIDES = ['is-solar', 'is-lunar'];
 const signed = (n) => `${n < 0 ? '\u2212' : '+'}${Math.abs(n)}`;
@@ -22,8 +24,9 @@ export class Verdict {
   #mine = null;       // my part of the verdict
   #shown = undefined; // the rank the crest shows
   #rows = new Map();
+  pay = null;         // what the race has paid: { earned, parts }
 
-  // cue(name): something worth a sound has happened, 'up', 'down', 'placed' or 'level'.
+  // cue(name): something worth a sound has happened, 'up', 'down', 'placed', 'level', or 'paid' with how much.
   constructor({ cue = () => {} } = {}) {
     this.cue = cue;
     this.el = document.createElement('section');
@@ -35,7 +38,7 @@ export class Verdict {
       <div class="verdict-rank"><h3></h3>
         <div class="rise"><i class="rise-ring"></i><div class="rise-crest"></div><p class="rise-word"></p></div>
         <p class="rise-rank"></p><p class="rise-elo"><b></b><i></i></p><div class="wing-bar"><i></i></div><p class="rise-next"></p>
-        <p class="rise-level"><b></b><span></span><i class="meter"><i></i></i></p></div>
+        <p class="rise-level"><b></b><span class="rise-xp"></span><i class="meter"><i></i></i><span class="rise-pay pay"></span></p></div>
       <footer class="verdict-foot"><button class="link" data-act="verdict-lobby">${keycap('Esc')}<span>Back to the lobby</span></button>
         <p class="when"><span>Closes in</span><b></b></p><button class="slab" data-act="verdict-again">${keycap('R')}<span>Queue again</span></button></footer>`;
     const $ = this.$ = (selector) => this.el.querySelector(selector);
@@ -44,14 +47,18 @@ export class Verdict {
       seconds: text('.when b'), elo: text('.rise-elo b'), rank: text('.rise-rank'), level: text('.rise-level b'),
       bar: onChange((permille) => { $('.verdict-rank .wing-bar i').style.transform = `scaleX(${permille / 1000})`; }),
       xp: onChange((permille) => { $('.rise-level .meter i').style.transform = `scaleX(${permille / 1000})`; }),
+      pay: onChange((html) => { $('.rise-pay').innerHTML = html; }),
       score: onChange((key) => { const [solar, lunar] = key.split(' '); $('.verdict-score').innerHTML = `<span class="is-solar">${teamMark(0)}<b>${solar}</b></span><i></i><span class="is-lunar"><b>${lunar}</b>${teamMark(1)}</span>`; }),
     };
   }
 
-  get items() { return [this.$('[data-act="verdict-again"]'), this.$('[data-act="verdict-lobby"]')]; }
+  get items() { return [this.$('[data-act="verdict-again"]'), this.$('[data-act="verdict-lobby"]'), ...this.el.querySelectorAll('.vr button')]; }
   get first() { return this.items[0]; }
 
-  render(room, { me, courses }) {
+  // What the others are to us, see ../bond.js. It can change while the verdict is up.
+  bonds(bond) { for (const [id, node] of this.#rows) markBond(node.querySelector('.vr-bond'), bond?.(id) ?? null, { id, name: node.querySelector('.vr-name').firstChild.textContent }); }
+
+  render(room, { me, courses, bond }) {
     this.#endsAt = room.endsAt;
     if (room.code === this.#key) return;
     this.#key = room.code;
@@ -68,10 +75,11 @@ export class Verdict {
     this.$('.verdict-time').innerHTML = !mine ? '' : mine.time === null ? '<span>Did not get home</span>' : team ? `<span>${mine.place}${ordinal(mine.place)} home in ${formatTime(mine.time)}, ${plural(mine.gained, 'point')} for ${TEAMS[own.team].name}</span>` : `<b>${formatTime(mine.time)}</b>${gap}`;
     this.$('.vrs').innerHTML = room.results.map((r) => {
       const who = byId.get(r.id), change = verdict?.[r.id];
-      return `<li class="vr${r.id === me ? ' is-me' : ''}${team ? ` ${SIDES[who.team]}` : ''}" data-id="${Number(r.id)}" style="--at:${r.place}"><i class="vr-place">${r.place}</i>${team ? teamMark(who.team) : chip(who)}<span class="vr-name">${escapeHtml(who.name)}${who.ai ? '<small>AI</small>' : ''}</span>
+      return `<li class="vr${r.id === me ? ' is-me' : ''}${team ? ` ${SIDES[who.team]}` : ''}" data-id="${Number(r.id)}" style="--at:${r.place}"><i class="vr-place">${r.place}</i>${team ? teamMark(who.team) : chip(who)}<span class="vr-who"><span class="vr-name">${escapeHtml(who.name)}${who.ai ? '<small>AI</small>' : ''}</span><span class="vr-bond"></span></span>
         <span class="vr-time">${change?.left ? 'Left' : r.time === null ? 'Not home' : r.place === 1 ? formatTime(r.time) : `+${(r.time - first.time).toFixed(2)}`}</span><b class="vr-gain${!team && change?.delta < 0 ? ' behind' : ''}">${team ? (r.gained ? `+${r.gained}` : '0') : change ? signed(change.delta) : ''}</b></li>`;
     }).join('');
     this.#rows = new Map([...el.querySelectorAll('.vr')].map((node) => [Number(node.dataset.id), node]));
+    this.bonds(bond);
     this.$('.verdict-rank h3').textContent = team ? 'Team rating' : 'Solo rating';
     this.$('.rise-word').textContent = '';
     this.$('.rise').className = 'rise';
@@ -82,7 +90,11 @@ export class Verdict {
   tick(now) {
     this.set.seconds(secondsLeft(this.#endsAt, now) ?? '');
     const elapsed = VERDICT_MS / 1000 - (this.#endsAt - now) / 1000, step = STEPS.filter(([at]) => at <= Math.max(0, elapsed)).at(-1)[1];
-    if (step !== this.#step) this.el.dataset.step = this.#step = step;
+    this.set.pay(payHtml(this.pay));
+    if (step !== this.#step) {
+      if (step === 'pay' && this.#step && this.pay?.earned) this.cue('paid', this.pay.earned);
+      this.el.dataset.step = this.#step = step;
+    }
     if (this.score) { const t = calm.matches ? 1 : ease((elapsed - 0.5) / 1.1); this.set.score(this.score.map((n) => Math.round(n * t)).join(' ')); }
     this.#climb(elapsed);
     this.#grow(elapsed);
@@ -146,7 +158,7 @@ export class Verdict {
     this.level = level;
     this.set.level(`Level ${level}`);
     this.set.xp(Math.round((into / need) * 1000));
-    node.children[1].textContent = after > before ? `+${after - before}` : '';
+    this.$('.rise-xp').textContent = after > before ? `+${after - before}` : '';
     if (old !== undefined && level > old && elapsed > STEPS[3][0]) this.cue('level');
   }
 }

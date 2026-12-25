@@ -5,11 +5,11 @@ Goal: up to eight people race the same map at the same time, in a browser, withi
 ## What a player does
 
 1. **Custom lobby** on the title screen, or key 3. Type a name, pick a colour.
-2. **Create** makes a private lobby with a four-letter code and a link. **Join** takes a code. **Quick join** goes to whoever is online. Opening a link goes straight into the lobby.
+2. **Create** makes a private lobby with a four-letter code and a link. **Join** takes a code. **Quick join** goes to whoever is online. Opening a link goes straight into the lobby. [Friends](FRIENDS.md) need neither: **Invite friends** asks them, and one press brings them in.
 3. In the lobby everyone votes for a map. The most votes win. A tie is drawn by lot, and everyone watches the draw. One line says what the lobby waits for, and one button (R) helps it along: **Start race** for the host of a private lobby, **Ready up** for everybody else.
 4. The map loads behind a title card, then 3, 2, 1, go.
 5. Race. After the first racer is home the others have 30 seconds.
-6. Results give points. A cup is four races. Then the vote opens again.
+6. Results give points, and Lumens for the [shop](SHOP.md) to whoever is signed in. A cup is four races. Then the vote opens again.
 
 Bots fill empty seats, so one person can always race. Everyone can chat in the lobby, during the race and on the results.
 
@@ -23,11 +23,11 @@ A bot flies a course behind the menu, and a line names that course. The number k
 | 2 | Ranked | One race for a rank, alone or three against three. It needs an account. See [RANKED.md](RANKED.md) |
 | 3 | Custom lobby | Everything in this document |
 | 4 | Profile | Your look, your trail, your best runs and your account. See [ACCOUNTS.md](ACCOUNTS.md#on-the-screen) |
-| 5 | Shop | Not built yet |
+| 5 | Shop | Skins, crests, scarves, vapours and banners for the Lumens that flying brings. See [SHOP.md](SHOP.md) |
+
+The top right corner has the purse, the friends (key F) and the settings.
 
 Everything below is about custom lobbies. Ranked flies on the same rooms, clock, wire and screens, and [RANKED.md](RANKED.md) says what is different there.
-
-An entry that is not built yet is marked **Soon**. Pressing it stays on the title, and the line under the menu says why.
 
 ## What makes it a race
 
@@ -93,12 +93,12 @@ Flight constants stay frozen. Everything above works through Flow, wind, boosts 
 
 ### Looks
 
-- A look is `{ skin, crest, scarf, duo, trail, tint, reach }`. `src/net/looks.js` has the ids and `cleanLook`, which turns anything into a good look. Unknown ids become the first of their list, so an old page and a new one can meet.
-- The server cleans what `hello` and `profile` bring and passes all of it on but `duo`. That stays behind: it chooses between red and blue and the racer's own colour when flying alone, and in a race everyone wears their own colour.
+- A look is `{ skin, crest, scarf, duo, trail, tint, reach }`, and `vapour` when it is not the plain one. `src/net/looks.js` has the ids and `cleanLook`, which turns anything into a good look. Unknown ids become the first of their list, so an old page and a new one can meet.
+- The server cleans what `hello` and `profile` bring, takes out what the player has not bought, and passes all of it on but `duo`. That stays behind: it chooses between red and blue and the racer's own colour when flying alone, and in a race everyone wears their own colour.
 - That colour goes on the accents and the scarf of every skin, and a little of it on the pale parts (`wash` in `src/actors/skins.js`).
 - Someone who changes their look during a race is seen in it from the next race on, because bodies are dressed when a race loads.
-- The last three are the trail that a courier leaves in the air. [TRAILS.md](TRAILS.md) has the styles and what a race does with them.
-- Bots get a random look when they sit down and keep it.
+- `trail`, `tint` and `reach` are the boot trail that a courier leaves in the air. [TRAILS.md](TRAILS.md) has the styles and what a race does with them.
+- Bots get a random look when they sit down and keep it. They only wear what everybody has.
 
 ### Chat
 
@@ -106,7 +106,9 @@ Flight constants stay frozen. Everything above works through Flow, wind, boosts 
 - A line is plain text of up to 120 characters. `cleanChat` in `protocol.js` drops control characters, invisible ones and piled up accents, on both sides. Emoji stay. The game only ever shows a line as text.
 - A line carries the name and colour of its writer, because they may have left by the time someone reads it.
 - At most five lines in 8 s for each person. The game holds the sixth back, says why and leaves it in the field. The server counts too, with 1.5 s of slack for lines that arrive bunched up, and answers `hush` with the text it refused. Its count belongs to the person, so leaving and rejoining does not reset it.
-- The room keeps its last 40 lines and sends them to whoever joins or comes back. `n` goes up by one with every line, so the game skips what it already has.
+- The room keeps its last 40 lines and sends them, marked `old`, to whoever joins or comes back. `n` goes up by one with every line, so the game skips what it already has.
+- Every message carries the `code` of its room or party, because each of them counts its lines from 1. A line that was on its way while the player went from one to the other is not taken for one from the new place. `Lines` in `race/logic.js` keeps the count and starts anew with each place.
+- A party in Ranked has a chat of its own, by the same rules. It goes on after a match with what was said before it, and lines that came meanwhile are caught up on.
 - Mute works on your own screen only. It hides what that person has said and will say, until you press Undo or leave the room.
 - The limits are in `CHAT`. Nobody moderates what people write, and nothing is stored after the room closes.
 
@@ -143,6 +145,8 @@ Flight constants stay frozen. Everything above works through Flow, wind, boosts 
 | `blocked` | `from`, `kind`: my ward ate it |
 | `emote` | `index` |
 | `chat` | `text`. In every phase |
+| `invite` | `to`, the account of a friend. See [FRIENDS.md](FRIENDS.md#on-the-socket-of-a-race) |
+| `befriend` | `id`, the seat of somebody to ask |
 | binary | `packMotion(MOTION.up, [snapshot])` |
 
 ### Server to game
@@ -161,8 +165,10 @@ Flight constants stay frozen. Everything above works through Flow, wind, boosts 
 | `gate` | `id`, `index`, `t` |
 | `finish` | `id`, `t`, `place` |
 | `emote` | `id`, `index` |
-| `chat` | `lines: [{ n, id, name, color, text }]`. One new line to everyone, or up to 40 old ones to whoever joins or comes back |
-| `hush` | `text`: your line, refused because it came too soon after the others |
+| `chat` | `code`, `lines: [{ n, id, name, color, text }]`. One new line to everyone, or with `old: true` up to 40 of them to whoever joins or comes back |
+| `hush` | `code`, `text`: your line, refused because it came too soon after the others |
+| `earned` | `why`: `race` or `ranked`, `earned`, `parts`, `coins`: what the race has paid, to its owner alone, just before the results. Sent again to whoever comes back |
+| `pilots`, `befriended`, `invite-sent`, `invite-no`, `invite-answer` | About friends, see [FRIENDS.md](FRIENDS.md#on-the-socket-of-a-race) |
 | binary | `packMotion(MOTION.down, snapshots)`, everyone in the race, 20 times a second in `grid` and `race` |
 
 ```js
@@ -174,7 +180,7 @@ room = {
   maps: [5, 6, 7, 8, 9, 10, 11, 1, 2, 3],              // playable map ids that can be voted for (clients also show RANDOM_MAP)
   players: [{ id, name, color, look, bot, ready, vote, points, wins, online, racing }], // vote: null, a map id, or RANDOM_MAP. racing: has a place in this race, set from `draw` on.
                                          // ready: in `load` it means the map is built. Bots are always ready
-                                         // look: { skin, crest, scarf, trail, tint, reach }, always known ids
+                                         // look: { skin, crest, scarf, trail, tint, reach, vapour? }, always known ids
   map: 5 | null, tied: [5, 6] | null,    // from `draw` on. Always real map ids. tied lists what the lot was drawn from
   startAt: 1766400000000 | null, grid: [4, 2, 7],  // startAt: from `grid` on. grid: ids in slot order, from `load` on, [] before
   results: [{ id, place, time: 61.2 | null, gained: 10 }],  // gained includes awards
@@ -202,7 +208,7 @@ A `Run` for races. `begin()` is the signal, `rivals` is a list its owner keeps u
 ### Couriers, `src/actors/`
 
 ```js
-avatar.wear(look, color)   // look: from cleanLook. color: an index into COLORS, worn on accents and scarf by a look without `duo`
+avatar.wear(look, color)   // look: from cleanLook. color: an index into COLORS, worn on accents and scarf by a look without `duo`. Puts on its trail too
 avatar.setTeam(hex)        // one colour for a race, over any look. null goes back to what `wear` put on
 courierGeometry(crest, cell)      // one mesh for all who have that crest. cell: drops what is smaller, in metres
 face({ look, color })             // src/ui/face.js: the helmet from the front as an SVG string without ids. look may be null
@@ -212,6 +218,7 @@ face({ look, color })             // src/ui/face.js: the helmet from the front a
 - `crests.js` builds what goes on the helmet. The body and its shading are made once, about 0.2 s. A crest adds its own triangles behind those of the body and shades only what is near it, 20 to 50 ms.
 - Scarf patterns are drawn in the cloth shader, `WEAVES` in `materials.js`, numbered as in `SCARVES`. On Low only your own scarf has them, not those of rivals.
 - Skins, crests and patterns are uniforms and geometry, never new shaders, and the courier stays one draw. On Low all rivals share one mesh that has the crests of everyone in the race.
+- `AirTrails.js` draws the two lines behind the wrists. Its styles are numbered as in `TRAILS` and share one shader. A rival has them only when they wear more than vapour, because a wake in their colour marks them already.
 - `dev/avatar.html` shows any look in any pose and light, and contact sheets over all of them. The options are at the top of `dev/avatar.js`.
 
 ### `src/ui/RaceUI.js`, reached as `ui.race`
@@ -226,6 +233,7 @@ onRace(action, data)
 // 'profile' { name, color }   'vote' { map }   'ready' { on }   'option' { bots }   'allow' { what, on }   'start'
 // 'emote' { index }   'watch' { step }   step is -1 or 1, who to follow while watching
 // 'chat' { text }       a cleaned line that is within the limit
+// 'invite' { to }   'befriend' { id }   'visit' { kind, code }   'host' { to }   a friend is asked, a seat is asked to be friends, we go to a friend, we open a lobby for one
 ```
 
 Every one of these is a press. The lobby's one button reports 'start' for the host of a private lobby and 'ready' for everybody else. 'vote' has a map id, `RANDOM_MAP` (`'random'`), or `null` when the player takes a vote back. 'leave' comes after a second press, and the game answers at once with `home(...)` or `close()`. On 'close' the UI is already back on the title.
@@ -253,7 +261,9 @@ ui.race.frame(dt, live)                          // every drawn frame in grid an
 // }
 ui.race.callout({ title, line, tone })   // big centre text for 1.4 s. tone: 'good' | 'bad' | 'info'
 ui.race.emote(id, index)                 // over that racer's plate in a race, beside their name in the lobby
-ui.race.say(lines)                       // chat lines as the server sent them, repeats included. Returns true when somebody else said something new
+ui.race.say(lines, old)                  // chat lines as the server sent them, repeats included. Returns true when somebody else said something new
+ui.race.paid(pay)                        // what the race has brought in, for its results to tell. It comes just ahead of them
+ui.race.here                             // where a friend could be brought to: { kind, code, count, max, mode, open, leads }, or null
 ui.race.hush(text)                       // the server refused this line. It goes back into an empty field, with the reason
 ui.race.link(state)                      // optional, in a room: 'online' | 'connecting' | 'offline'. Anything but online shows a notice outside the race
 ui.race.close()                          // leaves every race screen
@@ -286,6 +296,7 @@ count(n)            // 3, 2, 1 and 0 for go
 launch()  tow()  slingshot()  relic()  item(kind)  useItem(kind, near)   // near 0..1: how close the user is
 struck(kind)  blocked()  place(better)   // better: true gained a place, false lost one
 lastCall()  drawTick(progress)  podium(place)
+invited()  news()  bought(rarity)  paid(lumens)   // a friend calls, small news of friends, something is theirs (rarity 0..3), a flight has paid
 windup(near)  swing(near, back)  slap()  dodge(strength)   // a giant's arm. near 0..1: how close you are, back: his backhand
 pad(kind, note)  zip(side)  fling(side)   // what threw you, by the `kind` of the pad, and riding a string
 // moods 'neon', 'ember', 'tide', 'cosmos', 'gorge', 'candy' and 'home', one for each new map
@@ -334,7 +345,7 @@ pad(kind, note)  zip(side)  fling(side)   // what threw you, by the `kind` of th
 
 ## Hosting
 
-Static files as before, plus one Node process behind nginx at `/race`. `server/README.md` has the setup, the nginx block, the limits and what it costs.
+Static files as before, plus one Node process behind nginx at `/race`. `server/README.md` has the setup, the nginx block, the limits and what it costs. The same address with `?social=<VERSION>` is the line for news of friends, which takes no seat.
 
 - `npm run dev` and `npm run preview` carry the race server on their own port. `npm run race` runs it alone, and only there does `GET /race/health` answer.
 - `attachRace` also takes `origins` (default `RACE_ORIGINS`), and `levels`, `now`, `phases` and `limits` for tests.

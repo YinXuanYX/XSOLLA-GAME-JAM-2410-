@@ -122,7 +122,7 @@ export function setKeyDisplay(binds, layoutMap = currentLayout) {
 
 const PAD_LABEL = {
   lmb: 'lt', rmb: 'rt', space: 'a', f: 'y', c: 'x',
-  enter: 'a', esc: 'b', r: 'x', l: 'y', q: 'lb', e: 'rb',
+  enter: 'a', esc: 'b', r: 'x', l: 'y', q: 'lb', e: 'rb', n: 'lt', y: 'rt',
   '\u2190': 'dpad-left', '\u2192': 'dpad-right',
 };
 const TOUCH_ACTION = { left: 'left', right: 'right', burst: 'burst', gate: 'gate' };
@@ -168,6 +168,12 @@ export function keycap(label, fromHint = false) {
 export const slidersIcon = () => `
 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
   <path d="M3 8h9M18 8h3M3 16h3M12 16h9"/><circle cx="15" cy="8" r="3"/><circle cx="9" cy="16" r="3"/>
+</svg>`;
+
+// Two pilots, one behind the other.
+export const crewIcon = () => `
+<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+  <path d="M2.2 20.5L4.4 14.6H12.8L15 20.5M15.6 3.9L18.6 5.4V8.6L15.6 10.6M17.6 14.6H19.6L21.8 20.5"/><path d="M8.6 3.4L12.4 5.5V9L8.6 11.4 4.8 9V5.5z"/>
 </svg>`;
 
 // Google's button as their rules want it: white, their mark in its own colours, their words.

@@ -2,6 +2,7 @@
 // in main.js and follows while the player looks around.
 import cards from 'virtual:course-cards';
 import { Account } from './game/account.js';
+import { Friends } from './game/friends.js';
 import { moveIn } from './game/moved.js';
 import { Pad } from './game/pad.js';
 import { Profile } from './game/profile.js';
@@ -9,6 +10,8 @@ import { Save } from './game/save.js';
 import { UI } from './ui/UI.js';
 
 const params = new URLSearchParams(location.search), place = params.get('open'), boot = document.getElementById('boot');
+
+const LOBBIES = { ranked: 'ranked', lobby: 'resume' };   // the places that only the game can go to
 
 export const handheld = matchMedia('(hover: none) and (pointer: coarse)').matches;
 export const courses = cards, save = new Save(), profile = new Profile();
@@ -27,12 +30,12 @@ const ask = (name) => (...args) => {
   wait?.catch?.(() => {});
 };
 export const ui = new UI({
-  ...Object.fromEntries(['onStart', 'onRestart', 'onResume', 'onMenu', 'onHover', 'onSelect', 'onLook', 'onPress', 'onRace', 'onProfile'].map((name) => [name, ask(name)])),
+  ...Object.fromEntries(['onStart', 'onRestart', 'onResume', 'onMenu', 'onHover', 'onSelect', 'onLook', 'onPress', 'onRace', 'onProfile', 'onSound'].map((name) => [name, ask(name)])),
   onSettings: (s) => save.change(s),
 });
 ui.setInput(handheld ? 'touch' : 'mouse');
-export const account = new Account({ save, profile, courses, mouse: () => ui.input === 'mouse' });
-ui.join({ profile, save, account, courses });
+export const account = new Account({ save, profile, courses, mouse: () => ui.input === 'mouse' }), friends = new Friends({ account });
+ui.join({ profile, save, account, friends, courses });
 // Records change here, in another tab or on another device.
 save.listen((what) => { if (what === 'records' && ui.root.dataset.screen === 'menu') ui.showRecords(save.records); });
 
@@ -89,17 +92,18 @@ export const uncover = () => boot.classList.add('behind');
 
 ui.showMenu({ courses, records: save.records, settings: save.settings });
 account.start();
+friends.start();
 // Nobody waits for the old address. Saves that are still there come in when they come.
 moveIn(save, courses).then(() => profile.refresh());
 if (place) {
   // Back from Google in this tab. The account has read `signin` by now, so a reload starts clean.
-  if (place === 'ranked') ask('onRace')('ranked'); else ui.visit(place);
+  if (LOBBIES[place]) ask('onRace')(LOBBIES[place]); else ui.visit(place);
   const url = new URL(location.href);
   for (const key of ['open', 'signin']) url.searchParams.delete(key);
   history.replaceState(null, '', url);
 }
 // Whoever is on the way to a lobby or a map should not see the title first.
-if (!['course', 'room', 'party'].some((key) => params.has(key)) && place !== 'ranked') uncover();
+if (!['course', 'room', 'party'].some((key) => params.has(key)) && !LOBBIES[place]) uncover();
 
 // Not before the menus are on the screen, or making the world keeps the graphics card from drawing them.
 const painted = new Promise((done) => { requestAnimationFrame(() => setTimeout(done)); setTimeout(done, 400); });

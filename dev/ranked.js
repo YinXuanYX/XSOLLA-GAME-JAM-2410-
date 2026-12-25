@@ -1,19 +1,22 @@
 // Every screen of Ranked with made-up pilots. No server and no game.
 // ranked.html?screen=gate|solo|team|found|load|race|verdict|title
 //   &bg=dawn|storm|night|bright  &input=touch  &long (long names)  &at=seconds into the phase  &hold (freeze the clock)
+//   &banners=1 (everybody has another banner, from this one on)
 //   gate:     &as=out|asking|lost|none|google  &code=KITE
 //   solo, team: &elo=1168 &held &fresh (nothing flown yet) &placed=1 &queue=7 (seconds searched) &with=0|1|2 (friends) &guest (somebody else leads)
 //               &closed &rest (left a race just now) &error &silent (the server has not answered) &chat=0..4
 //   found, load, race, verdict: &mode=solo|team  &map=5
-//   verdict:  &elo=1168&delta=26  &place=1..6  &lost  &held  &placing=1..3 (that placement race)  &unsaved  &xp=1240
+//   verdict:  &elo=1168&delta=26  &place=1..6  &lost  &held  &placing=1..3 (that placement race)  &unsaved  &xp=1240  &pay=170
 //   &sheet=ladder|races|guide opens that one. &rows, &mine, &mute and &wait are about what the server says there, see accounts.js.
 // window.preview has the ui, a log of everything it reported, and `party`, `match` to change and `send()` again.
 import { UI } from '../src/ui/UI.js';
 import { PHASES, VERDICT_MS } from '../src/net/protocol.js';
+import { BANNERS } from '../src/net/banners.js';
 import { CRESTS, SCARVES, SKINS } from '../src/net/looks.js';
 import { PLACEMENTS, POOL, START, TEAMS, TEAM_POINTS, advance, fresh, rankAt, teamScore, teamWinner } from '../src/net/ranked.js';
 import { COURSES, COURSE_LIST } from '../src/world/courses.js';
-import { makeOwners } from './accounts.js';
+import { makeOwners, payOf } from './accounts.js';
+import { visit } from './friends.js';
 
 const params = new URLSearchParams(location.search), has = (name) => params.has(name), number = (name, or) => Number(params.get(name) ?? or);
 const screen = params.get('screen') ?? 'solo', mode = params.get('mode') ?? (screen === 'team' ? 'team' : 'solo'), ME = 2;
@@ -32,6 +35,7 @@ function paint(name) {
 const NAMES = has('long') ? ['WWWWWWWWWWWWWW', 'Maximilian Wmm', 'Kite Conductor', 'Mmmmmmmmmmmmmm', 'J\u00f6rg-\u00c5ke 1234', 'Wanderlust Wow'] : ['Mika', 'Swift Heron', 'Juno', 'Kestrel', 'Marlo', 'Tansy'];
 const look = (i, duo = true) => ({ skin: SKINS[(i * 3 + 1) % 8].id, crest: CRESTS[(i * 2 + 1) % 7].id, scarf: SCARVES[i % 6].id, duo });
 const rated = (elo, over = {}) => { const placed = has('fresh') ? 0 : number('placed', PLACEMENTS), rank = placed < PLACEMENTS ? null : rankAt(elo) + (has('held') ? 1 : 0); return { ...fresh(), elo, rank, held: has('held'), placed, peak: elo + 36, games: has('fresh') ? 0 : 14, wins: has('fresh') ? 0 : 3, podiums: has('fresh') ? 0 : 8, streak: has('fresh') ? 0 : 3, ...over }; };
+const cloth = (i) => BANNERS[has('banners') ? (number('banners', 0) + i) % BANNERS.length : 0].id;
 const elo = number('elo', 1168), began = performance.now();
 let frozen = null, offset = 0;
 const now = () => frozen ?? 1e9 + performance.now() - began + offset;
@@ -42,7 +46,7 @@ const COURSE = (map) => COURSES[map];
 const recent = has('fresh') ? [] : [[5, 1, 58.21, 24], [9, 3, 61.7, 5], [13, 5, 66.02, -14], [7, 2, 60.4, 14], [11, 6, null, -24]].map(([map, place, time, delta], i) => ({ course: COURSE(map), mode: 'solo', place, time, delta, left: i === 4 }));
 
 const members = [1, 2, 3].filter((id) => id === ME || (screen === 'team' && id <= [0, 1, 3][number('with', 2)])).map((id) => ({
-  id, name: NAMES[id - 1], color: [3, 0, 1][id - 1], look: look([4, 0, 6][id - 1]), banner: 'first-flight', xp: [5200, 1240, 260][id - 1], solo: rated(elo), team: rated([1432, elo, 942][id - 1], id === 3 ? { rank: null, placed: 1 } : {}),
+  id, name: NAMES[id - 1], color: [3, 0, 1][id - 1], look: look([4, 0, 6][id - 1]), banner: cloth(id - 1), xp: [5200, 1240, 260][id - 1], solo: rated(elo), team: rated([1432, elo, 942][id - 1], id === 3 ? { rank: null, placed: 1 } : {}),
   ready: has('queue') || id === 1, online: true, racing: false, rest: id === ME && has('rest') ? now() + 42000 : null,
 }));
 const party = {
@@ -52,7 +56,7 @@ const party = {
 
 const place = number('place', 2), team = mode === 'team', map = number('map', 5);
 const sides = [0, 0, 1, 1, 0, 1];
-const field = NAMES.map((name, i) => ({ id: i < 3 ? i + 1 : 240 + i, name, color: team ? TEAMS[sides[i]].color : [3, 0, 1, 5, 2, 4][i], look: look(i * 2, false), team: team ? sides[i] : null, ai: i > 2, party: team && i < 2 ? 0 : null, banner: 'first-flight', xp: i > 2 ? null : 1240 + i * 900, elo: elo + [60, 0, -40, 12, -66, 90][i], rank: rankAt(elo + [60, 0, -40, 12, -66, 90][i]) }));
+const field = NAMES.map((name, i) => ({ id: i < 3 ? i + 1 : 240 + i, name, color: team ? TEAMS[sides[i]].color : [3, 0, 1, 5, 2, 4][i], look: look(i * 2, false), team: team ? sides[i] : null, ai: i > 2, party: team && i < 2 ? 0 : null, banner: cloth(i), xp: i > 2 ? null : 1240 + i * 900, elo: elo + [60, 0, -40, 12, -66, 90][i], rank: rankAt(elo + [60, 0, -40, 12, -66, 90][i]) }));
 const order = field.filter((r) => r.id !== ME);
 order.splice(place - 1, 0, field[1]);
 const times = [57.31, 57.9, 59.42, 61.03, 64.8, null];
@@ -77,12 +81,13 @@ const REPLY = {
   kick: ({ id }) => { members.splice(members.findIndex((m) => m.id === id), 1); send(); }, 'party-join': ({ code }) => { error = `No party has the code ${code}.`; send(); },
   emote: ({ index }) => ui.race.emote(ME, index), chat: ({ text }) => say(ME, text), close: () => ui.showMenu({ courses: COURSE_LIST, records: {} }), ranked: () => send(),
 };
-const ui = new UI({ onRace: (action, data) => { log.push([action, data]); REPLY[action]?.(data); }, onHover() {}, onSelect() {}, onLook() {}, onPress() {}, onResume: () => ui.showGame(COURSES[map]) });
+const ui = new UI({ onRace: (action, data) => { log.push([action, data]); REPLY[action]?.(data); }, onHover(id) { if (Number.isFinite(id)) log.push(['preview', id]); }, onSelect() {}, onLook() {}, onPress() {}, onResume: () => ui.showGame(COURSES[map]) });
 ui.setInput(params.get('input') ?? 'mouse');
 const asked = new URLSearchParams(params);
 asked.set('as', 'in');   // `as` is about the gate here, and whoever is past it has an account
-const owners = makeOwners(asked, COURSE_LIST);
+const owners = makeOwners(asked, COURSE_LIST), { crowd } = owners;
 ui.join(owners);
+Object.assign(REPLY, crowd.replies((id) => NAMES[id - 1]));
 
 const send = () => ui.race.party(has('silent') ? null : structuredClone(party), { me: ME, now, who, recent, error, courses: COURSES, invite: 'https://soar.example/?party=KITE', link: 'online' });
 const show = (phase, ms, elapsed = number('at', 0)) => {
@@ -112,13 +117,16 @@ const open = {
     fly();
     if (has('toast')) ui.toast('In formation', 'flow');
   },
-  verdict: () => { judge(); show('results', VERDICT_MS, number('at', 0)); },
+  verdict: () => { judge(); ui.race.paid(payOf(params, 'ranked')); show('results', VERDICT_MS, number('at', 0)); },
 };
 
 paint(params.get('bg') ?? 'dawn');
 addEventListener('resize', () => paint(params.get('bg') ?? 'dawn'));
 open[screen]();
+const inParty = screen === 'solo' || screen === 'team';
+crowd.sit(inParty ? party.code : match.code, (inParty ? members : field.filter((r) => !r.ai)).filter((r) => r.id !== ME).map((r) => r.id));
+visit(owners);
 if (screen === 'team') for (const [id, text] of LINES.slice(0, number('chat', 3))) say(id, text);
 if (has('hold')) frozen = now();
 if (has('sheet')) document.querySelector(`.screen.on [data-act="ranked-${params.get('sheet')}"]`).click();
-window.preview = { ui, log, party, match, members, say, send, show, now, account: owners.account, set error(text) { error = text; }, set frozen(v) { frozen = v; } };
+window.preview = { ui, crowd, log, party, match, members, say, send, show, now, account: owners.account, set error(text) { error = text; }, set frozen(v) { frozen = v; } };

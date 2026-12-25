@@ -708,8 +708,9 @@ test('whoever joins or comes back reads what was said, also by people who left',
   for (let i = 0; i < CHAT.keep + 5; i++) { t.say(1, 'chat', { text: `line ${i}` }); t.pass(2000); }
   t.room.leave(1);
   t.join(4);
-  const [{ lines }] = t.heard(4, 'chat');
+  const [{ lines, code, old }] = t.heard(4, 'chat');
   assert.equal(lines.length, CHAT.keep);
+  assert.deepEqual([code, old, t.heard(3, 'chat').some((m) => m.old)], [t.room.code, true, false], 'marked as said earlier');
   assert.deepEqual([lines.at(-1).name, lines.at(-1).text], ['P1', `line ${CHAT.keep + 4}`]);
   t.room.drop(2);
   t.say(3, 'chat', { text: 'you missed this' });
