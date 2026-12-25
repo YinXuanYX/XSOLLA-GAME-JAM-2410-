@@ -92,7 +92,7 @@
 .soar-ui .flag[data-state="away"] .flag-sky { filter: grayscale(.85) brightness(.7); }
 .soar-ui .flag-emote { position: absolute; left: 0; right: 0; top: 2.2em; text-align: center; font-size: 3.4em; opacity: 0; pointer-events: none; }
 .soar-ui .flag-kick { position: absolute; left: 50%; top: 1.9em; transform: translateX(-50%); isolation: isolate; opacity: 0; }
-.soar-ui .flag-kick span { position: relative; display: block; padding: .5em 1em; font: 600 1.05em/1 var(--face); }
+.soar-ui .flag-kick span { position: relative; display: block; padding: .5em 1em; font: 600 1.05em/1 var(--face); text-align: center; }
 .soar-ui .flag-kick span::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgb(29 23 66 / .88); transform: skewX(var(--slant)); }
 .soar-ui .flag:hover .flag-kick, .soar-ui .flag-kick.is-focus { opacity: 1; }
 .soar-ui .flag-kick.is-focus { color: var(--behind); }
@@ -109,21 +109,27 @@
 /* A place nobody has taken: the outline of a banner, and a plus made of the two hook lines. */
 .soar-ui button.flag-slot { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 13.4em; height: 29em; text-align: center; font-family: var(--face); }
 .soar-ui .slot-line { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.soar-ui .slot-line path { fill: rgb(255 255 255 / .09); stroke: rgb(255 255 255 / .5); stroke-width: 1.6; stroke-dasharray: 7 6; transition: fill .2s, stroke .2s; }
-.soar-ui .slot-plus { position: relative; width: 4.4em; height: 4.4em; overflow: visible; transition: transform .35s var(--out); }
-.soar-ui .slot-plus path { fill: none; stroke-width: 5; }
+.soar-ui .slot-line path { fill: rgb(20 48 62 / .5); stroke: var(--here); stroke-width: 1.8; stroke-dasharray: 9 6; transition: fill .2s, stroke .2s; }
+.soar-ui :is(.slot-open, .slot-shut) { position: relative; display: grid; justify-items: center; }
+.soar-ui .flag-slot:disabled .slot-open, .soar-ui .flag-slot:enabled .slot-shut { display: none; }
+.soar-ui .flag-slot .hook-plus { width: 6em; height: 6em; transition: transform .35s var(--out); }
 .soar-ui .plus-red { stroke: var(--red); fill: var(--red); }
 .soar-ui .plus-blue { stroke: var(--blue); fill: var(--blue); }
-.soar-ui .flag-slot b { position: relative; margin-top: 1.1em; font: italic 700 1.7em/1 var(--face); }
-.soar-ui .flag-slot small { position: relative; margin-top: .6em; font: 600 1.15em/1 var(--face); letter-spacing: .06em; opacity: .85; }
-.soar-ui .flag-slot.is-focus .slot-line path { fill: rgb(255 255 255 / .2); stroke: #fff; stroke-dasharray: none; stroke-width: 2.4; }
-.soar-ui .flag-slot.is-focus .slot-plus { transform: scale(1.18) rotate(90deg); }
-.soar-ui .flag-slot:disabled { cursor: default; opacity: .7; }
-.soar-ui .flag-slot:disabled .slot-plus { display: none; }
+/* What a press does stands on it like on every button that calls somebody over. The whole banner takes the press. */
+.soar-ui .flag-slot .deed { min-width: 0; height: 1.9em; margin-top: 1.05em; padding: 0 .85em; font-size: 1.55em; }
+.soar-ui .flag-slot .deed i { font-style: inherit; }
+.soar-ui .flag-slot .crew-online { min-height: 1em; margin-top: .85em; font: 700 1.3em/1 var(--face); }
+.soar-ui .flag-slot.is-focus .slot-line path { fill: rgb(28 96 84 / .62); stroke: #fff; stroke-dasharray: none; stroke-width: 2.6; }
+.soar-ui .flag-slot.is-focus .hook-plus { transform: scale(1.14) rotate(90deg); }
+.soar-ui .flag-slot:disabled { cursor: default; }
+.soar-ui .flag-slot:disabled .slot-line path { fill: rgb(var(--night) / .42); stroke: rgb(255 255 255 / .42); }
+.soar-ui .slot-shut .mark-lock { width: 3.2em; height: 3.2em; stroke-width: 2.4; opacity: .8; }
+.soar-ui .slot-shut b { margin-top: .75em; font: italic 700 1.6em/1 var(--face); }
+.soar-ui .slot-shut small { max-width: 9em; margin-top: .5em; font: 600 1.1em/1.2 var(--face); opacity: .9; text-wrap: balance; }
 
 /* ---- the lobby ---- */
 
-.soar-ui .ranked { --side-w: 13.4rem; --row-2: calc(var(--safe-t) + 7.5rem); --flags-top: calc(var(--safe-t) + 9.4rem); }
+.soar-ui .ranked { --side-w: 13.4rem; --party-w: 13.4rem; --party-h: 24.6rem; --row-2: calc(var(--safe-t) + 7.5rem); --flags-top: calc(var(--safe-t) + 9.4rem); }
 .soar-ui .ranked-scrim { inset: 0; background: linear-gradient(rgb(var(--ink) / .62), rgb(var(--ink) / .3) 26%, rgb(var(--ink) / .24) 62%, rgb(var(--ink) / .66)), linear-gradient(90deg, rgb(var(--ink) / .62), rgb(var(--ink) / .12) 34% 66%, rgb(var(--ink) / .62)); }
 .soar-ui .ranked-top { position: absolute; left: var(--edge-l); right: var(--edge-r); top: calc(var(--safe-t) + 2.1rem); height: 4.2rem; display: flex; align-items: center; gap: 1.5rem; }
 .soar-ui .ranked-top h2 { font: italic 700 3.7rem/.9 var(--face); }
@@ -181,7 +187,17 @@
 .soar-ui [data-mode="solo"] .wing-races::before { clip-path: polygon(0 0, 100% var(--lift), 100% calc(100% - var(--lift)), 0 100%); }
 .soar-ui [data-mode="team"] .wing { width: var(--side-w); }
 .soar-ui [data-mode="team"] .wing-me { left: var(--edge-l); }
-.soar-ui [data-mode="team"] .wing-party { right: var(--edge-r); top: var(--row-2); align-items: flex-end; text-align: right; }
+/* The party has a plate of its own. From the top: who is in it, the button that brings somebody in, the link for whoever is not
+   a friend yet, and who may come without being asked. */
+.soar-ui [data-mode="team"] .wing-party { right: calc(var(--edge-r) - .6rem); top: var(--row-2); display: grid; grid-template: "name size" auto "call call" auto "code code" auto "link link" auto "door door" 1fr / minmax(0, 1fr) auto; align-items: center; gap: 1rem .6rem; width: var(--party-w); height: calc(var(--party-h) - 1.2rem); padding: 1.15rem 1.2rem .9rem 1.75rem; isolation: isolate; --place: var(--gold); }
+.soar-ui .wing-party.is-shut { --place: var(--gone); }
+.soar-ui .wing-party::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(rgb(var(--night) / .72), rgb(var(--night) / .56)); clip-path: polygon(.9rem 0, 100% 0, calc(100% - .9rem) 100%, 0 100%); }
+.soar-ui .wing-party::after { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--place); clip-path: polygon(.9rem 0, 1.18rem 0, .28rem 100%, 0 100%); }
+.soar-ui .party-size { grid-area: size; justify-self: end; display: flex; align-items: center; gap: .5rem; color: var(--place); font: 700 1.2rem/1 var(--face); }
+.soar-ui .wing-party h3 { grid-area: name; white-space: nowrap; }
+.soar-ui .wing-party .call-friends { grid-area: call; min-width: 0; margin: 0 .2rem; padding: 0 .7rem; gap: .55rem; font-size: 1.42rem; }
+.soar-ui .wing-party .crew-online i { display: none; }
+.soar-ui .wing-party .call-friends .crew-online { display: none; }
 .soar-ui [data-mode="team"] .wing-races, .soar-ui [data-mode="solo"] .wing-party { display: none; }
 .soar-ui .wing-crest { width: 7.4rem; margin-top: .5rem; }
 .soar-ui [data-mode="team"] .wing-crest { width: clamp(4.4rem, 100dvh - var(--safe-t) - var(--safe-b) - 40.4rem, 7.4rem); }
@@ -214,22 +230,23 @@
 .soar-ui .races-map span:not(.pic) { display: block; margin-top: .2rem; font-size: 1.05rem; }
 .soar-ui .wing-races .link { margin-top: auto; padding-bottom: 1.6rem; font-size: 1.25rem; align-self: flex-start; }
 
-.soar-ui .door-switch { display: grid; grid-template: "name switch" auto "why why" auto / auto auto; align-items: center; justify-content: end; gap: .4rem .9rem; min-height: 2.5rem; text-align: right; }
+.soar-ui .door-switch { grid-area: door; position: relative; display: grid; grid-template: "name switch" auto "why why" auto / 1fr auto; align-items: center; align-content: center; gap: .45rem .9rem; min-height: 2.5rem; padding-top: .9rem; border-top: 1px solid rgb(255 255 255 / .24); text-align: left; }
 .soar-ui .door-switch b { font: italic 700 1.42rem/1 var(--face); white-space: nowrap; }
-.soar-ui .door-switch small { grid-area: why; font-size: .98rem; line-height: 1.25; opacity: .88; text-align: right; }
+.soar-ui .door-switch small { grid-area: why; font: 600 1.04rem/1.2 var(--face); opacity: .9; }
 .soar-ui .door-switch[aria-checked="true"] .switch i { background: var(--ahead); }
 .soar-ui .door-switch.is-focus .switch { box-shadow: inset 0 0 0 .1rem #fff, 0 0 0 .14rem rgb(var(--ink) / .7), 0 0 0 .3rem #fff; }
 .soar-ui .door-switch:disabled { cursor: default; }
-.soar-ui .party-code { margin-top: 1.7rem; }
-.soar-ui .party-code small { display: block; font: 600 1.08rem/1 var(--face); opacity: .85; }
-.soar-ui .party-code b { display: block; margin-top: .3rem; font: italic 700 3.1rem/1 var(--face); letter-spacing: .08em; margin-right: -.06em; }
-.soar-ui .party-ways { display: grid; justify-items: end; gap: .1rem; margin-top: .5rem; }
-.soar-ui .party-ways .link { font-size: 1.35rem; }
-/* Alone you can go to a friend, in company you can go away. Both sit under the code of the party. */
-.soar-ui :is(.party-join, .party-leave) { position: absolute; right: var(--edge-r); top: calc(var(--row-2) + 17rem); display: none; }
-.soar-ui .ranked[data-view="lobby"][data-mode="team"].is-alone .party-join { display: block; text-align: right; }
+.soar-ui .party-code { grid-area: code; }
+.soar-ui .party-code small { display: block; font: 600 1.05rem/1 var(--face); opacity: .85; white-space: nowrap; }
+.soar-ui .party-code { display: flex; align-items: baseline; justify-content: space-between; }
+.soar-ui .party-code b { display: block; font: italic 700 2.35rem/1 var(--face); letter-spacing: .06em; }
+.soar-ui .wing-party > .is-link { grid-area: link; min-width: 0; margin: 0 .2rem; padding: 0 .8rem; font-size: 1.22rem; }
+.soar-ui .wing-party > [hidden] { display: none; }
+/* Alone you can go to a friend, in company you can go away. Both sit under the plate of the party, in line with its words. */
+.soar-ui :is(.party-join, .party-leave) { position: absolute; left: calc(100% - var(--edge-r) + 2.35rem - var(--party-w)); top: calc(var(--row-2) + var(--party-h)); display: none; }
+.soar-ui .ranked[data-view="lobby"][data-mode="team"].is-alone .party-join { display: block; }
 .soar-ui .ranked[data-view="lobby"]:not(.is-alone) .party-leave { display: inline-flex; font-size: 1.25rem; }
-.soar-ui .party-join .code-boxes { justify-content: flex-end; gap: .4rem; }
+.soar-ui .party-join .code-boxes { gap: .4rem; margin-left: .3rem; }
 .soar-ui .party-join .code-boxes i { width: 2.3rem; height: 2.8rem; font-size: 1.95rem; }
 
 .soar-ui .ranked-foot { position: absolute; left: var(--edge-l); right: var(--edge-r); bottom: calc(var(--safe-b) + 1.6rem); height: 6rem; }
@@ -264,6 +281,14 @@
 .soar-ui .gate-list li { display: grid; grid-template-columns: 4.4rem 1fr; align-items: center; gap: 1.2rem; font: 600 1.3rem/1.25 var(--face); }
 .soar-ui .gate-act { min-height: 3.2rem; margin-top: 1.7rem; }
 .soar-ui .gate-note { margin-top: 1rem; font-size: 1.05rem; opacity: .88; }
+
+/* Whoever calls friends over sees the banners of the party beside the list, and the places they could take. */
+@media (min-aspect-ratio: 16/10) and (min-height: 501px) {
+  .soar-ui .ranked :is(.stand, .ranked-go, .ranked-says) { transition: translate .4s var(--out); }
+  .soar-ui .ranked :is(.ranked-top, .wing) { transition: opacity .25s; }
+  .soar-ui.crew-open .ranked[data-mode="team"] :is(.stand, .ranked-go, .ranked-says) { translate: calc(var(--crew-w) / -2) 0; }
+  .soar-ui.crew-open .ranked[data-mode="team"] :is(.ranked-top, .wing) { opacity: 0; }
+}
 
 .soar-ui .ranked.on .flag { animation: flag-drop .75s cubic-bezier(.16, 1.12, .3, 1) both; }
 .soar-ui .ranked.on .stand > :nth-child(1) { animation-delay: .08s; }
@@ -417,8 +442,24 @@
 
 /* ---- wide and low, like an ultrawide screen: the wings have more air ---- */
 
+/* Beside the banners of a wide screen the plate of the party has room for the code and its link in one row, and for a number. */
+@media (min-aspect-ratio: 16/10) and (min-height: 501px) {
+  .soar-ui .ranked { --party-w: 17rem; --party-h: 20.6rem; }
+  .soar-ui [data-mode="team"] .wing-party { grid-template: "name size" auto "call call" auto "code link" auto "door door" 1fr / minmax(0, 1fr) auto; }
+  .soar-ui .wing-party .call-friends { font-size: 1.44rem; }
+  .soar-ui .wing-party .call-friends.is-call .crew-online:not([hidden]) { display: inline-flex; margin-left: auto; margin-right: -.35rem; }
+  .soar-ui .party-code { display: block; }
+  .soar-ui .party-code b { margin-top: .25rem; }
+  .soar-ui .wing-party > .is-link { margin: 0; }
+}
+/* In a small window the banners shrink a little and make way for the plate, and the button under them comes along. */
+@media (orientation: landscape) and (min-height: 501px) {
+  .soar-ui .ranked { --free-l: calc(var(--edge-l) + var(--side-w) + 1.2rem); --free-r: calc(var(--edge-r) + var(--party-w) + .6rem); --pen: min(.92rem, (100dvh - var(--safe-t) - var(--safe-b) - 17.4rem) / 33, (100vw - var(--free-l) - var(--free-r) - 4rem) / 42.2); --shift: min(0px, 50vw - var(--free-r) - 21.1 * var(--pen) - 2rem); }
+  .soar-ui [data-mode="team"] .stand { gap: 2rem; font-size: var(--pen); }
+  .soar-ui [data-mode="team"] :is(.stand, .ranked-go, .ranked-says) { translate: var(--shift) 0; }
+}
 @media (min-aspect-ratio: 2/1) and (min-height: 501px) {
-  .soar-ui .ranked { --side-w: 17rem; }
+  .soar-ui .ranked { --side-w: 17rem; --party-w: 18rem; }
   .soar-ui[data-screen="ranked"] .chat { width: 17rem; }
   .soar-ui .faceoff-field { gap: 9rem; }
 }
@@ -460,11 +501,12 @@
   .soar-ui .ranked .wing-next { grid-area: next; margin: 0; }
   .soar-ui .ranked :is(.record, .wing-races) { display: none; }
 
-  .soar-ui [data-mode="team"] .wing-party { display: grid; grid-template: "door" auto / auto; top: var(--row-2); right: var(--edge-r); width: auto; }
-  .soar-ui .wing-party .door-switch { min-height: 44px; }
+  /* Here there is room for the switch only. The free places invite, and the drawer of friends has the code and the link. */
+  .soar-ui [data-mode="team"] .wing-party { grid-template: "door" auto / auto; top: var(--row-2); right: var(--edge-r); width: auto; height: auto; padding: 0; }
+  .soar-ui .wing-party::before, .soar-ui .wing-party::after, .soar-ui .wing-party > :not(.door-switch) { display: none; }
+  .soar-ui .wing-party .door-switch { min-height: 44px; padding: 0; border: 0; }
   .soar-ui .wing-party .door-switch small { display: none; }
-  .soar-ui .wing-party > :is(.party-code, .party-ways) { display: none; }
-  .soar-ui .ranked :is(.party-join, .party-leave) { top: auto; bottom: calc(var(--safe-b) + 11.2rem); }
+  .soar-ui .ranked :is(.party-join, .party-leave) { top: auto; left: auto; right: var(--edge-r); bottom: calc(var(--safe-b) + 11.2rem); }
   .soar-ui .ranked[data-view="lobby"][data-mode="team"].is-alone .party-join { left: var(--edge-l); width: auto; display: grid; grid-template-columns: 1fr auto; align-items: center; text-align: left; }
   .soar-ui .party-join .field-label { font-size: 1.25rem; }
   .soar-ui .party-join .code-boxes { margin: 0 .3rem 0 0; }
@@ -546,7 +588,16 @@
 /* ---- phone on its side ---- */
 
 @media (orientation: landscape) and (max-height: 500px) {
-  .soar-ui .ranked { --side-w: 14.4rem; --row-2: calc(var(--safe-t) + 4.4rem); --flags-top: calc(var(--safe-t) + 4.7rem); }
+  .soar-ui .ranked { --side-w: 12.6rem; --party-w: 15.2rem; --party-h: 15.7rem; --row-2: calc(var(--safe-t) + 4.4rem); --flags-top: calc(var(--safe-t) + 4.7rem); }
+  /* The banners of a party hang in the middle while there is room. On a narrower phone they shrink and make way for the plate, and
+     the button under them comes along. */
+  .soar-ui .ranked { --free-l: calc(var(--edge-l) + var(--side-w) + .7rem); --free-r: calc(var(--edge-r) + var(--party-w) + .1rem); --pen: min(.6rem, 1.82dvh, (100vw - var(--free-l) - var(--free-r)) / 45.7); --shift: min(0px, 50vw - var(--free-r) - 22.85 * var(--pen)); }
+  .soar-ui [data-mode="team"] .stand { font-size: var(--pen); }
+  .soar-ui [data-mode="team"] :is(.stand, .ranked-go, .ranked-says) { translate: var(--shift) 0; }
+  /* So small, one word in larger letters says more than two. */
+  .soar-ui .flag-slot .deed { font-size: 1.95em; }
+  .soar-ui .flag-slot .deed i { display: none; }
+  .soar-ui .flag-slot .crew-online { margin-top: .7em; font-size: 1.6em; }
   .soar-ui[data-screen="ranked"] .race-lost { top: calc(var(--safe-t) + .22rem); padding: .3rem .8rem; font-size: .92rem; white-space: nowrap; z-index: 30; }
   .soar-ui .ranked-top { top: calc(var(--safe-t) + .4rem); height: 44px; gap: 1rem; }
   .soar-ui .ranked-top h2 { font-size: 2.3rem; }
@@ -584,13 +635,15 @@
   .soar-ui .wing-races .link { display: none; }
   .soar-ui [data-mode="team"] .wing-me { top: calc(var(--row-2) + .6rem); }
   .soar-ui [data-mode="team"] .wing-me h3 { display: none; }
-  .soar-ui .door-switch { min-height: 44px; }
+  .soar-ui [data-mode="team"] .wing-party { grid-template: "name size" auto "call call" auto "code link" auto "door door" 1fr / minmax(0, 1fr) auto; gap: .4rem .5rem; height: calc(var(--party-h) - .4rem); padding: .6rem 1.1rem 0 1.5rem; }
+  .soar-ui .wing-party .call-friends { height: 44px; }
+  .soar-ui .wing-party .call-friends::before { inset: 3px 0; }
+  .soar-ui .door-switch { min-height: 44px; padding: 0; }
   .soar-ui .door-switch small { display: none; }
-  .soar-ui .party-code { display: flex; align-items: baseline; gap: .8rem; margin-top: .2rem; }
-  .soar-ui .party-code b { font-size: 2.1rem; }
-  .soar-ui .party-ways { display: flex; gap: 1.3rem; margin: 0; white-space: nowrap; }
-  .soar-ui .party-ways .link { font-size: 1.2rem; }
-  .soar-ui .ranked :is(.party-join, .party-leave) { top: calc(var(--row-2) + 9.7rem); }
+  .soar-ui .party-code { display: block; }
+  .soar-ui .party-code small { font-size: .95rem; }
+  .soar-ui .party-code b { margin-top: .1rem; font-size: 1.8rem; }
+  .soar-ui .wing-party > .is-link { margin: 0; font-size: 1.15rem; }
   .soar-ui .party-join .field-label { font-size: 1rem; }
   .soar-ui .party-join .code-boxes { margin-top: .2rem; }
   .soar-ui .party-join .code-boxes i { height: 38px; }
@@ -599,7 +652,7 @@
   .soar-ui .ranked-says { font-size: 1.02rem; }
   .soar-ui .ranked-more { bottom: 0; gap: 1.2rem; }
   .soar-ui .ranked-more .link { font-size: 1.25rem; }
-  .soar-ui[data-screen="ranked"] .chat[data-view="feed"] { left: var(--edge-l); right: auto; width: 14.4rem; top: auto; bottom: calc(var(--safe-b) + .4rem); height: 44px; }
+  .soar-ui[data-screen="ranked"] .chat[data-view="feed"] { left: var(--edge-l); right: auto; width: min(14.4rem, var(--feed)); top: auto; bottom: calc(var(--safe-b) + .4rem); height: 44px; }
 
   .soar-ui [data-view="gate"] .gate { inset: calc(var(--safe-t) + 4.2rem) var(--edge-r) calc(var(--safe-b) + .6rem) var(--edge-l); gap: 5rem; }
   .soar-ui .gate-flag { font-size: min(.76rem, 2.3dvh); }
@@ -657,6 +710,27 @@
   .soar-ui .verdict-foot .slab { width: 14rem; font-size: 1.8rem; }
   .soar-ui[data-screen="verdict"] .chat { --edge: 1.4rem; }
   .soar-ui[data-screen="verdict"] .chat[data-view="feed"] { left: var(--edge-l); right: auto; top: calc(var(--safe-t) + .6rem); width: 15rem; }
+}
+
+/* A narrow one leaves out what your own banner says already: who you are, and then how you stand. */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 830px) {
+  .soar-ui .ranked .pilot span { display: none; }
+  .soar-ui .ranked .flag-lines { height: 2.2em; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 660px) {
+  .soar-ui .ranked[data-mode="team"] { --side-w: 0rem; }
+  .soar-ui [data-mode="team"] .wing-me, .soar-ui .ranked .pilot { display: none; }
+  .soar-ui .ranked-top .to-friends { margin-left: auto; }
+}
+/* On the lowest ones the party gives up its name, and then its code, which the drawer of friends has as well. */
+@media (orientation: landscape) and (max-height: 345px) {
+  .soar-ui .ranked { --party-h: 12.7rem; }
+  .soar-ui [data-mode="team"] .wing-party { grid-template: "call call" auto "code link" auto "door door" 1fr / minmax(0, 1fr) auto; gap: .15rem .5rem; padding-top: .3rem; }
+  .soar-ui .wing-party > :is(h3, .party-size) { display: none; }
+}
+@media (orientation: landscape) and (max-height: 300px) {
+  .soar-ui .ranked { --party-h: 8.8rem; }
+  .soar-ui .wing-party > :is(.party-code, .is-link) { display: none; }
 }
 
 /* ---- touch ---- */

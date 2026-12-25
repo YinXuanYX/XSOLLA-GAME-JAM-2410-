@@ -4,7 +4,7 @@
 //   lobby, party, match   the chat of a custom lobby, of a party and of a match, on every size of screen
 //   verdict   a whole ranked race, what it paid, and the chat after it. Takes three minutes
 //   friends   adding by name and by code, saying yes, joining, and taking somebody off the list
-//   invite    from the title, into a closed party, and a no     flight   one that comes while somebody flies
+//   invite    from the title, from a lobby, into a closed party, and a no     flight   one that comes while somebody flies
 //   seats     strangers in a lobby, and a guest who signs in there     drawer   the list and the cards on every size of screen
 //   shop      buying and wearing
 // No group means all of them, a few at a time, each with people of its own. They sign in as somebody new every time.
@@ -296,12 +296,14 @@ async function friends() {
   await ann.until('sees where friends are found', () => document.querySelector('.crew.on')?.dataset.tab === 'add');
   check('somebody without friends can type at once', await ann.see(() => document.activeElement?.name === 'mate'));
   await ann.type(`ben ${stamp}`);
-  await ann.until('finds a pilot by name', () => document.querySelector('.crew .mate .deed')?.textContent === 'Add');
+  await ann.until('finds a pilot by name', () => document.querySelector('.crew .mate .deed')?.textContent === 'Add friend');
   check('exactly one has that name', await ann.see(() => document.querySelectorAll('.crew .mate').length) === 1);
   await ann.shot('friends-1-found');
   await ann.hit('.crew .mate .deed');
-  await ann.until('has asked', () => document.querySelector('.crew .mate .deed')?.textContent === 'Asked');
+  await ann.until('has asked', () => document.querySelector('.crew .mate .deed')?.textContent === 'Pending');
+  check('and says to whom the request went', await ann.text('.crew-says') === `Friend request sent to Ben ${stamp}`, await ann.text('.crew-says'));
   await ben.until('is asked', () => document.querySelector('.knock.is-asked .deed'));
+  check('the card says what it is about', new RegExp(`Ann ${stamp} wants to be your friend Y Accept N Ignore$`).test(await ben.text('.knock')), await ben.text('.knock'));
   await ben.shot('friends-2-asked');
   await ben.press('KeyN');
   await ben.until('has put it off', () => !document.querySelector('.knock'));
@@ -319,7 +321,7 @@ async function friends() {
   await ben.press('Digit3');
   await ben.hit('.door-create');
   await ben.until('is in a lobby', inLobby);
-  await ann.until('sees it', () => /Custom lobby, 1 of 8/.test(document.querySelector('.crew .mate')?.textContent));
+  await ann.until('sees it', () => /Custom lobby \u00b7 1\/8/.test(document.querySelector('.crew .mate')?.textContent));
   await ann.shot('friends-3-in-a-lobby');
   await ann.hit('[data-act="friend-join"]');
   await ann.until('is in the lobby', inLobby);
@@ -327,11 +329,11 @@ async function friends() {
   for (const p of [ann, ben]) await p.until('sees a friend at the other seat', () => document.querySelectorAll('.lobby .seat .bond.is-friend').length === 1);
   await ann.shot('friends-4-together');
   await ann.press('KeyF');
-  await ann.until('sees who is with them', () => /With you/.test(document.querySelector('.crew .mate')?.textContent));
+  await ann.until('sees who is with them', () => /In your lobby/.test(document.querySelector('.crew .mate')?.textContent));
   // Two presses take a friend off the list, on both sides.
   await ann.hit('.crew .mate-who');
   await ann.hit('[data-act="friend-remove"]');
-  check('one press asks again', await ann.text('[data-act="friend-remove"]') === 'Press again' && await ann.see(() => game.friends.friends.length) === 1);
+  check('one press asks again', await ann.text('[data-act="friend-remove"]') === 'Confirm?' && await ann.see(() => game.friends.friends.length) === 1);
   await ann.hit('[data-act="friend-remove"]');
   for (const p of [ann, ben]) await p.until('has no friend any more', () => !game.friends.friends.length);
   await ben.until('sees a stranger at the other seat', () => document.querySelector('.lobby .seat button.bond.is-new'));
@@ -341,7 +343,9 @@ async function friends() {
   const code = await ben.see(() => game.friends.code);
   await ann.see(() => { document.querySelector('.crew [name="mate"]').value = ''; });
   await ann.type(` ${code.slice(0, 3).toLowerCase()} ${code.slice(3)}`);
-  await ann.press('Enter');
+  await ann.until('sees that this is a whole code', () => document.querySelector('.add-send').textContent === 'Send request' && !document.querySelector('.add-send').classList.contains('is-idle'));
+  await ann.shot('friends-5-by-code');
+  await ann.hit('.add-send');
   await ben.until('is asked again', () => document.querySelector('.knock.is-asked'));
   await ben.press('KeyY');
   for (const p of [ann, ben]) await p.until('has a friend again', () => game.friends.friends.length === 1);
@@ -357,14 +361,22 @@ async function invite() {
   await ann.until('is in a new lobby', inLobby);
   await ben.until('is invited', () => document.querySelector('.knock.is-invite.is-room .deed'));
   await ben.shot('invite-1-card');
-  check('the card says who and where', /^Ann invites you\. Custom lobby, 1 of 8/.test(await ben.text('.knock')), await ben.text('.knock'));
+  check('the card says who and where', /^Game invite \d+s Ann Custom lobby \u00b7 1\/8 Y Join N Decline$/i.test(await ben.text('.knock')), await ben.text('.knock'));
   check('and it takes no focus', await ben.see(() => !document.querySelector('.knocks').contains(document.activeElement)));
   await ben.hit('[data-act="knock-no"]');
-  await ann.until('hears the no', () => /cannot come right now/.test(document.querySelector('.knock')?.textContent));
+  await ann.until('hears the no', () => /Ben declined your invite/.test(document.querySelector('.knock')?.textContent));
   check('a no leaves nothing behind', await ben.see(() => game.friends.invites.length === 0 && document.querySelector('.menu').dataset.view === 'title'));
   await ann.press('KeyF');
-  await ann.until('sees it in the list', () => /Not now/.test(document.querySelector('.crew .mate')?.textContent));
-  await ann.press('Escape', 'Escape', 'Escape');
+  await ann.until('sees it in the list', () => /Declined/.test(document.querySelector('.crew .mate')?.textContent));
+  await ann.press('Escape');
+  // The button on top of the lobby and the row under the players lead to the list, with the way into this lobby over it.
+  for (const way of ['.lobby .call-friends', '.lobby .seat-call']) {
+    await ann.until('is back in the lobby', () => !document.querySelector('.crew.on'));
+    await ann.hit(way);
+    await ann.until(`sees into what ${way} invites`, (code) => document.querySelector('.crew.on .here-title')?.textContent === 'Invite to custom lobby' && document.querySelector('.here-seats').textContent === '1/8 seats' && document.querySelector('.crew-code').textContent === code, await ann.see(() => game.race.room.code));
+    await ann.press('Escape');
+  }
+  await ann.press('Escape', 'Escape');
   await ann.until('is out of the lobby', () => !game.race.room);
   // The other way round: into a party of Ranked that is closed for everybody else, by its free place.
   await ben.press('Digit2');
@@ -374,7 +386,7 @@ async function invite() {
   await ben.hit('.door-switch');
   await ben.until('has a closed party', () => !game.race.party.open);
   await ben.hit('.flag-slot');
-  await ben.until('sees who could come', () => document.querySelector('.crew.on [data-act="friend-invite"]'));
+  await ben.until('sees who could come', () => document.querySelector('.crew.on [data-act="friend-invite"]') && document.querySelector('.here-title').textContent === 'Invite to Ranked 3v3 party');
   await ben.shot('invite-2-party');
   await ben.hit('[data-act="friend-invite"]');
   await ben.until('has invited', () => /Invited/.test(document.querySelector('.crew .mate')?.textContent));
@@ -382,7 +394,7 @@ async function invite() {
   await ann.press('KeyY');
   for (const p of [ann, ben]) await p.until('is in the party together', () => game.race.party?.members.length === 2);
   check('the party is still closed', await ben.see(() => game.race.party.open) === false);
-  await ben.until('sees them in the list', () => /With you/.test(document.querySelector('.crew .mate')?.textContent));
+  await ben.until('sees them in the list', () => /In your party/.test(document.querySelector('.crew .mate')?.textContent));
   await ann.shot('invite-3-together');
 }
 
@@ -397,6 +409,7 @@ async function flight() {
   await ann.hit('[data-act="friend-invite"]');
   await ann.until('is in a lobby', inLobby);
   await ben.until('gets a word about it', () => document.querySelector('.knock.is-passing'));
+  check('it says where the invitation waits', await ben.text('.knock') === 'Ann invited you Press F after the race', await ben.text('.knock'));
   await ben.shot('flight-1-passing');
   check('there is nothing to press while flying', await ben.see(() => !document.querySelector('.knock button') && getComputedStyle(document.querySelector('.knock')).pointerEvents === 'none'));
   await ben.press('KeyY');
@@ -456,7 +469,7 @@ async function drawer() {
       for (const tab of ['list', 'asks', 'add']) {
         await p.hit(`.crew [data-tab="${tab}"]`);
         await wait(450);
-        const under = await p.covered('.crew.on .sheet-in :is(button, input)');
+        const under = await p.covered('.crew.on .crew-in :is(button, input)');
         check(`friends ${size}: a hand gets to everything on ${tab}`, !under.length, under);
         await p.shot(`drawer-${size}-${tab}`);
       }

@@ -1,8 +1,7 @@
 import { INVITE } from '../net/friends.js';
-import { deedHtml } from './Friends.js';
 import { keycap } from './art.js';
-import { face } from './face.js';
-import { newsText } from './friends-logic.js';
+import { deedHtml, portrait } from './crew-art.js';
+import { clockText, newsText } from './friends-logic.js';
 import { colourOf } from './race/art.js';
 import { crestIcon } from './ranked-art.js';
 
@@ -77,26 +76,29 @@ export class Knocks {
     this.#deal(news);
     if (kind === 'invite' && !this.#flying) this.host.sound('invited');
     else if (kind !== 'no' && kind !== 'done') this.host.sound('news');
-    if (kind === 'invite') this.#call(`${news.invite.from.name} invites you`);
+    if (kind === 'invite') this.#call(`${news.invite.from.name} invited you`);
   }
 
   #deal(news) {
-    const { kind, invite } = news, who = invite?.from ?? news.who ?? null, passing = this.#flying, asks = !passing && (kind === 'invite' || kind === 'asked'), { name, line, more, bad } = newsText(news);
+    const { kind, invite } = news, who = invite?.from ?? news.who ?? null, passing = this.#flying, asks = !passing && (kind === 'invite' || kind === 'asked'), { tag, name, line, more, bad } = newsText(news, { flying: passing, keys: !this.host.touch });
     if (kind === 'invite' && !passing) this.#dealt.add(invite.id);
     if (asks && this.host.listed()) return;
     const node = document.createElement('article'), whole = passing ? PASSING : STAYS[kind];
     node.className = `knock is-${kind}${invite ? ` is-${invite.kind}` : ''}${passing ? ' is-passing' : ''}${asks ? ' is-asking' : ''}${bad ? ' is-bad' : ''}`;
     if (who) node.style.setProperty('--c', colourOf(who.color));
-    const [yes, no] = kind === 'invite' ? ['Join', 'Decline'] : ['Accept', 'Later'];
-    node.innerHTML = `${who?.look !== undefined ? `<i class="helm">${face(who)}</i>` : ''}<p class="knock-text">${name ? '<b></b> ' : ''}<span></span>${more ? ' <small></small>' : ''}</p>${kind === 'invite' && !passing ? crestIcon(who.rank, { placed: 0 }) : ''}
-      ${asks ? `<div class="knock-do">${deedHtml({ act: 'knock-yes', label: yes }, '', keycap('Y'))}${deedHtml({ act: 'knock-no', label: no, quiet: true }, '', keycap('N'))}</div>` : ''}${asks ? '<i class="knock-left"><i></i></i>' : ''}`;
+    // The answer has the colour of what it leads to, as in the list: a lobby, a party, or a new friend.
+    const [yes, no, look] = kind === 'invite' ? ['Join', 'Decline', 'join'] : ['Accept', 'Ignore', 'call'], at = kind === 'invite' ? { room: 'lobby', party: 'party' }[invite.kind] : null;
+    node.innerHTML = `${asks ? `<p class="knock-tag"><span>${tag}</span></p><i class="knock-clock" aria-hidden="true"></i>` : ''}${who?.look !== undefined ? portrait(who, at) : ''}<p class="knock-text">${name ? '<b></b> ' : ''}<span></span>${more ? ' <small></small>' : ''}</p>${kind === 'invite' && !passing ? crestIcon(who.rank, { placed: 0 }) : ''}
+      ${asks ? `<div class="knock-do">${deedHtml({ act: 'knock-yes', label: yes, look }, '', keycap('Y'))}${deedHtml({ act: 'knock-no', label: no }, '', keycap('N'))}</div><i class="knock-left"><i></i></i>` : ''}`;
     // Names come from other players, so they are only ever set as text.
     if (name) node.querySelector('b').textContent = name;
     node.querySelector('.knock-text span').textContent = line;
     if (more) node.querySelector('.knock-text small').textContent = more;
-    this.#cards.unshift({ node, news, left: whole, whole, asks });
+    const card = { node, news, left: whole, whole, asks };
+    this.#cards.unshift(card);
+    if (asks) this.#clock(card);
     this.el.prepend(node);
-    for (const card of this.#cards.slice(passing ? 1 : MOST)) this.#away(card);
+    for (const old of this.#cards.slice(passing ? 1 : MOST)) this.#away(old);
     this.#timer ||= setInterval(() => this.#step(), STEP);
   }
 
@@ -108,8 +110,13 @@ export class Knocks {
       if (card.asks && listed) card.left = 0;
       else if (!card.asks || !card.node.matches(':hover, :focus-within')) card.left -= STEP;
       if (card.left <= 0) this.#away(card);
-      else if (card.asks) card.node.querySelector('.knock-left i').style.transform = `scaleX(${(card.left / card.whole).toFixed(3)})`;
+      else if (card.asks) this.#clock(card);
     }
+  }
+
+  #clock({ node, left, whole }) {
+    node.querySelector('.knock-left i').style.transform = `scaleX(${(left / whole).toFixed(3)})`;
+    node.querySelector('.knock-clock').textContent = clockText(left);
   }
 
   // Cards about something that has been settled since, here or in another tab. The rest keep up with how many are there.
@@ -120,7 +127,7 @@ export class Knocks {
       if (kind === 'invite') {
         const now = friends.invites.find((i) => i.id === invite.id);
         if (!now) this.#away(card);
-        else node.querySelector('.knock-text small').textContent = newsText({ kind, invite: now }).more;
+        else if (card.asks) node.querySelector('.knock-text span').textContent = newsText({ kind, invite: now }).line;
       }
       // The lists come a moment after the news of a request.
       if (kind === 'asked' && ['friend', null].includes(friends.relation(who.id)) && card.listed) this.#away(card);
@@ -142,6 +149,7 @@ export class Knocks {
     }
   }
 
+  // When a card goes, its invitation or request waits on in the list.
   #away(card, now = false) {
     if (!this.#cards.includes(card)) return;
     this.#cards = this.#cards.filter((c) => c !== card);

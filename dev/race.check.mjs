@@ -1,7 +1,7 @@
 // Plays the race screens the way a person does and checks what they would see.
-// NO_HMR=1 npx vite --port 3118 --strictPort, then: node dev/race.check.mjs [keys] [chat] [touch] [hud] [ranked] [tidy]
+// NO_HMR=1 npx vite --port 3118 --strictPort, then: node dev/race.check.mjs [keys] [chat] [invite] [touch] [hud] [ranked] [tidy]
 // No group means all of them. `tidy:desk` checks one screen size, so sizes can run side by side:
-// for size in desk 720p wide landscape portrait short small tablet tabletTall; do node dev/race.check.mjs tidy:$size & done; wait
+// for size in desk 720p wide window narrow landscape portrait short small tablet tabletTall; do node dev/race.check.mjs tidy:$size & done; wait
 // CHROME_URL=http://127.0.0.1:9222 uses a browser that is running already. ONLY=ranked keeps `tidy` to the screens with that word.
 import puppeteer from 'puppeteer-core';
 import { existsSync } from 'node:fs';
@@ -10,8 +10,8 @@ const base = process.env.URL || 'http://localhost:3118', groups = process.argv.s
 const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome'].find(existsSync);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const DESK = [1600, 900], PHONES = { landscape: [844, 390], portrait: [390, 844], short: [667, 320], small: [360, 616], tablet: [1180, 820], tabletTall: [820, 1180] };
-const SIZES = { desk: [DESK, false], '720p': [[1280, 720], false], wide: [[2560, 1080], false], ...Object.fromEntries(Object.entries(PHONES).map(([name, size]) => [name, [size, true]])) };
-const GROUPS = ['keys', 'chat', 'tidy', 'touch', 'hud', 'ranked', ...Object.keys(SIZES).map((name) => `tidy:${name}`)], unknown = groups.filter((name) => !GROUPS.includes(name));
+const SIZES = { desk: [DESK, false], '720p': [[1280, 720], false], wide: [[2560, 1080], false], window: [[1180, 664], false], narrow: [[960, 720], false], ...Object.fromEntries(Object.entries(PHONES).map(([name, size]) => [name, [size, true]])) };
+const GROUPS = ['keys', 'chat', 'invite', 'tidy', 'touch', 'hud', 'ranked', ...Object.keys(SIZES).map((name) => `tidy:${name}`)], unknown = groups.filter((name) => !GROUPS.includes(name));
 if (unknown.length) { console.log(`no group ${unknown.join(', ')}. There are ${GROUPS.join(', ')}`); process.exit(2); }
 
 let passes = 0, failures = 0;
@@ -117,7 +117,7 @@ async function keys() {
   await page.keyboard.type('z');
   check('the fourth letter joins', (await reports('join'))[0]?.code === 'ZZZZ');
   await wait(500);
-  check('a wrong code says so in words', /no room ZZZZ/.test(await text('.find-error')), await text('.find-error'));
+  check('a wrong code says so in words', /No lobby has that code/.test(await text('.find-error')), await text('.find-error'));
   await page.evaluate(() => {
     const input = document.querySelector('[name="code"]'), data = new DataTransfer();
     data.setData('text', 'https://soar.example/?room=KITE');
@@ -196,10 +196,10 @@ async function keys() {
   await wait(450);
   check('everyone in the list shows their helmet, in the box an open seat has', await page.evaluate(() => {
     const box = (n) => { const r = n.getBoundingClientRect(); return [r.width, r.height]; }, [w, h] = box(document.querySelector('.seat.is-free .chip'));
-    return [...document.querySelectorAll('.seat:not(.is-free)')].every((n) => { const [a, b] = box(n.querySelector('.chip .face')); return Math.abs(b - h) < 1 && a <= w + 1; });
+    return [...document.querySelectorAll('.seat[data-id]')].every((n) => { const [a, b] = box(n.querySelector('.chip .face')); return Math.abs(b - h) < 1 && a <= w + 1; });
   }));
-  const seats = await page.evaluate(() => [...document.querySelectorAll('.seats .seat')].filter((n) => n.checkVisibility({ visibilityProperty: true })).sort((a, b) => a.getBoundingClientRect().y - b.getBoundingClientRect().y).map((n) => n.querySelector('.seat-name').textContent));
-  check('people come first, then bots, then open seats', seats.join() === 'Swift Heron,Juno,Pip,Mika,Captain Gust,Open seat,Open seat,Open seat' && /3 of 8/.test(await text('.who-count')), seats);
+  const seats = await page.evaluate(() => [...document.querySelectorAll('.seats .seat')].filter((n) => n.checkVisibility({ visibilityProperty: true })).sort((a, b) => a.getBoundingClientRect().y - b.getBoundingClientRect().y).map((n) => n.querySelector('.seat-name, .seat-call > span').textContent));
+  check('people come first with the way to invite one more, then bots, then open seats', seats.join() === 'Swift Heron,Juno,Pip,Invite friend,Mika,Captain Gust,Open seat,Open seat' && /3 of 8/.test(await text('.who-count')), seats);
 
   await open('screen=lobby&fresh&solo&private&host');
   now = await lobby();
@@ -248,7 +248,7 @@ async function keys() {
     preview.go('draw', 0);
   });
   await wait(120);
-  check('a random win says Random map draw and spins the reel', await text('.stage-why') === 'Random map draw' && await seen('.reel'), await text('.stage-why'));
+  check('a random win says Random map draw and spins the reel', await text('.stage-why') === 'Random map draw' && await comes('.reel'), await text('.stage-why'));
   await page.evaluate(() => {
     preview.people.forEach((p, i) => { p.vote = i === 0 ? 5 : i === 1 ? 'random' : null; });
     preview.room.round++;
@@ -309,6 +309,12 @@ const audit = (insets, touch) => page.evaluate(({ left = 0, right = 0, top = 0, 
       if (box.left < left - 2 || box.right > innerWidth - right + 2 || box.top < top - 4 || box.bottom > innerHeight - bottom + 4) bad.push(`"${text}" leaves the safe area`);
     }
   }
+  // What is typed into a field counts too, though it is no text of the page.
+  for (const field of root.querySelectorAll('input')) {
+    if (!field.value || !shown(field)) continue;
+    const r = field.getBoundingClientRect(), height = parseFloat(getComputedStyle(field).fontSize) * 0.62, middle = r.top + r.height / 2;
+    leaves.push({ text: field.value, node: field, box: { left: r.left, right: r.right, top: middle - height / 2, bottom: middle + height / 2 }, height });
+  }
   // On a small screen the open chat is a sheet over the rest. That only counts where it is solid and on top everywhere.
   const chat = ui.querySelector('.chat'), at = chat.getBoundingClientRect(), spots = [0.02, 0.25, 0.5, 0.75, 0.98];
   const sheet = shown(chat) && /^rgb\(/.test(getComputedStyle(chat).backgroundColor) && spots.every((x) => spots.every((y) => chat.contains(document.elementFromPoint(at.x + at.width * x, at.y + at.height * y))));
@@ -338,11 +344,13 @@ const settle = () => page.evaluate(() => Promise.race([
 
 async function tidy() {
   const looks = {
-    title: 'screen=title', home: 'screen=home&code=KIT', 'home error': 'screen=home&error',
+    title: 'screen=title', home: 'screen=home&code=KIT', 'home error': 'screen=home&error', 'home long error': 'screen=home&error=That lobby is gone. The connection was lost for too long.',
     lobby: 'screen=lobby&private&host&hold', 'lobby untimed': 'screen=lobby&private&host&solo&players=2', 'lobby as a guest': 'screen=lobby&private&solo&hold', 'lobby open': 'screen=lobby&hold', 'lobby long names': 'screen=lobby&long&private&hold',
+    'lobby with friends': 'screen=lobby&private&host&hold&as=in&friends=12&asks=2', 'lobby with two': 'screen=lobby&private&host&solo&players=2&as=in&friends=12', 'lobby inviting': 'screen=lobby&private&host&hold&as=in&friends=12&asks=2&crew=list&who=4&long', 'lobby inviting nobody': 'screen=lobby&private&host&hold&as=in&friends=0&crew=list', 'lobby inviting as a guest': 'screen=lobby&private&host&hold&as=out&crew=list',
     'lobby chat': 'screen=lobby&private&host&hold&chat=8&talk', load: 'screen=load&hold', 'load chat': 'screen=load&hold&chat=8&talk', won: 'screen=draw&at=2&hold', results: 'screen=results&at=2.4&hold', cup: 'screen=cup&hold', pause: 'screen=pause', watch: 'screen=race&at=30&watch&empty', race: 'screen=race&at=30', 'race chat': 'screen=race&at=30&chat=8&talk',
     'ranked gate': 'ranked:screen=gate&code=KITE', 'ranked solo': 'ranked:screen=solo', 'ranked solo unplaced': 'ranked:screen=solo&fresh', 'ranked solo held': 'ranked:screen=solo&held&rest&long', 'ranked solo searching': 'ranked:screen=solo&queue=7&hold',
     'ranked team alone': 'ranked:screen=team&with=0', 'ranked team': 'ranked:screen=team&with=1', 'ranked team searching': 'ranked:screen=team&queue=7&hold&long', 'ranked team guest': 'ranked:screen=team&guest&closed&error',
+    'ranked team friends': 'ranked:screen=team&with=0&friends=12&asks=2', 'ranked team closed': 'ranked:screen=team&with=1&guest&closed&friends=12&asks=2', 'ranked team inviting': 'ranked:screen=team&with=1&friends=12&asks=2&crew=list', 'ranked team inviting closed': 'ranked:screen=team&with=1&guest&closed&friends=12&crew=list',
     'ranked found solo': 'ranked:screen=found&at=3&hold&long', 'ranked found team': 'ranked:screen=found&mode=team&at=3&hold&long', 'ranked load': 'ranked:screen=load&mode=team&hold', 'ranked race': 'ranked:screen=race&mode=team',
     'ranked verdict solo': 'ranked:screen=verdict&at=9&hold&long&elo=1205&xp=1100', 'ranked verdict team': 'ranked:screen=verdict&mode=team&at=9&hold&long', 'ranked verdict lost': 'ranked:screen=verdict&mode=team&at=9&hold&lost&held&place=5', 'ranked verdict placing': 'ranked:screen=verdict&at=9&hold&placing=3',
     'ranked ladder': 'ranked:screen=solo&sheet=ladder&rows=40&mine=12', 'ranked ladder long names': 'ranked:screen=team&sheet=ladder&rows=100&mine=400&elo=2410&long', 'ranked ladder unplaced': 'ranked:screen=solo&sheet=ladder&fresh', 'ranked races': 'ranked:screen=solo&sheet=races&long', 'ranked guide': 'ranked:screen=solo&sheet=guide', 'ranked guide unplaced': 'ranked:screen=team&fresh&sheet=guide',
@@ -352,6 +360,8 @@ async function tidy() {
   for (const where of picked) for (const [name, query] of Object.entries(looks)) {
     const [size, touch] = SIZES[where], insets = await open(query, size, touch);
     if (['results', 'cup'].includes(name) || /found|verdict/.test(name)) await wait(1500);
+    // The list of friends opens by itself a moment after the page is there, and only counts once it stands.
+    if (query.includes('crew=')) await page.waitForFunction(() => { const list = document.querySelector('.crew.on .crew-in'); return list && getComputedStyle(list).transform === 'none'; }, { timeout: 5000 }).catch(() => {});
     await settle();
     const bad = await audit(insets, touch);
     check(`${name} is tidy on ${where}`, !bad.length, bad.slice(0, 6));
@@ -378,6 +388,12 @@ async function touch() {
       await tap(where.startsWith('tablet') ? '.rule[data-rule="assist"] [aria-checked="false"]' : '.rule[data-rule="assist"] [aria-checked="true"]');
       check(`a tap turns aim assist ${on ? 'on' : 'off'} on ${where}`, (await reports('allow')).at(-1)?.on === on && await text('.rule[data-rule="assist"] b') === (on ? 'On' : 'Off') || where.startsWith('tablet') && (await reports('allow')).at(-1)?.on === on, await reports('allow'));
     }
+    await open('screen=lobby&private&host&solo&players=2&as=in&friends=12', size, true);
+    await tap('.seat-call');
+    check(`a tap on the row under the players opens the friends on ${where}`, await comes('.sheet.crew.on') && await text('.here-link') === 'Share invite link', await text('.crew-here'));
+    await settle();
+    await tap('.mate:first-child [data-act="friend-invite"]');
+    check(`and one more invites the first of them on ${where}`, (await reports('invite')).length === 1, await reports('invite'));
     await open('screen=race&at=30', size, true);
     await tap('.touch [data-control="restart"]');
     check(`the emote button opens the tray on ${where}`, await seen('.tray') && !(await reports('press')).includes('restart'));
@@ -621,6 +637,77 @@ async function chat() {
   check('a finger on the game goes back to flying', !(await typing()) && !(await seen('.chat input')));
 }
 
+// From a lobby and from a party to the friends who could come, and what the list says and offers there.
+async function invite() {
+  const plain = (selector) => page.evaluate((s) => { const n = document.querySelector(s); return n?.checkVisibility({ visibilityProperty: true }) ? n.innerText.replace(/\s+/g, ' ').trim() : null; }, selector);
+  const here = async () => ({ title: await plain('.here-title'), seats: await plain('.here-seats'), line: await plain('.here-line'), code: await plain('.crew-code'), link: await plain('.here-link'), add: await plain('.here-add') });
+  const deeds = () => page.evaluate(() => [...document.querySelectorAll('.crew-list .mate')].map((n) => [...n.querySelectorAll('.deed')].map((b) => b.innerText.trim()).join(' ')));
+  const until = async (fn, ms = 3000) => { let got; for (const end = Date.now() + ms; !(got = await fn()) && Date.now() < end;) await wait(40); return got; };
+  const shut = async () => { await press('Escape'); await until(async () => !(await seen('.sheet.crew.on'))); };
+
+  await open('screen=lobby&private&host&solo&players=2&as=in&friends=12&asks=2');
+  check('the button on top says how many friends are online', await comes('.lobby .call-friends .crew-online') && await plain('.lobby .call-friends') === 'Invite friends 8 online', await plain('.lobby .call-friends'));
+  for (const [way, selector] of [['the button on top', '.lobby .call-friends'], ['the one under the players', '.seat-call'], ['any open seat', '.seat.is-free:nth-last-child(2 of .seat.is-free:not([hidden]))']]) {
+    await page.click(selector);
+    const now = await comes('.sheet.crew.on') && await here();
+    check(`${way} leads to the friends, and says into what they are invited`, /^Invite to custom lobby$/i.test(now.title) && now.seats === '2/8 seats' && now.code === 'KITE' && now.link === 'Copy invite link' && now.add === null && (await focused()).act === 'friend-invite' && (await focused()).marked, { ...now, ...await focused() });
+    await shut();
+    check(`${way} has the focus again after that`, await screen() === 'lobby' && (await focused()).shown && (await focused()).marked, await focused());
+  }
+  await page.focus('.seat-call');
+  await press('Enter');
+  check('Enter on the row under the players opens it too', await comes('.sheet.crew.on'));
+  const offers = await deeds();
+  check('everybody online can be invited, whoever can be joined has that beside it, and whoever is offline has nothing', offers.filter((t) => /Invite$/.test(t)).length === 8 && offers.filter((t) => t === 'Join Invite').length === 2 && offers.slice(8).join('') === '', offers);
+  const ways = [];
+  for (let i = 0; i < 4; i++) { await press('ArrowUp'); ways.push((await focused()).act); }
+  check('up from the friends the arrows pass the field and the link on their way to the tabs', ways.join() === 'filter,race-invite,friend-tab,friend-tab' || ways.slice(0, 3).join() === 'filter,race-invite,friend-tab', ways);
+  await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text) => { window.copied = text; } } }); });
+  await page.click('.here-link');
+  check('one press copies the link, and says so', await until(async () => await plain('.here-link') === 'Link copied') && await page.evaluate(() => window.copied) === 'https://soar.example/#KITE', [await plain('.here-link'), await page.evaluate(() => window.copied ?? null)]);
+  await page.click('.mate:first-child [data-act="friend-invite"]');
+  const asked = await reports('invite');
+  check('Invite asks that friend, and nobody else', asked.length === 1 && asked[0].to === await page.evaluate(() => document.querySelector('.mate [data-act="friend-open"]').dataset.id), asked);
+  check('and the button turns into how it stands', await until(async () => /Invited$/.test((await deeds())[0])) && await page.evaluate(() => document.querySelector('.mate [data-act="friend-invite"]').getAttribute('aria-disabled')) === 'true', (await deeds())[0]);
+  check('until they answer', await until(async () => /Joining\u2026$|Declined$/.test((await deeds())[0]), 5000), (await deeds())[0]);
+  await page.evaluate(() => { preview.people.push(...structuredClone(Array(6).fill(preview.people[0])).map((p, i) => ({ ...p, id: 10 + i, name: `Pilot ${i}` }))); preview.send(); });
+  check('a full lobby has no way in, and says so', await until(async () => /^Lobby full$/i.test((await here()).title)) && (await here()).link === null && (await deeds()).every((t) => !/Invite$/.test(t)), [await here(), await deeds()]);
+  await shut();
+  check('and no seat to call somebody to', await page.evaluate(() => ![...document.querySelectorAll('.seat:is(.is-invite, .is-free)')].some((n) => n.checkVisibility())));
+
+  await open('screen=lobby&private&host&solo&players=1&as=in&friends=0');
+  await page.click('.lobby .call-friends');
+  await comes('.sheet.crew.on');
+  let now = await here();
+  check('without friends the link comes first, and the way to add some stands beside it', now.link === 'Copy invite link' && now.add === 'Add a friend' && /No friends on your list yet/.test(now.line) && (await focused()).act === 'race-invite', { ...now, ...await focused() });
+  check('they share a row, as large as the only thing to do here should be', await page.evaluate(() => { const [add, link] = ['.here-add', '.here-link'].map((s) => document.querySelector(s).getBoundingClientRect()); return add.height > 48 && Math.abs(add.top - link.top) < 1 && Math.abs(add.width - link.width) < 1 && add.right <= link.left + 1; }));
+  check('and the empty list says what it will be good for', /^Friends you add show up here/.test(await plain('.crew-list')), await plain('.crew-list'));
+  await page.click('.here-add');
+  check('adding leads to the field that finds them', (await focused()).act === 'mate' && await seen('.my-tag'), await focused());
+  await open('screen=lobby&private&host&solo&players=1&as=out');
+  await page.click('.seat-call');
+  await comes('.sheet.crew.on');
+  now = await here();
+  check('a guest can hand out the link as well, and sign in', now.link === 'Copy invite link' && now.add === null && await seen('.crew .google'), now);
+
+  await open('ranked:screen=team&with=0&friends=12');
+  check('a free place in the party says what it is for', await comes('.flag-slot .crew-online') && await plain('.flag-slot') === 'Invite friend 8 online' && await plain('.wing-party .call-friends') === 'Invite friends 8' && await plain('.party-size') === '1/3', [await plain('.flag-slot'), await plain('.wing-party .call-friends'), await plain('.party-size')]);
+  for (const [way, selector] of [['a free place', '.flag-slot'], ['the button of the party', '.wing-party .call-friends']]) {
+    await page.click(selector);
+    now = await comes('.sheet.crew.on') && await here();
+    check(`${way} leads to the friends, and says into what they are invited`, /^Invite to Ranked 3v3 party$/i.test(now.title) && now.seats === '1/3 in party' && now.code === 'KITE' && now.link === 'Copy invite link', now);
+    await shut();
+  }
+  await open('ranked:screen=team&with=1&guest&closed&friends=12&asks=0');
+  check('a closed party says that only its leader can invite', /Party closed.*Only the leader can invite/s.test(await text('.flag-slot')) && await page.evaluate(() => document.querySelector('.flag-slot').disabled && document.querySelector('.wing-party .call-friends').disabled) && await plain('.wing-party .call-friends') === 'Party closed' && !(await seen('.wing-party [data-act="ranked-invite"]')), await text('.wing-party'));
+  await page.click('.ranked-top .to-friends');
+  await comes('.sheet.crew.on');
+  now = await here();
+  check('and so does the list, where nobody has a button to invite them', /^Party closed$/i.test(now.title) && now.link === null && (await deeds()).every((t) => !/Invite/.test(t)) && (await deeds()).includes('Join'), [now, await deeds()]);
+  await open('ranked:screen=team&with=2&friends=12');
+  check('a full party has neither a free place nor a link', !(await seen('.flag-slot')) && await plain('.wing-party .call-friends') === 'Party full' && !(await seen('.wing-party [data-act="ranked-invite"]')), await text('.wing-party'));
+}
+
 async function hud() {
   await open('screen=race&at=30');
   await press('Digit6', 'KeyD');
@@ -681,7 +768,7 @@ async function hud() {
 async function ranked() {
   const go = () => page.evaluate(() => { const n = document.querySelector('.ranked-go'); return { says: n.lastElementChild.textContent, off: n.getAttribute('aria-disabled') === 'true', under: document.querySelector('.ranked-says').textContent }; });
   await open('ranked:screen=gate');
-  check('the gate offers to sign in and has the focus there', await seen('.gate .google') && (await focused()).act === 'sign-in' && (await focused()).marked, await focused());
+  check('the gate offers to sign in and has the focus there', await comes('.gate .google') && (await focused()).act === 'sign-in' && (await focused()).marked, await focused());
   check('it hangs up the banner of the guest', /Swift Heron/.test(await text('.gate-flag')) && await seen('.gate-flag .flag-art') && !(await seen('.stand .flag')));
   await press('Enter');
   check('Enter signs in for Ranked', (await reports('ranked-sign-in')).length === 1);
@@ -836,7 +923,7 @@ async function ranked() {
 }
 
 try {
-  for (const group of [keys, chat, tidy, touch, hud, ranked]) if (wants(group.name) || (group === tidy && groups.some((name) => name.startsWith('tidy:')))) await group();
+  for (const group of [keys, chat, invite, tidy, touch, hud, ranked]) if (wants(group.name) || (group === tidy && groups.some((name) => name.startsWith('tidy:')))) await group();
 } catch (e) { check('ran to the end', false, e.message); } finally { if (borrowed) { await page.close(); await browser.disconnect(); } else await browser.close(); }
 console.log(`${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);

@@ -1,7 +1,8 @@
 import { BOT_LEVELS, EMOTES, PHASES, RANDOM_MAP, SEATS } from '../../net/protocol.js';
 import { calm, onChange } from '../Hud.js';
-import { crewIcon, keycap, slidersIcon } from '../art.js';
+import { keycap, slidersIcon } from '../art.js';
 import { markBond } from '../bond.js';
+import { callHtml, copies, onlineHtml, paintOnline, plus } from '../crew-art.js';
 import { escapeHtml } from '../format.js';
 import { face } from '../face.js';
 import { chip, colourOf, mapPicture, randomPicture, tick } from './art.js';
@@ -25,7 +26,10 @@ const cardHtml = (id, course, i) => {
 
 const seatHtml = (p) => `<li class="seat" data-id="${Number(p.id)}"><i class="chip helm">${face(p)}</i><span class="seat-name"></span><span class="seat-tag"></span><span class="seat-emote"></span>
   <span class="seat-bond"></span><span class="seat-points"></span><span class="seat-ready" role="img">${tick()}</span></li>`;
-const openSeat = '<li class="seat is-free"><i class="chip"></i><span class="seat-name">Open seat</span></li>';
+// Every open seat leads to the friends who could take it. One of them is the button for the keys, right under the people who are
+// here, and the rest answer a click.
+const callSeat = `<li class="seat is-invite"><button class="seat-call" data-act="friends" data-tab="list"><i class="chip">${plus()}</i><span>Invite friend</span>${onlineHtml}</button></li>`;
+const openSeat = `<li class="seat is-free" data-act="friends" data-tab="list"><i class="chip">${plus()}</i><span class="seat-name">Open seat</span></li>`;
 const TURN_MS = 1500;
 const title = (word) => word[0].toUpperCase() + word.slice(1);
 
@@ -58,13 +62,13 @@ export class Lobby {
       <div class="scrim lobby-scrim"></div>
       <header class="lobby-head">
         <div><h2></h2><p class="lobby-kind"></p></div>
-        <div class="room-code"><p><small>Lobby code</small><b></b></p><button class="link" data-act="race-invite"><span></span></button>
-          <button class="link to-friends" data-act="friends" data-tab="list">${crewIcon()}<span>Invite<i> friends</i></span><i class="badge" hidden></i></button></div>
+        <div class="room-code"><p><small>Lobby code</small><b></b></p><button class="deed is-link" data-act="race-invite">${copies('link')}<span></span></button></div>
+        ${callHtml(' to-friends')}
         <button class="link lobby-settings" data-act="settings" aria-label="Settings">${slidersIcon()}<span>Settings</span></button>
       </header>
       <section class="lobby-who" aria-label="Players">
         <header class="col-head"><h3>Players</h3><span class="who-count"></span><small class="who-points">Points</small><small class="who-ready">Ready</small></header>
-        <ol class="seats">${openSeat.repeat(SEATS)}</ol>
+        <ol class="seats">${callSeat}${openSeat.repeat(SEATS)}</ol>
         <div class="rules">${RULES.map(ruleHtml).join('')}</div>
       </section>
       <section class="lobby-what" aria-label="Maps">
@@ -79,6 +83,7 @@ export class Lobby {
       </footer>`;
     const $ = (selector) => this.el.querySelector(selector);
     this.$ = $;
+    this.$call = $('.seat.is-invite');
     this.$free = [...this.el.querySelectorAll('.seat.is-free')];
     const text = (selector) => onChange((value) => { $(selector).textContent = value; });
     this.set = {
@@ -90,6 +95,7 @@ export class Lobby {
       cup: onChange((key) => { const [race, of] = key.split('/').map(Number); $('.cup-ticks').innerHTML = cupTicks({ race, of }); $('.cup-text').textContent = `Race ${race} of ${of}`; }),
       code: text('.room-code b'),
       invite: text('[data-act="race-invite"] span'),
+      online: onChange((online) => { for (const node of this.el.querySelectorAll('.crew-online')) paintOnline(node, online); }),
       count: text('.who-count'),
       go: text('.slab > span'),
     };
@@ -101,6 +107,15 @@ export class Lobby {
 
   // A new visit draws everyone in place. After that every vote and every arrival moves.
   enter() { this.#fresh = true; }
+
+  // What the button with the link says. For a moment after a press it is `done`.
+  link(text, done = false) {
+    this.set.invite(text);
+    this.$('[data-act="race-invite"]').classList.toggle('is-copied', done);
+  }
+
+  // How many friends could be asked right now.
+  crew(online) { this.set.online(online); }
 
   // bond(id): what whoever sits at a seat is to us, see ../bond.js.
   render(room, { me, courses, bond }) {
@@ -168,10 +183,12 @@ export class Lobby {
   }
 
   #paintSeats(room, me, bond) {
-    const list = this.$('.seats'), gone = new Set(this.#seats.keys()), { rows, people, free } = seating(room);
+    const list = this.$('.seats'), gone = new Set(this.#seats.keys()), { rows, people, free, calls } = seating(room);
     this.set.count(`${people} of ${SEATS}`);
+    this.$call.hidden = !calls;
     this.$free.forEach((node, i) => { node.hidden = i >= free; });
-    rows.forEach((p, i) => {
+    list.classList.toggle('is-packed', calls && rows.length === SEATS);
+    const nodes = rows.map((p) => {
       let node = this.#seats.get(p.id);
       const seen = `${p.color} ${p.look?.skin} ${p.look?.crest} ${p.name}`;
       if (!node || node.dataset.face !== seen) {
@@ -197,9 +214,13 @@ export class Lobby {
       const points = room.cup.race > 1 ? `${p.points}` : '', $points = node.querySelector('.seat-points');
       if ($points.textContent !== points) $points.textContent = points;
       node.lastElementChild.setAttribute('aria-label', !waits ? '' : p.ready ? 'Ready' : 'Not ready');
-      if (list.children[i] !== node) list.insertBefore(node, list.children[i] ?? null);
+      return node;
     });
     for (const id of gone) { this.#seats.get(id).remove(); this.#seats.delete(id); }
+    // A friend takes the seat after the last of the people, and there stands the button that calls one. The rest are put around
+    // it, because a button that is moved loses the keys.
+    nodes.splice(people, 0, this.$call);
+    nodes.forEach((node, i) => { if (list.children[i] !== node) list.insertBefore(node, list.children[i] ?? null); });
   }
 
   #paintVotes(room, me) {

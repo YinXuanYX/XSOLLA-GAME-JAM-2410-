@@ -94,7 +94,7 @@
   .soar-ui .chat.is-over .chat-note { top: 1.2rem; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
-  .soar-ui[data-screen="lobby"] .chat[data-view="feed"] { top: auto; bottom: calc(var(--safe-b) + .7rem); left: calc(var(--edge-l) + 5.4rem); width: 17rem; }
+  .soar-ui[data-screen="lobby"] .chat[data-view="feed"] { top: auto; bottom: calc(var(--safe-b) + .7rem); left: calc(var(--edge-l) + 5.4rem); width: var(--feed); }
   .soar-ui[data-screen="stage"] .chat[data-view="feed"] { top: calc(var(--safe-t) + .6rem); left: var(--edge-l); width: 24rem; }
   .soar-ui :is(.table-race, .table-cup) { bottom: calc(var(--safe-b) + 4.3rem); }
   .soar-ui[data-screen="table"] .chat[data-view="feed"] { top: auto; bottom: calc(var(--safe-b) + .1rem); left: calc(var(--edge-l) + 5rem); width: 19rem; }

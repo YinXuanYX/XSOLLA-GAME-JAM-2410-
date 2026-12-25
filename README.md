@@ -80,7 +80,7 @@ Everyone votes for the map and gets ready. The host starts it, or the clock when
 
 ## Friends
 
-Sign in and press **Friends** at the top right, or F. Add people by their friend code or their name, up to thirty of them, or ask whoever flies next to you. You see who is here and where. **Invite** brings a friend into your lobby or your Ranked party, and **Join** takes you to theirs, one press each and no link. An invitation comes as a card with **Join** and **Decline** (Y and N), and never in the way of somebody who is flying.
+Sign in and press **Friends** at the top right, or F. Add people by their friend code or their name, up to thirty of them, or ask whoever flies next to you. You see who is online and where they are. **Invite** brings a friend into your lobby or your Ranked party, and **Join** takes you to theirs, one press each and no link. In a lobby or a party **Invite friends** and every free place open the same list, with the code and a link for whoever is not on it. An invitation comes as a card with **Join** and **Decline** (Y and N), and never in the way of somebody who is flying.
 
 To try it on one computer, use two of the addresses under Ranked below. `docs/FRIENDS.md` has the design.
 

@@ -34,6 +34,7 @@ export class RaceUI {
   #loop = 0;
   #sure = null;
   #trayTimer = 0;
+  #labelTimer = 0;
   #pausedPlace = null;
   #watched = null;
   #jammed = false;
@@ -72,9 +73,13 @@ export class RaceUI {
   }
 
   // The seats around the player can belong to friends, or to somebody who could become one.
+  // How many of them are online stands on every button that invites.
   join({ friends }) {
     this.#context.bond = (id) => friends.at(id, (this.#room ?? this.#party)?.code);
-    friends.listen((what) => { if (what === 'around') this.#bonds(); });
+    friends.listen((what) => {
+      if (what === 'around') this.#bonds();
+      if (what === 'lists' || what === 'places') for (const each of [this.lobby, this.ranked]) each.crew(friends.online);
+    });
   }
 
   // ---- what the game calls ----
@@ -479,18 +484,20 @@ export class RaceUI {
     this.#host.root.classList.remove('is-leaving');
   }
 
-  #label(text) {
-    this.lobby.set.invite(text);
-    this.ranked.set.invite(text);
-    this.#host.link(text);
+  // Beside a code the button says what it does in two words. In the drawer of friends it is told apart from inviting them there.
+  #label(text, done = false) {
+    this.lobby.link(text, done);
+    this.ranked.link(text, done);
+    this.#host.link(done ? text : text.replace(/ link$/, ' invite link'), done);
   }
 
   async #invite() {
-    const url = this.#context.invite, say = (text) => { this.#label(text); setTimeout(() => this.#label(this.#inviteLabel), 2200); };
+    const url = this.#context.invite, say = (text, done) => { this.#label(text, done); clearTimeout(this.#labelTimer); this.#labelTimer = setTimeout(() => this.#label(this.#inviteLabel), 2200); };
     if (this.#inviteLabel === 'Share link') {
-      try { await navigator.share({ title: 'Soar', text: this.#party ? `Fly Ranked with me. Party ${this.#party.code}` : `Race me. Room ${this.#room?.code}`, url }); } catch { /* the player closed the sheet */ }
+      try { await navigator.share({ title: 'Soar', text: this.#party ? `Fly Ranked with me in Soar. Party code ${this.#party.code}` : `Race me in Soar. Lobby code ${this.#room?.code}`, url }); } catch { /* the player closed the sheet */ }
       return;
     }
-    say(await copyText(url) ? 'Link copied' : url);
+    const done = await copyText(url);
+    say(done ? 'Link copied' : url, done);
   }
 }

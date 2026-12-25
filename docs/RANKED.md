@@ -135,7 +135,7 @@ Among people with the same K, what some gain is exactly what the others lose, to
 ## Parties
 
 - Everybody in the lobby has a party, at first alone, with a four-letter code and a link.
-- **Open**: whoever has the code walks in, and friends see that they can. **Closed**: only friends whom the leader has asked.
+- **Open**: whoever has the code walks in, and friends see that they can. **Closed**: only friends whom the leader has invited, and the free places beside the banner tell the others so.
 - The one who has been there longest leads: they pick the mode, open and close the door, and can take somebody out.
 - Solo is flown alone, so a party of two or three cannot switch to it.
 - A party stays together through a race. Whoever joins meanwhile waits for the others.

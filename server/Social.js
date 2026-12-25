@@ -23,7 +23,7 @@ const WHY = {
   closed: 'Only the leader can invite into a closed party.',
   offline: 'They are not online.',
   there: 'They are already here.',
-  soon: 'You have just asked them.',
+  soon: 'You have just invited them.',
   busy: 'They have too many invitations already.',
   often: 'Too many invitations in a row. Wait a moment.',
 };

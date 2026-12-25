@@ -6,7 +6,7 @@ import { COLORS } from '../src/net/protocol.js';
 import { FIELD, PLACEMENTS, TEAMS, TIERS, TOP, divisionOf, rankName } from '../src/net/ranked.js';
 import { bannerArt } from '../src/ui/banners.js';
 import { crest, crestIcon, rankTone, teamMark } from '../src/ui/ranked-art.js';
-import { gatePitch, searchLine, squadNext, squadOrder, waitedText } from '../src/ui/race/ranked-logic.js';
+import { gatePitch, partyDoor, searchLine, squadNext, squadOrder, waitedText } from '../src/ui/race/ranked-logic.js';
 
 const ME = 1, NOW = 1e6;
 const member = (id, over = {}) => ({ id, name: ['', 'Ann', 'Ben', 'Cat'][id], ready: false, online: true, racing: false, rest: null, ...over });
@@ -33,7 +33,7 @@ test('the leader hangs in the middle, whoever came next on the left, and the las
 test('one button takes a pilot from the lobby into the queue and out of it', () => {
   assert.deepEqual(squadNext({ party: null, me: ME }).act, null, 'nothing happens before the server has answered');
   assert.deepEqual(next([member(1)], { mode: 'solo' }), ['ready', 'Find match', '']);
-  assert.deepEqual(next([member(1)]), ['ready', 'Find match', 'You can search alone, or bring up to two friends']);
+  assert.deepEqual(next([member(1)]), ['ready', 'Find match', 'Invite up to two friends, or search alone']);
   assert.deepEqual(next([member(1, { ready: true })], { queue: {} }), ['stop', 'In queue', 'AI racers take the seats that stay free']);
   assert.deepEqual(next([member(1, { ready: true }), member(2)]), ['stop', 'Ready', 'Waiting for Ben'], 'ready can be taken back');
 });
@@ -47,6 +47,18 @@ test('it says who everybody is waiting for', () => {
   assert.deepEqual(next([member(1), { ...two, racing: true }]), ['ready', 'Find match', 'Ben is still racing'], 'whoever is home first is not the one they wait for');
   assert.deepEqual(next([member(1, { ready: true }), { ...two, ready: true, online: false }]), ['stop', 'Ready', 'Ben has lost the connection']);
   assert.deepEqual(next([member(1, { ready: true }), { ...two, ready: true, online: false }], { queue: {} }), ['stop', 'In queue', 'The search waits for Ben to come back']);
+});
+
+test('a party says who can still come, and who may bring them', () => {
+  const door = (count, over, me = ME) => { const { may, call, line } = partyDoor(party([1, 2, 3].slice(0, count).map((id) => member(id)), over), me); return [may, call, line]; };
+  assert.deepEqual(door(1, { open: true }), [true, 'Invite friends', 'Anyone with the code can join']);
+  assert.deepEqual(door(2, { open: true }, 2), [true, 'Invite friends', 'Anyone with the code can join'], 'in an open one everybody can invite');
+  assert.deepEqual(door(2, { open: false }), [true, 'Invite friends', 'Only friends you invite can join'], 'an invitation of the leader opens a closed one');
+  assert.deepEqual(door(2, { open: false }, 2), [false, 'Party closed', 'Only the leader can invite']);
+  assert.deepEqual(door(3, { open: true }), [false, 'Party full', 'Anyone with the code can join']);
+  assert.deepEqual(door(3, { open: false }, 2), [false, 'Party full', 'Only the leader can invite'], 'full says more than closed');
+  assert.deepEqual([partyDoor(party([member(1)], { open: false }), ME).door, partyDoor(party([member(1)], { open: true }), ME).door], ['Closed party', 'Open party']);
+  assert.equal(partyDoor(null, ME).may, false, 'nobody can be invited before the server has answered');
 });
 
 test('whoever has left a race sees how long the next search has to wait', () => {
