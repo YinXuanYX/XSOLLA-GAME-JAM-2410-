@@ -589,11 +589,6 @@ html {
 .soar-ui .res-tier.bronze { color: #f0b48b; }
 .soar-ui .res-next { margin-top: .5rem; font: 600 1.3rem/1.2 "Barlow Condensed", sans-serif; }
 .soar-ui .res-next span { opacity: .8; margin-left: .5rem; }
-.soar-ui .splits { margin-top: 1.8rem; border-top: 1px solid rgb(255 255 255 / .4); padding-top: .8rem; font: 600 1.2rem/1.65 "Barlow Condensed", sans-serif; font-variant-numeric: tabular-nums; }
-.soar-ui .splits li { display: grid; grid-template-columns: 2rem 1fr auto; text-align: left; }
-.soar-ui .splits b { font-weight: 600; }
-.soar-ui .splits i { font-weight: 700; }
-.soar-ui .splits.two { columns: 2; column-gap: 2.4rem; }
 .soar-ui .actions { position: absolute; left: var(--edge-l); bottom: calc(var(--safe-b) + 2.6rem); display: flex; gap: 3rem; }
 .soar-ui .actions .link { font-size: 1.7rem; }
 
@@ -649,8 +644,7 @@ html {
 .soar-ui .results.on .res-compare { animation: soar-slide .5s .28s var(--out) both; }
 .soar-ui .results.on .stats div { animation: soar-rise .5s calc(.4s + var(--i) * .06s) var(--out) both; }
 .soar-ui .results.on .actions .link { animation: soar-rise .4s .5s var(--out) both; }
-.soar-ui .results.on .splits li { animation: soar-fade .3s calc(1s + var(--d)) both; }
-.soar-ui .results.on :is(.res-tier, .res-next, .splits) { animation: soar-rise .5s 1s var(--out) both; }
+.soar-ui .results.on :is(.res-tier, .res-next) { animation: soar-rise .5s 1s var(--out) both; }
 
 .soar-ui .medal :is(.medal-feather, .medal-disc, .medal-star) { transform-box: view-box; }
 .soar-ui .medal-disc { transform-origin: 100px 58px; }
@@ -702,7 +696,7 @@ html {
     position: absolute;
     inset: calc(var(--safe-t) + 1.4rem) var(--edge-r) calc(var(--safe-b) + 5.6rem) var(--edge-l);
     display: grid;
-    grid-template: "course course" "time time" "compare compare" "medal tier" "medal next" "stats stats" "splits splits" / auto 1fr;
+    grid-template: "course course" "time time" "compare compare" "medal tier" "medal next" "stats stats" "parts parts" / auto 1fr;
     align-content: safe center;
     column-gap: 1.4rem;
     overflow: hidden auto;
@@ -721,7 +715,6 @@ html {
   .soar-ui :is(.res-tier, .res-next) { text-align: left; }
   .soar-ui .stats { grid-area: stats; justify-content: space-between; gap: 1rem; margin-top: clamp(1.4rem, 3dvh, 3rem); }
   .soar-ui .stats dd { font-size: 2.3rem; }
-  .soar-ui .splits { grid-area: splits; margin-top: clamp(1rem, 2.6dvh, 3rem); line-height: 1.45; }
   .soar-ui .actions { right: var(--edge-r); bottom: calc(var(--safe-b) + 1.2rem); gap: 1.6rem; }
 }
 @media (orientation: portrait) and (min-width: 601px) {
@@ -776,7 +769,6 @@ html {
   .soar-ui .res-medal.earned::before { width: 5rem; height: 5rem; }
   .soar-ui .res-tier { margin-top: .4rem; font-size: 2.4rem; }
   .soar-ui .res-next { margin-top: .2rem; }
-  .soar-ui .splits { margin-top: .9rem; padding-top: .6rem; line-height: 1.5; }
   .soar-ui .actions { bottom: calc(var(--safe-b) + 1rem); gap: 2.4rem; }
 }
 /* A phone on its side with the bars of the browser in view. Five entries under each other would run into the logo. */

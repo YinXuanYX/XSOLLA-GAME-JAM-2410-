@@ -81,9 +81,18 @@ const RINGS = SPLITS.map(({ time }) => time / SPLITS.at(-1).time);
 let settings = { hudSize: Number(params.get('size')) || 1, crosshair: params.get('cross') ?? 'arcs', speedUnit: params.get('unit') ?? 'ms', sensitivity: 1, master: 0.8, music: 0.7, sfx: 0.9, fov: 75, invertY: false, shake: 1, quality: 'auto' };
 
 
+// Where the time went, on &gates=29 parts, held against the best run or with &against=gold a medal.
+const reviewed = () => {
+  const count = Number(params.get('gates')) || SPLITS.length;
+  let sum = 0;
+  return { against: params.get('against') ?? 'best', parts: Array.from({ length: count }, (_, i) => {
+    const falls = Number(i === Math.floor(count * 0.55)), lost = falls ? 1.62 : Math.sin(i * 2.7) * 0.42 - 0.2;
+    return { time: (i + 1) * 3.64, delta: sum += lost, lost, falls };
+  }) };
+};
 const results = (over = {}) => ({
   course: COURSES[0], time: 36.42, best: 37.26, isBest: true, medal: 'gold', nextMedal: { name: 'author', time: 34.2 },
-  splits: SPLITS, topSpeed: 91.4, bestFlow: 0.94, falls: 1, motes: 41, totalMotes: 56, distance: 0, nextCourseId: 2, ...over,
+  review: reviewed(), topSpeed: 91.4, bestFlow: 0.94, falls: 1, motes: 41, totalMotes: 56, distance: 0, nextCourseId: 2, ...over,
 });
 
 const log = [];

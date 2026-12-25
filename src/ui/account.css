@@ -178,7 +178,7 @@
   .soar-ui .profile::before { content: ""; position: absolute; inset: -5rem 0 0; z-index: -1; background: linear-gradient(to top, rgb(var(--ink) / .88), rgb(var(--ink) / .76) 78%, rgb(var(--ink) / .4) 90%, transparent); pointer-events: none; }
   .soar-ui .panel { flex: 0 1 auto; }
   .soar-ui .runs { grid-auto-rows: 2.6rem; max-height: none; }
-  .soar-ui .res-in { grid-template: "course course" "time time" "compare compare" "place place" "medal tier" "medal next" "stats stats" "splits splits" / auto 1fr; }
+  .soar-ui .res-in { grid-template: "course course" "time time" "compare compare" "place place" "medal tier" "medal next" "stats stats" "parts parts" / auto 1fr; }
   .soar-ui .res-news { grid-area: place; justify-self: start; gap: .7rem 1.6rem; margin-top: .9rem; }
   .soar-ui .res-news:has(.lumens) + .stats { margin-top: clamp(1.4rem, 3dvh, 3rem); }
 }

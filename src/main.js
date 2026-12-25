@@ -32,7 +32,7 @@ import { LOOK_SPEED_X, LOOK_SPEED_Y } from './game/pad.js';
 import { ChaseCamera, Director, fovFor } from './game/camera.js';
 import { Effects } from './game/effects.js';
 import { Ghost, Recorder, medalFor, nextMedal, slotOf } from './game/save.js';
-import { Guide } from './game/pace.js';
+import { Guide, review } from './game/pace.js';
 import { Wardrobe } from './game/wardrobe.js';
 import { Avatar } from './actors/Avatar.js';
 import { Trails, strength } from './actors/Trails.js';
@@ -81,7 +81,7 @@ shareAtmosphere(scene);
 shareAtmosphere(pipeline.fx);
 avatar.object3D.traverse((o) => { if (o.isSkinnedMesh && !o.customDepthMaterial) o.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); });
 
-const state = { mode: 'menu', up: false, picked: null, level: null, view: null, run: null, pilot: null, ghost: null, time: 0, clock: new FixedClock(), slow: 1, burst: 0, veiled: false, hint: null, biome: null, thunder: 6, frozen: false, lockedAt: 0, lookedAt: 0 };
+const state = { mode: 'menu', up: false, picked: null, falls: [], level: null, view: null, run: null, pilot: null, ghost: null, time: 0, clock: new FixedClock(), slow: 1, burst: 0, veiled: false, hint: null, biome: null, thunder: 6, frozen: false, lockedAt: 0, lookedAt: 0 };
 const keys = new Set();
 const mouse = { burst: false, item: false };
 let binds = normaliseBinds(save.settings.binds), bindMap = compileBinds(binds);
@@ -523,6 +523,7 @@ function restart() {
   state.driftKey = null;
   stage();
   recorder.clear();
+  state.falls = [];
   const record = save.records[slotOf(level.course)];
   // An Endless run only keeps its ghost for the server to check. Nobody flies against it.
   state.ghost = record?.ghost && !level.endless ? new Ghost(record.ghost) : null;
@@ -748,7 +749,7 @@ function react(e) {
       avatar.setVisible(false);
       effects.spray(e.position, WHITE, { count: 60, speed: 18, size: 0.3, life: 0.9, gravity: 4, carry: _v.copy(e.velocity).multiplyScalar(0.25) });
       effects.ring(e.position, e.cause === 'thorn' ? sideColor('left') : WHITE, 16, 0.6);
-      if (live) { e.cause === 'thorn' ? audio.crash() : audio.fall(); chase.shake(0.7); }
+      if (live) { e.cause === 'thorn' ? audio.crash() : audio.fall(); chase.shake(0.7); state.falls.push(run.nextGate); }
       break;
     case 'respawn':
       avatar.reset(p, e.yaw);
@@ -782,7 +783,7 @@ function complete(e) {
     ready(next);
     ui.showResults({
       course, placed, time: run.time, best: before?.best ?? null, isBest: better, medal: shown, nextMedal: nextMedal(course, value),
-      splits: run.splits.map((time, i) => ({ time, delta: before?.splits?.[i] === undefined ? null : time - before.splits[i] })),
+      review: level.endless ? null : review(level, run.splits, before, state.falls),
       topSpeed: run.topSpeed, bestFlow: run.bestFlow, falls: run.falls, motes: run.motes, totalMotes: level.motes.length,
       distance: Math.round(run.farthest), nextCourseId: next,
     });

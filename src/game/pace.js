@@ -77,3 +77,17 @@ export class Guide {
     return this.tier === 'none' ? null : this.tier;
   }
 }
+
+// Where a finished run has won and lost time. Each part ends at a gate: `lost` is how much longer it took than in the best run
+// before this one, or than the next medal asks for, and `delta` is the sum up to that gate. `falls` lists the gate that was
+// next at each fall.
+export function review({ course, track, gates }, splits, before, falls = []) {
+  const old = before?.splits?.length === splits.length ? before.splits : null, goal = nextMedal(course, splits.at(-1)) ?? { name: 'author', time: course.medals.author };
+  const part = (g) => shareAt(course.id, g.s / track.length), whole = part(gates.at(-1)), others = old ?? gates.map((g) => (part(g) / whole) * goal.time);
+  let was = 0;
+  return { against: old ? 'best' : goal.name, parts: splits.map((time, i) => {
+    const delta = time - others[i], lost = delta - was;
+    was = delta;
+    return { time, delta, lost, falls: falls.filter((at) => at === i).length };
+  }) };
+}

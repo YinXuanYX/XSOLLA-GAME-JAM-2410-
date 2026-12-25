@@ -30,7 +30,8 @@ import { logo, medal, keycap, codeCap, setKeyDisplay, crewIcon, slidersIcon, clo
 import { lumens } from './coin.js';
 import { onPad } from './pad-art.js';
 import { payHtml } from './pay.js';
-import { formatTime, formatScore, formatMetres, formatDelta, medalName, MEDALS, escapeHtml } from './format.js';
+import { pointAt, resultsHtml } from './results.js';
+import { escapeHtml } from './format.js';
 
 function legend(binds = normaliseBinds(null)) {
   const customPause = binds.pause.find((c) => c && c !== 'KeyP');
@@ -198,6 +199,8 @@ export class UI {
       const target = item.matches('label') ? item.querySelector('input') : item;
       if (this.#items().includes(target)) this.#focus(target);
     });
+    // Results: what a bar of the chart stands for. A finger only touches it, so it stays until the next one.
+    for (const type of ['pointerover', 'pointerdown']) this.$('.results').addEventListener(type, ({ target }) => pointAt(this.$('.results'), target, this.result?.review));
     this.root.addEventListener('focusin', (e) => {
       if (this.#items().includes(e.target)) this.#focus(e.target);
     });
@@ -741,65 +744,4 @@ export class UI {
     const early = e.timeStamp < this.#readyAt;
     if (early ? ['Enter', 'Space'].includes(e.code) : run()) e.preventDefault();
   }
-}
-
-function resultsHtml(result) {
-  const { course, medal: tier, nextMedal: next, splits = [] } = result;
-  const { endless } = course;
-  const earned = tier && tier !== 'none';
-  const score = endless ? result.distance : result.time;
-  const big = endless
-    ? `${Math.floor(score).toLocaleString('en-US')}<small> m</small>`
-    : formatTime(score).replace(/(\.\d+)$/, '<small>$1</small>');
-
-  let compare = endless ? 'First run' : 'First finish';
-  if (result.best && result.best !== score) {
-    const gap = score - result.best;
-    const ahead = endless ? gap >= 0 : gap <= 0;
-    const amount = endless ? `${gap < 0 ? '\u2212' : '+'}${formatMetres(Math.abs(gap))}` : formatDelta(gap);
-    compare = `<b class="${ahead ? 'ahead' : 'behind'}">${amount}</b>
-      <span>${result.isBest ? 'New best' : `Best ${formatScore(course, result.best)}`}</span>`;
-  }
-
-  let target = 'Every medal earned';
-  if (next) {
-    const gap = Math.abs(score - next.time);
-    target = `${medalName(next.name)} at ${formatScore(course, next.time)}
-      <span>${endless ? `${formatMetres(gap)} further` : `${gap.toFixed(2)} s faster`}</span>`;
-  }
-
-  const stats = [
-    ['Top speed', `${Math.round(result.topSpeed)}<small> m/s</small>`],
-    ['Best flow', `${Math.round(result.bestFlow * 100)}<small>%</small>`],
-    ['Falls', result.falls],
-    ['Motes', `${result.motes}${result.totalMotes ? `<small> / ${result.totalMotes}</small>` : ''}`],
-  ];
-  const rows = splits.map((split, i) => {
-    const has = split.delta !== null && split.delta !== undefined;
-    return `<li style="--d:${(i * 0.035).toFixed(3)}s"><span>${i + 1}</span><b>${formatTime(split.time)}</b>
-      <i class="${has ? (split.delta <= 0 ? 'ahead' : 'behind') : ''}">${has ? formatDelta(split.delta) : ''}</i></li>`;
-  }).join('');
-  const actions = [
-    result.nextCourseId ? ['next', 'Next course', 'Enter'] : null,
-    ['restart', 'Retry', 'R'],
-    ['to-courses', 'Course select', 'Esc'],
-  ].filter(Boolean);
-
-  return `
-    <div class="scrim scrim-results"></div>
-    <div class="res-in"><div class="res-main">
-      <h2 class="res-course">${escapeHtml(course.name)}</h2>
-      <p class="res-time">${big}</p>
-      <p class="res-compare">${compare}</p>
-      <div class="res-news"><button class="link res-place" data-act="board" hidden>${keycap('L')}<span role="status"></span></button><p class="res-pay pay" role="status"></p></div>
-      <dl class="stats">${stats.map(([name, value], i) => `<div style="--i:${i}"><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl>
-    </div>
-    <div class="res-side">
-      <div class="res-medal ${earned ? 'earned' : ''}">${medal(tier)}</div>
-      <p class="res-tier ${earned ? tier : 'none'}">${earned ? medalName(tier) : 'No medal'}</p>
-      <p class="res-next">${target}</p>
-      ${rows ? `<ol class="splits ${splits.length > 8 || !splits.some((s) => s.delta) ? 'two' : ''}">${rows}</ol>` : ''}
-    </div></div>
-    <nav class="actions" aria-label="Results">${actions.map(([act, label, key]) =>
-      `<button class="link" data-act="${act}">${keycap(key)}<span>${label}</span></button>`).join('')}</nav>`;
 }

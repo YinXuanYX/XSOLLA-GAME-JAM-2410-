@@ -159,7 +159,7 @@ const audit = (page, insets = {}) => page.evaluate(({ left = 0, right = 0, top =
 
 const RESULT = {
   time: 71.42, best: 73.1, isBest: true, medal: 'gold', nextMedal: { name: 'author', time: 64.2 }, topSpeed: 91.4, bestFlow: 0.94, falls: 1, motes: 41, totalMotes: 56, distance: 0, nextCourseId: 2,
-  splits: [4.12, 7.9, 11.35, 14.88, 19.02, 23.4, 27.71, 31.05, 34.66, 71.42].map((time, i) => ({ time, delta: i % 2 ? 0.31 : -0.42 })),
+  review: { against: 'best', parts: [4.12, 7.9, 11.35, 14.88, 19.02, 23.4, 27.71, 31.05, 34.66, 71.42].map((time, i) => ({ time, delta: 0, lost: i % 2 ? 0.31 : -0.42, falls: Number(i === 5) })) },
 };
 
 async function screens(name) {

@@ -327,7 +327,7 @@ await page.evaluate(() => {
   window.__pad.connect(0, 'Xbox Wireless Controller (STANDARD GAMEPAD)');
   game.ui.showResults({
     course: game.state.level.course, placed: null, time: 35.12, best: 37.5, isBest: true, medal: 'gold',
-    nextMedal: { name: 'author', time: 34.2 }, splits: [{ time: 10, delta: -0.5 }],
+    nextMedal: { name: 'author', time: 34.2 },
     topSpeed: 88, bestFlow: 0.9, falls: 0, motes: 20, totalMotes: 40, distance: 0, nextCourseId: 2,
   });
   game.state.mode = 'results';
