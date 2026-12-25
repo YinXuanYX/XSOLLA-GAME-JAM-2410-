@@ -11,10 +11,10 @@ const [SX, , SZ] = SHOULDER;
 const vec = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 // A fox spirit in the silk of a shrine. The silk takes the racer's colour and shows between nine pale tails.
-const base = { shell: 0xa92615, suit: 0x9a3a17, trim: 0xf4dcae, boots: 0xeae0cc, metal: 0xe0a83e, visor: 0x4fdcff, core: 0x46cfff };
+const base = { shell: 0xa92615, suit: 0xa5371a, trim: 0xf4dcae, boots: 0xeae0cc, metal: 0xe0a83e, visor: 0x4fdcff, core: 0x46cfff };
 const P = {
   silk: [PART.shell, base.shell, 0.6, 0, 0, { of: 'cloth', twist: 0.6 }],
-  deep: [PART.shell, 0x7a170d, 0.7, 0, 0, { of: 'cloth', twist: 0.6 }],
+  under: [PART.suit, 0x741a10, 0.7, 0, 0, { of: 'cloth', twist: 0.6 }],
   ink: [PART.suit, 0x2a1813, 0.85, 0, 0, 'cloth'],
   hide: [PART.suit, 0x3a2119, 0.55, 0, 0, 'leather'],
   sole: [PART.suit, 0x20130f, 0.85, 0],
@@ -128,7 +128,7 @@ function body(b) {
   b.add(panel(onto(JACKET, 0, 1.36), [[0.085, 0.08], [-0.085, 0.08], [-0.012, -0.1], [0.012, -0.1]], { height: 0.004, bevel: 0.001, inner: 3, step: 0.03 }), P.linen, 'chest');
   for (const s of [-1, 1]) {
     const path = (da, dk) => [[-1.2, 1.468], [-0.86, 1.44], [-0.54, 1.375], [-0.24, 1.285], [0.06, 1.2], ...(s > 0 ? [[0.34, 1.13]] : [])].map(([a, k], i) => [s * (a + da * (1 - i * 0.1)), k + dk]), top = s > 0 ? 0.0045 : 0;
-    b.add(strap(JACKET, path(0.15, 0.012), 0.03, 0.008, 16, top), P.deep, torsoSkin);
+    b.add(strap(JACKET, path(0.15, 0.012), 0.03, 0.008, 16, top), P.under, torsoSkin);
     b.add(strap(JACKET, path(0, 0), 0.042, 0.013, 16, top), P.brocade, torsoSkin);
     for (const e of [-1, 1]) b.add(bead(round(JACKET), path(e * 0.11, e * 0.007), 0.0028, { lift: 0.0125 + top, steps: 18, sides: 4 }), P.gold, torsoSkin);
   }
@@ -172,11 +172,11 @@ function skirt(b) {
   b.both(() => {
     for (const [a, wide, y0, skin] of [[-0.5, 0.42, 0.862, go(0.85)], [-1.44, 0.46, 0.85, go(0.5)], [-2.32, 0.38, 0.862, go(0.35)]]) {
       const place = round(SKIRT), xs = [a - wide, a + wide];
-      b.add(strip(place, xs, [y0 + 0.024, 1.05], [0.006, 0.002], 8, 4), P.deep, skin);
+      b.add(strip(place, xs, [y0 + 0.024, 1.05], [0.006, 0.002], 8, 4), P.under, skin);
       b.add(flip(strip(place, xs, [y0, 1.05], [-0.002], 5, 3)), P.linen, skin);
       b.add(moulding(place, xs, [[y0, -0.002], [y0 - 0.003, 0.004], [y0 + 0.002, 0.009], [y0 + 0.03, 0.009], [y0 + 0.032, 0.004]], 9), P.brocade, skin);
       for (const [y, r] of [[y0, 0.0042], [y0 + 0.032, 0.003]]) b.add(bead(place, [0, 0.25, 0.5, 0.75, 1].map((t) => [lerp(xs[0], xs[1], t), y]), r, { lift: 0.0075, sides: 4, steps: 9 }), P.gold, skin);
-      for (const x of xs) b.add(bead(place, [0, 0.33, 0.67, 1].map((t) => [x, lerp(y0, 1.05, t)]), 0.0042, { lift: 0.002, sides: 4, steps: 4 }), P.deep, skin);
+      for (const x of xs) b.add(bead(place, [0, 0.33, 0.67, 1].map((t) => [x, lerp(y0, 1.05, t)]), 0.0042, { lift: 0.002, sides: 4, steps: 4 }), P.under, skin);
     }
   });
 }
@@ -266,7 +266,7 @@ function arm(b, side) {
   const outside = onto(WIDE, -PI / 2, 1.155);
   scrolls(b, outside, [[-0.036, 0.002, 0.026, 1], [0.03, -0.004, 0.02, -1], [0.002, 0.036, 0.017, 1], [-0.07, -0.008, 0.015, 1]], armSkin, 0.002);
 
-  crest(b, onto(WIDE, -PI / 2 - 0.35, 1.318), 0.72, armSkin);
+  crest(b, onto(WIDE, -PI / 2 - 0.35, 1.296), 0.76, armSkin);
 
   // A guard along the forearm, tied on with cords.
   const guard = onto(SLEEVE, -PI / 2, 0.995), shape = rounded([[0.036, -0.066], [0.046, 0.0], [0.03, 0.052], [0, 0.078], [-0.03, 0.052], [-0.046, 0.0], [-0.036, -0.066], [0, -0.08]], 0.01);
@@ -317,8 +317,8 @@ const mask = (x, y, lift, out) => {
 
 function head(b) {
   b.add(HELMET.mesh(18, 9, { offset: 0.002 }), fur(() => 0.24), 'head');
-  const rim = rounded(mirrored([[0, 0.1], [0.046, 0.108, 0.02], [0.106, 0.09, 0.02], [0.133, 0.038], [0.118, -0.018], [0.074, -0.066], [0.03, -0.103, 0.02], [0, -0.11, 0.02]]), 0.035, 3);
-  b.add(panel(mask, rim, { height: 0.006, bevel: 0.003, sink: 0.012, inner: 10, step: 0.014, spine: [[0, -0.06], [0, 0.06]] }), P.glaze, 'head');
+  const blush = new THREE.Color(P.paint[1]), night = new THREE.Color(P.void[1]), rim = rounded(mirrored([[0, 0.1], [0.046, 0.108, 0.02], [0.106, 0.09, 0.02], [0.133, 0.038], [0.118, -0.018], [0.074, -0.066], [0.03, -0.103, 0.02], [0, -0.11, 0.02]]), 0.035, 3);
+  b.add(panel(mask, rim, { height: 0.006, bevel: 0.003, sink: 0.012, inner: 10, step: 0.014, spine: [[0, -0.06], [0, 0.06]] }), [PART.boots, (v) => { const x = Math.abs(v.x), y = v.y - 1.65, line = 0.02 + (x - 0.03) * 0.62; return _c.set(P.glaze[1]).lerp(blush, 0.7 * smooth(x, 0.016, 0.04) * (1 - smooth(Math.abs(y - line), 0.006, 0.026))).lerp(night, 0.85 * smooth(x, 0.018, 0.032) * (1 - smooth(x, 0.07, 0.09)) * (1 - smooth(Math.abs(y + 0.024 - x * 0.68), 0.003, 0.012))); }, ...P.glaze.slice(2)], 'head');
   b.add(trim(mask, rim, { width: 0.006, height: 0.0105, sink: 0.012 }), P.gold, 'head');
   const mark = (shape, paint, lift = 0.006, more) => b.add(panel(mask, shape, { height: lift, bevel: 0.001, sink: -0.004, inner: 1, step: 0.011, ...more }), paint, 'head');
   b.both(() => {
@@ -346,7 +346,7 @@ function head(b) {
       strand((s) => { const h = high - fall * s, c = h > 0 ? Math.cos(h) : 1 - 0.1 * h * h; return hang(-Math.sin(a + sway * s) * c, Math.sin(Math.max(h, -1.25)), -Math.cos(a + sway * s) * c, 0.006 + out * s ** 1.2); }, 0.034 + 0.008 * roll(), dark, light);
     }
     // Its cheeks stand out past the mask.
-    for (const [y, long, rise] of [[0.012, 0.085, 0.1], [-0.018, 0.105, -0.25], [-0.048, 0.09, -0.62]]) { const from = mask(-0.112 + Math.max(0, -0.02 - y) * 0.7, y, -0.01, vec()); b.add(tuft(from, _v.set(-1, rise, 0.55).clone(), vec(-0.5, 0.3, -1), long, 0.03, 0.05), fur((v) => 0.45 + 0.55 * v.distanceTo(from) / long), 'head'); }
+    b.apart(4, () => { for (const [y, long, rise] of [[0.012, 0.09, 0.1], [-0.018, 0.112, -0.25], [-0.048, 0.095, -0.62]]) { const from = mask(-0.112 + Math.max(0, -0.02 - y) * 0.7, y, -0.01, vec()); b.add(tuft(from, _v.set(-1, rise, 0.4).clone(), vec(-0.5, 0.3, -1), long, 0.031, 0.05, { thick: 0.8 }), fur((v) => 0.5 + 0.5 * v.distanceTo(from) / long), 'head'); } });
 
     // The cords that hold the mask, tied behind.
     const s = side === 'L' ? 1 : -1, tie = [[-1.08, 1.7, 0.016], [-1.6, 1.715, 0.036], [-2.3, 1.722, 0.052], [-2.9, 1.722, 0.058]].map(([a, k, lift]) => HELMET.point(a, k, lift, vec()).toArray());
@@ -367,8 +367,8 @@ export default {
   base,
   skins: {
     kitsune: { wash: 0.85, fx: [0x19a8ff, 0xb6f2ff] },
-    'kitsune-night': { shell: [0x4a2a9a], suit: [0x241c4a], trim: [0x2a3352], boots: [0xc3cbd8], metal: [0xc3ccda], visor: [0xb06bff], core: [0xa45cff], wash: 0.8, fx: [0x7a2bff, 0xe0c4ff] },
-    'kitsune-sakura': { shell: [0xd8d2d0], suit: [0xc0546e], trim: [0xd8b0ac], boots: [0xd8d0c4], metal: [0xe0a68e], visor: [0xff7fb4], core: [0xff86b8], wash: 0.8, fx: [0xff4f9a, 0xffe0ee] },
+    'kitsune-night': { shell: [0x3d1f80], suit: [0x241c4a], trim: [0x2a3352], boots: [0xc3cbd8], metal: [0xc3ccda], visor: [0xb06bff], core: [0xa45cff], wash: 0.8, fx: [0x7a2bff, 0xe0c4ff] },
+    'kitsune-sakura': { shell: [0xd6cfd4], suit: [0xd0506f], trim: [0xf6b9b4], boots: [0xe4d8cc], metal: [0xe0a68e], visor: [0xff7fb4], core: [0xff86b8], wash: 0.8, fx: [0xff4f9a, 0xffe0ee] },
   },
   // The two chains of the coat tails lie in the second and the fourth tail.
   rig: Object.fromEntries([[1, 0], [3, 1]].flatMap(([k, c]) => [0.03, 0.34, 0.66].map((t, r) => [`tail${c}${r}L`, [r ? `tail${c}${r - 1}L` : 'hips', ...along(k, t)]]))),
