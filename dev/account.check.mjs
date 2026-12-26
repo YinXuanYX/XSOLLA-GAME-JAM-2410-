@@ -57,7 +57,11 @@ class Player {
   see(fn, ...rest) { return this.page.evaluate(fn, ...rest); }
   async press(...keys) { for (const key of keys) await this.page.keyboard.press(key); await wait(50); }
   async type(text) { await this.page.keyboard.type(text); }
-  async click(selector) { await this.page.click(selector); await wait(50); }
+  async click(selector) {
+    try { await this.page.locator(selector).setTimeout(5000).click(); }
+    catch (error) { throw new Error(`Clicking ${selector}: ${error.message}`, { cause: error }); }
+    await wait(50);
+  }
   // Waits until it is there and nothing lies over it, as somebody with a finger does.
   async tap(selector) {
     const spot = await this.until((s) => { const n = [...document.querySelectorAll(s)].find((m) => m.checkVisibility({ visibilityProperty: true })); if (!n) return null; n.scrollIntoView({ block: 'nearest' }); const r = n.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; return n.contains(document.elementFromPoint(x, y)) && { x, y }; }, 3000, selector);
@@ -387,7 +391,7 @@ async function shop(p) {
   await p.page.mouse.up();
   check('and so does dragging', (await p.reports('turn')).slice(2).reduce((a, b) => a + b, 0) === -60, await p.reports('turn'));
   await p.click('.shelves [role="tab"][data-id="banner"]');
-  check('a banner hangs beside them', await p.shown('.shopper .showcase-flag') && await p.see(() => document.querySelector('.shopper .showcase-flag .flag-art').dataset.banner) === (await seenWare(p)).split(':')[1]);
+  check('a banner hangs beside them', await p.comes('.shopper .showcase-flag') && await p.see(() => document.querySelector('.shopper .showcase-flag .flag-art').dataset.banner) === (await seenWare(p)).split(':')[1]);
   await p.press('Escape');
   check('Esc goes back to the entry, in the own look', await p.view() === 'title' && (await p.focus()).act === 'shop' && await tried(p) === null && (await p.reports('leave')).length === 1, await p.focus());
   await wait(600);
