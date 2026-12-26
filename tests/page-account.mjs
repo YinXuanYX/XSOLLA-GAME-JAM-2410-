@@ -2,6 +2,7 @@
 import { Account } from '../src/game/account.js';
 import { Profile } from '../src/game/profile.js';
 import { Save } from '../src/game/save.js';
+import { Wallet } from '../src/game/wallet.js';
 import { COURSE_LIST } from '../src/world/courses.js';
 
 export function makeStorage() {
@@ -30,7 +31,7 @@ export function openPage(browser, { storage = makeStorage(), tabs = [], site = b
     const { status, json, headers: said } = await browser.ask(method, url, { headers, body });
     return { status, headers: { get: (name) => said[name] ?? null }, json: async () => json };
   };
-  const save = new Save(storage), profile = new Profile(storage), account = new Account({ save, profile, courses: COURSE_LIST, page, storage, clock, fetch });
+  const save = new Save(storage), profile = new Profile(storage), account = new Account({ save, profile, courses: COURSE_LIST, page, storage, clock, fetch, wallet: new Wallet({ storage, now: clock.now, endless: site?.endless }) });
   const tab = { save, profile, account, wallet: account.wallet, storage, line, channels, close: () => { for (const timer of timers) clearTimeout(timer); timers.clear(); tabs.splice(tabs.indexOf(tab), 1); } };
   tabs.push(tab);
   return tab;

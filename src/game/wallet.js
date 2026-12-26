@@ -1,17 +1,20 @@
 import { DEFAULT_BANNER, cleanBanner } from '../net/banners.js';
-import { dayOf, goodOf, has } from '../net/shop.js';
+import { ENDLESS, dayOf, goodOf, has } from '../net/shop.js';
 import { Kept } from './owned.js';
 
 // What the page knows of a purse: the Lumens in it, what they have bought, and which banner is up. The server keeps the books.
 // This is a copy that stays in the browser, so that a page without a connection still knows what belongs to them.
-// `coins` is null for a guest. listen(ear) calls ear('purse') whenever something about it has changed.
+// `coins` is null for a guest, and Infinity while nobody runs out. listen(ear) calls ear('purse') whenever something
+// about it has changed.
 export class Wallet extends Kept {
   #clock;
+  #endless;
   #ahead = 0;   // ms that the clock of the server is ahead of ours
 
-  constructor({ storage, now = () => Date.now() } = {}) {
+  constructor({ storage, now = () => Date.now(), endless = ENDLESS } = {}) {
     super('soar.purse', storage);
     this.#clock = now;
+    this.#endless = endless;
     this.refresh();
   }
 
@@ -29,11 +32,12 @@ export class Wallet extends Kept {
 
   view({ id = null, coins, owned, banner, paid = null }) {
     this.owner = id;
-    this.coins = id !== null && Number.isInteger(coins) && coins >= 0 ? coins : null;
+    const known = id !== null && Number.isInteger(coins) && coins >= 0;
+    this.coins = !known ? null : this.#endless ? Infinity : coins;
     this.owned = Array.isArray(owned) ? owned.filter(goodOf) : [];
     this.banner = cleanBanner(banner ?? DEFAULT_BANNER);
     this.paid = paid;
-    return { purse: [id, this.coins, this.owned, this.banner, this.daily] };
+    return { purse: [id, known && coins, this.owned, this.banner, this.daily] };
   }
 
   // The browser is somebody else's now. The server has what was theirs.

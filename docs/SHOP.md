@@ -2,6 +2,8 @@
 
 Goal: something to fly for besides a time and a rank. You earn **Lumens** by flying and spend them on how you look. Nothing in it makes anybody faster, and nothing in it costs money.
 
+**For now nobody runs out of Lumens.** `ENDLESS` in `src/net/shop.js` says so. The purse shows ∞, buying takes nothing and leaves no line in the books, and the answer `short` never comes. Prices and pays below stay in force: the server still counts what flying brings, so with `false` everybody has their real balance again, and keeps what they took.
+
 ## What a player does
 
 1. **Shop** on the title screen, or key 5. Everybody can look around and try on whatever they like. Buying needs an account, because the Lumens have to belong to somebody.

@@ -12,7 +12,8 @@ import { BANNERS } from '../src/net/banners.js';
 import { PLACES } from '../src/net/friends.js';
 import { CRESTS, OUTFITS, SCARVES, SKINS, VAPOURS } from '../src/net/looks.js';
 import { COLORS } from '../src/net/protocol.js';
-import { GOODS, SETS, WELCOME, offersOn } from '../src/net/shop.js';
+import { GOODS, SETS, offersOn } from '../src/net/shop.js';
+import { START } from '../src/ui/shop-logic.js';
 
 const args = process.argv.slice(2), at = args.indexOf('--out'), out = at < 0 ? null : args.splice(at, 2)[1];
 const base = process.env.URL || 'http://localhost:3133';
@@ -366,7 +367,7 @@ async function shop(p) {
   const today = (await cards(p))[0];
   check('the first thing on offer is looked at, with the focus on it', await seenWare(p) === today && (await p.focus()).id === today && (await p.focus()).marked, await p.focus());
   const offer = await p.until(() => document.querySelector('.ware .google')?.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
-  check('a guest is told what signing in brings', await p.text('.ware-note') === `Sign in to buy it. You start with ${WELCOME} Lumens.` && offer, [await p.text('.ware-note'), offer]);
+  check('a guest is told what signing in brings', await p.text('.ware-note') === `Sign in to buy it. ${START}` && offer, [await p.text('.ware-note'), offer]);
   for (const [tab, count] of [['featured', offersOn(Math.floor(Date.now() / 864e5)).length + SETS.length], ...['banner', 'skin', 'crest', 'scarf', 'vapour'].map((kind) => [kind, GOODS.filter((g) => g.kind === kind).length])]) {
     await p.see((id) => { const n = document.querySelector(`.shelves [role="tab"][data-id="${id}"]`); n.click(); n.focus(); }, tab);
     const all = await cards(p), walk = await p.walk('.shopper button, .corner button', PAGES);
@@ -401,7 +402,7 @@ async function shop(p) {
   await p.click('.ware .google');
   check('the Google button comes back to the shop', (await p.calls('signIn'))[0] === 'shop', await p.calls('signIn'));
   await wait(700);
-  check('and then there is a purse with something in it', await purse(p) === WELCOME && await p.shown('.ware [data-act="shop-buy"], .ware [data-act="shop-tab"]'), await purse(p));
+  check('and then there is a purse with something in it', /\u221e|\d/.test(await p.text('.purse span')) && await p.shown('.ware [data-act="shop-buy"], .ware [data-act="shop-tab"]'), await p.text('.purse span'));
 
   // With 1,000 to spend.
   await p.open('screen=shop&as=in&coins=1000&tab=skin&see=skin:sugar');

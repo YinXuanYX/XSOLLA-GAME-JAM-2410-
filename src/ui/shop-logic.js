@@ -3,7 +3,7 @@
 import { DEFAULT_BANNER, RARITIES } from '../net/banners.js';
 import { CRESTS, SCARVES, SKINS, VAPOURS, cleanLook } from '../net/looks.js';
 import { FIELD } from '../net/ranked.js';
-import { BEST, COIN, DAILY, MEDAL_PAY, RACE, WELCOME, billFor, goodOf, racePay, rankedPay, setOf } from '../net/shop.js';
+import { BEST, COIN, DAILY, ENDLESS, MEDAL_PAY, RACE, WELCOME, billFor, goodOf, racePay, rankedPay, setOf } from '../net/shop.js';
 import { amount } from './coin.js';
 import { MEDALS, medalName } from './format.js';
 
@@ -46,13 +46,16 @@ const CLOSED = {
 };
 const WEAR = { banner: 'Hang it up', set: 'Put it all on' };
 
+// What somebody who signs in has to spend.
+export const START = ENDLESS ? `Your ${COIN.many} never run out.` : `You start with ${amount(WELCOME)} ${COIN.many}.`;
+
 // What can be done about it: { act, word, note }. `me` has `coins` as well, null for whoever has no purse, and `state` of their
 // account. What is in the purse needs no word, it is in view all the time.
 export function choice(key, me) {
   const { kind } = wareOf(key), { state, price } = stand(key, me), { coins } = me;
   if (state === 'on') return { act: 'off', word: 'Take it off', note: kind === 'banner' ? 'It hangs in every lobby you are in.' : 'You have it on.' };
   if (state === 'mine') return { act: 'wear', word: WEAR[kind] ?? 'Put it on', note: 'It is yours.' };
-  if (coins === null) return me.state === 'out' ? { act: 'sign-in', word: null, note: `Sign in to buy it. You start with ${amount(WELCOME)} ${COIN.many}.` } : { act: null, word: null, note: CLOSED[me.state] ?? CLOSED.asking };
+  if (coins === null) return me.state === 'out' ? { act: 'sign-in', word: null, note: `Sign in to buy it. ${START}` } : { act: null, word: null, note: CLOSED[me.state] ?? CLOSED.asking };
   if (price > coins) return { act: 'earn', word: `Earn ${amount(price - coins)} more`, note: '' };
   return { act: 'buy', word: 'Buy', note: '' };
 }

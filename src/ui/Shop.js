@@ -1,5 +1,5 @@
 import { RARITIES } from '../net/banners.js';
-import { COIN, GOODS, SETS, WELCOME, dayEnds, offersOn } from '../net/shop.js';
+import { COIN, GOODS, SETS, dayEnds, offersOn } from '../net/shop.js';
 import { Showcase } from './Showcase.js';
 import { googleButton, keycap, medal } from './art.js';
 import { amount, coin, lumens } from './coin.js';
@@ -7,7 +7,7 @@ import { escapeHtml } from './format.js';
 import { agoText } from './ladder-logic.js';
 import { picture } from './picture.js';
 import { colourOf, tick } from './race/art.js';
-import { EARNING, NOT_HUNG, TABS, bookLine, choice, countdown, putOn, refusal, stand, takeOff, wareOf } from './shop-logic.js';
+import { EARNING, NOT_HUNG, START, TABS, bookLine, choice, countdown, putOn, refusal, stand, takeOff, wareOf } from './shop-logic.js';
 import { WAYS, dragged, neighbour } from './steer.js';
 import './shop.css';
 
@@ -246,7 +246,7 @@ export class Shop {
     if (this.day !== undefined && this.day !== who.day && this.#tab === 'featured') { this.day = who.day; return this.#show('featured'); }
     this.day = who.day;
     this.el.style.setProperty('--c', colourOf(who.color));
-    const panel = this.$('.panel'), isNew = this.#books?.length === 1 && this.#books[0].why === 'welcome';
+    const panel = this.$('.panel'), isNew = !who.owned.length && this.#books?.length === 1 && this.#books[0].why === 'welcome';
     panel.dataset.tab = this.#tab;
     if (this.#tab === BOOKS) this.#draw(panel, this.#booksHtml(who));
     else this.#draw(panel, () => (this.#tab === 'featured' ? this.#featuredHtml(who, isNew) : this.#shelfHtml(who)), JSON.stringify([this.#tab, isNew, who.day, who.owned, who.banner, who.look, who.color]));
@@ -289,7 +289,7 @@ export class Shop {
 
   #featuredHtml(who, isNew) {
     const [first, ...rest] = offersOn(who.day);
-    return `${isNew ? `<p class="shop-hello">${coin()}<b>Welcome aboard</b><span>Here are ${amount(WELCOME)} ${COIN.many} to start with.</span></p>` : ''}
+    return `${isNew ? `<p class="shop-hello">${coin()}<b>Welcome aboard</b><span>${START}</span></p>` : ''}
       <div class="goods is-today">${this.#cardHtml(first.key, who, ' is-wide')}${rest.map((o) => this.#cardHtml(o.key, who)).join('')}</div>
       <h3>Sets</h3><div class="goods is-sets">${SETS.map((s) => this.#cardHtml(`set:${s.id}`, who, ' is-set')).join('')}</div>`;
   }
@@ -317,7 +317,7 @@ export class Shop {
     let acts, line = this.#said ?? note, title = ware.name;
     if (this.#step === 'sure' && act === 'buy') {
       title = `${ware.name}?`;
-      line = `${amount(at.price)} of your ${amount(who.coins)} ${COIN.many}. ${amount(who.coins - at.price)} stay.`;
+      line = `${amount(at.price)} of your ${amount(who.coins)} ${COIN.many}. ${who.coins === Infinity ? 'They never run out.' : `${amount(who.coins - at.price)} stay.`}`;
       acts = slab('sure', this.#busy ? 'One moment' : 'Buy it', ' is-gold') + link('not', 'Not now');
     } else {
       if (this.#step === 'new') line = 'It is yours.';

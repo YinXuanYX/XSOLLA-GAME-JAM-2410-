@@ -122,7 +122,7 @@ There are nine trails in ten sets of colours and three lengths, and everybody yo
 
 ## The shop
 
-Press **Shop** on the title screen. Flying brings **Lumens**: for medals, new bests, ranked and custom races, and more for the first flight of a day. An account starts with 600. They buy skins, helmet crests, scarves, trails and banners, and nothing that makes anybody faster. No real money is involved.
+Press **Shop** on the title screen. Flying brings **Lumens**: for medals, new bests, ranked and custom races, and more for the first flight of a day. For now nobody runs out of them, so everything in the shop can be had. They buy skins, helmet crests, scarves, trails and banners, and nothing that makes anybody faster. No real money is involved.
 
 The courier tries on whatever you look at, also without an account. Four things are cheaper every day, and what goes together is cheaper as a set. What is yours can be put on here or in the profile. `docs/SHOP.md` has the prices and the reasons.
 

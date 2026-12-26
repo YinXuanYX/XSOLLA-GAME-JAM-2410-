@@ -17,8 +17,9 @@ const dirs = [], place = () => { dirs.push(mkdtempSync(join(tmpdir(), 'soar-shop
 after(() => { for (const dir of dirs) rmSync(dir, { recursive: true, force: true }); });
 
 // A store with a clock that is turned by hand, and a player for each name.
-function open(...names) {
-  const clock = { now: NOON }, file = place(), store = new Store(file, { now: () => clock.now });
+const open = (...names) => openWith({ endless: false }, ...names);
+function openWith(rules, ...names) {
+  const clock = { now: NOON }, file = place(), store = new Store(file, { now: () => clock.now, ...rules });
   return { clock, file, store, ids: names.map((name) => { const { id } = store.session(store.signIn(`google-${name}`)); store.keep(id, { name }); return id; }) };
 }
 const run = (value) => ({ value, splits: [], ghost: [1, 2, 3] });
@@ -144,6 +145,21 @@ test('a set brings what is missing of it, and costs only that', () => {
   fund(file, ann, 100);
   assert.deepEqual([store.buy(ann, 'set:far', 50000), store.owned(ann).length], [{ no: 'short' }, 4], 'half a set is never sold');
   store.close();
+});
+
+test('while nobody runs out everything can be had, and the balance stays for the day that it counts again', () => {
+  const { store, file, clock, ids: [ann] } = openWith({ endless: true }, 'Ann');
+  fund(file, ann, 0);
+  assert.deepEqual(store.buy(ann, plain.key, plain.price - 1), { no: 'price' }, 'the price is still that of the server');
+  for (const { key } of GOODS) assert.deepEqual(store.buy(ann, key, 99999), { got: [key] });
+  assert.deepEqual(store.buy(ann, plain.key, 99999), { no: 'owned' });
+  assert.deepEqual([new Set(store.owned(ann)), store.purse(ann).coins], [new Set(GOODS.map((g) => g.key)), 0]);
+  assert.deepEqual(store.ledger(ann).map(({ why }) => why), ['welcome'], 'the books say nothing of what cost nothing');
+  assert.equal(store.raced(ann, 7, 30).coins, 30 + DAILY, 'what flying brings is still counted');
+  store.close();
+  const strict = new Store(file, { now: () => clock.now, endless: false });
+  assert.deepEqual([strict.purse(ann).coins, strict.owned(ann).length], [30 + DAILY, GOODS.length]);
+  strict.close();
 });
 
 // ---- earning ----

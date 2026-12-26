@@ -499,7 +499,7 @@ async function shop() {
   await ann.press('Escape', 'Digit5');
   await ann.until('is in the shop', () => document.querySelector('.menu').dataset.view === 'shop' && game.account.wallet.coins !== null);
   const coins = await ann.see(() => game.account.wallet.coins);
-  check('a new pilot has something to spend', coins === 600, coins);
+  check('a new pilot has something to spend', coins >= 600, coins);
   await ann.hit('.shelves [role="tab"][data-id="scarf"]');
   const good = await ann.see(() => { const [, key, price] = [...document.querySelectorAll('.good')].map((n) => [n, n.dataset.id, Number(n.innerText.replace(/\D/g, ''))]).filter(([, , cost]) => cost && cost <= 600)[0]; return { key, price }; });
   await ann.hit(`.good[data-id="${good.key}"]`);

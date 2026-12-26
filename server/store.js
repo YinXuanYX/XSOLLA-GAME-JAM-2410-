@@ -7,7 +7,7 @@ import { medalFor, slotOf } from '../src/game/save.js';
 import { DEFAULT_BANNER, bannersOf, cleanBanner, isBanner } from '../src/net/banners.js';
 import { MAX_ASKED, MAX_ASKING, MAX_FRIENDS, SEARCH, TAG_LENGTH, TAG_LETTERS, cleanTag, isTag } from '../src/net/friends.js';
 import { MODES, advance, fresh } from '../src/net/ranked.js';
-import { BEST, DAILY, MEDAL_PAY, RACE, WELCOME, billFor, dayOf, isThing, medalsUpTo } from '../src/net/shop.js';
+import { BEST, DAILY, ENDLESS, MEDAL_PAY, RACE, WELCOME, billFor, dayOf, isThing, medalsUpTo } from '../src/net/shop.js';
 import { COURSES, COURSE_LIST } from '../src/world/courses.js';
 import { SESSION_MS } from './limits.js';
 
@@ -223,11 +223,13 @@ export class Store {
   #db;
   #sql;
   #now;
+  #endless;
 
-  constructor(path, { now = Date.now } = {}) {
+  constructor(path, { now = Date.now, endless = ENDLESS } = {}) {
     mkdirSync(dirname(path), { recursive: true });
     this.path = path;
     this.#now = now;
+    this.#endless = endless;
     this.#db = new sqlite.DatabaseSync(path);
     try {
       // secure_delete, so that an erased player is not left in the free pages of the file.
@@ -450,16 +452,19 @@ export class Store {
 
   // Takes the Lumens for a thing, or for whatever is missing of a set, and hands it over, all of it or nothing. `price` is what
   // the player was shown: if it has gone up since, nothing happens. Returns { got }, or { no } with the reason: 'nothing' has
-  // that name, they have it already ('owned'), another 'price', or too few Lumens ('short').
+  // that name, they have it already ('owned'), another 'price', or too few Lumens ('short'). While nobody runs out, the balance
+  // and the books stay as they are.
   buy(id, key, price) {
     return this.#whole(() => {
       const at = this.#now(), bill = billFor(key, this.owned(id), dayOf(at));
       if (!bill) return { no: 'nothing' };
       if (!bill.goods.length) return { no: 'owned' };
       if (bill.price > price) return { no: 'price' };
-      if (!this.#sql.spend.run({ id, price: bill.price }).changes) return { no: 'short' };
+      if (!this.#endless) {
+        if (!this.#sql.spend.run({ id, price: bill.price }).changes) return { no: 'short' };
+        this.#sql.book.run(id, at, -bill.price, 'buy', key);
+      }
       for (const good of bill.goods) if (good.kind === 'banner') this.#sql.grant.run(id, good.id, at); else this.#sql.stock.run(id, good.kind, good.id, at);
-      this.#sql.book.run(id, at, -bill.price, 'buy', key);
       return { got: bill.goods.map((good) => good.key) };
     });
   }

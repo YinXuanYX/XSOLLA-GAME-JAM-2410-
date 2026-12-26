@@ -10,7 +10,7 @@ import { pretendStore, service } from './ranked-kit.mjs';
 
 const LOTS = { rate: 1e4, burst: 1e4 }, FREE = { calls: LOTS, player: LOTS, shop: LOTS };
 let site, number = 100;
-before(async () => { site = await openSite({ limits: FREE }); });
+before(async () => { site = await openSite({ limits: FREE, endless: false }); });
 after(() => site.close());
 
 const post = (who, path, body, more) => who.ask('POST', `/api/shop/${path}`, { body, ...more });

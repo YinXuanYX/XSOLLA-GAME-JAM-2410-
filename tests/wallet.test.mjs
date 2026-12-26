@@ -6,8 +6,9 @@ import { Wallet } from '../src/game/wallet.js';
 import { BANNERS, DEFAULT_BANNER } from '../src/net/banners.js';
 import { cleanLook, vapourOf } from '../src/net/looks.js';
 import { FIELD } from '../src/net/ranked.js';
-import { BEST, DAILY, GOODS, MEDAL_PAY, RACE, SETS, WELCOME, billFor, dayEnds, dayOf, offersOn, rankedPay, racePay } from '../src/net/shop.js';
+import { BEST, DAILY, ENDLESS, GOODS, MEDAL_PAY, RACE, SETS, WELCOME, billFor, dayEnds, dayOf, offersOn, rankedPay, racePay } from '../src/net/shop.js';
 import { EARNING, TABS, bookLine, choice, countdown, payParts, putOn, refusal, stand, takeOff, wareOf } from '../src/ui/shop-logic.js';
+import { lumens } from '../src/ui/coin.js';
 import { payHtml } from '../src/ui/pay.js';
 import { COURSE_LIST } from '../src/world/courses.js';
 import { openSite } from './accounts-kit.mjs';
@@ -16,7 +17,7 @@ import { browser, match, squad, tidy } from './page-kit.mjs';
 
 const LOTS = { rate: 1e4, burst: 1e4 }, DAY = 86400000;
 let site, number = 500;
-before(async () => { site = await openSite({ limits: { calls: LOTS, player: LOTS, shop: LOTS, change: LOTS } }); });
+before(async () => { site = await openSite({ limits: { calls: LOTS, player: LOTS, shop: LOTS, change: LOTS }, endless: false }); });
 after(() => site.close());
 
 // Somebody who is signed in, with their page open.
@@ -34,7 +35,7 @@ const plain = (kind, most = Infinity, least = 0) => GOODS.find((g) => g.kind ===
 // ---- the purse itself ----
 
 test('a purse is somebody\'s, and a guest has none', () => {
-  const storage = makeStorage(), wallet = new Wallet({ storage, now: () => 5 * DAY }), heard = [];
+  const storage = makeStorage(), wallet = new Wallet({ storage, now: () => 5 * DAY, endless: false }), heard = [];
   wallet.listen((what) => heard.push(what));
   assert.deepEqual([wallet.coins, wallet.owned, wallet.banner, wallet.daily], [null, [], DEFAULT_BANNER, false]);
   assert.ok(wallet.has('skin', 'courier') && !wallet.has('skin', 'solaris'));
@@ -44,7 +45,7 @@ test('a purse is somebody\'s, and a guest has none', () => {
   assert.deepEqual([wallet.coins, wallet.owned, wallet.banner, wallet.daily], [600, ['skin:solaris'], 'cinder-maw', true]);
   assert.ok(wallet.has('skin', 'solaris'));
   assert.deepEqual([...new Set(heard)], ['purse']);
-  assert.equal(new Wallet({ storage }).coins, 600, 'it is still there without a connection');
+  assert.equal(new Wallet({ storage, endless: false }).coins, 600, 'it is still there without a connection');
   wallet.turn('ann');
   assert.equal(wallet.coins, 600);
   wallet.turn('ben');
@@ -56,7 +57,7 @@ test('a purse is somebody\'s, and a guest has none', () => {
 
 test('a flight fills it, and the bonus of the day is there once a day, by the clock of the server', () => {
   let here = 5 * DAY;
-  const wallet = new Wallet({ storage: makeStorage(), now: () => here });
+  const wallet = new Wallet({ storage: makeStorage(), now: () => here, endless: false });
   wallet.earn({ earned: 10, parts: [], coins: 10 });
   assert.equal(wallet.coins, null, 'a guest earns nothing');
   wallet.turn('ann');
@@ -99,6 +100,35 @@ test('whatever is in the storage, it gives a usable purse', () => {
     const wallet = new Wallet({ storage });
     assert.deepEqual([wallet.coins, wallet.owned, wallet.banner], [null, [], DEFAULT_BANNER], raw);
   }
+});
+
+test('a purse that never runs out has no number, but a guest still has none', () => {
+  const storage = makeStorage(), wallet = new Wallet({ storage, now: () => 5 * DAY, endless: true }), heard = [];
+  wallet.turn('ann');
+  assert.equal(wallet.coins, null, 'not before the server has said so');
+  wallet.listen((what) => heard.push(what));
+  wallet.take('ann', { coins: 0, owned: [], banner: DEFAULT_BANNER, daily: false, now: 5 * DAY });
+  assert.deepEqual([wallet.coins, heard], [Infinity, ['purse']], 'and whoever shows it is told');
+  wallet.earn({ earned: 30, parts: [], coins: 30 });
+  assert.equal(wallet.coins, Infinity);
+  assert.equal(new Wallet({ storage, endless: false }).coins, 30, 'what is really in it is kept');
+  assert.match(lumens(wallet.coins), /<b>\u221e<\/b>.*Lumens/);
+  for (const { key } of GOODS) assert.equal(choice(key, me({ coins: wallet.coins })).act, 'buy', key);
+  wallet.turn(null);
+  assert.equal(wallet.coins, null);
+});
+
+test('the whole shop can be had without a Lumen, from the page to the server', async () => {
+  const free = await openSite({ limits: { calls: LOTS, player: LOTS, shop: LOTS, change: LOTS }, endless: true });
+  try {
+    const who = free.player(1, { name: 'Ann' }), page = openPage(who), dear = GOODS.reduce((a, b) => (b.price > a.price ? b : a));
+    await page.account.start();
+    assert.equal(page.wallet.coins, Infinity);
+    for (const { id } of SETS) assert.ok((await page.account.buy(`set:${id}`, 99999)).got, id);
+    assert.ok(page.wallet.owned.includes(dear.key) && page.wallet.coins === Infinity);
+    assert.equal(free.store.purse(who.id).coins, WELCOME);
+    page.close();
+  } finally { free.close(); }
 });
 
 // ---- the page and the server ----
@@ -243,7 +273,7 @@ test('there is one thing to do about it, whoever looks', () => {
   assert.equal(choice(dear.key, { ...me({ owned: [dear.key] }), ...putOn(dear.key, me()) }).act, 'off');
   const guest = choice(cheap.key, me({ coins: null, state: 'out' }));
   assert.equal(guest.act, 'sign-in');
-  assert.match(guest.note, new RegExp(`${WELCOME} Lumens`));
+  assert.match(guest.note, ENDLESS ? /Lumens never run out\.$/ : new RegExp(`${WELCOME} Lumens`));
   for (const state of ['asking', 'lost', 'none']) {
     const { act, note } = choice(cheap.key, me({ coins: null, state }));
     assert.equal(act, null, state);

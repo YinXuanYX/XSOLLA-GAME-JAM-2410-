@@ -3,7 +3,7 @@
 //   &as=guest|in|asking|back|lost|cut|none|failed|ended   how the account stands. back: signed in and asking. cut: signed in without a line
 //   &rows=0..100  &mine=3|400|0 (not on it)   the leaderboard   &wait=ms or never (how slow it is)   &mute (it does not answer)
 //   &fresh (no runs yet)   &duo=0 (wears one colour)   &long (long names)   &elo=1168 (the rating in both modes of Ranked)
-//   &coins=600   &owned=all or skin:sugar,crest:dragon   &banner=neon-meridian (up, and theirs)   &flown (today's first flight is paid)
+//   &coins=600 (else they never run out)   &owned=all or skin:sugar,crest:dragon   &banner=neon-meridian (up, and theirs)   &flown (today's first flight is paid)
 //   &pay=170 (what the flight on the results has paid, see payOf)
 // dev/friends.js has the options for their friends.
 import { Profile } from '../src/game/profile.js';
@@ -12,7 +12,7 @@ import { Wallet } from '../src/game/wallet.js';
 import { DEFAULT_BANNER } from '../src/net/banners.js';
 import { CRESTS, SCARVES, SKINS } from '../src/net/looks.js';
 import { PLACEMENTS, POOL, fresh, rankAt, teamScore, teamWinner } from '../src/net/ranked.js';
-import { DAILY, GOODS, BEST as NEW_BEST, billFor, goodOf } from '../src/net/shop.js';
+import { DAILY, ENDLESS, GOODS, BEST as NEW_BEST, billFor, goodOf } from '../src/net/shop.js';
 import { makeFriends } from './friends.js';
 
 export const AS = {
@@ -36,7 +36,8 @@ class Pretend {
     const banner = params.get('banner') ?? DEFAULT_BANNER, owned = params.get('owned') === 'all' ? GOODS.map((g) => g.key) : [...(params.get('owned')?.split(',') ?? []), `banner:${banner}`].filter(goodOf);
     this.purse = { coins: Number(params.get('coins') ?? 600), owned, banner, daily: !params.has('flown') };
     this.history = [...owned.map((what) => ({ at: Date.now() - 6e6, amount: -goodOf(what).price, why: 'buy', what })), { at: Date.now() - 9e7, amount: 600, why: 'welcome', what: null }];
-    this.wallet = new Wallet({ storage: box({}) });
+    this.endless = ENDLESS && !params.has('coins');
+    this.wallet = new Wallet({ storage: box({}), endless: this.endless });
     this.#count();
   }
 
@@ -70,12 +71,14 @@ class Pretend {
   async wear(banner) { return Boolean(await this.ask(['wear', banner], () => { this.purse.banner = banner; this.#count(); return true; })); }
   async buy(item, price) {
     const { purse, history, wallet } = this, answer = await this.ask(['buy', item, price], () => {
-      const bill = billFor(item, purse.owned, wallet.day), no = !bill ? 'nothing' : !bill.goods.length ? 'owned' : bill.price !== price ? 'price' : bill.price > purse.coins ? 'short' : null;
+      const bill = billFor(item, purse.owned, wallet.day), no = !bill ? 'nothing' : !bill.goods.length ? 'owned' : bill.price !== price ? 'price' : !this.endless && bill.price > purse.coins ? 'short' : null;
       if (no) return { no };
       const got = bill.goods.map((g) => g.key);
-      purse.coins -= price;
       purse.owned.push(...got);
-      history.unshift({ at: Date.now(), amount: -price, why: 'buy', what: item });
+      if (!this.endless) {
+        purse.coins -= price;
+        history.unshift({ at: Date.now(), amount: -price, why: 'buy', what: item });
+      }
       this.#count();
       return { got };
     });

@@ -5,6 +5,9 @@ import { CRESTS, SCARVES, SKINS, VAPOURS, cleanLook } from './looks.js';
 
 export const COIN = { one: 'Lumen', many: 'Lumens' };
 export const WELCOME = 600;    // what every account starts with
+// Nobody runs out: buying takes nothing, and a purse shows no number. What flying brings is still counted, so with false
+// everybody has their real balance again.
+export const ENDLESS = true;
 const DAY = 86400000;
 
 // ---- goods ----

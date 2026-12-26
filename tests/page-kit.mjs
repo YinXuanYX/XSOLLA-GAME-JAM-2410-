@@ -159,7 +159,7 @@ export function browser({ accounts = false, ...options } = {}) {
         storage: { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value), removeItem: (key) => kept.delete(key) },
       };
       pages.set(host, page);
-      page.wallet = new Wallet({ storage: page.storage, now: () => s.now });
+      page.wallet = new Wallet({ storage: page.storage, now: () => s.now, endless: false });
       if (account) page.wallet.take(account, s.store.purse?.(account) ?? { coins: s.store.all.get(account).coins, owned: [], daily: true });
       const load = () => {
         const real = api && owners(page), game = {

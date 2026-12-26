@@ -63,11 +63,11 @@ async function openGoogle() {
   return google;
 }
 
-export async function openSite({ limits, origin = SITE, keys = KEYS, patience = 1500, ...rest } = {}) {
+export async function openSite({ limits, origin = SITE, keys = KEYS, patience = 1500, endless, ...rest } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'soar-')), google = await openGoogle(), lines = [];
-  const site = { dir, file: join(dir, 'soar.db'), google, lines, skew: 0 };
+  const site = { dir, file: join(dir, 'soar.db'), google, lines, endless, skew: 0 };
   const now = () => Date.now() + site.skew;
-  site.store = new Store(site.file, { now });
+  site.store = new Store(site.file, { now, endless });
   site.accounts = new Accounts({
     store: site.store, origin, limits, log: (line) => lines.push(line),
     google: keys && new Google(keys, { page: `http://127.0.0.1:${google.port}/page`, token: `http://127.0.0.1:${google.port}/token`, patience }), ...rest,
