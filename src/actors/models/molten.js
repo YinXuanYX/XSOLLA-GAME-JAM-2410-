@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Loft, flip, map, tube } from '../shapes.js';
 import { bead, crystal, cut, dice, dome, ellipse, horn, onFlat, onto, panel, rock, rounded, stand } from '../kit.js';
 import { CLOTH, PART, SIDE } from '../paint.js';
+import { PALETTES } from '../palettes.js';
 import { HIP, SHOULDER } from '../skeleton.js';
 import { armSkin, bootSkin, hand, launcher, legSkin, scarfWrap, tailSkin, torsoSkin } from './parts.js';
 
@@ -11,7 +12,7 @@ const [SX, , SZ] = SHOULDER, HX = HIP[0];
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // Slabs of basalt that lie on a body of melt like a dry stone wall, with the fire in the joints between them.
-const base = { shell: 0xd2460c, suit: 0x3b3532, trim: 0x57504b, boots: 0x25211f, metal: 0x7d7168, visor: 0xffb52e, core: 0xff7a18 };
+const { base } = PALETTES.molten;
 const P = {
   hot: [PART.shell, base.shell, 0.7, 0, 0.75, { of: 'lava', twist: 0 }],
   crust: [PART.shell, 0x7a2408, 0.85, 0, 0.25, { of: 'lava', twist: 0.12 }],
@@ -229,12 +230,7 @@ function ring(b) {
 }
 
 export default {
-  base,
-  skins: {
-    molten: { wash: 0.92, fx: [0xff5a0c, 0xffd23c] },
-    'molten-soul': { shell: [0x1668b8], suit: [0x39434f], trim: [0x56626f], boots: [0x1c2229], metal: [0x7a8896], visor: [0xa8f4ff, 1, 0, 0.8], core: [0x3cc4ff], wash: 0.92, fx: [0x2a7dff, 0x9af6ff] },
-    'molten-venom': { shell: [0x5e9a08], suit: [0x28332a], trim: [0x46543f], boots: [0x171d17], metal: [0x748062], visor: [0xf4ff5a], core: [0xa4f01c], wash: 0.92, fx: [0x74d414, 0xf2ff56] },
-  },
+  ...PALETTES.molten,
   fit: { size: 1.02, shift: [0, 0.012, 0] },
   rig: { rotor0: ['chest', ...RING] },
   bumps: [['chest', 0, 0.09, 0.105, 0.185]],

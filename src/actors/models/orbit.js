@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Loft, flip, lathe, map, onLoft, plate, strap, tube } from '../shapes.js';
 import { bead, blob, box, brick, cog, dome, ellipse, face, hoop, join, mirrored, moulding, onFlat, onto, panel, prism, round, rounded, shifted, stand, strip, studs, trim } from '../kit.js';
 import { CLOTH, PART, SIDE, accent } from '../paint.js';
+import { PALETTES } from '../palettes.js';
 import { HIP, SHOULDER } from '../skeleton.js';
 import { armSkin, bootSkin, hand, launcher, legSkin, scarfWrap, torsoSkin } from './parts.js';
 
@@ -11,7 +12,7 @@ const [SX, , SZ] = SHOULDER, HX = HIP[0];
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // A working space suit: soft and quilted between hard rings, and everything a body needs to live in a box on its back.
-const base = { shell: 0xf0641a, suit: 0xc9cac6, trim: 0x9a9fa6, boots: 0x24282f, metal: 0xb9c0c8, visor: 0xf0ae3c, core: 0x8fe8ff };
+const { base } = PALETTES.orbit;
 const P = {
   suit: [PART.suit, base.suit, 0.84, 0, 0, 'suit'],
   calm: [PART.suit, 0xc4c5c1, 0.82, 0, 0, 'cloth'],
@@ -318,12 +319,7 @@ function head(b) {
 }
 
 export default {
-  base,
-  skins: {
-    orbit: { wash: 0.9, fx: [0xff7a2a, 0xffe6b0] },
-    'orbit-eclipse': { shell: [0xd99a2b, 0.75, 0.5], suit: [0x23262e], trim: [0x4a4f5a], boots: [0x121419], metal: [0xe0b768, 0.9], visor: [0x2348c8, 1, -0.15], core: [0xffc45c], wash: 0.85, fx: [0xffa32e, 0xfff0c0] },
-    'orbit-mars': { shell: [0x9c3417], suit: [0xc79a6c], trim: [0x6e5a4b], boots: [0x33251f], metal: [0xb9a48e, 1.1], visor: [0x1fa39a, 1, -0.1], core: [0x7dffe6], wash: 0.9, fx: [0x2fd8c0, 0xd8fff2] },
-  },
+  ...PALETTES.orbit,
   fit: { size: 1.34, about: [0, 1.67, 0], shift: [0, 0.012, 0.004] },
   rig: { rotor0: ['chest', 0, WINDOW[1], WINDOW[2] - 0.004], rotor1: ['chest', 0, WINDOW[1], WINDOW[2] - 0.004], jetL: ['chest', NOZZLE[0], NOZZLE[1] - 0.012, NOZZLE[2] + 0.004] },
   // The pack, for the scarf to lie on.

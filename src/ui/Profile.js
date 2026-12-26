@@ -1,5 +1,5 @@
 import { slotOf } from '../game/save.js';
-import { swatches } from '../actors/skins.js';
+import { swatches } from '../actors/palettes.js';
 import { BANNERS } from '../net/banners.js';
 import { CRESTS, OUTFITS, REACHES, SCARVES, TINTS, TRAILS, VAPOURS, outfitOf, vapourOf } from '../net/looks.js';
 import { COLORS, NAME_LENGTH } from '../net/protocol.js';

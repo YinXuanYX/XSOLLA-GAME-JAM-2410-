@@ -1,4 +1,4 @@
-import { CLOTH } from '../actors/paint.js';
+import { CLOTH } from '../actors/palettes.js';
 import { cleanLook } from '../net/looks.js';
 import { COLORS } from '../net/protocol.js';
 import { tone } from './face.js';

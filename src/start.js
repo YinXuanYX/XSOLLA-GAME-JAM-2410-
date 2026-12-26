@@ -1,5 +1,4 @@
-// The page starts here, with the menus alone. They are a third of the download and ready at once. The world behind them is
-// in main.js and follows while the player looks around.
+// The menus start here. The world in main.js loads while the player looks around.
 import cards from 'virtual:course-cards';
 import { Account } from './game/account.js';
 import { Friends } from './game/friends.js';

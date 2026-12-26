@@ -1,5 +1,5 @@
 import { inkAt, stopsOf } from '../actors/inks.js';
-import { ACCENT } from '../actors/paint.js';
+import { ACCENT } from '../actors/palettes.js';
 import { REACHES } from '../net/looks.js';
 import { COLORS } from '../net/protocol.js';
 import { tone as shade } from './face.js';

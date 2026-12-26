@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Loft, flip, grid, lathe, map, strap, tube } from '../shapes.js';
 import { bead, blob, dice, dome, ellipse, face, hoop, horn, mirrored, moulding, onFlat, onto, panel, prism, round, rounded, shifted, stand, strip, trim } from '../kit.js';
 import { CLOTH, PART, SIDE, accent } from '../paint.js';
+import { PALETTES } from '../palettes.js';
 import { HIP, SHOULDER } from '../skeleton.js';
 import { FOOT, HELMET, SHAFT, SLEEVE, armSkin, bootSkin, hand, launcher, legSkin, scarfWrap, torsoSkin } from './parts.js';
 
@@ -11,7 +12,7 @@ const [SX, , SZ] = SHOULDER;
 const vec = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 // A fox spirit in the silk of a shrine. The silk takes the racer's colour and shows between nine pale tails.
-const base = { shell: 0xa92615, suit: 0xa5371a, trim: 0xf4dcae, boots: 0xeae0cc, metal: 0xe0a83e, visor: 0x4fdcff, core: 0x46cfff };
+const { base } = PALETTES.kitsune;
 const P = {
   silk: [PART.shell, base.shell, 0.6, 0, 0, { of: 'cloth', twist: 0.6 }],
   under: [PART.suit, 0x741a10, 0.7, 0, 0, { of: 'cloth', twist: 0.6 }],
@@ -368,12 +369,7 @@ function head(b) {
 const tassel = (at, way) => stand(lathe([[0.0002, 0.055], [0.0145, 0.052], [0.013, 0.03], [0.0095, 0.008], [0.004, 0]], 10), at, way);
 
 export default {
-  base,
-  skins: {
-    kitsune: { wash: 0.85, fx: [0x19a8ff, 0xb6f2ff] },
-    'kitsune-night': { shell: [0x3d1f80], suit: [0x241c4a], trim: [0x2a3352], boots: [0xc3cbd8], metal: [0xc3ccda], visor: [0xb06bff], core: [0xa45cff], wash: 0.8, fx: [0x7a2bff, 0xe0c4ff] },
-    'kitsune-sakura': { shell: [0xdac9d2], suit: [0xd0506f], trim: [0xf6b9b4], boots: [0xe4d8cc], metal: [0xe0a68e], visor: [0xff7fb4], core: [0xff86b8], wash: 0.8, fx: [0xff4f9a, 0xffe0ee] },
-  },
+  ...PALETTES.kitsune,
   // The two chains of the coat tails lie in the second and the fourth tail.
   rig: Object.fromEntries([[1, 0], [3, 1]].flatMap(([k, c]) => [0.03, 0.34, 0.66].map((t, r) => [`tail${c}${r}L`, [r ? `tail${c}${r - 1}L` : 'hips', ...along(k, t)]]))),
   moves: { tails: { lift: 0.05, gain: 0.2, fan: 0, wag: 0.09 } },

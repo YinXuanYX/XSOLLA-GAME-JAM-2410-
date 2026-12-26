@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Loft, lathe, map, tube } from '../shapes.js';
 import { cut as faceted, mirrored, onFlat, rounded, stand } from '../kit.js';
 import { CLOTH, PART, SIDE, accent } from '../paint.js';
+import { PALETTES } from '../palettes.js';
 import { ELBOW_Y, HIP, KNEE_Y, SHOULDER } from '../skeleton.js';
 import { armSkin, bootSkin, launcher, legSkin, scarfWrap, torsoSkin } from './parts.js';
 
@@ -12,7 +13,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // A jet that folds up into armour: painted plates over a dark frame, and a forked wing on each shoulder blade with its
 // flame between the two blades.
-const base = { shell: 0xffb210, suit: 0x272b34, trim: 0xcdd1d6, boots: 0x15171c, metal: 0x97a1ae, visor: 0x62e9ff, core: 0x2fd0ff };
+const { base } = PALETTES.vanguard;
 const P = {
   shell: [PART.shell, base.shell, 0.46, 0, 0, { of: 'lacquer', twist: 0.66 }],
   deep: [PART.shell, 0xd07a08, 0.5, 0, 0, { of: 'lacquer', twist: 0.6 }],
@@ -517,12 +518,7 @@ function wing(b, side) {
 }
 
 export default {
-  base,
-  skins: {
-    vanguard: { wash: 0.9, fx: [0x1fb4ff, 0xc8f7ff] },
-    'vanguard-arctic': { shell: [0xd4d8dc], suit: [0x1c2c4c], trim: [0x7fb4dc], boots: [0x141c2e], metal: [0xaab8c8], visor: [0xff7a1c], core: [0xff8420], wash: 0.85, fx: [0xff7a1a, 0xffe0a8] },
-    'vanguard-stealth': { shell: [0x30264a, 1.35], suit: [0x15141b], trim: [0x6a6285, 1.2], boots: [0x111116], metal: [0x5d5a6a], visor: [0xff1c30, 1, 0, 0.75], core: [0xff2038], wash: 0.8, fx: [0xff1f3d, 0xffb0a8] },
-  },
+  ...PALETTES.vanguard,
   fit: { size: 0.9, shift: [0, 0.0, 0] },
   rig: { wing0L: ['chest', ...HINGE], wing1L: ['wing0L', ...ARM], wing2L: ['wing1L', ...FLAP], jetL: ['wing1L', ...JET] },
   moves: {

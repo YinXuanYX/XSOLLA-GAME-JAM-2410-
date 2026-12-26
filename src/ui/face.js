@@ -1,5 +1,4 @@
-import { ACCENT } from '../actors/paint.js';
-import { swatches } from '../actors/skins.js';
+import { ACCENT, swatches } from '../actors/palettes.js';
 import { cleanLook, outfitOf } from '../net/looks.js';
 import { COLORS } from '../net/protocol.js';
 import { HELMETS } from './helmets/index.js';

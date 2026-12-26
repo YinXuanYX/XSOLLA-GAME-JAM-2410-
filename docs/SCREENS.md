@@ -15,10 +15,11 @@ Goal: a player is in the menu at once, sees in flight whether this run is a good
 
 ## Start in two steps
 
-`index.html` loads `src/start.js`: the menus, the save, the account, the friends and the controller. That is about 300 KB. Once the title has been painted it brings in `src/main.js`, which makes the world.
+`index.html` loads `src/start.js` for the menus, saves, accounts, friends and controller. Together they need about 146 KiB of gzipped JavaScript. Once the browser paints the title it loads `src/main.js`, which builds the world.
 
 - Whatever a player asks for before the world is there waits in line: a map, a lobby, the wardrobe. A picked map gets its cover at once.
 - `main.js` takes over with `take(handlers)`. From then on every call goes straight to the game.
+- The menus draw the outfits using colours from `src/actors/palettes.js`. The 3D models and Three.js load with the world.
 - The course select needs names, medals and lengths, but not the maps. `tools/cards.mjs` works them out when the page is built and hands them over as `virtual:course-cards`. Restart the dev server after changing a course.
 - Somebody who comes by a link to a map, a lobby or a party does not see the title first.
 

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Loft, block, flip, grid, lathe, place, strap, tube } from '../shapes.js';
 import { bead, dome, ellipse, face, horn, mirrored, moulding, onto, panel, prism, round, rounded, sheet, shifted, stand, strip, studs, trim } from '../kit.js';
 import { CLOTH, PART, SIDE } from '../paint.js';
+import { PALETTES } from '../palettes.js';
 import { HIP, SHOULDER } from '../skeleton.js';
 import { FOOT, HELMET, SLEEVE, armSkin, bootSkin, hand, launcher, legSkin, scarfWrap, torsoSkin } from './parts.js';
 
@@ -11,7 +12,7 @@ const [SX, , SZ] = SHOULDER, HX = HIP[0];
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), _v = V(), _c = new THREE.Color();
 
 // A knight in the hide of a dragon, or the other way round. The hide is the shell, so in a race it takes the racer's colour.
-const base = { shell: 0x1a7843, suit: 0x33271f, trim: 0x7a5226, boots: 0xc9b27e, metal: 0xc07f3c, visor: 0xffa21f, core: 0xff7a1c };
+const { base } = PALETTES.drake;
 const HIDE = { of: 'scales', twist: 0.45 };
 const tint = (hex, k) => new THREE.Color(hex).multiplyScalar(k), shaded = (hex, k) => _c.set(hex).multiplyScalar(k);   // the second is for paint that is asked point by point
 const P = {
@@ -433,12 +434,7 @@ function helmet(b) {
 // The order matters on Low: of all points within four centimetres only the first one is left. So what has to be seen there
 // comes first, like the eyes and the belly, and smooth hide comes before the rows of scales on it.
 export default {
-  base,
-  skins: {
-    drake: { wash: 0.8 },
-    'drake-ruby': { shell: [0xa30d1d], suit: [0x1d1a1b], trim: [0x3a1a1e], boots: [0x4a4040, 0.8], metal: [0xd6a548, 0.9], visor: [0xff4312], core: [0xff4a16], wash: 0.8 },
-    'drake-ivory': { shell: [0xbdb0b0, 1.5, -0.25], suit: [0x2c3644], trim: [0x4b535f], boots: [0x55687c, 0.9], metal: [0xb8c4d0, 0.9], visor: [0x5fe8ff], core: [0x35c4ff], wash: 0.75 },
-  },
+  ...PALETTES.drake,
   fit: { size: 1.16, shift: [0, 0.01, 0.01] },
   rig: { ...BONES, ...tailRig },
   moves: {

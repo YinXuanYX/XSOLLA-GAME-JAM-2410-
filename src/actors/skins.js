@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OUTFITS, outfitOf } from '../net/looks.js';
-import { MODELS } from './models/index.js';
+import { PALETTES } from './palettes.js';
 import { PARTS } from './paint.js';
 
 // What the finest skins do besides having colours, numbered as `enchant` in materials.js has them.
@@ -10,10 +10,9 @@ const luma = ({ r, g, b }) => 0.3 * r + 0.6 * g + 0.1 * b;
 const FX = [0xff9a3c, 0xffd27a], WASH = 0.4;
 const DYED = ['shell', 'suit', 'trim', 'boots', 'metal', 'visor', 'core'];
 const base = {}, dyes = {};
-for (const { id: outfit, skins } of OUTFITS) for (const { id } of skins) { base[id] = MODELS[outfit].base; dyes[id] = MODELS[outfit].skins[id] ?? {}; }
+for (const { id: outfit, skins } of OUTFITS) for (const { id } of skins) { base[id] = PALETTES[outfit].base; dyes[id] = PALETTES[outfit].skins[id] ?? {}; }
 
-/** The plain colour of each part, for drawing a courier flat. */
-export const swatches = (id) => Object.fromEntries(DYED.map((part) => [part, dyes[id][part]?.[0] ?? base[id][part]]));
+export { swatches } from './palettes.js';
 
 // A skin as the shaders take it. dye: colour for each part, then 0 to keep its paint, 1 to dye it, more to let it shine.
 // finish: roughness times, metal plus, glow times. What the numbers of a skin mean stands in models/index.js.

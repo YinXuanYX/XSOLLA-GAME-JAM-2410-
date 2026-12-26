@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Loft, lathe, map, strap, tube } from '../shapes.js';
 import { bead, blob, box, ellipse, face, lock, moulding, onFlat, onto, panel, prism, round, rounded, shifted, stand, strip } from '../kit.js';
 import { CLOTH, PART, SIDE } from '../paint.js';
+import { PALETTES } from '../palettes.js';
 import { HIP, SHOULDER, WRIST_Y } from '../skeleton.js';
 import { armSkin, launcher, legSkin, scarfWrap, tailSkin, torsoSkin } from './parts.js';
 
@@ -11,7 +12,7 @@ const [SX, , SZ] = SHOULDER, HX = HIP[0];
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // A bear somebody loved to pieces and mended again. It packed its honey and went to see the sky.
-const base = { shell: 0x2c7a69, suit: 0xb9803f, trim: 0xa06a30, boots: 0x5a3620, metal: 0xdcc49a, visor: 0x17110d, core: 0xf2a01c };
+const { base } = PALETTES.patches;
 const P = {
   fur: [PART.suit, base.suit, 0.95, 0, 0, 'plush'],
   limb: [PART.trim, base.trim, 0.95, 0, 0, 'plush'],
@@ -328,12 +329,7 @@ function pack(b) {
 }
 
 export default {
-  base,
-  skins: {
-    patches: { wash: 0.92, fx: [0xf2a01c, 0xffe08a] },
-    'patches-panda': { shell: [0x55853f], suit: [0xd2cdc2], trim: [0x24232a], metal: [0xd9d2c0], core: [0xa6e03a], wash: 0.92, fx: [0x9ce03a, 0xeaffb0] },
-    'patches-bubblegum': { shell: [0x5d4fb0], suit: [0xe38bb4], trim: [0xd0699c], metal: [0xf0d3dc], visor: [0x3a1430], core: [0xff62b8], wash: 0.92, fx: [0xff62b8, 0xffd0ec] },
-  },
+  ...PALETTES.patches,
   fit: { size: 1.6, about: [0, 1.67, 0], shift: [0, 0.012, 0] },
   rig: {
     wing0L: ['head', ...grown(EAR)], rotor2: ['head', ...grown([0, 1.934, 0])], tail00L: ['hips', -0.004, 0.965, 0.15], tail01L: ['tail00L', -0.004, 0.945, 0.185], tail02L: ['tail01L', -0.004, 0.93, 0.21],

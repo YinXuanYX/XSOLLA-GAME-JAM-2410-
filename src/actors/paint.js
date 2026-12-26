@@ -1,12 +1,11 @@
 import * as THREE from 'three';
+import { ACCENT } from './palettes.js';
+export { ACCENT, CLOTH } from './palettes.js';
 
 // What a vertex belongs to. Skins dye the parts, and a racer's own colour goes on the two accents.
 export const PARTS = ['shell', 'suit', 'trim', 'boots', 'metal', 'visor', 'core', 'left', 'right'];
 export const PART = Object.fromEntries(PARTS.map((name, i) => [name, i]));
 
-export const ACCENT = { L: 0xff3b4e, R: 0x2f9bff };
-// Dyed cloth is deeper than the painted metal, so sunlight does not bleach it to pink.
-export const CLOTH = { L: 0xdc1830, R: 0x1a6fe0 };
 export const SIDE = { L: PART.left, R: PART.right };
 
 // [part, colour, roughness, metalness, glow, material]. Part and colour may each be fn(v). The materials are in fabrics.js.

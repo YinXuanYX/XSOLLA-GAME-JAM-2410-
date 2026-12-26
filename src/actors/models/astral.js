@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Loft, flip, grid, lathe, map, strap, tube } from '../shapes.js';
 import { bead, brick, dome, ellipse, face, gem, hoop, join, mirrored, moulding, onBall, onFlat, onto, panel, prism, round, rounded, stand, strip, trim } from '../kit.js';
 import { CLOTH, PART, SIDE, accent } from '../paint.js';
+import { PALETTES } from '../palettes.js';
 import { HIP, SHOULDER } from '../skeleton.js';
 import { LEG, SHAFT, TORSO, bootSkin, hand, launcher, legSkin, scarfWrap, torsoSkin } from './parts.js';
 
@@ -12,7 +13,7 @@ const below = (x, high, low) => 1 - smooth(x, low, high);   // 0 above `high`, 1
 
 // A mage in a robe cut from the night sky, with gold to hold it together. In a race the sky takes the racer's colour.
 // Its base is lighter than the sky, because everything else that is shell gets as much brighter as it is than the base.
-const base = { shell: 0x4c33a6, suit: 0x262c5e, trim: 0x7a4cc4, boots: 0x2c1c5a, metal: 0xecb44c, visor: 0xd8f6ff, core: 0x35c6e8 };
+const { base } = PALETTES.astral;
 const P = {
   sky: [PART.shell, 0x1c1148, 0.7, 0, 0, 'cosmos'],
   pleat: [PART.shell, 0x3b2594, 0.85, 0, 0, 'cloth'],
@@ -371,12 +372,7 @@ function rings(b) {
 }
 
 export default {
-  base,
-  skins: {
-    astral: { wash: 1, fx: [0xa24dff, 0x35e6dc] },
-    'astral-aurora': { shell: [0x176b79], suit: [0x17414c], trim: [0x93d6bd], boots: [0x1b4d56], metal: [0xccd8e2, 0.85], visor: [0xd2ffe8], core: [0x74ffc0], wash: 1, fx: [0x16dc82, 0x9ce8ff] },
-    'astral-solar': { shell: [0x711820], suit: [0x33141a], trim: [0xd4651c], boots: [0x431016], metal: [0xf8d284, 0.9], visor: [0xfff0c4], core: [0xffae42], wash: 1, fx: [0xe01c30, 0xffa02e] },
-  },
+  ...PALETTES.astral,
   fit: { size: 1.27, shift: [0, 0.01, 0.006] },
   rig,
   moves: {

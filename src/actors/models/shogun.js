@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Loft, flip, lathe, map, plate, onLoft, strap, tube } from '../shapes.js';
 import { along, bead, blob, brick, crescent, curl, dome, ellipse, face, gem, hoop, horn, join, lock, mirrored, moulding, onFlat, onto, panel, prism, round, rounded, shifted, stand, strip, studs, trim } from '../kit.js';
 import { ACCENT, CLOTH, PART, SIDE, accent } from '../paint.js';
+import { PALETTES } from '../palettes.js';
 import { HIP, SHOULDER, WRIST_Y } from '../skeleton.js';
 import { FOOT, HELMET, SHAFT, TORSO, armSkin, bootSkin, hand, launcher, legSkin, scarfWrap, tailSkin, torsoSkin } from './parts.js';
 
@@ -10,7 +11,7 @@ const smooth = THREE.MathUtils.smoothstep;
 const [SX, , SZ] = SHOULDER;
 
 // Lacquered plates laced with silk. In a race the silk takes the racer's colour, as it did for a clan.
-const base = { shell: 0xa01624, suit: 0x17181f, trim: 0x5a0f16, boots: 0x1c2436, metal: 0xe0a83e, visor: 0xffa726, core: 0xffb347 };
+const { base } = PALETTES.shogun;
 const P = {
   silk: [PART.shell, base.shell, 0.62, 0, 0, 'cord'],
   black: [PART.suit, base.suit, 0.32, 0.1, 0, 'lacquer'],
@@ -300,12 +301,7 @@ function swords(b) {
 }
 
 export default {
-  base,
-  skins: {
-    shogun: { wash: 0.85, fx: [0xffa726, 0xffd98a] },
-    'shogun-jade': { shell: [0x0f8f6a], suit: [0x10201f], trim: [0x0c4a40], boots: [0x1c2a2c], metal: [0xd8b56a, 0.9], visor: [0x7dffcf], core: [0x8dffd4], wash: 0.8, fx: [0x35d6a0, 0xbfffe6] },
-    'shogun-snow': { shell: [0x86b9dc, 0.9], suit: [0xe9eef4, 1, -0.05], trim: [0x3c5f86], boots: [0x44566e], metal: [0xcfd9e6, 0.85], visor: [0x66d9ff], core: [0xa9ecff], wash: 0.8, fx: [0x58c9ff, 0xe6f8ff] },
-  },
+  ...PALETTES.shogun,
   fit: { size: 1.13, shift: [0, 0.012, 0.004] },
 
   build(b) {

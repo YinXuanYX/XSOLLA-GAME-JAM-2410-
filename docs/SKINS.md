@@ -40,7 +40,7 @@ Every outfit has, from `models/parts.js`:
 - `launcher(b, side)`: where the rope leaves the wrist, 0.07 outside of it at y 0.896.
 - `hand(b)`: a hand that can close. It may be bigger or armoured, but it needs the same `gripL` bone.
 
-A model is one file in `src/actors/models/`, and `models/index.js` says what it exports. `models/shogun.js` is the example to learn from.
+Each outfit has a model in `src/actors/models/` and a matching entry in `src/actors/palettes.js` for its base colours and skins. The menus read the palettes directly so they can draw portraits before the models load. See `models/index.js` for the model fields and `models/shogun.js` for an example.
 
 ```js
 b.add(part, paint, bones)      // one piece. bones: a name, or fn(v) returning ['thighL', 0.4, 'hips', 0.6]

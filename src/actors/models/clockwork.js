@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Loft, flip, lathe, map, onLoft, plate, strap, tube } from '../shapes.js';
 import { bead, blob, box, brick, cog, curl, dome, ellipse, face, gem, hoop, join, mirrored, moulding, onFlat, onto, panel, prism, round, rounded, shifted, stand, strip, studs, trim } from '../kit.js';
 import { CLOTH, PART, SIDE } from '../paint.js';
+import { PALETTES } from '../palettes.js';
 import { ELBOW_Y, HIP, KNEE_Y, SHOULDER, TAIL_YS } from '../skeleton.js';
 import { HELMET, SHAFT, launcher, scarfWrap, tailSkin, torsoSkin } from './parts.js';
 
@@ -11,7 +12,7 @@ const [SX, , SZ] = SHOULDER, HX = HIP[0];
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // Glazed shells over a works of brass that shows wherever something has to bend, in the coat of a toy officer.
-const base = { shell: 0x1d3f9e, suit: 0xd4d5d1, trim: 0x8a5a2e, boots: 0x1b2036, metal: 0xc9953f, visor: 0x2f6fd8, core: 0xff3a4c };
+const { base } = PALETTES.clockwork;
 const P = {
   coat: [PART.shell, base.shell, 0.62, 0, 0, { of: 'cloth', twist: 0.6 }],
   enamel: [PART.shell, 0x1b3c98, 0.3, 0.05, 0, { of: 'lacquer', twist: 0.05 }],
@@ -374,12 +375,7 @@ function back(b) {
 }
 
 export default {
-  base,
-  skins: {
-    clockwork: { wash: 0.92, fx: [0x2148b0, 0xe8b54a] },
-    'clockwork-ruby': { shell: [0x8e1426], suit: [0xdccfb4], trim: [0x7a4a26], boots: [0x2a1216], metal: [0xe0b050, 0.9], visor: [0x2f9a68], core: [0xffb03a], wash: 0.92, fx: [0x9c1c2c, 0xf0c05a] },
-    'clockwork-onyx': { shell: [0xb0637a], suit: [0x1c1d24, 0.8], trim: [0x6e4038], boots: [0x34202c], metal: [0xe0a088, 0.9], visor: [0xffd0a0], core: [0xff7a9c], wash: 0.92, fx: [0xc98a5a, 0xf0b878] },
-  },
+  ...PALETTES.clockwork,
   fit: { size: 0.98, shift: [0, 0.004, 0] },
   rig: { rotor0: ['chest', 0, KEY[1], 0.2], rotor1: ['chest', ...WHEEL1], rotor2: ['chest', ...WHEEL2] },
   // The scarf slides off the key.
